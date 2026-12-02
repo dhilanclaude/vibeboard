@@ -5666,17 +5666,20 @@ weight would stay: 0.0078 off). Further tests: `beforeCalibrationUnknownSideTaps
 
 **Tests.** `FnKeysTest` (the default and the stable key; with "narrow" only 123, Enter and Emoji change cells, Shift, Backspace and the language key keep theirs; the picture equals the decision; the cached picture is keyed by the choice), `DefaultsInteractionTest` (listed, follows), `VbDefaultsTest`, `SettingsBlockCoverageTest`, `VbSearchTest`.
 
-## 139. Backspace over a corrected word's Space: typing goes on from the word as corrected (branch p3-dashrevert; no setting, no default changed; no rule version change, export schema unchanged)
+## 139. Backspace over a corrected word's Space: typing goes on from the word as corrected (branches p3-dashrevert and p3-dashrevert2; no setting, no default changed; no rule version change, export schema unchanged)
 
 **What the owner saw.** "teh" and Space gave "the ", Backspace removed the Space, and a dash gave "teh-" instead of "the-" (a letter or an apostrophe did the same: "tehs").
 
-**Cause.** Section 57 (stray spaces, setting `vb_repair_stray_spaces`, on by default): a corrected word re-opened by Backspace over its Space is set back to the string that was typed, with its taps, when the next character is typed at its end (`WordMemory.continueTyped`), so that "hel" + stray Space + "lo" is decided as one word. The rule applied to every correction and to every character, a dash and an apostrophe included. It is our code, not HeliBoard's. The HeliBoard "Backspace reverts the autocorrection" path was not involved (it is off by default in Vibeboard; with it on, Backspace itself restores the typed word, as the setting says).
+**Cause.** Section 57 (stray spaces, setting `vb_repair_stray_spaces`, on by default): a corrected word re-opened by Backspace over its Space was set back to the string that was typed, with its taps, when the next character was typed at its end (`WordMemory.continueTyped`), so that "hel" + stray Space + "lo" was decided as one word. The rule applied to every correction and to every character, a dash and an apostrophe included. It is our code, not HeliBoard's.
 
-**Fix.** `continueTyped` now takes the character and answers only for a letter, and only when the correction changed the length of the word (a fragment that was completed: "hwl" -> "he'll"). A dash, an apostrophe, any other character, and a correction of the same length (a transposition or a wrong key: "teh" -> "the", "cst" -> "cat") go on from the word as corrected. The typed string comes back only through the strip (tap it) or, with the setting on, through Backspace. A word that was not corrected, a picked word and a swiped word never had this rule and are unchanged.
+**Fix.** The first fix (p3-dashrevert) limited it to a letter after a correction that changed the word's length. The owner then decided that typing ALWAYS goes on from the word as corrected, so `continueTyped` and its call in `InputLogic` are gone (nothing else used it; `Collector.resumedAsTyped` is no longer called, its counter stays at 0). "teh" -> "the", Backspace, "-" / "'" / "s": "the-", "the'", "thes"; "helo" -> "hello", Backspace, "s": "hellos". The typed string comes back only through the strip (tap it) or through Backspace with "Backspace reverts autocorrect" on. A word that was not corrected, a picked word and a swiped word never had this rule.
 
-**Not fixed.** A correction that changes the length ("helo" -> "hello", then Backspace and a letter) still continues from the typed string: it cannot be told from a fragment completed at a stray Space without the user's intent. A dash after it goes on from the corrected word.
+**Stray spaces after this change.** The joins and splits are decided where they always were (`StrayJoin` and `SpaceRepair` at the Space, `rememberCorrection`, a restore by the strip), not by `continueTyped`: "hel lo" typed without Backspace still joins (VbStrayJoinTest, unchanged). What changed: a fragment corrected at a stray Space ("hwl" -> "he'll"), Backspace over that Space, then "lo" gives the correction followed by "lo" instead of being decided as "hello" from the taps; the user who wants the fragment back taps it in the strip.
 
-**Tests.** `VbDashRevertTest` (dash, apostrophe and letter after a corrected word, the stock and the decoder's correction, the strip still restores the typed string, an uncorrected word, Backspace reverting with its setting on, a dash after a length-changing correction), `VbStrayJoinTest` (the stray-space continuation unchanged).
+**With "Backspace reverts autocorrect" on** (stock HeliBoard, off by default): the first Backspace restores the typed word ("teh") with its Space pending, as the setting says. A following "-" continues it ("teh-"); a letter starts the next word after the pending Space ("teh s"), as stock HeliBoard does; a second Backspace deletes a letter of the typed word ("te"). This was not changed. A swiped word: Backspace right after a swipe undoes the whole swipe (`vbUndoSwipe`), with the setting on or off.
+
+**Tests.** `VbDashRevertTest` (both states of the setting, "teh"/"helo", second Backspace, dash, apostrophe, letter, stock and decoder corrections, the strip restores the typed string, an uncorrected word), `VbDashRevertSwipeTest`, `VbStrayJoinTest` (join unchanged; `backspaceAfterACorrectedFragmentContinuesTheCorrectedWord`).
+
 ## 141. Comma and period can grow when likely (branch p3-markslead; setting `vb_punct_context_lead`, on by default, defaults generation 6 (a correction: installs follow it); rule version 36; export schema unchanged)
 
 **What.** With comma and period decided by touch (section 129) the context could let a neighbor (a letter, the space bar) lead over a mark by up to `TapFieldParams.DIGIT_LEAD` (2 nats), never a mark over its neighbor
@@ -5729,7 +5732,8 @@ Builds on section 85 (the paste button in the suggestion strip).
   as before (`vb_strip_paste_ended`).
 - **Safeguards.** The keep rule applies to a clip only when Android says it is not sensitive (`android.content.extra.IS_SENSITIVE`, the key of
   `ClipDescription.EXTRA_IS_SENSITIVE` since Android 13, read by `ClipboardManagerCompat.getClipSensitivity`); a sensitive clip, or one whose sensitivity
-  cannot be told (before Android 7), keeps the rule of section 85 (dots instead of text, ends on typing). No paste button is offered in a password field, an
-  incognito field or a field that asked for no personalized learning (`PasteStrip.fieldAllowed`), with or without the setting; HeliBoard's own clipboard
-  suggestion (used when the strip's paste button is off) follows the same rule.
+  cannot be told (before Android 7), keeps the rule of section 85 (dots instead of text, ends on typing). In a password field, an incognito field or a field that
+  asked for no personalized learning (`PasteStrip.fieldAllowed`) the keep rule is never used either; the ordinary offer there is exactly what it was before this
+  section (the strip's chip is not built in a password field; HeliBoard's own clipboard suggestion, used when the strip's paste button is off, is, with a sensitive or
+  password-field clip masked as stars).
 - Tests: `PasteStripKeepTest` (the keep rule, sensitivity, timeout, fields), `PasteStripTest` unchanged; defaults in `VbDefaultsTest` and `DefaultsInteractionTest`.

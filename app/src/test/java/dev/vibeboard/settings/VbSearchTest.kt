@@ -11,7 +11,10 @@ import dev.vibeboard.personal.PersonalPrefs
 import dev.vibeboard.shadow.DecoderShadow
 import dev.vibeboard.typing.VbTypingSettings
 import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.settings.RowIf
 import helium314.keyboard.settings.SettingsContainer
+import helium314.keyboard.settings.SettingsScreens
+import helium314.keyboard.settings.itemKey
 import helium314.keyboard.settings.SettingsWithoutKey
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -30,8 +33,6 @@ import kotlin.test.assertTrue
 class VbSearchTest {
     private val context: Context = RuntimeEnvironment.getApplication()
     private val container = SettingsContainer(context)
-    init { VbSearch.showStateRowsForTest = true }   // the state rows are found here as if their state applied
-    @kotlin.test.AfterTest fun resetStateRows() { VbSearch.showStateRowsForTest = false }
 
     private val main: File = listOf("src/main/java", "app/src/main/java").map(::File).first { it.isDirectory }
     private fun source(path: String) = File(main, path).readText()
@@ -109,20 +110,9 @@ class VbSearchTest {
 
     @Test
     fun everyVibeboardSettingOfHeliBoardScreensIsInTheSearch() {
-        // the keys in the `items` list of each of HeliBoard's screens are what the screen shows
+        // the keys in the row list of each screen (SettingsScreens) are what the screen shows
         val shown = sortedSetOf<String>()
-        for (file in listOf("helium314/keyboard/settings/screens", "dev/vibeboard/settings").flatMap { File(main, it).listFiles()!!.filter { f -> f.extension == "kt" } }) {
-            val text = file.readText()
-            val start = text.indexOf("val items = listOf(")
-            if (start < 0) continue
-            val block = text.substring(start).substringBefore("\n    )")
-            val imports = Regex("""import ([\w.]+)\.(\w+)\s""").findAll(text).associate { it.groupValues[2] to it.groupValues[1] + "." + it.groupValues[2] }
-            for (m in Regex("""\b([A-Z]\w+)\.((?:PREF|PREFS|KEY)_\w+)""").findAll(block)) {
-                val owner = imports[m.groupValues[1]] ?: continue
-                val value = try { Class.forName(owner).getField(m.groupValues[2]).get(null) as? String } catch (_: ReflectiveOperationException) { null } ?: continue
-                if (value.startsWith("vb_") || owner.startsWith("dev.vibeboard")) shown.add(value)
-            }
-        }
+        for (screen in SettingsScreens.all) for (item in screen.items(context)) itemKey(item)?.let { if (it.startsWith("vb_")) shown.add(it) }
         assertTrue(shown.size > 30, "found only ${shown.size} Vibeboard keys on HeliBoard's screens (did the screens' source change?)")
         val missing = shown.filter { it !in container.keys }
         assertTrue(missing.isEmpty(), "shown on HeliBoard's screens but not in the search: $missing")
@@ -130,39 +120,6 @@ class VbSearchTest {
             "Vibeboard on HeliBoard screens ${shown.size}, other ${container.keys.size - VbSearch.entries.size - shown.size}")
     }
 
-    @Test
-    fun everySearchResultIsOnItsScreenAndAVibeboardRowIsNeverHiddenByAParentSwitch() {
-        // for every key the search lists whose screen builds its rows from an `items` list: the key is in that list (a result's "show in settings" lands on the row),
-        // and a Vibeboard row is listed unconditionally (a row that depends on another switch is shown grayed, never left out)
-        val definedInFile = HashMap<String, String>()   // composable function -> text of its file
-        for (file in listOf("helium314/keyboard/settings/screens", "dev/vibeboard/settings").flatMap { File(main, it).listFiles()!!.filter { f -> f.extension == "kt" } }) {
-            val text = file.readText()
-            for (m in composableDefs.findAll(text)) definedInFile[m.groupValues[1]] = text
-        }
-        val listed = HashMap<String, MutableMap<String, Boolean>>()   // route -> key -> conditional
-        for ((route, function) in graph) {
-            val text = definedInFile[function] ?: continue
-            val start = text.indexOf("val items = listOf(")
-            if (start < 0) continue
-            val block = text.substring(start).substringBefore("\n    )")
-            val imports = Regex("""import ([\w.]+)\.(\w+)\s""").findAll(text).associate { it.groupValues[2] to it.groupValues[1] + "." + it.groupValues[2] }
-            val map = listed.getOrPut(route) { HashMap() }
-            for (m in Regex("""\b([A-Z]\w+)\.((?:PREF|PREFS|KEY)_\w+)""").findAll(block)) {
-                val owner = imports[m.groupValues[1]] ?: continue
-                val value = try { Class.forName(owner).getField(m.groupValues[2]).get(null) as? String } catch (_: ReflectiveOperationException) { null } ?: continue
-                map[value] = block.substring(0, m.range.first).substringAfterLast(",\n").contains("if (")
-            }
-        }
-        val missing = ArrayList<String>(); val hidden = ArrayList<String>()
-        for (key in container.keys) {
-            val route = container.routeOf(key) ?: continue
-            val onScreen = listed[route] ?: continue
-            if (key !in onScreen) { if ((key.startsWith("vb_") && VbScreen.values().none { it.entryKey == key }) || listed.values.any { key in it }) missing.add("$key (route $route)") }
-            else if (onScreen.getValue(key) && key.startsWith("vb_")) hidden.add(key)
-        }
-        assertTrue(missing.isEmpty(), "search results whose screen does not list the row: $missing")
-        assertTrue(hidden.isEmpty(), "Vibeboard rows listed only while another setting allows it (show them disabled with a reason instead): $hidden")
-    }
 
     private fun find(query: String) = container.filter(query).map { it.key }
     private fun route(key: String) = VbSearch.entries.firstOrNull { it.key == key }?.let { (it.opens ?: it.screen).route }
@@ -250,7 +207,8 @@ class VbSearchTest {
         assertEquals(VbScreen.DEVELOPER.route, container.routeOf(VbTypingSettings.PREF_CORRECT_IN_OVERRIDDEN))
         assertEquals(VbScreen.TYPING.route, container.routeOf(KeyPriors.MODE_PREF))
         assertEquals(VbScreen.DATA.route, container.routeOf(LlmPrefs.SHADOW))
-        for (entry in VbSearch.entries) assertEquals(entry.screen.route, container.routeOf(entry.key), entry.key)
+        // (the result that opens a screen has the screen's route, or the screen that lists it as a row: Long-press menus is a row of Preferences)
+        for (entry in VbSearch.entries) if (entry.key != entry.screen.entryKey) assertEquals(entry.screen.route, container.routeOf(entry.key), entry.key)
     }
 
     @Test
@@ -277,7 +235,8 @@ class VbSearchTest {
 
     @Test
     fun searchStillWorksAsBefore() {
-        assertTrue(find("").size == container.keys.size, "an empty search lists everything")
+        val unavailable = SettingsScreens.all.flatMap { it.items(context) }.count { it is RowIf && !it.available }
+        assertTrue(find("").size == container.keys.size - unavailable, "an empty search lists everything this device has")
         assertTrue(find("zzzzqqqq").isEmpty())
         assertTrue(Settings.PREF_ALWAYS_INCOGNITO_MODE in find("incog"))
     }

@@ -39,12 +39,18 @@ fun SecondaryLayoutScreen(
     SearchSettingsScreen(
         onClickBack = onClickBack,
         title = stringResource(R.string.settings_screen_secondary_layouts),
-        settings = LayoutType.entries.filter { it != LayoutType.MAIN }.map { Settings.PREF_LAYOUT_PREFIX + it.name }
+        settings = helium314.keyboard.settings.SettingsScreens.itemsOf(helium314.keyboard.settings.SettingsDestination.Layouts, LocalContext.current)
     )
 }
 
+/** vibeboard: the key of the setting of a layout type (the row list of the screen and the setting itself use this one function, so the two cannot differ) */
+private fun layoutKey(type: LayoutType) = Settings.PREF_LAYOUT_PREFIX + type.name
+
+/** vibeboard: the rows of this screen, in order; the search derives its results from this list */
+fun layoutItems(@Suppress("UNUSED_PARAMETER") context: Context): List<Any> = LayoutType.entries.filter { it != LayoutType.MAIN }.map { layoutKey(it) }
+
 fun createLayoutSettings(context: Context) = LayoutType.entries.filter { it != LayoutType.MAIN }.map { layoutType ->
-    Setting(context, Settings.PREF_LAYOUT_PREFIX + layoutType, layoutType.displayNameId) { setting ->
+    Setting(context, layoutKey(layoutType), layoutType.displayNameId) { setting ->
         val ctx = LocalContext.current
         val prefs = ctx.prefs()
         val b = (ctx.getActivity() as? SettingsActivity)?.prefChanged?.collectAsState()

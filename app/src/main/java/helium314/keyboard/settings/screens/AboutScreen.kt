@@ -51,21 +51,23 @@ import java.util.Locale
 fun AboutScreen(
     onClickBack: () -> Unit,
 ) {
-    val items = listOf(
-        SettingsWithoutKey.APP,
-        SettingsWithoutKey.VERSION,
-        SettingsWithoutKey.LICENSE,
-        SettingsWithoutKey.NOTICES,
-        SettingsWithoutKey.HIDDEN_FEATURES,
-        SettingsWithoutKey.GITHUB,
-        SettingsWithoutKey.SAVE_LOG,
-    )
     SearchSettingsScreen(
         onClickBack = onClickBack,
         title = stringResource(R.string.settings_screen_about),
-        settings = items
+        settings = helium314.keyboard.settings.SettingsScreens.itemsOf(helium314.keyboard.settings.SettingsDestination.About, LocalContext.current)
     )
 }
+
+/** vibeboard: the rows of this screen, in order; the screen shows this list and the settings search derives its results (and where they open) from it */
+fun aboutItems(@Suppress("UNUSED_PARAMETER") context: Context): List<Any> = listOf(
+    SettingsWithoutKey.APP,
+    SettingsWithoutKey.VERSION,
+    SettingsWithoutKey.LICENSE,
+    SettingsWithoutKey.NOTICES,
+    SettingsWithoutKey.HIDDEN_FEATURES,
+    SettingsWithoutKey.GITHUB,
+    SettingsWithoutKey.SAVE_LOG,
+)
 
 /** Shows a text file from the assets (LICENSE, NOTICE) in a scrolling dialog. */
 private fun showAsset(ctx: Context, name: String, title: Int) {

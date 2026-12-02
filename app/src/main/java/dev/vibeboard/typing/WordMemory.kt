@@ -208,28 +208,8 @@ class WordMemory {
 
     private fun isJoin(e: Entry) = e.kind == Kind.AUTOCORRECTED && e.typed.contains(' ') && !e.committed.contains(' ')
 
-    /**
-     * A corrected word re-opened from this memory (Backspace over the Space after it) and continued with a letter at its end: the user is extending
-     * what they typed ("hel", a stray Space corrected it to another word, Backspace, then "lo"), so the composer is set back to the typed string
-     * with its touches and the letter follows it; the whole word is decided at its real end (docs/engine-decoder.md, section "Stray spaces").
-     * Returns the typed string (the caller puts it into the editor) or null when this does not apply.
-     * Only a letter continues the typed string, and only after a correction that changed the length of the word (a fragment completed): a dash, an apostrophe
-     * or any other character, and a correction of the same length (a transposition or a wrong key: "teh" -> "the"), go on from the word as corrected.
-     */
-    fun continueTyped(composer: WordComposer, codePoint: Int): String? {
-        if (!Character.isLetter(codePoint)) return null
-        val e = resumedEntry ?: return null
-        if (e.typed.length == e.committed.length) return null
-        if (e.kind != Kind.AUTOCORRECTED || !composer.isResumedFromMemory || composer.isBatchMode || resumedSplitBefore != 0) return null
-        if (composer.isCursorFrontOrMiddleOfComposingWord || resumedText != composer.typedWord || composer.typedWord != e.committed) return null
-        if (e.typed == e.committed || e.typed.isEmpty() || !e.typed.all { it.isLetter() || it == '\'' }) return null
-        val cps = e.typed.codePoints().toArray()
-        composer.setComposingWord(cps, CoordinateUtils.newCoordinateArray(cps.size, Constants.NOT_A_COORDINATE, Constants.NOT_A_COORDINATE))
-        composer.inputPointers.copy(e.pointers)
-        composer.markResumedFromMemory()
-        resumedEntry = null; resumedText = null; resumedSuggestions = null
-        return e.typed
-    }
+    // (there was a continueTyped here, up to p3-dashrevert2: a corrected word re-opened by Backspace was set back to its typed string when a character was typed at its end.
+    // The owner decided that typing always goes on from the word as corrected; the typed string comes back only through the strip or the Backspace revert: docs section 139)
 
     fun splitPrefixLength(composer: WordComposer, picked: String): Int =
         resumedEntry?.takeIf { composer.isResumedFromMemory && !composer.isBatchMode && resumedText == composer.typedWord && (picked == it.typed || picked == it.committed) }?.let { resumedSplitBefore } ?: 0

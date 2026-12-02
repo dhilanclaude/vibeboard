@@ -17,6 +17,7 @@ import helium314.keyboard.latin.utils.Log
 import helium314.keyboard.latin.utils.getActivity
 import helium314.keyboard.latin.utils.prefs
 import helium314.keyboard.settings.Setting
+import helium314.keyboard.settings.rowIf
 import helium314.keyboard.settings.SearchSettingsScreen
 import helium314.keyboard.settings.SettingsActivity
 import helium314.keyboard.settings.preferences.SliderPreference
@@ -34,28 +35,30 @@ fun GestureTypingScreen(
     val b = (LocalContext.current.getActivity() as? SettingsActivity)?.prefChanged?.collectAsState()
     if ((b?.value ?: 0) < 0)
         Log.v("irrelevant", "stupid way to trigger recomposition on preference change")
-    val gestureFloatingPreviewEnabled = prefs.getBoolean(Settings.PREF_GESTURE_FLOATING_PREVIEW_TEXT, Defaults.PREF_GESTURE_FLOATING_PREVIEW_TEXT)
-    val gestureEnabled = prefs.getBoolean(Settings.PREF_GESTURE_INPUT, Defaults.PREF_GESTURE_INPUT)
-    val items = listOf(
-        Settings.PREF_GESTURE_INPUT,
-        if (gestureEnabled)
-            Settings.PREF_GESTURE_PREVIEW_TRAIL else null,
-        if (gestureEnabled)
-            Settings.PREF_GESTURE_FLOATING_PREVIEW_TEXT else null,
-        if (gestureEnabled && gestureFloatingPreviewEnabled)
-            Settings.PREF_GESTURE_FLOATING_PREVIEW_DYNAMIC else null,
-        if (gestureEnabled)
-            Settings.PREF_GESTURE_SPACE_AWARE else null,
-        if (gestureEnabled)
-            Settings.PREF_GESTURE_FAST_TYPING_COOLDOWN else null,
-        if (gestureEnabled &&
-            (prefs.getBoolean(Settings.PREF_GESTURE_PREVIEW_TRAIL, Defaults.PREF_GESTURE_PREVIEW_TRAIL) || gestureFloatingPreviewEnabled))
-            Settings.PREF_GESTURE_TRAIL_FADEOUT_DURATION else null
-        )
     SearchSettingsScreen(
         onClickBack = onClickBack,
         title = stringResource(R.string.settings_screen_gesture),
-        settings = items
+        settings = helium314.keyboard.settings.SettingsScreens.itemsOf(helium314.keyboard.settings.SettingsDestination.GestureTyping, LocalContext.current)
+    )
+}
+
+/** vibeboard: the rows of this screen, in order, every one in every state (grayed with its reason while a parent switch is off); the search derives its results from this list */
+fun gestureTypingItems(context: Context): List<Any> {
+    val prefs = context.prefs()
+    val floatingPreview = prefs.getBoolean(Settings.PREF_GESTURE_FLOATING_PREVIEW_TEXT, Defaults.PREF_GESTURE_FLOATING_PREVIEW_TEXT)
+    val gestureEnabled = prefs.getBoolean(Settings.PREF_GESTURE_INPUT, Defaults.PREF_GESTURE_INPUT)
+    val trail = prefs.getBoolean(Settings.PREF_GESTURE_PREVIEW_TRAIL, Defaults.PREF_GESTURE_PREVIEW_TRAIL)
+    val gesture = Settings.PREF_GESTURE_INPUT
+    return listOf(
+        Settings.PREF_GESTURE_INPUT,
+        rowIf(gestureEnabled, Settings.PREF_GESTURE_PREVIEW_TRAIL, gesture),
+        rowIf(gestureEnabled, Settings.PREF_GESTURE_FLOATING_PREVIEW_TEXT, gesture),
+        rowIf(gestureEnabled && floatingPreview, Settings.PREF_GESTURE_FLOATING_PREVIEW_DYNAMIC,
+            if (gestureEnabled) Settings.PREF_GESTURE_FLOATING_PREVIEW_TEXT else gesture),
+        rowIf(gestureEnabled, Settings.PREF_GESTURE_SPACE_AWARE, gesture),
+        rowIf(gestureEnabled, Settings.PREF_GESTURE_FAST_TYPING_COOLDOWN, gesture),
+        rowIf(gestureEnabled && (trail || floatingPreview), Settings.PREF_GESTURE_TRAIL_FADEOUT_DURATION,
+            if (gestureEnabled) null else gesture, reason = if (gestureEnabled) R.string.vb_needs_gesture_preview else null),
     )
 }
 

@@ -216,7 +216,6 @@ class ClipboardHistoryManager(
         // but a cache has to consider a few possible changes, so better don't implement without need
         clipboardSuggestionView = null
         if (vbPasteOn()) return null // vibeboard: the strip's paste chip (vbPasteChip) is the only paste affordance while its setting is on
-        if (!dev.vibeboard.personal.ClipRule.mayRecord(latinIME.mSettings.current, null)) return null // vibeboard: never in a password, incognito or no-learning field
 
         // get the content, or return null
         if (!latinIME.mSettings.current.mSuggestClipboardContent) return null
@@ -296,7 +295,13 @@ class ClipboardHistoryManager(
     private var vbEndedLoaded = false
     private var vbKeepNow = false // "Keep the paste suggestion until used or dismissed" applies to the clip last read (on, and Android says it is not sensitive)
 
-    fun vbKeepActive(): Boolean = vbKeepNow
+    /** the field the keyboard serves allows the long-lived offer: not a password, incognito or no-learning field (the ordinary offer is shown in every field, as before) */
+    private fun vbFieldOk(): Boolean {
+        val sv = latinIME.mSettings.current
+        return PasteStrip.fieldAllowed(sv.mInputAttributes.mIsPasswordField, sv.mIncognitoModeEnabled, sv.mInputAttributes.mNoLearning)
+    }
+
+    fun vbKeepActive(): Boolean = vbKeepNow && vbFieldOk()
 
     fun vbPasteOn(): Boolean = latinIME.prefs().getBoolean(PasteStrip.PREF, PasteStrip.DEFAULT)
 
@@ -313,7 +318,7 @@ class ClipboardHistoryManager(
         if (!vbEndedLoaded) { vbEndedLoaded = true; PasteStrip.offer.endedStamp = latinIME.prefs().getLong(PasteStrip.PREF_ENDED, 0L) }
         val clipData = try { clipboardManager.primaryClip } catch (e: Exception) { null } ?: return null
         PasteStrip.offer.sync(vbStamp(clipData))
-        vbKeepNow = PasteStrip.keeps(latinIME.prefs().getBoolean(PasteStrip.PREF_KEEP, PasteStrip.DEFAULT_KEEP), ClipboardManagerCompat.getClipSensitivity(clipData.description))
+        vbKeepNow = PasteStrip.keeps(latinIME.prefs().getBoolean(PasteStrip.PREF_KEEP, PasteStrip.DEFAULT_KEEP), ClipboardManagerCompat.getClipSensitivity(clipData.description), vbFieldOk())
         return clipData
     }
 
@@ -325,7 +330,7 @@ class ClipboardHistoryManager(
     /** a character was typed ([chipVisible]: the chip is on screen, which makes it the user's choice not to paste) */
     fun vbTyped(chipVisible: Boolean) {
         val wasLive = PasteStrip.offer.live
-        PasteStrip.offer.onTyped(chipVisible, vbKeepNow)
+        PasteStrip.offer.onTyped(chipVisible, vbKeepActive())
         if (wasLive && !PasteStrip.offer.live) { vbSaveEnded(); dev.vibeboard.collect.VbCollect.countOnly("strip.paste.typed_instead") }
     }
 
@@ -362,10 +367,9 @@ class ClipboardHistoryManager(
     fun vbPasteChip(editorInfo: EditorInfo?, blocked: Boolean, parent: ViewGroup?): View? {
         if (parent == null || blocked || !vbPasteOn()) return null
         val inputType = editorInfo?.inputType ?: InputType.TYPE_NULL
-        val sv = latinIME.mSettings.current
-        if (!PasteStrip.fieldAllowed(InputTypeUtils.isPasswordInputType(inputType) || sv.mInputAttributes.mIsPasswordField, sv.mIncognitoModeEnabled, sv.mInputAttributes.mNoLearning)) return null // never in a password, incognito or no-learning field
+        if (InputTypeUtils.isPasswordInputType(inputType)) return null
         val clipData = vbSync() ?: return null
-        val keep = vbKeepNow
+        val keep = vbKeepActive()
         val hours = latinIME.prefs().getInt(PasteStrip.PREF_KEEP_HOURS, PasteStrip.DEFAULT_KEEP_HOURS)
         if (PasteStrip.expired(keep, hours, vbStamp(clipData), System.currentTimeMillis())) {
             if (PasteStrip.offer.live) { PasteStrip.offer.onExpired(); vbSaveEnded() }
