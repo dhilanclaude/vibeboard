@@ -118,12 +118,12 @@ class KeyLookTest {
     }
 
     /** the lit regions made from the very lines of the key-shape picture of the current state (as KeyViz.runPending does) */
-    private fun litShapes(snap: KeyPriors.Snapshot): KeyViz.LitShapes {
+    private fun litShapes(snap: KeyPriors.Snapshot, radius: Float = 0f): KeyViz.LitShapes {
         val w = kb.mOccupiedWidth; val h = kb.mOccupiedHeight
         // (the picture's own self-check at places drawn from the clock may refuse one now and then: see retryRandomSelfCheck)
         val pic = dev.vibeboard.testing.retryRandomSelfCheck { KeyViz.renderFast(kb, 0, 0, HitEngine.keyHitFor(kb), snap, priorInEffect = true, priorExpected = true, w, h, shapesOnly = true) }
         assertNotNull(pic, "the key-shape picture"); assertNotNull(pic.lines, "its lines")
-        return assertNotNull(KeyViz.litShapesOf(pic.lines!!, kb, 0, 0, w, h), "the lit regions")
+        return assertNotNull(KeyViz.litShapesOf(pic.lines!!, kb, 0, 0, w, h, radius), "the lit regions")
     }
 
     @Test fun theLitRegionIsTheRegionTheLinesEnclose() {
@@ -168,6 +168,86 @@ class KeyLookTest {
         }
         assertTrue(checked > 100000); assertTrue(tested >= 12, "keys tested: $tested")
         assertTrue(moved > 0, "the test needs a key whose region is not its printed key")
+    }
+
+    private val modes = listOf(dev.vibeboard.engine.decode.TapMode.FREE to 's', dev.vibeboard.engine.decode.TapMode.BALANCED to 'e', dev.vibeboard.engine.decode.TapMode.PROTECTED to 'y')
+
+    @Test fun theLitRegionHasNoVerticalOffset() {
+        // the number row is on in this keyboard (as in the owner's layout). The top and the bottom edge of the lit shape are the top and bottom rows of the key's region,
+        // within 1 px (what the lines enclose); the former shape (made like a key background) lost the whole vertical gap at the bottom
+        var contrast = 0; var edges = 0; var near = 0
+        for ((mode, sureKey) in modes) {
+            val snap = setUp(mode, sureKey)
+            val lit = litShapes(snap)
+            val w = kb.mOccupiedWidth; val h = kb.mOccupiedHeight
+            val d = KeyDetector().also { it.setKeyboard(kb, 0f, 0f) }
+            val map = KeyViz.labels(kb, d.getTouchX(0), d.getTouchY(0), HitEngine.keyHitFor(kb), snap, w, h)
+            val ki = KeyViz.keyIndex(kb)
+            for (c in "ymesgk") {
+                val code = VbTouch.mapKey(c.code)
+                var top = Int.MAX_VALUE; var bottom = -1; var left = Int.MAX_VALUE; var right = -1
+                for (y in 0 until h) for (x in 0 until w) { val k = map.keyAt(x, y); if (k != null && VbTouch.mapKey(k.code) == code) { top = minOf(top, y); bottom = maxOf(bottom, y + 1); left = minOf(left, x); right = maxOf(right, x + 1) } }
+                if (bottom < 0 || (bottom - top) * (right - left) < 600) continue
+                val outs = lit.outlines.filter { VbTouch.mapKey(ki.keys[it.label - 1].code) == code }
+                assertTrue(outs.isNotEmpty(), "$mode $c")
+                val oTop = outs.minOf { it.top }; val oBottom = outs.maxOf { it.bottom }; val oLeft = outs.minOf { it.left }; val oRight = outs.maxOf { it.right }
+                // (the traced lines are chained at junctions up to KeyOutlines.JOIN = 3 px apart, so a corner may deviate by that much; the edges themselves by about a pixel)
+                assertTrue(Math.abs(oTop - top) <= 3.2f, "$mode $c: top edge $oTop against the region's $top")
+                assertTrue(Math.abs(oBottom - bottom) <= 3.2f, "$mode $c: bottom edge $oBottom against the region's $bottom")
+                edges += 2; if (Math.abs(oTop - top) <= 1.5f) near++; if (Math.abs(oBottom - bottom) <= 1.5f) near++
+                // (the sides: a sliver of the region a few px wide at a corner may be thinner than the thinning of the lines)
+                assertTrue(Math.abs(oLeft - left) <= 4f && Math.abs(oRight - right) <= 4f, "$mode $c: sides $oLeft..$oRight against $left..$right")
+                // the former shape of KeyBorders.build (eroded by the gap): its bottom edge sits a vertical gap above the region's
+                if (mode == dev.vibeboard.engine.decode.TapMode.FREE) {
+                    val old = KeyBorders.build(kb, ki, HitEngine.keyHitFor(kb), snap, w, h, 0, 0, false, KeyBorders.Look(null, null, 2f, 12f, 0f, 0, 0, 0f, 0, 0))
+                    val oldOuts = old?.outlines?.filter { VbTouch.mapKey(ki.keys[it.label - 1].code) == code }.orEmpty()
+                    val gapV = ki.keys.first { VbTouch.mapKey(it.code) == code }.verticalGap
+                    if (oldOuts.isNotEmpty() && gapV > 0) {
+                        val oldBottom = oldOuts.maxOf { it.bottom }
+                        assertTrue(oBottom - oldBottom >= gapV * 0.6f, "$c: the old shape's bottom was only ${oBottom - oldBottom} px above the region's (vertical gap $gapV)")
+                        println("KEYLOOK old shape of $c: bottom ${oBottom - oldBottom} px above the region's, top ${oldOuts.minOf { it.top } - oTop} px below it (vertical gap $gapV)")
+                        contrast++
+                    }
+                }
+            }
+        }
+        println("KEYLOOK vertical edges within 1.5 px: $near of $edges")
+        assertTrue(near >= edges * 0.8, "edges within 1.5 px: $near of $edges")
+        assertTrue(contrast >= 1, "keys compared with the former shape: $contrast")
+    }
+
+    @Test fun theRoundedRegionStaysInsideTheRegionAndKeepsItsArea() {
+        var rounder = 0
+        for ((mode, sureKey) in modes) {
+            val snap = setUp(mode, sureKey)
+            val flat = litShapes(snap, 0f); val round = litShapes(snap, 14f)
+            val w = kb.mOccupiedWidth; val h = kb.mOccupiedHeight
+            val d = KeyDetector().also { it.setKeyboard(kb, 0f, 0f) }
+            val map = KeyViz.labels(kb, d.getTouchX(0), d.getTouchY(0), HitEngine.keyHitFor(kb), snap, w, h)
+            val ki = KeyViz.keyIndex(kb)
+            for (c in "ymesgkp") {
+                val code = VbTouch.mapKey(c.code)
+                val fo = flat.outlines.filter { VbTouch.mapKey(ki.keys[it.label - 1].code) == code }
+                val ro = round.outlines.filter { VbTouch.mapKey(ki.keys[it.label - 1].code) == code }
+                if (fo.isEmpty()) continue
+                assertTrue(ro.isNotEmpty(), "$mode $c: a rounded shape")
+                fun inRegion(x: Int, y: Int): Boolean { val k = map.keyAt(x, y); return k != null && VbTouch.mapKey(k.code) == code }
+                var outside = 0; var areaFlat = 0; var areaRound = 0
+                for (y in 1 until h - 1) for (x in 1 until w - 1) {
+                    if (fo.count { it.contains(x + 0.5f, y + 0.5f) } % 2 == 1) areaFlat++
+                    if (ro.count { it.contains(x + 0.5f, y + 0.5f) } % 2 == 1) {
+                        areaRound++
+                        var near = false
+                        for (dy in -1..1) for (dx in -1..1) if (inRegion(x + dx, y + dy)) near = true
+                        if (!inRegion(x, y) && !near) outside++
+                    }
+                }
+                assertTrue(outside <= areaRound * 0.01, "$mode $c: $outside rounded pixels lie outside the region")
+                assertTrue(areaRound >= areaFlat * 0.9, "$mode $c: the rounding took too much: $areaRound of $areaFlat px")
+                if (areaRound < areaFlat * 0.995) rounder++
+            }
+        }
+        assertTrue(rounder >= 6, "keys whose corners were really rounded: $rounder")
     }
 
     @Test fun neitherTheLitKeyNorItsRegionsChangeADecision() {
