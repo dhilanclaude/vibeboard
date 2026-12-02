@@ -141,10 +141,13 @@ class PasteStripKeepTest {
         assertFalse(PasteStrip.fieldAllowed(password = false, incognito = false, noLearning = true))
     }
 
+    @Test fun anOrdinaryClipIsShownInAnIncognitoOrNoLearningFieldAsBefore() {
+        assertTrue(PasteStrip.show(inputs(private = true)), "ordinary clip copied just now, private field: the chip is shown as before dev39")
+    }
+
     @Test fun theRuleHidesTheChipInAPrivateFieldAndWhenExpired() {
         assertTrue(PasteStrip.show(inputs()))
         assertFalse(PasteStrip.show(inputs(password = true)))
-        assertFalse(PasteStrip.show(inputs(private = true)))
         assertFalse(PasteStrip.show(inputs(expired = true)))
         assertFalse(PasteStrip.show(inputs(visible = false)))
     }
