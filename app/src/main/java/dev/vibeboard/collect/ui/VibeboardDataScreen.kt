@@ -191,6 +191,7 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Preference(name = stringResource(R.string.vb_learned_list_title), description = stringResource(R.string.vb_learned_list_summary), onClick = { showLearned = true })
+                Preference(name = stringResource(R.string.vb_stats_row), description = stringResource(R.string.vb_stats_summary), onClick = { helium314.keyboard.settings.SettingsDestination.navigateTo(helium314.keyboard.settings.SettingsDestination.YourTyping) })
                 SwitchPreference(stringResource(R.string.vb_learned_weights), key = dev.vibeboard.collect.VbLearner.PREF, default = dev.vibeboard.collect.VbLearner.DEFAULT,
                     description = stringResource(R.string.vb_learned_weights_summary)) { on -> dev.vibeboard.collect.VbLearner.live = on }
                 Text(
