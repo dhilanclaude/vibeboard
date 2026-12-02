@@ -109,7 +109,7 @@ private fun WeekChart(title: String, weeks: List<TypingStats.Week>, value: (Typi
         Text(unit, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(4.dp))
         // the chart is a picture of the list below it, which a screen reader reads instead
-        Canvas(Modifier.fillMaxWidth().height(88.dp).clearAndSetSemantics { }) {
+        if (values.any { it != null }) Canvas(Modifier.fillMaxWidth().height(88.dp).clearAndSetSemantics { }) {
             val n = values.size.coerceAtLeast(1)
             val slot = size.width / n
             val barW = slot * 0.6f
