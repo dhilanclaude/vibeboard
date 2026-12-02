@@ -78,10 +78,10 @@ distance 75 percent of a key. A value you set yourself is kept in every case.
   comma and period taps, about 28 fewer wrong ones with a loosely aimed mark and 6 fewer with a tightly aimed one, with no change for letters, the
   space bar or digits. Off: the rule of the build before.
 - **"Which function keys" under "Key targets over function keys": a narrow choice.** New option (Settings > Typing accuracy, grayed while the switch above it is off; default "All (as before)", so nothing changes unless you choose it). "Only ?123, Enter and emoji" lets a tap near the edge of those three keys go to the letter, space bar, comma or period beside them, and leaves Shift, Backspace and the language key their whole keys. Builds on the "Key targets over function keys" option from pull request #5 by dmanam.
-- **Typing after Backspace over an autocorrected word goes on from the corrected word.** Fix. "teh" became "the ", Backspace removed the Space, and a dash
-  (or an apostrophe or a letter) gave "teh-" instead of "the-": the word you had typed came back. Now typing always continues from the corrected word
-  ("the-", "thes", "hellos" after "helo" became "hello"). The word as typed is still one tap away in the suggestion strip, and with "Backspace reverts
-  autocorrect" on, Backspace still restores it first, as before.
+- **With "Backspace reverts autocorrect" off, typing after Backspace goes on from the corrected word.** Fix. Backspace then only removes the Space: "teh" became "the ",
+  Backspace, and a dash (or an apostrophe or a letter) gave "teh-" instead of "the-" ("the-", "thes", "hellos" after "helo" became "hello" now). With the setting on, which is
+  the default, Backspace right after an autocorrection undoes it ("wrold" became "world", Backspace gives "wrold") and what you type next continues from the typed word.
+  Tapping the typed word in the suggestion strip still restores it.
 - **Posture shares on the data screen: one thumb with the side not known is shown as that.** Fix. Taps typed with one thumb whose side the keyboard could not
   tell (a phone that sends no touch ellipse, or before the side is learned) were counted and shown as "right". They are now a share of their own,
   "one thumb, side unknown", in the Detected line and in the export (a new counter, numbers only). Which keys are hit, and what the keyboard
