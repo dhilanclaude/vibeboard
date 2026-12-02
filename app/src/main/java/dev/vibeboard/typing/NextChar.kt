@@ -51,8 +51,8 @@ object NextChar {
      * space or the automatic space between two words): that space only moves behind the mark, so the start of the next word does not
      * block it ("foo |bar" + "," gives "foo, bar").
      */
-    @JvmStatic @JvmOverloads fun blocksSpace(cls: String, movedSpace: Boolean = false) =
-        cls == SPACE || cls == MARK || (cls == WORD && !movedSpace)
+    @JvmStatic @JvmOverloads fun blocksSpace(cls: String, movedSpace: Boolean = false, mark: Boolean = false) =
+        cls == SPACE || cls == MARK || (cls == WORD && !movedSpace && !mark)
 
     /**
      * What the editor trace records about the decision: the class, and the code point only for spaces, line breaks and invisible

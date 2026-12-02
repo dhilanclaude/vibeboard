@@ -13,6 +13,10 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased
 
+- **A comma or period in the middle of text gets its space at once.** Fix. At the end of a message the space after . , ; : ! ? came right away, but with a letter or digit
+  right after the cursor it came only when the next character was typed. Now it is the same: "word," typed before "there" gives "word, there" at once. Still no space when
+  a space, a closing bracket or quote or another mark follows, in URL, email, password and number fields, and with the autospace setting off.
+
 - **Wait for the model (a slider) and a wait that is never skipped** (Settings > Language model). Pressing Space waits for the model's answer when it has not arrived yet, up to
   the slider's number of milliseconds (0 to 150 in steps of 10, default 60; 0 never waits; grayed until a model is imported). Before, the wait was a hidden 40 ms that the keyboard
   often cut short or skipped, so the model's judgment missed the word more often than needed; now the wait is always the whole budget and ends the moment the answer arrives,
