@@ -171,6 +171,11 @@ object TestState {
             f.isAccessible = true
             f.set(null, null)
         } catch (e: Throwable) { if (reported++ < 5) println("TESTSTATE: preferences not dropped: $e") }
+        try {   // and the framework's own cache of the preference files already opened (a start-up job of the earlier application that still runs would get the old values from it)
+            val f = Class.forName("android.app.ContextImpl", true, loader).getDeclaredField("sSharedPrefsCache")
+            f.isAccessible = true
+            (f.get(null) as? MutableMap<*, *>)?.clear()
+        } catch (_: Throwable) {}
     }
 
     @Synchronized fun resetAll() {

@@ -63,9 +63,7 @@ class SettingsJumpTest {
     }
 
     /** a fresh navigation host (starting at the main screen), then the jump of a search result; true when a row took the request and lit up (always true when [title] is null) */
-    private fun jump(route: String, title: String?): Boolean = jumpOnce(route, title) || jumpOnce(route, title)   // a jump that did not land on a busy machine lands the second time; a row that cannot be jumped to fails both
-
-    private fun jumpOnce(route: String, title: String?): Boolean {
+    private fun jump(route: String, title: String?): Boolean {
         lit.clear()
         generation++
         rule.waitForIdle()
@@ -73,15 +71,8 @@ class SettingsJumpTest {
         SettingsDestination.navigateTo(route, title)
         // (wall-clock limits are generous: the gate runs this next to a whole test suite)
         return try {
-            val limit = dev.vibeboard.testing.LoadScale.bound(8_000L)   // 8 s on a quiet machine, scaled by the calibration loop of this moment (a wait that succeeds costs nothing more)
-            if (title == null) {
-                rule.waitUntil(timeoutMillis = limit) { texts() != main }; rule.waitForIdle()   // the screen is open ...
-                // ... and drawn: a screen can fill in after it opened (a list read on another thread, a title composed in a second pass), so it counts as drawn when what it
-                // shows has not changed over a few idle waits in a row (a read at the first moment of a busy machine called a screen "wrong" that was only half drawn)
-                var shown = texts(); var steady = 0; var tries = 0
-                while (steady < 3 && tries++ < 40) { Thread.sleep(25); rule.waitForIdle(); val now = texts(); if (now == shown) steady++ else { shown = now; steady = 0 } }
-            }
-            else rule.waitUntil(timeoutMillis = limit) { title in lit }
+            if (title == null) { rule.waitUntil(timeoutMillis = 8000) { texts() != main }; rule.waitForIdle() } // the screen is open and drawn
+            else rule.waitUntil(timeoutMillis = 8000) { title in lit }
             true
         } catch (_: Throwable) { false }
     }
