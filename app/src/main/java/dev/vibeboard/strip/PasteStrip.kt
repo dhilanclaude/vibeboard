@@ -19,7 +19,7 @@ package dev.vibeboard.strip
  *
  * "Keep the paste suggestion until used or dismissed" (`vb_strip_paste_keep`, off by default): typing no longer ends or hides the offer; it ends only when the clip
  * is pasted, dismissed (the close button of the wide chip, a swipe or a long press), replaced by a newer copy, or older than the chosen timeout
- * (`vb_strip_paste_keep_hours`, 0 = none). It never applies to a clip that Android marks as sensitive, nor to a clip whose sensitivity cannot be known (before
+ * (`vb_strip_paste_keep_minutes`, 2 to 60, 15 by default). It never applies to a clip that Android marks as sensitive, nor to a clip whose sensitivity cannot be known (before
  * Android 7), nor in a password, incognito or no-learning field: those keep the rule above.
  */
 object PasteStrip {
@@ -30,12 +30,14 @@ object PasteStrip {
     const val PREF_KEEP = "vb_strip_paste_keep"
     const val DEFAULT_KEEP = false
 
-    /** the optional timeout of the kept suggestion, in hours; 0 = until used or dismissed */
-    const val PREF_KEEP_HOURS = "vb_strip_paste_keep_hours"
-    const val DEFAULT_KEEP_HOURS = 0
+    /** how long a kept suggestion is offered when the keyboard opens, in minutes (a slider in steps of one minute, 2 to 60) */
+    const val PREF_KEEP_MINUTES = "vb_strip_paste_keep_minutes"
+    const val DEFAULT_KEEP_MINUTES = 15
+    const val MIN_KEEP_MINUTES = 2
+    const val MAX_KEEP_MINUTES = 60
 
-    /** the choices of [PREF_KEEP_HOURS]: no timeout, 1 hour, 6 hours, 1 day, 1 week */
-    val KEEP_HOURS_CHOICES: List<Int> = listOf(0, 1, 6, 24, 168)
+    /** a stored value brought into the range (a missing or odd one gives the default's neighbor in range) */
+    fun keepMinutes(stored: Int): Int = stored.coerceIn(MIN_KEEP_MINUTES, MAX_KEEP_MINUTES)
 
     /** a clip time stamp below this (a missing one, 1) is not a time: a clip with such a stamp never times out */
     private const val MIN_REAL_STAMP = 1_000_000_000_000L
@@ -70,9 +72,19 @@ object PasteStrip {
         else -> Place.WHOLE_BAR
     }
 
-    /** a kept clip older than [hours] (0 = never) at [nowMillis], for a clip copied at [stampMillis] */
-    fun expired(keeping: Boolean, hours: Int, stampMillis: Long, nowMillis: Long): Boolean =
-        keeping && hours > 0 && stampMillis >= MIN_REAL_STAMP && nowMillis - stampMillis > hours * 3_600_000L
+    /** a kept clip older than [minutes] at [nowMillis], for a clip copied at [stampMillis] */
+    fun expired(keeping: Boolean, minutes: Int, stampMillis: Long, nowMillis: Long): Boolean =
+        keeping && stampMillis >= MIN_REAL_STAMP && nowMillis - stampMillis > keepMinutes(minutes) * 60_000L
+
+    /**
+     * The keyboard OPENS (not a restart of the field it is already showing in): a kept offer whose time has run out ends now, so it is not shown this time or later.
+     * The timeout is never looked at while the chip is on screen: a suggestion showing when the time runs out stays until the keyboard closes. True: the offer ended.
+     */
+    fun onOpen(offer: PasteOffer, keeping: Boolean, minutes: Int, stampMillis: Long, nowMillis: Long, restarting: Boolean): Boolean {
+        if (restarting || !offer.live || !expired(keeping, minutes, stampMillis, nowMillis)) return false
+        offer.onExpired()
+        return true
+    }
 
     /** whether the long-lived offer (keep) may be used in this field: not in a password, incognito or no-learning field. The ordinary offer is not limited by this. */
     fun fieldAllowed(password: Boolean, incognito: Boolean, noLearning: Boolean): Boolean = !password && !incognito && !noLearning
@@ -92,11 +104,10 @@ object PasteStrip {
         val clipIsNumber: Boolean,
         val composing: Boolean,
         val hasSelection: Boolean,
-        val expired: Boolean = false,
     )
 
     fun show(i: Inputs): Boolean {
-        if (!i.on || i.passwordField || i.expired || !i.offerVisible || i.composing || i.hasSelection) return false
+        if (!i.on || i.passwordField || !i.offerVisible || i.composing || i.hasSelection) return false
         return if (i.clipHasText) !i.clipTextBlank && !(i.numberField && !i.clipIsNumber)
         else i.clipHasImage && !i.numberField
     }
