@@ -848,6 +848,21 @@ The finished text is checked once more against the same rules (`ShareExport.veri
   **Counter names** pass only if they match `ShareAllowlist` (fixed identifiers of the code; `#` in a name is a number); left out on purpose: the counters of what kinds of things were typed (handles, sigils, addresses), of the fields typed in (`words_skipped.*`) and of the personal store (`personal.*`).
   Left out: `sample`, `sample_space` (per-tap rows with the previous key, which would spell letter pairs), `swipe_log`, `bksp_log`, `calibration`, `posture`, `posture_model`, `swipe_fit`.
 * `timing`: `stages` (count, sum, bins) of the stopwatches named in `ShareAllowlist`, and the two bin constants; no ring of timed events.
+* Health counters (`dev.vibeboard.collect.HealthLog`; in the normal export and, by name on `ShareAllowlist`, in the share file; shown with the rest in "View the file" before sharing): how often the keyboard itself failed, **numbers only** (no message, no stack text, no device data, nothing from a field; they come from the process, the system's exit record, the model's load marker and the memory rule, never from typed text, so private fields cannot enter). Counted per week like every counter, only while the collection switch is on; "Erase collected data" erases them. New counter names, so no schema bump. The app keeps a private file (`vb_health_pending`, one name per line, no other content) and a mark (`vb_health_mark`, the time of the newest exit record seen) in the app's private no-backup folder; both only wait for the next start.
+
+  | counter | what increments it | notes |
+  |---|---|---|
+  | `health.cold_start` | the keyboard's process started (once per process, when the service is created) | |
+  | `health.crash_java` | an uncaught Java exception ended the process; counted at the next start | all Android versions |
+  | `health.crash_native` | the system's exit record of an earlier process says native crash | Android 11 and later; none before |
+  | `health.oom` | an uncaught OutOfMemoryError (also in `crash_java`), or the exit record says the system killed the process for low memory | the record needs Android 11 and later |
+  | `health.anr` | the exit record says "application not responding" | Android 11 and later |
+  | `health.load_unfinished` | a start found the model's load marker left behind: the process died inside a model load (kill, native crash, out of memory) | per start that finds it |
+  | `health.load_refused` | the load guard gave up on the model: two unfinished loads and the one automatic retry did not return either | until the user retries |
+  | `health.load_backoff` | a start had to wait before loading the model because the last load did not finish | |
+  | `health.load_no_memory` | the memory rule refused a load (not enough free memory) | once per episode, not at every retry |
+
+  Records from before the counters existed are not counted (the first start only sets the mark). With the switch off nothing is counted and nothing waits in the file.
 * `settings`: the entries of the settings block whose values are switches (0 or 1), numbers up to 1,000,000 in size (a time stamp or an id is larger and stays out) and choices that are in `SettingsBlock.CHOICES`; `omitted` (the keys of text settings) and `unlisted` are not shared.
 * Left out entirely: `tuning` (the word-shape logs), `battery`.
 

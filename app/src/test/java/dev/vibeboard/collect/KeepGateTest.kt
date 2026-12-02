@@ -79,6 +79,7 @@ class KeepGateTest {
         "collect/CorrLogStore.kt" to "gate:collect/CorrLogStore.kt",                  // the correction log
         "collect/SecureStore.kt" to "exception: the encrypted container, writes what its gated owner holds",
         "collect/BackupTransport.kt" to "exception: copies of stores that are already kept",
+        "collect/HealthLog.kt" to "exception: health counters: a private file of fixed counter names (nine, no text, no field, no device data) left by the crash handler and read at the next start, then counted through Collector.countHealth (collection switch only; dropped when it is off)",
         "collect/AtomicFiles.kt" to "exception: a helper that replaces a small file whole; what it writes is handed over by callers that are gated (the correction log counters) or are user actions (the blacklist)",
         "collect/ui/BackupControls.kt" to "exception: settings screen",
         "collect/ui/VibeboardDataScreen.kt" to "exception: settings screen (a preference switch of the editor trace, set after its confirmation dialog)",
