@@ -5758,3 +5758,6 @@ Builds on section 85 (the paste button in the suggestion strip).
   in the shape that chose it (printed rectangle under "printed", the context-free region under "learned", the live region under "moving"). The key whose menu opened stays lit while the finger is in the menu
   (`Key.vbSetMenuLit`) and goes out when the menu is dismissed or the finger lifts.
 - Tests: `VbSpaceSwipeStepTest`, `KeyLookTest`, `KeyLookLongPressTest` (tap key != menu key: the highlight switches at the long press), `DefaultGenerationsTest`, `VbDefaultsTest`, `DefaultsInteractionTest`.
+- Swipe start distance default (defaults generation 8, a correction; owner's request the same day): `vb_swipe_start_distance` is 75 percent of a key instead of 50 (`OLD_SWIPE_START_DISTANCE`); installs that
+  never set the slider follow it, a stored value is kept. `GestureGuard.START_KEY_WIDTHS` (0.5) stays the guard's own reference for the rest limit; the setting's default is what `PointerTracker` passes.
+  Test: `VbSpaceSwipeStepTest.theSwipeStartDistanceDefaultIs75AsACorrection`, `GestureGuardStartDistanceTest`.

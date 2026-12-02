@@ -13,6 +13,8 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased
 
+- **Swipe start distance now starts at 75 percent of a key** (Settings > Swipe typing; it was 50). A finger that rolls a little while it presses a key is less often taken for the start of a
+  swipe. Installs that never moved the slider follow the new default (a value you set is kept; set 50 for the old behavior).
 - **Space bar swipe distance (a slider) and a faster cursor swipe by default** (Settings > Advanced, under "Space bar swipe sensitivity"). How far a horizontal slide on the
   space bar goes per cursor step: 2 to 20 dp in steps of 0.5 dp. It was a fixed 10 dp; the default is now 4.5 dp, about 2.2 times as sensitive, and installs that never set
   the slider follow it (a value you set is kept; set 10 dp for the old feel). Only the Move cursor action uses it: the language switch swipe keeps its own distance setting.
