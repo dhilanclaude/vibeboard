@@ -143,7 +143,7 @@ private fun TypingStatsBody(r: TypingStats.Result) {
 
     PreferenceCategory(stringResource(R.string.vb_stats_cat_keys))
     if (r.missed.isEmpty()) {
-        StatRow(stringResource(R.string.vb_stats_keys_title), null, stringResource(R.string.vb_stats_keys_basis, TypingStats.MIN_KEY_TAPS.toInt(), r.keysWithEnoughTaps))
+        StatRow(stringResource(R.string.vb_stats_keys_title), if (r.keysWithEnoughTaps > 0) stringResource(R.string.vb_stats_keys_none) else null,stringResource(R.string.vb_stats_keys_basis, TypingStats.MIN_KEY_TAPS.toInt(), r.keysWithEnoughTaps))
     } else {
         for (k in r.missed)
             StatRow(stringResource(R.string.vb_stats_key_row, TypingStats.keyLabel(k.code)),

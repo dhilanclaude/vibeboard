@@ -1799,6 +1799,7 @@ New dictionary:
     <string name="vb_stats_cat_keys">Keys you miss most</string>
     <string name="vb_stats_keys_title">Missed keys</string>
     <string name="vb_stats_keys_basis">A key is listed after %1$d taps. Keys with that many taps so far: %2$d</string>
+    <string name="vb_stats_keys_none">No missed keys recorded so far</string>
     <string name="vb_stats_key_row">Key %1$s</string>
     <string name="vb_stats_key_value">%1$s misses per 1,000 taps, mostly %2$s instead (%3$d%%)</string>
     <string name="vb_stats_key_basis">%1$s taps aimed at this key, %2$s landed elsewhere</string>
