@@ -18,6 +18,16 @@ object LoadScale {
     /** the median time of one [kernel] run on an idle build machine (c3d, one test JVM running); a faster machine measures its own best run instead */
     private const val IDLE_NS = 2_900_000.0
 
+    /** a machine more than this many times slower than idle is not judged by a factor any more (the bound stays finite and a 20-fold slower code still fails on a machine 10 times slower) */
+    private const val MAX_FACTOR = 20.0
+
+    /**
+     * the real monotonic clock: Robolectric replaces System.nanoTime() in the calls made from the code it instruments (this file included) by a virtual clock that stands
+     * still under a paused looper, so the clock is read by reflection, which is not rewritten
+     */
+    private val nano = System::class.java.getMethod("nanoTime")
+    private fun realNanoTime(): Long = nano.invoke(null) as Long
+
     @Volatile private var best = Double.MAX_VALUE
     @Volatile private var sink = 0L
     @Volatile private var last = 0.0
@@ -37,13 +47,14 @@ object LoadScale {
         var s = 0L
         if (best == Double.MAX_VALUE) repeat(3) { s += kernel() }          // warm-up of the JIT, once per JVM
         val t = DoubleArray(5)
-        for (k in t.indices) { val t0 = System.nanoTime(); s += kernel(); t[k] = (System.nanoTime() - t0).toDouble() }
+        for (k in t.indices) { val t0 = realNanoTime(); s += kernel(); t[k] = (realNanoTime() - t0).toDouble() }
         sink = s
         t.sort()
-        if (t[0] < best) best = t[0]
+        if (t[0] > 0.0 && t[0] < best) best = t[0]
         last = t[2]
         val ref = minOf(IDLE_NS, best)
-        return maxOf(1.0, t[2] / ref)
+        val f = t[2] / ref
+        return if (f.isNaN() || f < 1.0) 1.0 else minOf(f, MAX_FACTOR)
     }
 
     class Span internal constructor(private val before: Double) {
