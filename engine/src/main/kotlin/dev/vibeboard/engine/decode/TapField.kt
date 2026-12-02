@@ -200,8 +200,12 @@ class TapFieldParams(
          * The base shares of the space bar, the comma and the period ([TapFieldParams.groupLead]): the share of each key among the keys typed at that kind of position in public typed text (1,500
          * sentences; docs section "The base-rate rule"). At a word start the corpus has none of them after a letter-less state, so the shares are the prior's own floors there.
          */
-        const val BASE_START_SPACE = 0.02; const val BASE_START_COMMA = 0.00959; const val BASE_START_PERIOD = 0.00959
-        const val BASE_INSIDE_SPACE = 0.19694; const val BASE_INSIDE_COMMA = 0.00972; const val BASE_INSIDE_PERIOD = 0.01722
+        const val BASE_START_SPACE = 0.02
+        const val BASE_START_COMMA = 0.00959
+        const val BASE_START_PERIOD = 0.00959
+        const val BASE_INSIDE_SPACE = 0.19694
+        const val BASE_INSIDE_COMMA = 0.00972
+        const val BASE_INSIDE_PERIOD = 0.01722
         /** [TapFieldParams.restLimits] of Free */
         const val FREE_REST_LIMITS = true
         /** where Balanced's smooth core reaches the full (capped) context term: u = 0.6 (0.3 key widths from the center along an axis) */
