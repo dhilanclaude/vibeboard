@@ -53,10 +53,16 @@ object TestState {
     )
 
     /**
-     * the keyboards built so far are cached by layout alone and a test's settings are not a reason for the app to drop them (a new application per test starts with
-     * empty preferences, but this cache is static): the next test would get a keyboard built under the earlier test's settings. Called before every test.
+     * the keyboards and the layouts built so far are cached by name (and some settings) and a test's settings are not a reason for the app to drop them (a new application
+     * per test starts with empty preferences, but these caches are static): the next test would get a keyboard built under the earlier test's settings (the number keys'
+     * menus built under "super" showed up in the next class). Cleared before every test: owner class -> its function.
      */
-    private const val KEYBOARD_CACHE_OWNER = "helium314.keyboard.keyboard.KeyboardLayoutSet"
+    private val KEYBOARD_CACHES = listOf(
+        "helium314.keyboard.keyboard.KeyboardLayoutSet" to "onKeyboardThemeChanged",
+        "helium314.keyboard.keyboard.internal.keyboard_parser.LayoutParser" to "clearCache",
+        "helium314.keyboard.keyboard.internal.keyboard_parser.LocaleKeyboardInfos" to "clearCache",
+        "helium314.keyboard.latin.utils.SubtypeLocaleUtils" to "clearSubtypeDisplayNameCache",
+    )
 
     /** singleton -> zero-argument functions that put its state back, in the order they run (besides "resetForTest", which is always called when it exists) */
     private val EXTRA_RESETS = mapOf(
@@ -120,6 +126,20 @@ object TestState {
     private val mode = System.getenv("VB_TESTSTATE_MODE") ?: "all"
     private val skip = (System.getenv("VB_TESTSTATE_SKIP") ?: "").split(",").filter { it.isNotEmpty() }
 
+    /**
+     * the preferences: the app keeps the SharedPreferences object of the first application it saw in a static (DeviceProtectedUtils.prefs) and hands it to every later one, so
+     * everything one test wrote (`vb_number_keys = super`, a setting switched off, the first start's defaults) was still there for every later test of the same Robolectric
+     * sandbox, whatever it cleaned up or not. The static is dropped before every test: the next application reads its own, empty preferences, like the first start of a
+     * fresh install (what the first test of a fresh JVM sees).
+     */
+    private fun forgetPreferences() {
+        try {
+            val f = Class.forName("helium314.keyboard.latin.utils.DeviceProtectedUtils", true, loader).getDeclaredField("prefs")
+            f.isAccessible = true
+            f.set(null, null)
+        } catch (e: Throwable) { if (reported++ < 5) println("TESTSTATE: preferences not dropped: $e") }
+    }
+
     @Synchronized fun resetAll() {
         if (mode == "off") return
         if (knobs == null) take()
@@ -128,7 +148,8 @@ object TestState {
             for (n in EXTRA_RESETS[c.name].orEmpty()) call(c, n)
             call(c, "resetForTest")
         }
-        if (mode != "knobs" && "KeyboardLayoutSet" !in skip) try { call(Class.forName(KEYBOARD_CACHE_OWNER, true, loader), "onKeyboardThemeChanged") } catch (_: Throwable) {}
+        if (mode != "knobs" && "KeyboardLayoutSet" !in skip) for ((owner, fn) in KEYBOARD_CACHES) try { call(Class.forName(owner, true, loader), fn) } catch (_: Throwable) {}
+        if (mode != "knobs") forgetPreferences()
         if (mode != "resets") for (k in knobs!!) {
             if (k.field.declaringClass.simpleName in skip) continue
             try {
