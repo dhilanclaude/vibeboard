@@ -19,6 +19,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -42,8 +48,17 @@ import java.util.Locale
  */
 @Composable
 fun TypingStatsScreen(onClickBack: () -> Unit) {
-    val result by produceState<TypingStats.Result?>(null) {
-        value = withContext(Dispatchers.Default) { VbCollect.data()?.stats?.let { TypingStats.compute(it) } }
+    val ctx = LocalContext.current
+    remember { VbCollect.init(ctx) } // the settings can be opened before the keyboard has ever been shown
+    val owner = LocalLifecycleOwner.current
+    // read again every few seconds while the screen is shown (a few milliseconds each, on a background thread), so that a store still loading appears when it is ready
+    val result by produceState<TypingStats.Result?>(null, owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                value = withContext(Dispatchers.Default) { VbCollect.data()?.stats?.let { TypingStats.compute(it) } }
+                delay(3000L)
+            }
+        }
     }
     SearchSettingsScreen(onClickBack = onClickBack, title = stringResource(R.string.vb_stats_title), settings = emptyList()) {
         Scaffold(contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)) { innerPadding ->
