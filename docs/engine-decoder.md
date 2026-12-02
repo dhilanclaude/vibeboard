@@ -5737,3 +5737,24 @@ Builds on section 85 (the paste button in the suggestion strip).
   section (the strip's chip is not built in a password field; HeliBoard's own clipboard suggestion, used when the strip's paste button is off, is, with a sensitive or
   password-field clip masked as stars).
 - Tests: `PasteStripKeepTest` (the keep rule, sensitivity, timeout, fields), `PasteStripTest` unchanged; defaults in `VbDefaultsTest` and `DefaultsInteractionTest`.
+
+## 143. Space bar swipe distance, the space bar's background and lit keys (branch p3-keylook; settings `vb_space_swipe_step`, `vb_space_bar_background`, `vb_light_up_pressed`, `vb_light_up_shape`; defaults generation 7 (a correction); no rule version change, export schema unchanged)
+
+- Swipe distance: the horizontal cursor swipe on the space bar moved one step per 10 dp (HeliBoard's fixed `sPointerStep`). `vb_space_swipe_step` (an int, tenths of a dp, slider 2 to 20 dp in steps of
+  0.5 dp, Advanced) replaces it for the Move cursor action; the default is 4.5 dp, about 2.2 times as sensitive (100 / 45 = 2.22). Generation 7 holds the old value (100) and the new (45) as a
+  correction: installs that never set the slider follow it, a stored value is kept. The language switch swipe has its own setting (`language_swipe_distance`) and, like the numpad and d-pad actions,
+  keeps the 10 dp step (`PointerTracker.vbHorizontalStep`); the vertical line swipe and the delete swipe keep their own steps; the start rule of the swipe (`VbSpaceSwipe.horizontalStarts`) and the counter
+  `space_slide_typed_space` use the horizontal step in force.
+- Space bar background: no toggle existed (HeliBoard has the space bar text, and a custom color theme may make the space bar background color transparent, which also needs a custom theme and does not remove
+  the bar's border). `vb_space_bar_background` (Appearance, on = as before): off draws no background or border for the key with the space bar background type, in every theme, with and without key borders
+  (the key shapes of `KeyBorders` never own it); its label, hints and arrows are drawn as always.
+- Lit keys: `vb_light_up_pressed` (Appearance, off) draws a translucent highlight (the key text color at 40 percent, `KeyLook`) over a key a finger holds (`Key.vbHeld`, set by `PointerTracker` for the key it
+  types: the keyboard's own decision, per finger, so two fingers light two keys). It draws only: no decision function, no statistic is read or changed (`KeyLookTest`). `vb_light_up_shape`: "region"
+  (default) lights the key's current decision region, the shape the key borders draw for moving keys (`KeyBorders.build` with a plain look; made beside the picture of the key shapes while the setting asks
+  for it, `KeyViz.litRegions`, and not at all in a field where the key-target machinery is off); keys that have no region (function keys, the space bar), a picture not ready, or key targets off fall back to
+  the printed rounded rectangle; "printed" lights the printed rectangle. The space bar is not lit while its background is hidden.
+- Long presses: a long press takes its menu from the tap's key, or from the key chosen by "Long-press symbols use" (`SymbolPos`: moving = the tap's key, learned = the context-free decision, printed = the printed
+  cell), picked from the touch-down point. While the press could still be a tap the tap's key is lit; at the long press `PointerTracker.onLongPressed` moves the press to the menu's key and the highlight with it,
+  in the shape that chose it (printed rectangle under "printed", the context-free region under "learned", the live region under "moving"). The key whose menu opened stays lit while the finger is in the menu
+  (`Key.vbSetMenuLit`) and goes out when the menu is dismissed or the finger lifts.
+- Tests: `VbSpaceSwipeStepTest`, `KeyLookTest`, `KeyLookLongPressTest` (tap key != menu key: the highlight switches at the long press), `DefaultGenerationsTest`, `VbDefaultsTest`, `DefaultsInteractionTest`.

@@ -16,6 +16,16 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 - **Holding Backspace now erases a contraction in one word step.** Fix. With "Hold Backspace deletes words" on, "don't" went as "t", then "'", then "don"
   (three erases). The press still takes the last letter, and the first word step takes the rest, "don'", with its apostrophe (the straight and the typographic
   one). A closing quote ("'hi'") and a hyphen ("well-known") keep their own steps; a single tap is unchanged.
+- **Space bar swipe distance (a slider) and a faster cursor swipe by default** (Settings > Advanced, under "Space bar swipe sensitivity"). How far a horizontal slide on the
+  space bar goes per cursor step: 2 to 20 dp in steps of 0.5 dp. It was a fixed 10 dp; the default is now 4.5 dp, about 2.2 times as sensitive, and installs that never set
+  the slider follow it (a value you set is kept; set 10 dp for the old feel). Only the Move cursor action uses it: the language switch swipe keeps its own distance setting.
+- **Show the space bar's background** (Settings > Appearance, on by default, so nothing changes). Off: the space bar has no key background and no border, only its label
+  and hints, in every theme, with and without key borders.
+- **Light up keys while pressed** (Settings > Appearance, off by default). The key you hold is also lit as a translucent highlight, for as long as the finger is on it: the key the keyboard
+  decided for the touch, two lit keys with two fingers. "Lit key shape" chooses "Resized area" (the key's current target area, the shape the key borders use for moving keys; the printed
+  key where the key targets are off) or "Printed key" (the rounded printed rectangle). On a long press the highlight switches to the key whose menu opened, in the shape that chose it, and
+  stays on it while the finger is in the menu. Not drawn on the space bar while its background is hidden. It only draws: no key decision or statistic changes.
+
 - **Fix: "show in settings" (a long press on a search result) now lands on its row for every setting.** Before, a number of results opened the wrong page or a page that
   did not have the row (rows that a switch above them hides, rows that only exist with a model or on some phones, rows that were not jump targets). Now the screens'
   own lists of rows decide where a result opens, a row that a switch turns off is shown grayed with what it needs instead of being left out, and a unit test jumps to every
