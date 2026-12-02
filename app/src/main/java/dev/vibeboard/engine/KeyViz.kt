@@ -440,7 +440,46 @@ object KeyViz {
         val n = ki.keys.size
         val sx = IntArray(n) { (ki.keys[it].hitBox.centerX() - cx).coerceIn(0, maxOf(0, w - 1)) }
         val sy = IntArray(n) { (ki.keys[it].hitBox.centerY() - cy).coerceIn(0, maxOf(0, h - 1)) }
-        return RegionBorders.trace(w, h, sx, sy, { a, b -> a != 0 && b != 0 && (ki.rule[a] || ki.rule[b]) }, (keyboard.mMostCommonKeyWidth * 9 / 20).coerceIn(6, 48), decider(keyboard, cx, cy, hit, prior, ki, printed))
+        val dec = decider(keyboard, cx, cy, hit, prior, ki, printed)
+        val tap = traceTap
+        return RegionBorders.trace(w, h, sx, sy, { a, b -> a != 0 && b != 0 && (ki.rule[a] || ki.rule[b]) }, (keyboard.mMostCommonKeyWidth * 9 / 20).coerceIn(6, 48),
+            if (tap == null) dec else Decision { x, y -> tap.run(); dec.at(x, y) })
+    }
+
+    /** tests: run before every call of the decision function of a trace (changes an input of the decision while it is traced); null in the app */
+    @Volatile @JvmField internal var traceTap: Runnable? = null
+
+    // ---- a trace whose decision function changed while it was traced
+
+    /**
+     * The decision function reads live inputs on every call (the acronym state of Shift and Caps Lock, the mode and its settings, the posture's centers) and a trace calls it thousands of
+     * times, tens of milliseconds on a phone. An input that changed during the trace made a picture of two functions: the old borders where the trace had looked before, the new ones
+     * after, two sets of lines on top of each other and many of them saw-toothed; nothing noticed (the self-check asks the function as it is now) and, because the picture was recorded
+     * as made under the rule of its END, a request for the new state found "the same regions" and left it on screen until the next key. [RegionBorders.sameField] now says it, such a
+     * picture is never kept or drawn, one is made again from the state as it is (at most [MAX_MIXED_RETRIES] times in a row), and the picture is recorded under the rule of its START.
+     */
+    @Volatile private var mixedPicture = false
+    private var mixedRetries = 0
+    /** pictures dropped because the function changed while they were traced, and pictures given up on after the retries (tests; also counted for the export) */
+    val mixedPictures = java.util.concurrent.atomic.AtomicInteger()
+    val mixedGaveUp = java.util.concurrent.atomic.AtomicInteger()
+    private const val MAX_MIXED_RETRIES = 3
+
+    /** the inputs the decision reads live, as numbers: the acronym state, the rule's key, the posture's table (to name which of them changed during a trace) */
+    internal fun inputsOf(keyboard: Keyboard, snap: KeyPriors.Snapshot?): IntArray = try {
+        intArrayOf(if (KeyPriors.acroNow(keyboard)) 1 else 0, ruleKey(keyboard).hashCode(),
+            snap?.let { System.identityHashCode(dev.vibeboard.collect.VbPosture.decidingTable(it.signature, it.offsets)) } ?: 0)
+    } catch (_: Throwable) { IntArray(3) }
+
+    /** a trace found the decision function changed (render thread): [path] says which drawing path, [before] the inputs when it began; recorded at once, as numbers, so that later typing does not erase it */
+    internal fun mixedField(path: String, w: Int, h: Int, keyboard: Keyboard, snap: KeyPriors.Snapshot?, before: IntArray) {
+        mixedPicture = true
+        mixedPictures.incrementAndGet()
+        val now = inputsOf(keyboard, snap)
+        val changed = (if (now[0] != before[0]) "acro," else "") + (if (now[1] != before[1]) "rule," else "") + (if (now[2] != before[2]) "posture," else "")
+        try { VbTouch.counted(dev.vibeboard.collect.Counter.KEYVIZ_MIXED) } catch (_: Throwable) {}
+        try { dev.vibeboard.typing.EditorTrace.callback("keyviz_mixed", "path=$path grid=${w}x$h gen=$fieldGen retry=$mixedRetries changed=${if (changed.isEmpty()) "unknown" else changed.trimEnd(',')}") } catch (_: Throwable) {}
+        android.util.Log.d("VbKeyViz", "the decision changed while the picture was traced ($path ${w}x$h, changed ${changed.ifEmpty { "unknown" }}): not kept, made again")
     }
 
     /** the self-check of a fast result: random short segments whose ends are decided differently must cross a drawn line; the number that do not */
@@ -528,15 +567,17 @@ object KeyViz {
         val t0 = System.nanoTime()
         val ki = keyIndex(keyboard)
         if (look != null && shapesOnly) {      // "Key borders" with moving shapes: the keys' backgrounds as their regions (KeyBorders), no lines
-            val sh = KeyBorders.build(keyboard, ki, hit, if (priorInEffect) prior else null, w, h, padL, padT, printed, look)
+            val sh = KeyBorders.build(keyboard, ki, hit, if (priorInEffect) prior else null, w, h, padL, padT, printed, look, prior)
             lastTraceMs = (System.nanoTime() - t0) / 1e6f; lastStat = "borders " + (sh?.outlines?.size ?: -1) + " outlines (" + KeyBorders.phases + ")"
             if (sh == null) { fastFailed.incrementAndGet(); return null }
             fastPictures.incrementAndGet()
             return Picture(keyboard, w, h, null, Summary(0, 0, 0, 0, 0, 0), Labels(0, 0, ki.keys, IntArray(0)), "", null, null, null, true, eventAt).also { it.borders = sh }
         }
         val effPrior = if (priorInEffect) prior else null
+        val in0 = inputsOf(keyboard, prior)
         val eff = borders(keyboard, cx, cy, hit, effPrior, w, h, printed)
         lastTraceMs = (System.nanoTime() - t0) / 1e6f; lastTraceCalls = eff.evals; lastStat = straightStat(eff, ki)
+        if (!eff.sameField) { mixedField("lines", w, h, keyboard, prior, in0); fastFailed.incrementAndGet(); return null }
         if (!eff.complete || selfCheck(eff, keyboard, cx, cy, hit, effPrior, printed) > 0 || eff.lines.isEmpty()) { fastFailed.incrementAndGet(); return null }
         val empty = Labels(0, 0, ki.keys, IntArray(0))
         if (shapesOnly) { fastPictures.incrementAndGet(); return Picture(keyboard, w, h, null, Summary(0, 0, 0, 0, 0, 0), empty, "", pathOf(eff), null, null, true, eventAt).also { it.lines = eff } }
@@ -544,6 +585,7 @@ object KeyViz {
         val modelAlt = if (compareModel && priorInEffect) prior?.modelOther() else null
         val altPrior = modelAlt ?: if (priorInEffect) null else prior
         val alt = if (prior == null) null else borders(keyboard, cx, cy, hit, altPrior, w, h)
+        if (alt != null && !alt.sameField) { mixedField("alt", w, h, keyboard, prior, in0); fastFailed.incrementAndGet(); return null }
         if (alt != null && (!alt.complete || selfCheck(alt, keyboard, cx, cy, hit, altPrior) > 0)) { fastFailed.incrementAndGet(); return null }
         val r = reachOfLines(eff, ki, keyboard, cx, cy)
         val ra = if (alt == null) intArrayOf(0, 0) else reachOfLines(alt, ki, keyboard, cx, cy)
@@ -796,6 +838,7 @@ object KeyViz {
             // the context weight of the regions follows the acronym state (second Shift capital, Caps Lock, a learned all-capitals prefix; the word ends, Caps Lock off): when it flips, the picture is made AT ONCE
             // from the last prior (the word did not change for a Shift or a Caps Lock; after a key the prior of the new word draws it again when it is published) instead of holding the old picture for the new prior
             val acroNow = KeyPriors.acroNow(r.keyboard)
+            val rule0 = ruleKey(r.keyboard); val cmp0 = compareModel      // what this picture is made under: read now, before the trace (the picture is recorded under these, not under what the rule is when it ends)
             val lastMade = last
             val flipped = lastMade != null && lastMade.acro != acroNow
             if (snap == null && flipped && r.signature != null && lastMade!!.prior?.signature == r.signature) snap = lastMade.prior
@@ -819,14 +862,25 @@ object KeyViz {
             val lp = picture
             val hitId = HitEngine.hitIdentity(r.keyboard)
             if (l != null && lp != null && lp.keyboard === l.keyboard && sameRegions(l, r, snap, hitId)) {
-                last = Made(r.keyboard, r.hit, snap, r.inEffect, r.expected, r.w, r.h, r.cx, r.cy, hitId, compareModel)
+                last = Made(r.keyboard, r.hit, snap, r.inEffect, r.expected, r.w, r.h, r.cx, r.cy, hitId, cmp0, rule0, acroNow)
                 reused.incrementAndGet()
                 if (lp.keyboard !== r.keyboard) main.post { if (active() && picture === lp) { picture = lp.withKeyboard(r.keyboard); r.view.get()?.invalidate() } }
                 return
             }
             val t0 = SystemClock.uptimeMillis()
             android.util.Log.d("VbKeyViz", "picture started ${t0 - r.eventAt} ms after the event (expected ${r.expected}, snapshot ${snap != null})")
+            mixedPicture = false
             val fastPic = if (exactOnly && !r.shapesOnly) null else renderFast(r.keyboard, r.cx, r.cy, r.hit, snap, r.inEffect, r.expected, r.w, r.h, r.shapesOnly, r.eventAt, false, r.look, r.padL, r.padT)
+            if (mixedPicture) {
+                // the decision changed while the picture was traced: it is not kept, shown or recorded; the picture on screen stays and one is made again from the state as it is
+                mixedPicture = false; last = null
+                if (++mixedRetries <= MAX_MIXED_RETRIES) { try { main.post(requestRunnable) } catch (_: Throwable) {}; return }
+                mixedRetries = 0; mixedGaveUp.incrementAndGet()
+                try { VbTouch.counted(dev.vibeboard.collect.Counter.KEYVIZ_GAVE_UP) } catch (_: Throwable) {}
+                main.post { if (active() && picture != null) { picture = null; r.view.get()?.invalidate() } }   // never a picture of two functions: nothing until the next state
+                return
+            }
+            if (fastPic != null) mixedRetries = 0
             if (fastPic == null && r.shapesOnly) { main.post { if (active() && picture != null) { picture = null; r.view.get()?.invalidate() } }; return }   // the shapes never fall back to the slow picture
             val pic = fastPic ?: render(r.keyboard, r.cx, r.cy, r.hit, snap, r.inEffect, r.expected, r.w, r.h, eventAt = r.eventAt)
             pic.gen = r.gen
@@ -835,7 +889,7 @@ object KeyViz {
                     KeyBorders.plainLook(r.view.get()?.resources?.displayMetrics?.density ?: 2f)) } catch (_: Throwable) { null }
             if (r.gen != fieldGen) return                           // the field changed while this was computed: nothing of it is kept or shown
             TestHook.shapesOnRequest(r.keyboard, r.cx, r.cy, r.hit, if (r.inEffect) snap else null, r.w, r.h, r.expected)
-            last = Made(r.keyboard, r.hit, snap, r.inEffect, r.expected, r.w, r.h, r.cx, r.cy, hitId, compareModel)
+            last = Made(r.keyboard, r.hit, snap, r.inEffect, r.expected, r.w, r.h, r.cx, r.cy, hitId, cmp0, rule0, acroNow)
             android.util.Log.d("VbKeyViz", "picture in ${SystemClock.uptimeMillis() - t0} ms (${if (fastPic != null) "lines, ${lastTraceCalls} calls, trace ${lastTraceMs} ms, ${lastStat}" else "pixels"}), reach ${pic.summary.reach} px, space ${pic.summary.spaceReach} px, model prior ${snap?.model != null}, compared ${compareModel}")
             main.post { if (active() && mayShow(r.gen, machineryOrUrl())) {
                 val old = picture; val ol = old?.lines; val nl = pic.lines
