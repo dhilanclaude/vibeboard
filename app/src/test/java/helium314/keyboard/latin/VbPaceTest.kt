@@ -154,4 +154,47 @@ class VbPaceTest : VbInputHarness() {
         VbCollect.erase()
         assertEquals(0, DecoderShadow.touchModelCountForTest(), "a model fitted from erased taps must not keep deciding")
     }
+
+    /** holds the collection's thread until [act] has run, so that what is queued on it meanwhile runs after it */
+    private fun whileCollectionWaits(act: () -> Unit) {
+        val go = java.util.concurrent.CountDownLatch(1)
+        VbCollect.background { go.await(30, java.util.concurrent.TimeUnit.SECONDS) }
+        try { act() } finally { go.countDown() }
+        VbCollect.drainForTest()
+    }
+
+    /** [VbCollect.erase] without what it posts to the main thread (the erase of the data), which the returned function does */
+    private fun eraseInTwoSteps(): () -> Unit {
+        val before = vbDelayedMessages.toSet()
+        VbCollect.erase()
+        val posted = vbDelayedMessages.filter { it !in before }.mapNotNull { it.callback }
+        assertTrue(posted.isNotEmpty())
+        return { posted.forEach { it.run() }; VbCollect.drainForTest() }
+    }
+
+    @Test fun aModelThatWasAskedForBeforeTheEraseIsNotStoredAfterIt() {
+        whileCollectionWaits {
+            fastSlippedCat(); fastKey(' '); handleMessages()
+            VbCollect.erase()
+        }
+        assertEquals(0, DecoderShadow.touchModelCountForTest(), "it was built after the erase, from the taps of before")
+    }
+
+    @Test fun aModelThatWasAskedForBeforeTheDataWereGoneIsDroppedWithThem() {
+        val eraseData = eraseInTwoSteps()                                  // the models go at once, the data when the main thread and the collection's get to it
+        whileCollectionWaits { fastSlippedCat(); fastKey(' '); handleMessages() }
+        assertTrue(DecoderShadow.touchModelCountForTest() >= 1, "the decision made a model from what was still there")
+        eraseData()
+        assertEquals(0, DecoderShadow.touchModelCountForTest())
+    }
+
+    @Test fun aModelIsMadeAgainAfterTheErase() {
+        fastSlippedCat(); fastKey(' '); handleMessages()
+        eraseInTwoSteps()()
+        setText("")
+        fastSlippedCat(); fastKey(' '); handleMessages()
+        VbCollect.drainForTest()
+        assertEquals("cat ", text)
+        assertTrue(DecoderShadow.touchModelCountForTest() >= 1)
+    }
 }

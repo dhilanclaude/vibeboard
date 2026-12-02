@@ -219,7 +219,7 @@ object CascadeLive {
         // with "Comma and period odds from the language model" the same answer carries the model's word-end odds of the typed string (docs section 134): kept for the key prior of this word slot, nothing is asked twice
         val slot = dev.vibeboard.engine.KeyPriors.slot()
         // (also with the switch off, for the shadow counters of docs section 135 (dev.vibeboard.collect.PunctShadow): the callback only keeps the numbers of the answer, nothing more is asked or computed)
-        // (and for "Suggest emojis": how likely an emoji is after each string, docs section 141)
+        // (and for "Suggest emojis": how likely an emoji is after each string, docs section 143)
         val marks = dev.vibeboard.engine.KeyPriors.punctModel || dev.vibeboard.collect.PunctShadow.wanted()
         val emoji = dev.vibeboard.strip.EmojiWeights.modelWanted
         val ends: ((FloatArray) -> Unit)? = if (marks || emoji) { e ->

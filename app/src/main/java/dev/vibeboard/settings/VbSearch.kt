@@ -72,14 +72,9 @@ class VbEntry(
     val keywords: String,
     val screen: VbScreen,
     val opens: VbScreen? = null,
-    /** the row is on its screen only in some states: it is a search result only then (null: always) */
-    val appliesWhen: ((android.content.Context) -> Boolean)? = null,
 )
 
 object VbSearch {
-    /** tests: state rows (entries with appliesWhen) count as applying */
-    @Volatile @JvmField var showStateRowsForTest = false
-
     private const val COLLECT = "collect data statistics logging privacy"
     private const val DEBUG = "debug developer"
 
@@ -111,6 +106,8 @@ object VbSearch {
             "key targets language model llm next letter", VbScreen.TYPING),
         VbEntry(KeyPriors.PREF_PUNCT_MODEL, R.string.vb_punct_model_title, R.string.vb_punct_model_summary,
             "key targets comma period punctuation marks language model llm odds sure touch", VbScreen.TYPING),
+        VbEntry(KeyPriors.PREF_PUNCT_CONTEXT_LEAD, R.string.vb_punct_context_lead_title, R.string.vb_punct_context_lead_summary,
+            "key targets comma period punctuation marks grow larger wider likely context border letters touch", VbScreen.TYPING),
         VbEntry(KeyViz.PREF, R.string.vb_show_key_targets_title, R.string.vb_show_key_targets_summary,
             "key targets overlay regions visualize draw $DEBUG", VbScreen.DEVELOPER),
         VbEntry(KeyViz.PREF_MODEL, R.string.vb_show_key_targets_model_title, R.string.vb_show_key_targets_model_summary,
@@ -245,8 +242,7 @@ object VbSearch {
         VbEntry("vb_llm_delete", R.string.vb_llm_delete, null,
             "model language llm gguf remove erase", VbScreen.MODEL),
         VbEntry("vb_llm_interrupted", R.string.vb_llm_interrupted, R.string.vb_llm_interrupted_summary,
-            "model language llm retry load crashed", VbScreen.MODEL,
-            appliesWhen = { c -> try { dev.vibeboard.llm.LlmRuntime.get(c.applicationContext, c.applicationContext.prefs()).engine.lastLoadDidNotFinish() } catch (_: Throwable) { false } }),
+            "model language llm retry load crashed", VbScreen.MODEL),
         VbEntry("vb_llm_download", R.string.vb_llm_category_download, R.string.vb_llm_download_explainer,
             "model language llm gguf get internet browser licence license", VbScreen.MODEL),
         VbEntry(LlmPrefs.SHADOW, R.string.vb_llm_shadow, R.string.vb_llm_shadow_summary,
@@ -302,19 +298,28 @@ object VbSearch {
         Settings.PREF_THEME_DAY_NIGHT to "theme dark mode light mode follow the system appearance",
     )
 
-    /** Vibeboard rows that are created with HeliBoard's screens (createCorrectionSettings) but shown on a screen of their own: where "show in settings" goes */
-    val routeOverrides: Map<String, String> = mapOf(
-        VbTypingSettings.PREF_SWIPE_TYPING to VbScreen.SWIPE.route,
-        VbTypingSettings.PREF_SWIPE_PREVIEW_TEXT to VbScreen.SWIPE.route,
-        VbTypingSettings.PREF_SWIPE_PERSONAL to VbScreen.SWIPE.route,
-        VbTypingSettings.PREF_SWIPE_START_MS to VbScreen.SWIPE.route,
-        VbTypingSettings.PREF_SWIPE_START_DISTANCE to VbScreen.SWIPE.route,
-        VbTypingSettings.PREF_CORRECT_IN_OVERRIDDEN to VbScreen.DEVELOPER.route,
+    /**
+     * Settings that are created with HeliBoard's screens (createCorrectionSettings) and shown IN PLACE on one of Vibeboard's hand-built screens: the screen shows them
+     * through [hostedOn] (it takes the list from here), and the settings search derives their route from the screen's row list ([rowsOf]), so there is nothing else to keep.
+     */
+    private val hosted: Map<VbScreen, List<String>> = mapOf(
+        VbScreen.DEVELOPER to listOf(VbTypingSettings.PREF_CORRECT_IN_OVERRIDDEN),
     )
+
+    /** the keys of the settings that [screen] shows in place (see [hosted]) */
+    fun hostedOn(screen: VbScreen): List<String> = hosted[screen].orEmpty()
+
+    /**
+     * The rows of one of Vibeboard's hand-built screens, all of them, in every state: its entries (the screen's own entry is the result that opens the screen, not a row of it)
+     * and the settings it hosts. The settings search derives the route of every one of them from this list. (The row list of the Swipe typing screen is [swipeTypingItems]: that
+     * screen is built from a list.)
+     */
+    fun rowsOf(screen: VbScreen, @Suppress("UNUSED_PARAMETER") context: Context): List<Any> =
+        entries.filter { it.screen == screen && it.key != screen.entryKey }.map { it.key } + hostedOn(screen)
 
     /** the entries as search results: a result shows where the setting is and opens that screen */
     fun createSettings(context: Context): List<Setting> = entries.map { entry ->
-        Setting(context, entry.key, entry.title, entry.summary, entry.keywords, visibleWhen = entry.appliesWhen?.let { f -> { showStateRowsForTest || f(context) } }) { setting ->
+        Setting(context, entry.key, entry.title, entry.summary, entry.keywords) { setting ->
             val target = entry.opens ?: entry.screen
             val closeSearch = LocalCloseSearch.current
             val where = if (entry.key == entry.screen.entryKey) null else stringResource(entry.screen.title)

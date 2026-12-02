@@ -15,6 +15,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import helium314.keyboard.keyboard.KeyboardSwitcher
 import helium314.keyboard.latin.R
 import helium314.keyboard.latin.settings.Defaults
+import helium314.keyboard.settings.rowIf
 import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.utils.GestureDataGatheringSettings.filterBackgroundGatheringToolbarKeys
 import helium314.keyboard.latin.utils.Log
@@ -42,33 +43,33 @@ fun ToolbarScreen(
     val b = (LocalContext.current.getActivity() as? SettingsActivity)?.prefChanged?.collectAsState()
     if ((b?.value ?: 0) < 0)
         Log.v("irrelevant", "stupid way to trigger recomposition on preference change")
-    val toolbarMode = Settings.readToolbarMode(prefs)
-    val clipboardToolbarVisible = toolbarMode != ToolbarMode.HIDDEN
-        || !prefs.getBoolean(Settings.PREF_TOOLBAR_HIDING_GLOBAL, Defaults.PREF_TOOLBAR_HIDING_GLOBAL)
-    val items = listOf(
-        Settings.PREF_TOOLBAR_MODE,
-        if (toolbarMode == ToolbarMode.HIDDEN) Settings.PREF_TOOLBAR_HIDING_GLOBAL else null,
-        if (toolbarMode != ToolbarMode.HIDDEN) Settings.PREF_TOOLBAR_SWIPE_DOWN_TO_HIDE else null,
-        when (toolbarMode) {
-             ToolbarMode.EXPANDABLE, ToolbarMode.TOOLBAR_KEYS -> Settings.PREF_TOOLBAR_KEYS
-             else -> null
-        },
-        when (toolbarMode) {
-            ToolbarMode.EXPANDABLE, ToolbarMode.SUGGESTION_STRIP -> Settings.PREF_PINNED_TOOLBAR_KEYS
-            else -> null
-        },
-        if (clipboardToolbarVisible) Settings.PREF_CLIPBOARD_TOOLBAR_KEYS else null,
-        if (clipboardToolbarVisible) Settings.PREF_TOOLBAR_CUSTOM_KEY_CODES else null,
-        if (toolbarMode == ToolbarMode.EXPANDABLE) Settings.PREF_QUICK_PIN_TOOLBAR_KEYS else null,
-        if (toolbarMode == ToolbarMode.EXPANDABLE) Settings.PREF_AUTO_SHOW_TOOLBAR else null,
-        if (toolbarMode == ToolbarMode.EXPANDABLE) Settings.PREF_AUTO_HIDE_TOOLBAR else null,
-        if (toolbarMode != ToolbarMode.HIDDEN) Settings.PREF_SHOW_ONLY_TOOLBAR_WITH_HARDWARE_KEYBOARD else null,
-        if (toolbarMode != ToolbarMode.HIDDEN) Settings.PREF_VARIABLE_TOOLBAR_DIRECTION else null,
-    )
     SearchSettingsScreen(
         onClickBack = onClickBack,
         title = stringResource(R.string.settings_screen_toolbar),
-        settings = items
+        settings = helium314.keyboard.settings.SettingsScreens.itemsOf(helium314.keyboard.settings.SettingsDestination.Toolbar, LocalContext.current)
+    )
+}
+
+/** vibeboard: the rows of this screen, in order, every one in every state (grayed with its reason while the toolbar mode does not allow it); the search derives its results from this list */
+fun toolbarItems(context: Context): List<Any> {
+    val toolbarMode = Settings.readToolbarMode(context.prefs())
+    val hidden = toolbarMode == ToolbarMode.HIDDEN
+    val expandable = toolbarMode == ToolbarMode.EXPANDABLE
+    val clipboardToolbarVisible = !hidden || !context.prefs().getBoolean(Settings.PREF_TOOLBAR_HIDING_GLOBAL, Defaults.PREF_TOOLBAR_HIDING_GLOBAL)
+    val mode = Settings.PREF_TOOLBAR_MODE
+    return listOf(
+        Settings.PREF_TOOLBAR_MODE,
+        rowIf(hidden, Settings.PREF_TOOLBAR_HIDING_GLOBAL, reason = R.string.vb_needs_toolbar_hidden),
+        rowIf(!hidden, Settings.PREF_TOOLBAR_SWIPE_DOWN_TO_HIDE, mode, reason = R.string.vb_needs_toolbar_shown),
+        rowIf(expandable || toolbarMode == ToolbarMode.TOOLBAR_KEYS, Settings.PREF_TOOLBAR_KEYS, mode, reason = R.string.vb_needs_toolbar_keys_mode),
+        rowIf(expandable || toolbarMode == ToolbarMode.SUGGESTION_STRIP, Settings.PREF_PINNED_TOOLBAR_KEYS, mode, reason = R.string.vb_needs_toolbar_pinned_mode),
+        rowIf(clipboardToolbarVisible, Settings.PREF_CLIPBOARD_TOOLBAR_KEYS, mode, reason = R.string.vb_needs_toolbar_shown),
+        rowIf(clipboardToolbarVisible, Settings.PREF_TOOLBAR_CUSTOM_KEY_CODES, mode, reason = R.string.vb_needs_toolbar_shown),
+        rowIf(expandable, Settings.PREF_QUICK_PIN_TOOLBAR_KEYS, mode, reason = R.string.vb_needs_toolbar_expandable),
+        rowIf(expandable, Settings.PREF_AUTO_SHOW_TOOLBAR, mode, reason = R.string.vb_needs_toolbar_expandable),
+        rowIf(expandable, Settings.PREF_AUTO_HIDE_TOOLBAR, mode, reason = R.string.vb_needs_toolbar_expandable),
+        rowIf(!hidden, Settings.PREF_SHOW_ONLY_TOOLBAR_WITH_HARDWARE_KEYBOARD, mode, reason = R.string.vb_needs_toolbar_shown),
+        rowIf(!hidden, Settings.PREF_VARIABLE_TOOLBAR_DIRECTION, mode, reason = R.string.vb_needs_toolbar_shown),
     )
 }
 

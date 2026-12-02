@@ -6,6 +6,8 @@ import dev.vibeboard.typing.VbTypingSettings
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
+import helium314.keyboard.settings.rowIf
+import helium314.keyboard.settings.rowOnlyIf
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,7 +62,20 @@ fun AdvancedSettingsScreen(
     val b = (LocalContext.current.getActivity() as? SettingsActivity)?.prefChanged?.collectAsState()
     if ((b?.value ?: 0) < 0)
         Log.v("irrelevant", "stupid way to trigger recomposition on preference change")
-    val items = listOf(
+    SearchSettingsScreen(
+        onClickBack = onClickBack,
+        title = stringResource(R.string.settings_screen_advanced),
+        settings = helium314.keyboard.settings.SettingsScreens.itemsOf(helium314.keyboard.settings.SettingsDestination.Advanced, LocalContext.current)
+    )
+}
+
+/** vibeboard: the rows of this screen, in order, every one in every state (grayed with its reason while a parent setting does not allow it); the search derives its results from this list */
+fun advancedItems(context: Context): List<Any> {
+    val prefs = context.prefs()
+    val horizontal = Settings.readHorizontalSpaceSwipe(prefs)
+    val vertical = Settings.readVerticalSpaceSwipe(prefs)
+    val touchpad = vertical == KeyboardActionListener.SwipeAction.TOUCHPAD_MODE
+    return listOf(
         Settings.PREF_ALWAYS_INCOGNITO_MODE,
         Settings.PREF_KEY_LONGPRESS_TIMEOUT,
         Settings.PREF_SPACE_HORIZONTAL_SWIPE,
@@ -68,18 +83,15 @@ fun AdvancedSettingsScreen(
         VbTypingSettings.PREF_SPACE_SWIPE_SENSITIVITY,
         VbTypingSettings.PREF_SPACE_SWIPE_VERTICAL,
         VbTypingSettings.PREF_SPACE_LONG_PRESS,
-        if (Settings.readHorizontalSpaceSwipe(prefs) == KeyboardActionListener.SwipeAction.SWITCH_LANGUAGE
-            || Settings.readVerticalSpaceSwipe(prefs) == KeyboardActionListener.SwipeAction.SWITCH_LANGUAGE)
-            Settings.PREF_LANGUAGE_SWIPE_DISTANCE else null,
-        if (Settings.readVerticalSpaceSwipe(prefs) == KeyboardActionListener.SwipeAction.TOUCHPAD_MODE)
-            Settings.PREF_TOUCHPAD_SENSITIVITY else null,
-        if (Settings.readVerticalSpaceSwipe(prefs) == KeyboardActionListener.SwipeAction.TOUCHPAD_MODE)
-            Settings.PREF_TOUCHPAD_EDGE_SCROLL else null,
+        rowIf(horizontal == KeyboardActionListener.SwipeAction.SWITCH_LANGUAGE || vertical == KeyboardActionListener.SwipeAction.SWITCH_LANGUAGE,
+            Settings.PREF_LANGUAGE_SWIPE_DISTANCE, reason = R.string.vb_needs_language_swipe),
+        rowIf(touchpad, Settings.PREF_TOUCHPAD_SENSITIVITY, Settings.PREF_SPACE_VERTICAL_SWIPE, reason = R.string.vb_needs_touchpad),
+        rowIf(touchpad, Settings.PREF_TOUCHPAD_EDGE_SCROLL, Settings.PREF_SPACE_VERTICAL_SWIPE, reason = R.string.vb_needs_touchpad),
         Settings.PREF_DELETE_SWIPE,
         Settings.PREF_SPACE_TO_CHANGE_LANG,
         Settings.PREFS_LONG_PRESS_SYMBOLS_FOR_NUMPAD,
         Settings.PREF_ENABLE_EMOJI_ALT_PHYSICAL_KEY,
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) Settings.PREF_SHOW_SETUP_WIZARD_ICON else null,
+        rowOnlyIf(Build.VERSION.SDK_INT < Build.VERSION_CODES.Q, Settings.PREF_SHOW_SETUP_WIZARD_ICON),
         Settings.PREF_ABC_AFTER_SYMBOL_SPACE,
         Settings.PREF_ABC_AFTER_NUMPAD_SPACE,
         Settings.PREF_ABC_AFTER_EMOJI,
@@ -88,18 +100,13 @@ fun AdvancedSettingsScreen(
         Settings.PREF_MORE_POPUP_KEYS,
         Settings.PREF_TIMESTAMP_FORMAT,
         SettingsWithoutKey.BACKUP_RESTORE,
-        if (BuildConfig.DEBUG || prefs.getBoolean(DebugSettings.PREF_SHOW_DEBUG_SETTINGS, Defaults.PREF_SHOW_DEBUG_SETTINGS))
-            SettingsWithoutKey.DEBUG_SETTINGS else null,
+        // (a hidden feature: the row appears, and is searchable, once the debug settings are unlocked)
+        rowOnlyIf(BuildConfig.DEBUG || prefs.getBoolean(DebugSettings.PREF_SHOW_DEBUG_SETTINGS, Defaults.PREF_SHOW_DEBUG_SETTINGS), SettingsWithoutKey.DEBUG_SETTINGS),
         R.string.settings_category_experimental,
         Settings.PREF_EMOJI_MAX_SDK,
         Settings.PREF_URL_DETECTION,
         Settings.PREF_ENABLE_HARDWARE_KEYBOARD,
-        if (BuildConfig.BUILD_TYPE != "nouserlib") SettingsWithoutKey.LOAD_GESTURE_LIB else null
-    )
-    SearchSettingsScreen(
-        onClickBack = onClickBack,
-        title = stringResource(R.string.settings_screen_advanced),
-        settings = items
+        rowOnlyIf(BuildConfig.BUILD_TYPE != "nouserlib", SettingsWithoutKey.LOAD_GESTURE_LIB),
     )
 }
 

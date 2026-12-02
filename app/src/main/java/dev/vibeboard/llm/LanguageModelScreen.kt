@@ -150,12 +150,14 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                     ) + "\n" + state + notices,
             )
             var retries by remember { mutableStateOf(0) }
-            if (inst != null && retries >= 0 && runtime.engine.lastLoadDidNotFinish())
-                Preference(
-                    name = stringResource(R.string.vb_llm_interrupted),
-                    description = stringResource(R.string.vb_llm_interrupted_summary),
-                    onClick = { runtime.engine.retryAfterInterruption(); retries++ },
-                )
+            // always on the screen (the search lists it, "show in settings" lands on it): grayed with the reason while there is nothing to retry
+            val interrupted = inst != null && retries >= 0 && runtime.engine.lastLoadDidNotFinish()
+            Preference(
+                name = stringResource(R.string.vb_llm_interrupted),
+                description = stringResource(R.string.vb_llm_interrupted_summary) + if (interrupted) "" else "\n" + stringResource(R.string.vb_needs_interrupted_load),
+                enabled = interrupted,
+                onClick = { runtime.engine.retryAfterInterruption(); retries++ },
+            )
             Preference(
                 name = stringResource(R.string.vb_llm_import),
                 description = copiedBytes?.let { stringResource(R.string.vb_llm_copying, mb(it)) }
@@ -166,8 +168,8 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                 name = stringResource(R.string.vb_model_import_all),
                 onClick = { if (copiedBytes == null) picker.launch(pickAnyFileIntent) },
             )
-            if (inst != null)
-                Preference(name = stringResource(R.string.vb_llm_delete), onClick = { confirmDelete = true })
+            Preference(name = stringResource(R.string.vb_llm_delete), description = if (inst == null) stringResource(R.string.vb_needs_model) else null,
+                enabled = inst != null, onClick = { confirmDelete = true }) // (always on the screen, grayed with the reason while there is no model)
 
             PreferenceCategory(stringResource(R.string.vb_llm_category_download))
             Text(

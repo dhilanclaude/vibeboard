@@ -31,6 +31,8 @@ import helium314.keyboard.latin.utils.getActivity
 import helium314.keyboard.latin.utils.prefs
 import helium314.keyboard.latin.utils.NextScreenIcon
 import helium314.keyboard.settings.SearchSettingsScreen
+import helium314.keyboard.settings.rowIf
+import helium314.keyboard.settings.rowOnlyIf
 import helium314.keyboard.settings.Setting
 import helium314.keyboard.settings.SettingsActivity
 import helium314.keyboard.settings.SettingsDestination
@@ -56,20 +58,31 @@ fun TextCorrectionScreen(
     val b = (LocalContext.current.getActivity() as? SettingsActivity)?.prefChanged?.collectAsState()
     if ((b?.value ?: 0) < 0)
         Log.v("irrelevant", "stupid way to trigger recomposition on preference change")
+    SearchSettingsScreen(
+        onClickBack = onClickBack,
+        title = stringResource(R.string.settings_screen_correction),
+        settings = helium314.keyboard.settings.SettingsScreens.itemsOf(helium314.keyboard.settings.SettingsDestination.TextCorrection, LocalContext.current)
+    )
+}
+
+/** vibeboard: the rows of this screen, in order, every one in every state (grayed with its reason while a parent setting does not allow it); the search derives its results from this list */
+fun correctionItems(context: Context): List<Any> {
+    val prefs = context.prefs()
     val autocorrectEnabled = prefs.getBoolean(Settings.PREF_AUTO_CORRECTION, Defaults.PREF_AUTO_CORRECTION)
     val suggestionsVisible = Settings.readToolbarMode(prefs).let { it == ToolbarMode.SUGGESTION_STRIP || it == ToolbarMode.EXPANDABLE }
     val suggestionsEnabled = suggestionsVisible && prefs.getBoolean(Settings.PREF_SHOW_SUGGESTIONS, Defaults.PREF_SHOW_SUGGESTIONS)
     val gestureEnabled = JniUtils.sHaveGestureLib && prefs.getBoolean(Settings.PREF_GESTURE_INPUT, Defaults.PREF_GESTURE_INPUT)
-    val items = listOf(
+    val autocorrect = Settings.PREF_AUTO_CORRECTION
+    return listOf(
         SettingsWithoutKey.EDIT_PERSONAL_DICTIONARY,
         R.string.settings_category_correction,
         Settings.PREF_BLOCK_POTENTIALLY_OFFENSIVE,
         Settings.PREF_AUTO_CORRECTION,
-        if (autocorrectEnabled) Settings.PREF_MORE_AUTO_CORRECTION else null,
-        if (autocorrectEnabled) Settings.PREF_AUTOCORRECT_SHORTCUTS else null,
-        if (autocorrectEnabled) Settings.PREF_AUTOCORRECT_CAPITALIZED_SUGGESTION else null,
-        if (autocorrectEnabled) Settings.PREF_AUTO_CORRECT_CONFIDENCE else null,
-        if (autocorrectEnabled) Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT else null,
+        rowIf(autocorrectEnabled, Settings.PREF_MORE_AUTO_CORRECTION, autocorrect),
+        rowIf(autocorrectEnabled, Settings.PREF_AUTOCORRECT_SHORTCUTS, autocorrect),
+        rowIf(autocorrectEnabled, Settings.PREF_AUTOCORRECT_CAPITALIZED_SUGGESTION, autocorrect),
+        rowIf(autocorrectEnabled, Settings.PREF_AUTO_CORRECT_CONFIDENCE, autocorrect),
+        rowIf(autocorrectEnabled, Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, autocorrect),
         VbTypingSettings.PREF_CORRECT_ON_ENTER,
         Settings.PREF_AUTO_CAP,
         VbTypingSettings.PREF_AUTOCAP_MESSAGE_START,
@@ -78,29 +91,26 @@ fun TextCorrectionScreen(
         Settings.PREF_KEY_USE_DOUBLE_SPACE_PERIOD,
         Settings.PREF_AUTOSPACE_AFTER_PUNCTUATION,
         Settings.PREF_AUTOSPACE_AFTER_SUGGESTION,
-        if (gestureEnabled) Settings.PREF_AUTOSPACE_BEFORE_GESTURE_TYPING else null,
-        if (gestureEnabled) Settings.PREF_AUTOSPACE_AFTER_GESTURE_TYPING else null,
+        rowIf(gestureEnabled, Settings.PREF_AUTOSPACE_BEFORE_GESTURE_TYPING, Settings.PREF_GESTURE_INPUT, available = JniUtils.sHaveGestureLib),
+        rowIf(gestureEnabled, Settings.PREF_AUTOSPACE_AFTER_GESTURE_TYPING, Settings.PREF_GESTURE_INPUT, available = JniUtils.sHaveGestureLib),
         Settings.PREF_SHIFT_REMOVES_AUTOSPACE,
         R.string.settings_category_suggestions,
-        if (suggestionsVisible) Settings.PREF_SHOW_SUGGESTIONS else null,
-        if (suggestionsEnabled) Settings.PREF_ALWAYS_SHOW_SUGGESTIONS else null,
-        if (suggestionsEnabled && prefs.getBoolean(Settings.PREF_ALWAYS_SHOW_SUGGESTIONS, Defaults.PREF_ALWAYS_SHOW_SUGGESTIONS))
-            Settings.PREF_ALWAYS_SHOW_SUGGESTIONS_EXCEPT_WEB_TEXT else null,
-        if (suggestionsEnabled) Settings.PREF_CENTER_SUGGESTION_TEXT_TO_ENTER else null,
-        if (suggestionsEnabled || autocorrectEnabled) Settings.PREF_SUGGEST_EMOJIS else null,
-        if (suggestionsEnabled || autocorrectEnabled) Settings.PREF_INLINE_EMOJI_SEARCH else null,
+        rowIf(suggestionsVisible, Settings.PREF_SHOW_SUGGESTIONS, Settings.PREF_TOOLBAR_MODE, reason = R.string.vb_needs_suggestion_strip),
+        rowIf(suggestionsEnabled, Settings.PREF_ALWAYS_SHOW_SUGGESTIONS, Settings.PREF_SHOW_SUGGESTIONS),
+        rowIf(suggestionsEnabled && prefs.getBoolean(Settings.PREF_ALWAYS_SHOW_SUGGESTIONS, Defaults.PREF_ALWAYS_SHOW_SUGGESTIONS),
+            Settings.PREF_ALWAYS_SHOW_SUGGESTIONS_EXCEPT_WEB_TEXT, Settings.PREF_ALWAYS_SHOW_SUGGESTIONS),
+        rowIf(suggestionsEnabled, Settings.PREF_CENTER_SUGGESTION_TEXT_TO_ENTER, Settings.PREF_SHOW_SUGGESTIONS),
+        rowIf(suggestionsEnabled || autocorrectEnabled, Settings.PREF_SUGGEST_EMOJIS, Settings.PREF_SHOW_SUGGESTIONS),
+        rowIf(suggestionsEnabled || autocorrectEnabled, Settings.PREF_INLINE_EMOJI_SEARCH, Settings.PREF_SHOW_SUGGESTIONS),
         Settings.PREF_KEY_USE_PERSONALIZED_DICTS,
         Settings.PREF_BIGRAM_PREDICTIONS,
         Settings.PREF_SUGGEST_PUNCTUATION,
-        if (prefs.getBoolean(Settings.PREF_SUGGEST_PUNCTUATION, Defaults.PREF_SUGGEST_PUNCTUATION))
-            Settings.PREF_PUNCTUATION_SUGGESTIONS else null,
+        rowIf(prefs.getBoolean(Settings.PREF_SUGGEST_PUNCTUATION, Defaults.PREF_SUGGEST_PUNCTUATION), Settings.PREF_PUNCTUATION_SUGGESTIONS, Settings.PREF_SUGGEST_PUNCTUATION),
         Settings.PREF_SUGGEST_CLIPBOARD_CONTENT,
         Settings.PREF_USE_CONTACTS,
         Settings.PREF_USE_APPS,
-        if (prefs.getBoolean(Settings.PREF_KEY_USE_PERSONALIZED_DICTS, Defaults.PREF_KEY_USE_PERSONALIZED_DICTS))
-            Settings.PREF_ADD_TO_PERSONAL_DICTIONARY else null,
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
-            Settings.PREF_SPELLCHECK_SUGGEST else null,
+        rowIf(prefs.getBoolean(Settings.PREF_KEY_USE_PERSONALIZED_DICTS, Defaults.PREF_KEY_USE_PERSONALIZED_DICTS), Settings.PREF_ADD_TO_PERSONAL_DICTIONARY, Settings.PREF_KEY_USE_PERSONALIZED_DICTS),
+        rowOnlyIf(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S, Settings.PREF_SPELLCHECK_SUGGEST),
         // vibeboard: the typing rules of Vibeboard in short categories (everyday first); the key targets are on "Typing accuracy", swipe typing on "Swipe typing"
         R.string.vb_tc_cat_caps,
         VbTypingSettings.PREF_AUTO_I,
@@ -131,6 +141,8 @@ fun TextCorrectionScreen(
         VbTypingSettings.PREF_PREV_MESSAGE_CONTEXT,
         VbTypingSettings.PREF_COMPLETIONS,
         VbTypingSettings.PREF_STRIP_PASTE,
+        VbTypingSettings.PREF_STRIP_PASTE_KEEP,
+        VbTypingSettings.PREF_STRIP_PASTE_KEEP_HOURS,
         VbTypingSettings.PREF_URL_FIELD_SEARCH_MODE,
         R.string.vb_tc_cat_underline,
         VbTypingSettings.PREF_HIDE_COMPOSING_UNDERLINE, // one row for it and "only in text fields" (MergedRows.kt)
@@ -142,11 +154,6 @@ fun TextCorrectionScreen(
         VbTypingSettings.PREF_DECODER_CORRECTS,
         VbTypingSettings.PREF_DECODER_CASCADE,
         VbTypingSettings.PREF_MODEL_EVERY_WORD,
-    )
-    SearchSettingsScreen(
-        onClickBack = onClickBack,
-        title = stringResource(R.string.settings_screen_correction),
-        settings = items
     )
 }
 
@@ -503,6 +510,24 @@ fun createCorrectionSettings(context: Context) = listOf(
         R.string.vb_strip_paste, R.string.vb_strip_paste_summary
     ) {
         SwitchPreference(it, VbTypingSettings.DEFAULT_STRIP_PASTE)
+    },
+    Setting(context, VbTypingSettings.PREF_STRIP_PASTE_KEEP,
+        R.string.vb_strip_paste_keep, R.string.vb_strip_paste_keep_summary
+    ) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_STRIP_PASTE_KEEP)
+    },
+    Setting(context, VbTypingSettings.PREF_STRIP_PASTE_KEEP_HOURS, R.string.vb_strip_paste_keep_hours) { setting ->
+        val choices = dev.vibeboard.strip.PasteStrip.KEEP_HOURS_CHOICES.map { h ->
+            (when (h) {
+                0 -> stringResource(R.string.vb_strip_paste_keep_forever)
+                1 -> stringResource(R.string.vb_strip_paste_keep_1h)
+                6 -> stringResource(R.string.vb_strip_paste_keep_6h)
+                24 -> stringResource(R.string.vb_strip_paste_keep_1d)
+                else -> stringResource(R.string.vb_strip_paste_keep_1w)
+            }) to h
+        }
+        helium314.keyboard.settings.preferences.ListPreference(setting, choices, VbTypingSettings.DEFAULT_STRIP_PASTE_KEEP_HOURS,
+            description = stringResource(R.string.vb_strip_paste_keep_hours_summary))
     },
     Setting(context, VbTypingSettings.PREF_DECODER_CORRECTS,
         R.string.vb_decoder_corrects, R.string.vb_decoder_corrects_summary

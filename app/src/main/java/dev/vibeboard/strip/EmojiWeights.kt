@@ -86,7 +86,7 @@ object EmojiWeights {
 
     /**
      * What the model's chance [p] of an emoji does to the worth of one. On public tweets the odds that an emoji follows a word grow with p to the power 0.5 to 0.65 where the list
-     * has an emoji (docs/engine-decoder.md, section 141); [USUAL] is p at an ordinary one of those places. Which emoji the models do not know: that is the list's.
+     * has an emoji (docs/engine-decoder.md, section 143); [USUAL] is p at an ordinary one of those places. Which emoji the models do not know: that is the list's.
      */
     fun modelFactor(p: Double?): Double = if (p == null) 1.0 else (p.coerceAtLeast(1e-12) / USUAL).pow(POWER).coerceIn(1 / MODEL_RANGE_DOWN, MODEL_RANGE_UP)
     private const val USUAL = 6e-5

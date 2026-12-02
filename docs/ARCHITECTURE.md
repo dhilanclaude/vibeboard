@@ -101,7 +101,7 @@ From finger down to a letter in the text field. Nothing on this path waits for t
 | Declare the key and its default constant in the feature's own object (for example `VbTypingSettings`) | `app/src/main/java/dev/vibeboard/typing/VbTypingSettings.kt` or the feature's file | |
 | List the default | `app/src/main/java/dev/vibeboard/collect/VbSettingDefaults.kt` (`VbSettingDefaults.all`) | `VbDefaultsTest`, `SettingsBlockCoverageTest` |
 | Show it in the export's settings block (a string setting with a closed set of values goes into `SettingsBlock.CHOICES`) | `app/src/main/java/dev/vibeboard/collect/SettingsBlock.kt` | `SettingsBlockCoverageTest`, `SettingsBlockTest` |
-| Make it searchable if it is on one of Vibeboard's own screens | `app/src/main/java/dev/vibeboard/settings/VbSearch.kt` | `VbSearchTest` |
+| Show it on a screen (it is then searchable, and "show in settings" lands on it, with nothing else to register: see "Settings search" below) | the list of rows of the screen: `xxxItems` in the screen's file (HeliBoard's screens and Swipe typing), or `VbSearch.entries` for one of Vibeboard's hand-built screens | `SettingsScreensTest`, `SettingsJumpTest`, `VbSearchTest` |
 | Two preferences shown as one row | `app/src/main/java/dev/vibeboard/settings/MergedRows.kt` | `VbDefaultsTest` |
 | Key stability: the key and its stored form must stay readable | published list `app/src/test/resources/setting_keys_published.tsv` (extended after a release with `tools/published-setting-keys.sh add LABEL REF`); a deliberate migration is a row in `app/src/test/resources/setting_key_migrations.tsv` | `SettingKeyStabilityTest` |
 
@@ -137,5 +137,15 @@ The ones that guard a rule rather than one feature (test files are under `app/sr
 | `OfflineTest` | No network access in the code. |
 | `AmericanSpellingTest` | American spelling in user-visible strings; the word list is `app/src/test/resources/american_spelling_words.txt`. |
 | `VbSearchTest` | Every row of Vibeboard's screens is searchable. |
+| `SettingsJumpTest` | Every result of the settings search jumps to its row and the row lights up, on the real navigation graph, in three states of the switches. |
+| `SettingsScreensTest` | A row has one home, every row a screen lists is a setting and every setting is on a screen, lists never leave a row out, a grayed row names what it needs. |
+
+**Settings search (how "show in settings" finds the row).** The screens' own lists of rows (`SettingsScreens`, `helium314.keyboard.settings.SettingsRows.kt`) are the only
+place that says which screen shows a setting: the screen draws exactly that list (`SettingsScreens.itemsOf`), and `SettingsContainer` derives the route of every
+search result from the same lists. There is no table of routes and no override. A row that a parent setting turns off is still in its list: `rowIf` shows it grayed with a
+"Needs ..." line, so a jump finds it; `rowOnlyIf` is for a row that the device or build does not have, which is not searchable. A key on two screens, a listed key without
+a setting, a setting on no screen and a screen with a list of its own all fail `SettingsScreensTest`. One part is not derived: Vibeboard's hand-built screens (Typing accuracy,
+Your data and privacy, Developer, Language model, ...) draw their rows in code, so their `VbSearch.entries` name the screen by hand; `SettingsJumpTest` composes those
+screens and fails for an entry whose row is not on its screen, in every state. A hand-built row must use `Preference`, `SwitchPreference` and the like (or `jumpModifier`) to be a jump target.
 
 If a guard test fails, its message says which entry is missing and what to write; read it before changing the test.

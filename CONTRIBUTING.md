@@ -27,7 +27,8 @@ On Nix (Linux, x86_64) `nix develop` opens a shell with the right JDK and Androi
 the Android SDK license. Flakes must be enabled first (README, "With Nix"). The first Gradle run downloads dependencies; the app tests take several minutes on a laptop.
 
 Before you change code, read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): a two-page map of the packages, the path of a tap and of a word, the data stores, and
-where a new setting, counter or export field has to be registered.
+where a new setting, counter or export field has to be registered. New settings appear in the settings search, and "show in settings" (a long press on a result) lands on
+their row, automatically: put the row in the list of its screen and there is nothing to register (docs/ARCHITECTURE.md, "Settings search").
 
 ## What the maintainer's check expects
 

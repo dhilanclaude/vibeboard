@@ -216,6 +216,7 @@ class ClipboardHistoryManager(
         // but a cache has to consider a few possible changes, so better don't implement without need
         clipboardSuggestionView = null
         if (vbPasteOn()) return null // vibeboard: the strip's paste chip (vbPasteChip) is the only paste affordance while its setting is on
+        if (!dev.vibeboard.personal.ClipRule.mayRecord(latinIME.mSettings.current, null)) return null // vibeboard: never in a password, incognito or no-learning field
 
         // get the content, or return null
         if (!latinIME.mSettings.current.mSuggestClipboardContent) return null
@@ -293,6 +294,9 @@ class ClipboardHistoryManager(
     // one in the third slot. The clip is identified by its timestamp; nothing of its content is stored (the number of the last ended offer is the only thing kept).
     private var vbChangedAt = 1L // when the clipboard last changed in this process: the clip's identity where Android gives no timestamp
     private var vbEndedLoaded = false
+    private var vbKeepNow = false // "Keep the paste suggestion until used or dismissed" applies to the clip last read (on, and Android says it is not sensitive)
+
+    fun vbKeepActive(): Boolean = vbKeepNow
 
     fun vbPasteOn(): Boolean = latinIME.prefs().getBoolean(PasteStrip.PREF, PasteStrip.DEFAULT)
 
@@ -309,6 +313,7 @@ class ClipboardHistoryManager(
         if (!vbEndedLoaded) { vbEndedLoaded = true; PasteStrip.offer.endedStamp = latinIME.prefs().getLong(PasteStrip.PREF_ENDED, 0L) }
         val clipData = try { clipboardManager.primaryClip } catch (e: Exception) { null } ?: return null
         PasteStrip.offer.sync(vbStamp(clipData))
+        vbKeepNow = PasteStrip.keeps(latinIME.prefs().getBoolean(PasteStrip.PREF_KEEP, PasteStrip.DEFAULT_KEEP), ClipboardManagerCompat.getClipSensitivity(clipData.description))
         return clipData
     }
 
@@ -320,7 +325,7 @@ class ClipboardHistoryManager(
     /** a character was typed ([chipVisible]: the chip is on screen, which makes it the user's choice not to paste) */
     fun vbTyped(chipVisible: Boolean) {
         val wasLive = PasteStrip.offer.live
-        PasteStrip.offer.onTyped(chipVisible)
+        PasteStrip.offer.onTyped(chipVisible, vbKeepNow)
         if (wasLive && !PasteStrip.offer.live) { vbSaveEnded(); dev.vibeboard.collect.VbCollect.countOnly("strip.paste.typed_instead") }
     }
 
@@ -357,9 +362,16 @@ class ClipboardHistoryManager(
     fun vbPasteChip(editorInfo: EditorInfo?, blocked: Boolean, parent: ViewGroup?): View? {
         if (parent == null || blocked || !vbPasteOn()) return null
         val inputType = editorInfo?.inputType ?: InputType.TYPE_NULL
-        if (InputTypeUtils.isPasswordInputType(inputType)) return null
+        val sv = latinIME.mSettings.current
+        if (!PasteStrip.fieldAllowed(InputTypeUtils.isPasswordInputType(inputType) || sv.mInputAttributes.mIsPasswordField, sv.mIncognitoModeEnabled, sv.mInputAttributes.mNoLearning)) return null // never in a password, incognito or no-learning field
         val clipData = vbSync() ?: return null
-        if (!PasteStrip.offer.visible() || clipData.itemCount == 0) return null
+        val keep = vbKeepNow
+        val hours = latinIME.prefs().getInt(PasteStrip.PREF_KEEP_HOURS, PasteStrip.DEFAULT_KEEP_HOURS)
+        if (PasteStrip.expired(keep, hours, vbStamp(clipData), System.currentTimeMillis())) {
+            if (PasteStrip.offer.live) { PasteStrip.offer.onExpired(); vbSaveEnded() }
+            return null
+        }
+        if (!PasteStrip.offer.visible(keep) || clipData.itemCount == 0) return null
         val clipItem = clipData.getItemAt(0) ?: return null
         val description = clipData.description
         val hasText = description?.hasMimeType("text/*") == true
@@ -379,7 +391,10 @@ class ClipboardHistoryManager(
         textView.setCompoundDrawablesRelative(clipIcon, null, null, null)
         KeyboardTypeface.applyToTextView(textView)
         textView.text = if (hasText) PasteStrip.preview(content, sensitive) else latinIME.getString(R.string.vb_strip_paste_image)
-        binding.clipboardSuggestionClose.isGone = true
+        val closeButton = binding.clipboardSuggestionClose
+        closeButton.setImageDrawable(KeyboardIconsSet.instance.getIconDrawable(ToolbarKey.CLOSE_HISTORY.name.lowercase()))
+        closeButton.isGone = true // SuggestionStripView.vbSetPasteChip shows it when the chip is the whole strip and the clip is kept: HeliBoard's own close button of the clipboard suggestion
+        closeButton.setOnClickListener { vbDismiss() }
         binding.root.setPaddingRelative(0, 0, 0, 0)
         val onClick = View.OnClickListener {
             PasteStrip.offer.onPasted(); vbSaveEnded() // first: the paste below must not be seen as a second event
@@ -405,6 +420,7 @@ class ClipboardHistoryManager(
         val colors = latinIME.mSettings.current.mColors
         textView.setTextColor(colors.get(ColorType.KEY_TEXT))
         clipIcon?.let { colors.setColor(it, ColorType.CLIPBOARD_SUGGESTION_ICON) }
+        colors.setColor(closeButton, ColorType.REMOVE_SUGGESTION_ICON)
         colors.setBackground(binding.root, ColorType.CLIPBOARD_SUGGESTION_BACKGROUND)
         return binding.root
     }

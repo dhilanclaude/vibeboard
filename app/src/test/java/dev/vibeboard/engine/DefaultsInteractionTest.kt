@@ -35,6 +35,7 @@ class DefaultsInteractionTest {
         val cap: Double, val core: Double, val taperEnd: Double, val softReach: Double, val tailW: Double, val tailS: Double,
         val sd: Double, val slip: Double, val floor: Double, val punctBase: Double,
         val digitsByTouch: Boolean, val digitLead: Double, val restLimits: Boolean, val punctByTouch: Boolean,
+        val punctContextLead: Boolean, val markAllowance: Double,
     )
 
     /** A factor: its name, the value before and the value now, and what it sets. */
@@ -121,6 +122,8 @@ class DefaultsInteractionTest {
             digitsByTouch = KeyPriors.DEFAULT_NUMBER_ROW_TOUCH, digitLead = TapFieldParams.DIGIT_LEAD, restLimits = KeyPriors.DEFAULT_FREE_REST_LIMITS,
             // 0.3.2-dev11: comma and period decided by touch (a Developer switch, on)
             punctByTouch = KeyPriors.DEFAULT_PUNCT_TOUCH,
+            // 0.3.2-dev32: comma and period may lead the keys beside them through the context (a switch on the key-targets screen, on; the allowance is a constant)
+            punctContextLead = KeyPriors.DEFAULT_PUNCT_CONTEXT_LEAD, markAllowance = TapFieldParams.MARK_ALLOWANCE,
         )
 
         /** what a changed default of [DefaultGenerations] does to the key decision (key: the stored preference) */
@@ -139,6 +142,8 @@ class DefaultsInteractionTest {
             KeyPriors.PREF_FREE_REST_LIMITS to { s, v -> s.copy(restLimits = v as Boolean) },
             // "Comma and period decided by touch" (Developer; on since 0.3.2-dev11, a correction): the marks are decided by touch with the context bounded
             KeyPriors.PREF_PUNCT_TOUCH to { s, v -> s.copy(punctByTouch = v as Boolean) },
+            // "Comma and period can grow when likely" (key targets screen; on since 0.3.2-dev32, a correction): the marks may lead the keys beside them by up to 2 nats through the context
+            KeyPriors.PREF_PUNCT_CONTEXT_LEAD to { s, v -> s.copy(punctContextLead = v as Boolean) },
         )
 
         /**
@@ -158,15 +163,16 @@ class DefaultsInteractionTest {
             "4:" + KeyPriors.PREF_TOUCH_TAIL to true,            // ... and off again for every install that never set it (0.3.1-rc7, a correction)
             "4:" + KeyPriors.PREF_FREE_REST_LIMITS to true,      // Free's limits at a word start off for everyone (0.3.1-rc7, a correction)
             "5:" + KeyPriors.PREF_PUNCT_TOUCH to true,           // comma and period decided by touch for every install that never set it (0.3.2-dev11, a correction)
+            "6:" + KeyPriors.PREF_PUNCT_CONTEXT_LEAD to true,    // comma and period may lead through the context for every install that never set it (0.3.2-dev32, a correction)
         )
 
         /** every Vibeboard setting (dev.vibeboard.collect.VbSettingDefaults) known to [everySettingThatReachesTheDecisionSaysHowInstallsGetItsDefault] */
-        val KNOWN_SETTINGS: Set<String> = "vb_punct_model vb_absorb_space_after_pick vb_acronym_trust vb_auto_i vb_autocap_line_break vb_autocap_message_start vb_autocorrect_indicator vb_autospace_immediate vb_autospace_keep_domains vb_autospace_skip_single_letter vb_backspace_on_press vb_backup_learned vb_best_in_middle vb_bksp_missed_letter vb_cascade_threshold vb_cascade_wait_ms vb_collect_tap_sample vb_collect_timing vb_collect_touch vb_collect_tuning vb_collect_warnings vb_comma_width vb_compare_modes vb_completions vb_correct_in_overridden_fields vb_correct_on_enter vb_correction_log vb_custom_gamma vb_custom_gamma_value vb_custom_mix vb_custom_mix_margin vb_custom_mix_model vb_custom_mix_ngram vb_debug_editor_trace vb_debug_overlay vb_debug_prior vb_debug_trace_private vb_decision_inspector vb_decoder_cascade vb_decoder_corrects vb_decoder_shadow vb_defaults_generation vb_digits_in_words vb_enter_width vb_expand_shortcuts vb_fix_digit_slips vb_free_rest_limits vb_function_key_targets vb_function_key_targets_set vb_greek_popups vb_haptic_profile vb_haptic_release vb_haptic_strength vb_haptic_style vb_hide_composing_underline vb_hints_follow_labels vb_hit_regions_space vb_hold_backspace_words vb_keep_lowercase vb_key_labels_free vb_key_labels_protected vb_key_priors vb_key_priors_model vb_key_targets vb_key_targets_pause_button vb_learn_emails vb_learn_gamma vb_learn_on_restore vb_learned_capitals vb_learned_corrections vb_learned_weights vb_llm_compare vb_llm_idle_unload vb_llm_predictions vb_llm_shadow vb_llm_strategy vb_llm_thread_preset vb_llm_threads vb_llm_threads_wait vb_model_every_word vb_move_keys_in_url_fields vb_number_keys vb_number_row_by_touch vb_punct_by_touch vb_offsets_in_url_fields vb_personal_hit_regions vb_personal_predictions vb_personal_store vb_posture_test vb_posture_touch vb_prev_message_context vb_prevmsg_shadow vb_punct_eats_typed_space vb_quiet vb_repair_missing_spaces vb_repair_stray_spaces vb_self_popup vb_shadow_sample_every vb_shape_legacy vb_shape_motion vb_shift_suggestions vb_show_key_shapes vb_show_key_targets vb_show_key_targets_exact vb_show_key_targets_model vb_show_posture vb_slide_opens_popup vb_slide_opens_popup_distance vb_slide_opens_popup_letters vb_space_after_pick vb_space_edge vb_space_long_press vb_space_swipe_sensitivity vb_space_swipe_vertical vb_spellcheck_underline vb_spelling_channel vb_start_suggestion_1 vb_start_suggestion_2 vb_start_suggestion_3 vb_start_suggestions_enabled vb_strip_paste vb_strip_paste_ended vb_swipe_personal vb_swipe_preview_text vb_swipe_start_distance vb_swipe_start_ms vb_swipe_typing vb_symbol_keys vb_symbols_width vb_test_hook vb_touch_tail vb_underline_only_in_text vb_url_field_search_mode vb_word_memory ".trim().split(' ').toSet()
+        val KNOWN_SETTINGS: Set<String> = "vb_punct_context_lead vb_punct_model vb_absorb_space_after_pick vb_acronym_trust vb_auto_i vb_autocap_line_break vb_autocap_message_start vb_autocorrect_indicator vb_autospace_immediate vb_autospace_keep_domains vb_autospace_skip_single_letter vb_backspace_on_press vb_backup_learned vb_best_in_middle vb_bksp_missed_letter vb_cascade_threshold vb_cascade_wait_ms vb_collect_tap_sample vb_collect_timing vb_collect_touch vb_collect_tuning vb_collect_warnings vb_comma_width vb_compare_modes vb_completions vb_correct_in_overridden_fields vb_correct_on_enter vb_correction_log vb_custom_gamma vb_custom_gamma_value vb_custom_mix vb_custom_mix_margin vb_custom_mix_model vb_custom_mix_ngram vb_debug_editor_trace vb_debug_overlay vb_debug_prior vb_debug_trace_private vb_decision_inspector vb_decoder_cascade vb_decoder_corrects vb_decoder_shadow vb_defaults_generation vb_digits_in_words vb_enter_width vb_expand_shortcuts vb_fix_digit_slips vb_free_rest_limits vb_function_key_targets vb_function_key_targets_set vb_greek_popups vb_haptic_profile vb_haptic_release vb_haptic_strength vb_haptic_style vb_hide_composing_underline vb_hints_follow_labels vb_hit_regions_space vb_hold_backspace_words vb_keep_lowercase vb_key_labels_free vb_key_labels_protected vb_key_priors vb_key_priors_model vb_key_targets vb_key_targets_pause_button vb_learn_emails vb_learn_gamma vb_learn_on_restore vb_learned_capitals vb_learned_corrections vb_learned_weights vb_llm_compare vb_llm_idle_unload vb_llm_predictions vb_llm_shadow vb_llm_strategy vb_llm_thread_preset vb_llm_threads vb_llm_threads_wait vb_model_every_word vb_move_keys_in_url_fields vb_number_keys vb_number_row_by_touch vb_punct_by_touch vb_offsets_in_url_fields vb_personal_hit_regions vb_personal_predictions vb_personal_store vb_posture_test vb_posture_touch vb_prev_message_context vb_prevmsg_shadow vb_punct_eats_typed_space vb_quiet vb_repair_missing_spaces vb_repair_stray_spaces vb_self_popup vb_shadow_sample_every vb_shape_legacy vb_shape_motion vb_shift_suggestions vb_show_key_shapes vb_show_key_targets vb_show_key_targets_exact vb_show_key_targets_model vb_show_posture vb_slide_opens_popup vb_slide_opens_popup_distance vb_slide_opens_popup_letters vb_space_after_pick vb_space_edge vb_space_long_press vb_space_swipe_sensitivity vb_space_swipe_vertical vb_spellcheck_underline vb_spelling_channel vb_start_suggestion_1 vb_start_suggestion_2 vb_start_suggestion_3 vb_start_suggestions_enabled vb_strip_paste vb_strip_paste_ended vb_strip_paste_keep vb_strip_paste_keep_hours vb_swipe_personal vb_swipe_preview_text vb_swipe_start_distance vb_swipe_start_ms vb_swipe_typing vb_symbol_keys vb_symbols_width vb_test_hook vb_touch_tail vb_underline_only_in_text vb_url_field_search_mode vb_word_memory ".trim().split(' ').toSet()
 
         /** the settings that change which key a tap gets (or the touch term, or draw the decision), with how installs made before get the current default */
         val DECISION_SETTINGS: Map<String, String> = mapOf(
             "vb_key_targets" to "frozen", "vb_key_priors" to "follows", "vb_key_priors_model" to "frozen", "vb_learn_gamma" to "frozen", "vb_custom_gamma" to "follows",
-            "vb_touch_tail" to "follows", "vb_number_row_by_touch" to "follows", "vb_punct_by_touch" to "follows", "vb_punct_model" to "follows", "vb_free_rest_limits" to "follows", "vb_posture_touch" to "frozen",
+            "vb_touch_tail" to "follows", "vb_number_row_by_touch" to "follows", "vb_punct_by_touch" to "follows", "vb_punct_context_lead" to "follows", "vb_punct_model" to "follows", "vb_free_rest_limits" to "follows", "vb_posture_touch" to "frozen",
             "vb_personal_hit_regions" to "follows", "vb_offsets_in_url_fields" to "follows", "vb_move_keys_in_url_fields" to "follows", "vb_acronym_trust" to "follows", "vb_function_key_targets" to "follows", "vb_function_key_targets_set" to "follows",
             "vb_space_edge" to "follows", "vb_hit_regions_space" to "follows", "vb_comma_width" to "follows", "vb_enter_width" to "follows", "vb_symbols_width" to "follows",
             "vb_number_keys" to "follows", "vb_symbol_keys" to "follows", "vb_show_key_shapes" to "frozen",
@@ -222,6 +228,8 @@ class DefaultsInteractionTest {
             Recorded("ShadowTouch.SLIP", { ShadowTouch.SLIP }, 0.01, 0.01) { s, v -> s.copy(slip = v as Double) },
             Recorded("KeyPriors.UNKNOWN_FLOOR", { KeyPriors.UNKNOWN_FLOOR }, 0.05, 0.05) { s, v -> s.copy(floor = v as Double) },
             Recorded("PunctuationPrior.BASE", { PunctuationPrior.BASE }, 0.01, 0.01) { s, v -> s.copy(punctBase = v as Double) },
+            // new in 0.3.2-dev32 with its switch (the setting's own row varies on / off): a dormant factor at its value, the pairs hold it
+            Recorded("TapFieldParams.MARK_ALLOWANCE", { TapFieldParams.MARK_ALLOWANCE }, 2.0, 2.0) { s, v -> s.copy(markAllowance = v as Double) },
         )
 
         /** the guards of the number row fix (0.3.1-rc4): not varied in pairs (their old values are the defect); [theCombinationOf031rc2IsCaught] uses them */
@@ -234,6 +242,9 @@ class DefaultsInteractionTest {
             // comma and period by touch (0.3.2-dev11): the rule and the Developer switch's default; the generations row varies the setting itself (SETTING_EFFECTS), the pairs hold the rule on
             Recorded("TapFieldParams.PUNCT_BY_TOUCH", { TapFieldParams.PUNCT_BY_TOUCH }, true, false) { s, v -> s.copy(punctByTouch = v as Boolean) },
             Recorded("KeyPriors.DEFAULT_PUNCT_TOUCH", { KeyPriors.DEFAULT_PUNCT_TOUCH }, true, false) { s, v -> s.copy(punctByTouch = v as Boolean) },
+            // comma and period may lead through the context (0.3.2-dev32): the rule's and the switch's default; the generations row varies the setting itself, the pairs hold the rule on
+            Recorded("TapFieldParams.MARK_CONTEXT_LEAD", { TapFieldParams.MARK_CONTEXT_LEAD }, true, false) { s, v -> s.copy(punctContextLead = v as Boolean) },
+            Recorded("KeyPriors.DEFAULT_PUNCT_CONTEXT_LEAD", { KeyPriors.DEFAULT_PUNCT_CONTEXT_LEAD }, true, false) { s, v -> s.copy(punctContextLead = v as Boolean) },
         )
 
         /** registry constants of those sections that are not factors of the decision at rest */
@@ -308,6 +319,7 @@ class DefaultsInteractionTest {
                         spaceFloor = b.spaceFloor, minSigma = b.minSigma, maxSigma = b.maxSigma, walls = b.walls, maxAxisRatio = b.maxAxisRatio,
                         softReach = if (m == TapMode.FREE) s.softReach else b.softReach, taper = if (bal) s.core else b.taper, taperEnd = if (bal) s.taperEnd else b.taperEnd,
                         tailWeight = if (s.tail) s.tailW else 0.0, tailScale = s.tailS, digitsByTouch = s.digitsByTouch, digitLead = s.digitLead, punctByTouch = s.punctByTouch, barOffMarks = s.punctByTouch && TapFieldParams.BAR_OFF_MARKS,
+                        markAllowance = if (s.punctByTouch && s.punctContextLead) s.markAllowance else 0.0,
                         restLimits = if (m == TapMode.FREE) s.restLimits else b.restLimits)
                     val prior = { x: AtRest.Ctx -> val pr = AtRest.prior(x, kp, s.punctBase); if (sharp) AtRest.sharpened(pr) else pr }
                     out += AtRest.Config(m, s.tail, g, s.centers, params = p, label = if (sharp) "the model's table (sharpened prior)" else "", layout = layout, touch = touch,

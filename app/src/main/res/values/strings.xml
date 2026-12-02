@@ -1274,6 +1274,21 @@ New dictionary:
     <string name="vb_needs_setting">Needs \u201c%1$s\u201d</string>
     <string name="vb_needs_haptic_style">Needs the Vibeboard vibration style</string>
     <string name="vb_needs_bigram">Needs \u201cNext-word suggestions\u201d</string>
+    <string name="vb_needs_interrupted_load">Needs a model whose last load did not finish</string>
+    <string name="vb_needs_model">Needs an imported model</string>
+    <string name="vb_needs_setting_off">Needs “%1$s” turned off</string>
+    <string name="vb_needs_haptic_system">Needs the system vibration style</string>
+    <string name="vb_needs_gesture_preview">Needs the gesture trail or the floating preview text</string>
+    <string name="vb_needs_toolbar_hidden">Needs the toolbar to be hidden</string>
+    <string name="vb_needs_toolbar_shown">Needs a toolbar that is not hidden</string>
+    <string name="vb_needs_toolbar_keys_mode">Needs a toolbar mode that shows the toolbar keys</string>
+    <string name="vb_needs_toolbar_pinned_mode">Needs a toolbar mode that shows the suggestion strip</string>
+    <string name="vb_needs_toolbar_expandable">Needs the expandable toolbar</string>
+    <string name="vb_needs_emoji_scale">Needs an emoji font scale other than 100 percent</string>
+    <string name="vb_needs_emoji_sdk">Needs the emoji Android version (Advanced) to be 24 or higher</string>
+    <string name="vb_needs_language_swipe">Needs a space bar swipe that switches the language</string>
+    <string name="vb_needs_touchpad">Needs the space bar swipe up and down to be the touchpad</string>
+    <string name="vb_needs_suggestion_strip">Needs a toolbar mode that shows the suggestion strip</string>
     <string name="vb_swipe_start_ms_value">%d ms</string>
     <string name="vb_swipe_typing_summary">Slide across the letters of a word without lifting the finger; Vibeboard\'s own decoder reads it. While this is on, sliding off a letter key no longer opens its popup (a long press still does). English only.</string>
     <string name="vb_decoder_corrects">Word decoder decides corrections (experimental)</string>
@@ -1547,6 +1562,8 @@ New dictionary:
     <string name="vb_number_row_touch_summary">A comparison aid, on by default; it may be removed later. On: a tap that lands closest to a number key types that number, and what you have typed can move the borders of the number row only a little. Off: the numbers compete with the letters under the context like any other key (as in 0.3.1 release candidate 2), so at an empty field the likeliest first letters can take area from them. Takes effect at once.</string>
     <string name="vb_punct_model_title">Comma and period odds from the language model</string>
     <string name="vb_punct_model_summary">Off by default. With a language model installed and "Comma and period decided by touch" on: after a word, the comma, the period and the space bar take their odds from the model\'s own answer for that word (the question the keyboard already asks it), instead of fixed shares. Where the model is sure that a comma or a period comes next (after "however", at the end of a sentence), a tap that lands just beside that key can count for it; where it is not sure, nothing changes. If the answer is late, the fixed shares are used. Nothing is stored.</string>
+    <string name="vb_punct_context_lead_title">Comma and period can grow when likely</string>
+    <string name="vb_punct_context_lead_summary">On by default. With "Comma and period decided by touch" on: where what you have typed makes a comma or a period likely (after a finished word, at the end of a sentence), the key may take a little of the letter or key beside it, so a tap that lands just beside it still counts for the mark. The context can move the border by a limited amount only, and the space bar never takes a tap inside the comma or the period. Off: only the neighbors may gain on the comma and the period through the context. Takes effect at once.</string>
     <string name="vb_punct_touch_title">Comma and period decided by touch</string>
     <string name="vb_punct_touch_summary">A comparison aid, on by default; it may be removed later. On: a tap that lands closest to the comma or the period types it, and what you have typed can move their borders (with the space bar, the letters above and the keys beside them) only a little. Off: the comma and the period compete under the context like any other key, so after a word, where the space bar is far likelier, the space bar can take part of them. Takes effect at once.</string>
     <string name="vb_free_rest_limits_title">Free: Balanced\'s limits until a word\'s first key</string>
@@ -1557,6 +1574,15 @@ New dictionary:
     <string name="vb_strip_paste">Paste button in the suggestions</string>
     <string name="vb_strip_paste_summary">After you copy something, a paste button with a preview of the text takes the place of the third suggestion whenever a text box is open and you have not typed in it yet. It goes away when you paste (with it or with any paste of the keyboard), when you start typing while it is showing (it is not offered again for that copy), when you swipe it away or long-press it, and when you copy something newer. It is not removed by time. Replaces the keyboard\'s own clipboard suggestion. Never shown in password fields; text that the app marked as sensitive is not previewed. HeliBoard\'s “Suggest clipboard content” is a separate setting.</string>
     <string name="vb_strip_paste_image">Image</string>
+    <string name="vb_strip_paste_keep">Keep the paste suggestion until used or dismissed</string>
+    <string name="vb_strip_paste_keep_summary">Off: the paste button goes away as soon as you start typing in a text box. On: it stays, even while you type, until you paste it, dismiss it (the x on the button when it is alone in the bar; a swipe or a long press on it works too), copy something newer, or the time below runs out. Not for text that the app marked as sensitive, and never in password, incognito or no-learning fields.</string>
+    <string name="vb_strip_paste_keep_hours">Stop keeping it after</string>
+    <string name="vb_strip_paste_keep_hours_summary">Only matters while the setting above is on.</string>
+    <string name="vb_strip_paste_keep_forever">Never (until used or dismissed)</string>
+    <string name="vb_strip_paste_keep_1h">1 hour</string>
+    <string name="vb_strip_paste_keep_6h">6 hours</string>
+    <string name="vb_strip_paste_keep_1d">1 day</string>
+    <string name="vb_strip_paste_keep_1w">1 week</string>
     <!-- settings layout (Typing accuracy, Swipe typing, Developer, merged rows, search jump) -->
     <string name="vb_search_show_in_settings">Show in settings</string>
     <string name="vb_typing_accuracy_title">Typing accuracy</string>
@@ -1708,7 +1734,7 @@ New dictionary:
     <string name="vb_keys_setup_later">You can change this later in Settings > Typing accuracy > Key targets.</string>
     <string name="vb_keys_setup_continue">Continue</string>
     <!-- vibeboard: the first-run line about learning, on the enable step of the setup wizard (before the keyboard is enabled); keep it in step with PRIVACY.md -->
-    <string name="vb_setup_learning_line">Vibeboard records how you type, on this phone only, from the first word: numbers about where your taps land and how fast you type, and the words you use, so that it can learn your typing. Nothing is recorded in password fields. Nothing leaves the phone unless you export or share it yourself; by default Android\'s backup also carries a plain copy of what it learned (you can switch that off). You can see, switch off or erase all of it in Settings > Your data and privacy.</string>
+    <string name="vb_setup_learning_line">Vibeboard records how you type, on this phone only, from the first word: numbers about where your taps land and how fast you type, and the words you use, so that it can learn your typing. Nothing is recorded in password fields. Nothing leaves the phone unless you export or share it yourself; by default Android\'s backup also carries a plain copy of what it learned, your settings, your typing history and your clipboard history (you can switch off all of it but the settings and your own layouts). You can see, switch off or erase all of it in Settings > Your data and privacy.</string>
     <!-- Long-press menus (Preferences) -->
     <string name="vb_popups_title">Long-press menus</string>
     <string name="vb_popups_summary">Choose what the long-press menu of each key holds</string>
@@ -1735,4 +1761,12 @@ New dictionary:
     <string name="vb_popups_reset_all_confirm">Reset the long-press menus of all keys of the layout %1$s to their defaults?</string>
     <string name="vb_popups_no_keyboard">The keyboard has not been shown yet. Open it in any text field once, then come back here.</string>
     <string name="vb_popups_own_note">The switch \"Add each key\'s own letter to its long-press menu\" (Typing accuracy) adds the letter to keys you have not changed. Once you change a key, its menu is exactly what you set here.</string>
+    <string name="vb_popups_key_button_hint">Key %1$s, hint %2$s</string>
+    <string name="vb_popups_hint_title">Hint shown on the key</string>
+    <string name="vb_popups_hint_default">Default (%1$s)</string>
+    <string name="vb_popups_hint_nothing">none</string>
+    <string name="vb_popups_hint_none">None</string>
+    <string name="vb_popups_hint_button">Hint: %1$s</string>
+    <string name="vb_popups_hint_note">Only an entry of this menu can be the hint. To show another character, add it to the menu first.</string>
+    <string name="vb_popups_hint_off">Key hints are turned off (Preferences > Show key hints): no hint is drawn, whatever you choose here.</string>
 </resources>

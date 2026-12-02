@@ -13,6 +13,26 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased
 
+- **Fix: "show in settings" (a long press on a search result) now lands on its row for every setting.** Before, a number of results opened the wrong page or a page that
+  did not have the row (rows that a switch above them hides, rows that only exist with a model or on some phones, rows that were not jump targets). Now the screens'
+  own lists of rows decide where a result opens, a row that a switch turns off is shown grayed with what it needs instead of being left out, and a unit test jumps to every
+  result on the real screens in several states of the switches. No setting or default changed.
+
+- **Paste suggestion: one wide button when it is alone, and an option to keep it** (Settings > Text correction). When the paste button is the only thing the strip has to show, it now takes the whole
+  width of the bar instead of one slot. New setting "Keep the paste suggestion until used or dismissed" (off by default): the button then stays while you type, until you paste it, dismiss it
+  (an x on the button when it is alone in the bar; a swipe or a long press on it works too), copy something newer, or an optional timeout runs out (never, 1 hour, 6 hours, 1 day or 1 week). It never
+  applies to a copy that the app marked as sensitive (a password manager's, for example). The paste button is no longer offered in password, incognito or no-learning fields.
+- **Setup: the line about Android's backup is now complete.** The first screen of the setup said the backup carries "a plain copy of what it learned"; by default it also carries your settings, your typing
+  history and your clipboard history. The line now says so and says what the switch "Include learned data in Android backup" turns off (all of it but the settings and your own layouts).
+- **Choose the hint shown on each key** (Settings > Preferences > Long-press menus). For a key you pick on that screen, "Hint shown on the key" is Default (what
+  "Select hint source" gives, as before), None, or one entry of the key's own menu; to show another character, add it to the menu first. The choice is part of the
+  key's long-press menu edit (kept by the settings backup, cleared by "Reset to default"), falls back to Default if that entry leaves the menu, and is not drawn while
+  key hints are off. The picture of the layout on that screen shows each key's hint.
+- **Comma and period grow when the text makes them likely** (key targets screen, "Comma and period can grow when likely", on by default, also for
+  installs that never set it). After a finished word or at the end of a sentence, a comma or a period may take a little of the letter or key beside
+  it, so a tap that lands just next to it still counts for the mark; before, only the neighbors could gain on them. On public typing data, per 1,000
+  comma and period taps, about 28 fewer wrong ones with a loosely aimed mark and 6 fewer with a tightly aimed one, with no change for letters, the
+  space bar or digits. Off: the rule of the build before.
 - **Suggest emojis works now, with a list of its own** (Settings > Text correction, "Suggest emojis", on by default as before). The emoji of a downloaded
   emoji dictionary came after the words of the strip and were never seen. Now an emoji that fits the word you type, or will likely type, can take the
   place of the third suggestion when it is the better offer; there is never more than one. Tapping it replaces the word while you type it and adds the emoji
@@ -40,7 +60,9 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 - **Shift at the end of a word capitalizes its suggestions, also for a word you go back to and for a swiped word** (Settings > Text correction >
   "Shift capitalizes suggestions", on by default). Shift once: capitalized; caps lock: all capitals; Shift off: as before. For a word just typed this
   worked already; a word gone back to kept its old suggestions, and after a swipe Shift took them away. It also works with the cursor inside a word
-  you go back to: a pick replaces the whole word. Off: Shift is only for the next letter.
+  you go back to: a pick replaces the whole word. Off: Shift is only for the next letter (pull request #10 by dmanam).
+- **Erasing the collected data also drops a touch model that is still being made.** Fix. A model asked for just before "Erase collected data" could be
+  stored just after it and decide, fitted from the erased taps, for a few minutes. It is now thrown away.  (pull request #11 by dmanam)
 
 ## 0.3.2-rc3 (2026-12-01, pre-release)
 

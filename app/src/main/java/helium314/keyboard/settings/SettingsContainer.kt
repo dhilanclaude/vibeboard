@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import dev.vibeboard.settings.VbScreen // vibeboard
 import dev.vibeboard.settings.VbSearch // vibeboard
 import helium314.keyboard.latin.utils.JniUtils
 import helium314.keyboard.settings.screens.createAboutSettings
@@ -16,18 +17,38 @@ import helium314.keyboard.settings.screens.createLayoutSettings
 import helium314.keyboard.settings.screens.createPreferencesSettings
 import helium314.keyboard.settings.screens.createToolbarSettings
 
-class SettingsContainer(context: Context) {
-    // vibeboard: the settings by the screen that shows them, so that a search result can be opened there ("show in settings")
-    private val groups = createGroups(context)
-    private val list = groups.flatMap { it.second }
-    private val routes: Map<String, String> = HashMap<String, String>().apply {
-        groups.forEach { (route, settings) -> settings.forEach { put(it.key, route) } }
-        VbSearch.entries.forEach { put(it.key, it.screen.route) }
-        putAll(VbSearch.routeOverrides) // Vibeboard rows that HeliBoard's screen code defines but a Vibeboard screen shows
-    }
+class SettingsContainer(private val context: Context) {
+    private val list = createSettings(context)
 
-    /** the route of the screen that shows the setting [key], null when unknown */
+    // vibeboard: the screen of every result is DERIVED from the screens' own row lists (SettingsScreens, see SettingsRows.kt), so that a search result can be opened
+    // where the row is ("show in settings"): there is no table of routes and no override to keep in step with the screens
+    private val duplicates = ArrayList<String>()
+    private val routes: Map<String, String> by lazy { // (lazily: the lists read the preferences and the device, as the screens do when they are shown)
+        val map = HashMap<String, String>()
+        for (screen in SettingsScreens.all)
+            for (item in screen.items(context)) {
+                val key = itemKey(item) ?: continue
+                val before = map.put(key, screen.route)
+                if (before != null && before != screen.route) duplicates.add("$key: $before, ${screen.route}")
+            }
+        VbScreen.values().forEach { map.putIfAbsent(it.entryKey, it.route) } // the result of a screen opens that screen
+        map
+    }
+    /** keys that more than one screen lists (a row has ONE home; SettingsScreensTest requires this to be empty) */
+    val duplicateHomes: List<String> get() { routes.size; return duplicates }
+
+    /** the route of the screen that shows the setting [key], null when no screen lists it */
     fun routeOf(key: String): String? = routes[key]
+
+    /** keys of rows that this device or build does not have (RowIf.available = false) or whose screen does not exist here: not searchable */
+    private fun absentKeys(): Set<String> {
+        val absent = HashSet<String>()
+        for (screen in SettingsScreens.all) {
+            val exists = screen.exists()
+            for (item in screen.items(context)) { val key = itemKey(item) ?: continue; if (!exists || (item is RowIf && !item.available)) absent.add(key) }
+        }
+        return absent
+    }
     private val map: Map<String, Setting> = HashMap<String, Setting>(list.size).apply {
         list.forEach {
             if (put(it.key, it) != null)
@@ -46,7 +67,8 @@ class SettingsContainer(context: Context) {
     //  show as disabled (i.e. no interaction possible) -> users confused
     //  show, but change will not do anything because another setting needs to be enabled first -> probably best
     fun filter(searchTerm: String): List<Setting> {
-        val shown = list.filter { it.visibleWhen?.invoke() != false }   // vibeboard: state rows only while they apply
+        val absent = absentKeys()
+        val shown = list.filter { it.key !in absent }   // vibeboard: a row is listed in every state of its parent settings (shown grayed on its screen), but not when this device or build does not have it
         val term = searchTerm.lowercase()
         val results = LinkedHashSet<Setting>()
         shown.forEach { setting -> if (setting.title.lowercase().startsWith(term)) results.add(setting) }
@@ -70,8 +92,6 @@ class Setting(
     @StringRes descriptionId: Int? = null,
     /** vibeboard: extra words that find this setting in the search (synonyms, the screen it is on) */
     val keywords: String = "",
-    /** vibeboard: false hides the setting from the search results (a state row that is on its screen only in some states); null: always */
-    val visibleWhen: (() -> Boolean)? = null,
     private val content: @Composable (Setting) -> Unit
 ) {
     val title = context.getString(titleId)
@@ -86,17 +106,12 @@ class Setting(
 }
 
 // intentionally not putting individual debug settings in here so user knows the context
-private fun createGroups(context: Context): List<Pair<String, List<Setting>>> = listOf(
-    SettingsDestination.About to createAboutSettings(context),
-    SettingsDestination.Appearance to createAppearanceSettings(context),
-    SettingsDestination.TextCorrection to createCorrectionSettings(context),
-    SettingsDestination.Preferences to createPreferencesSettings(context),
-    SettingsDestination.Toolbar to createToolbarSettings(context),
-    SettingsDestination.Layouts to createLayoutSettings(context),
-    SettingsDestination.Advanced to createAdvancedSettings(context),
-    SettingsDestination.GestureTyping to (if (JniUtils.sHaveGestureLib) createGestureTypingSettings(context) else emptyList()),
-    SettingsDestination.Settings to VbSearch.createSettings(context), // vibeboard: the settings that live on Vibeboard's own screens (their routes are in [routes])
-)
+// the settings (objects that draw a row and are found by the search); WHERE a setting is shown is not said here but by the screens' row lists (SettingsScreens)
+private fun createSettings(context: Context): List<Setting> =
+    createAboutSettings(context) + createAppearanceSettings(context) + createCorrectionSettings(context) + createPreferencesSettings(context) +
+        createToolbarSettings(context) + createLayoutSettings(context) + createAdvancedSettings(context) +
+        (if (JniUtils.sHaveGestureLib) createGestureTypingSettings(context) else emptyList()) +
+        VbSearch.createSettings(context) // vibeboard: the settings that live on Vibeboard's own screens
 
 object SettingsWithoutKey {
     const val EDIT_PERSONAL_DICTIONARY = "edit_personal_dictionary"

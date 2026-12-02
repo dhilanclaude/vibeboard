@@ -134,7 +134,7 @@ class KeysSetupTest {
         assertEquals(
             "Vibeboard records how you type, on this phone only, from the first word: numbers about where your taps land and how fast you type, and the words you use, so that it can learn " +
                 "your typing. Nothing is recorded in password fields. Nothing leaves the phone unless you export or share it yourself; by default Android's backup also carries a plain copy " +
-                "of what it learned (you can switch that off). You can see, switch off or erase all of it in Settings > Your data and privacy.",
+                "of what it learned, your settings, your typing history and your clipboard history (you can switch off all of it but the settings and your own layouts). You can see, switch off or erase all of it in Settings > Your data and privacy.",
             ctx.getString(helium314.keyboard.latin.R.string.vb_setup_learning_line))
     }
 
