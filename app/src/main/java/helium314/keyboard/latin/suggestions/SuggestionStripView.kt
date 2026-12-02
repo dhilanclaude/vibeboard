@@ -279,20 +279,24 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
     }
 
     /** vibeboard: the paste chip (setting vb_strip_paste, dev.vibeboard.strip.PasteStrip) in the last slot of the strip, the third suggestion's. A strip of three suggestions
-     *  keeps its first two; one suggestion keeps two thirds; an empty or punctuation strip keeps only the left two thirds blank. */
-    fun vbSetPasteChip(chip: View) {
+     *  keeps its first two; one suggestion keeps two thirds; an empty or punctuation strip: the chip alone, the whole width. */
+    fun vbSetPasteChip(chip: View, keep: Boolean = false) {
         val n = suggestionsStrip.childCount
         fun params(weight: Float) = LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, weight)
-        if (n == 5) {
+        fun blank(i: Int) = (suggestionsStrip.getChildAt(i) as? TextView)?.text.isNullOrBlank()
+        // the slots hold no suggestion (three blank ones, one blank one, or nothing): the chip is all there is to show
+        val place = dev.vibeboard.strip.PasteStrip.place(n, blank(0), blank(2))
+        if (place == dev.vibeboard.strip.PasteStrip.Place.WHOLE_BAR) {
+            // one wide button, the whole bar (with a close button while the clip is kept: the way to dismiss it)
+            suggestionsStrip.removeAllViews()
+            suggestionsStrip.addView(chip, params(1f))
+            if (keep) chip.findViewById<View>(R.id.clipboard_suggestion_close)?.isVisible = true
+        } else if (place == dev.vibeboard.strip.PasteStrip.Place.THIRD_SLOT) {
             val w = (suggestionsStrip.getChildAt(4).layoutParams as? LinearLayout.LayoutParams)?.weight ?: 0f
             suggestionsStrip.removeViewAt(4)
             suggestionsStrip.addView(chip, params(if (w > 0f) w else 0.32f))
-        } else if (n == 1 && suggestionsStrip.getChildAt(0) is TextView) {
-            suggestionsStrip.getChildAt(0).layoutParams = params(2f)
-            suggestionsStrip.addView(chip, params(1f))
         } else {
-            suggestionsStrip.removeAllViews()
-            suggestionsStrip.addView(View(context), params(2f))
+            suggestionsStrip.getChildAt(0).layoutParams = params(2f)
             suggestionsStrip.addView(chip, params(1f))
         }
         if (!toolbarContainer.isVisible) suggestionsStrip.isVisible = true

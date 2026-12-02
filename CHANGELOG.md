@@ -18,6 +18,12 @@ the one before it as an ordinary update and keeps what the keyboard learned.
   own lists of rows decide where a result opens, a row that a switch turns off is shown grayed with what it needs instead of being left out, and a unit test jumps to every
   result on the real screens in several states of the switches. No setting or default changed.
 
+- **Paste suggestion: one wide button when it is alone, and an option to keep it** (Settings > Text correction). When the paste button is the only thing the strip has to show, it now takes the whole
+  width of the bar instead of one slot. New setting "Keep the paste suggestion until used or dismissed" (off by default): the button then stays while you type, until you paste it, dismiss it
+  (an x on the button when it is alone in the bar; a swipe or a long press on it works too), copy something newer, or an optional timeout runs out (never, 1 hour, 6 hours, 1 day or 1 week). It never
+  applies to a copy that the app marked as sensitive (a password manager's, for example). The paste button is no longer offered in password, incognito or no-learning fields.
+- **Setup: the line about Android's backup is now complete.** The first screen of the setup said the backup carries "a plain copy of what it learned"; by default it also carries your settings, your typing
+  history and your clipboard history. The line now says so and says what the switch "Include learned data in Android backup" turns off (all of it but the settings and your own layouts).
 - **Choose the hint shown on each key** (Settings > Preferences > Long-press menus). For a key you pick on that screen, "Hint shown on the key" is Default (what
   "Select hint source" gives, as before), None, or one entry of the key's own menu; to show another character, add it to the menu first. The choice is part of the
   key's long-press menu edit (kept by the settings backup, cleared by "Reset to default"), falls back to Default if that entry leaves the menu, and is not drawn while
