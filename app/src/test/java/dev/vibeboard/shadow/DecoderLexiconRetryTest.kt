@@ -37,6 +37,7 @@ class DecoderLexiconRetryTest {
     private lateinit var log: TimingLog
 
     @BeforeTest fun setUp() {
+        dev.vibeboard.collect.Keep.resetForTest()   // a class that ran before may have left the gate closed (a private field)
         DecoderShadow.reset(); DecoderShadow.resetRetryForTest(); DecoderShadow.inlineForTest = false
         DecoderShadow.enabled = true; DecoderShadow.liveCorrects = false
         dir.listFiles()?.forEach { it.delete() }
