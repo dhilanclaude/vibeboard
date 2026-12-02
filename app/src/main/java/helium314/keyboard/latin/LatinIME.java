@@ -230,6 +230,7 @@ public class LatinIME extends InputMethodService implements
                         // If we were able to reset the caches, then we can reload the keyboard.
                         // Otherwise, we'll do it when we can.
                         latinIme.mKeyboardSwitcher.reloadMainKeyboard();
+                        if (latinIme.mVbDeferredStartPending) latinIme.vbAfterDeferredRead(settingsValues);
                     }
                     break;
                 case MSG_WAIT_FOR_DICTIONARY_LOAD:
@@ -845,6 +846,15 @@ public class LatinIME extends InputMethodService implements
     /** vibeboard: false restores the read of the editor inside the view start (the HeliBoard behavior) */
     static final boolean VB_DEFER_START_READ = true;
     private boolean mVbStartReadPending = false;
+    private boolean mVbDeferredStartPending = false;
+
+    /** vibeboard: what the view start does from the text before the cursor, once the deferred read has worked: the shift state and the sentence-start suggestions */
+    void vbAfterDeferredRead(final SettingsValues settingsValues) {
+        mVbDeferredStartPending = false;
+        mInputLogic.vbFieldVerified(); // the field was read from the live connection (the view start does this after a read of its own)
+        if (mInputLogic.mConnection.isCursorTouchingWord(settingsValues.mSpacingAndPunctuations, true)) mHandler.postResumeSuggestions(true /* shouldDelay */);
+        if (!mHandler.hasPendingResumeSuggestions()) mInputLogic.vbPredictAtFieldStart(settingsValues);
+    }
     private boolean mVbStartTryResume = false;
 
     void onStartInputViewInternal(EditorInfo editorInfo, boolean restarting) {
@@ -938,9 +948,10 @@ public class LatinIME extends InputMethodService implements
             // The read is the same retry a failed read gets, a moment after the window is up.
             if (VB_DEFER_START_READ) {
                 mInputLogic.mConnection.vbDeferStartRead(vbSel[0], vbSel[1]);
-                mVbStartTryResume = isDifferentTextField;
+                mVbStartTryResume = false; // resuming suggestions is done by vbAfterDeferredRead, only when the cursor touches a word (the sync path did the same)
+                mVbDeferredStartPending = true;
                 mVbStartReadPending = !isInputViewShown(); // the window is not up yet: onWindowShown starts the read, this one is the fallback
-                mHandler.postResetCachesAfterStart(isDifferentTextField, mVbStartReadPending ? 600 : 40);
+                mHandler.postResetCachesAfterStart(false, mVbStartReadPending ? 600 : 40);
                 needToCallLoadKeyboardLater = true;
             } else if (!mInputLogic.mConnection.resetCachesUponCursorMoveAndReturnSuccess(
                     vbSel[0], vbSel[1],
@@ -996,7 +1007,7 @@ public class LatinIME extends InputMethodService implements
             if (hasSuggestionStripView() && currentSettingsValues.mAutoShowToolbar && !tryShowClipboardSuggestion() && !mVbPasteChipShown) {
                 mSuggestionStripView.setToolbarVisibility(true);
             }
-            mInputLogic.vbPredictAtFieldStart(currentSettingsValues); // vibeboard: an empty field (a start, or a restart after a send) gets sentence-start suggestions, not the hint
+            if (!VB_DEFER_START_READ) mInputLogic.vbPredictAtFieldStart(currentSettingsValues); // vibeboard: (deferred: after the read, vbAfterDeferredRead) an empty field (a start, or a restart after a send) gets sentence-start suggestions, not the hint
         }
 
         mainKeyboardView.setMainDictionaryAvailability(mDictionaryFacilitator.hasAtLeastOneInitializedMainDictionary());
