@@ -16,7 +16,7 @@ package dev.vibeboard.testing
  */
 object LoadScale {
     /** the median time of one [kernel] run on an idle build machine (c3d, one test JVM running); a faster machine measures its own best run instead */
-    private const val IDLE_NS = 4_000_000.0
+    private const val IDLE_NS = 2_900_000.0
 
     @Volatile private var best = Double.MAX_VALUE
     @Volatile private var sink = 0L
