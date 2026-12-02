@@ -13,6 +13,10 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased
 
+- **A comma or period in the middle of text gets its space at once.** Fix. At the end of a message the space after . , ; : ! ? came right away, but with a letter or digit
+  right after the cursor it came only when the next character was typed. Now it is the same: "word," typed before "there" gives "word, there" at once. Still no space when
+  a space, a closing bracket or quote or another mark follows, in URL, email, password and number fields, and with the autospace setting off.
+
 - **Fix: key borders and shape lines drawn twice and jagged.** Seen a few times: two sets of border lines on top of each other, one of them full of saw-tooth spikes, until the next key was
   typed. A picture is traced from the key decision while you type, and a Shift or Caps Lock press (or a setting) that arrived during the few milliseconds of the tracing mixed the old and
   the new decision in one picture, which was then kept. Now such a picture is detected, never shown, and made again from the state as it is. The number of times it happens is counted
