@@ -346,6 +346,15 @@ class Collector(
         store.count(week(), name, by)
     }
 
+    /**
+     * A health counter (HealthLog: crashes, load-guard trips, cold starts; a number about the app, never about a field or text), `health.NAME` of this week.
+     * Needs only the collection switch (config.touch): it is not made from anything typed, so no field state matters. Names are the closed list of HealthLog.NAMES.
+     */
+    fun countHealth(name: String, by: Long = 1) {
+        if (!config.touch || by <= 0 || name !in HealthLog.NAMES) return
+        store.count(week(), "health.$name", by)
+    }
+
     /** A count made outside any field (the review screen of the correction log): with collection switched on, whatever field was open last. */
     fun countOutsideField(name: String) {
         if (!config.touch) return

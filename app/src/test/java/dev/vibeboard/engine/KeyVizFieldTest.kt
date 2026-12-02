@@ -58,7 +58,8 @@ class KeyVizFieldTest {
         ShadowLog.reset()
     }
 
-    @AfterTest fun after() { KeyPriors.resetForTest(); KeyViz.resetForTest(); HitEngine.reset(); TestHook.set(false); File(latinIME.filesDir, TestHook.OFFSETS_FILE).delete() }
+    @AfterTest fun after() { KeyPriors.resetForTest(); KeyViz.resetForTest(); HitEngine.reset(); TestHook.set(false); File(latinIME.filesDir, TestHook.OFFSETS_FILE).delete()
+        dev.vibeboard.collect.Keep.resetForTest() }   // the last test leaves a private field open: the gate stays closed for the next test class of this JVM
 
     private fun startPassword() {
         val ei = EditorInfo().also { it.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
