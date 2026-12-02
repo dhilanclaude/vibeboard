@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Unreleased (after 0.3.2-rc4)
+
+- New read-only screen "Your typing" (Settings, Your data and privacy): wrong letters per 1,000 taps and hand fixes per 100 words by week as a small chart, words, taps and characters per week, the keys you miss most with the key you hit instead, the share of fast taps, and backspaces, autocorrections (and how many you undid) and suggestion picks per 100 words. It only reads numbers the keyboard already keeps: nothing new is stored, nothing typed is shown, and it says "Not enough typing yet" where there is too little to go on.
+
 ## 0.3.2-rc4 (2026-12-02, pre-release)
 
 Everything that changed since 0.3.2-rc3, the last published build. Development builds (`0.3.2-devN`) in between were not published.
