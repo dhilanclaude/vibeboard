@@ -83,6 +83,16 @@ object DefaultGenerations {
             // "Comma and period can grow when likely" (docs section "Comma and period can grow when likely"): on. A CORRECTION: a mark the context favors may lead the letter beside it by up to 2 nats (fewer wrong commas and periods, no letter, space or digit worse in the benchmark), so every install follows the new default; an install that stored a value keeps it. A new setting: "old" is the rule before it (off).
             Change(dev.vibeboard.engine.KeyPriors.PREF_PUNCT_CONTEXT_LEAD, false, dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_CONTEXT_LEAD, correction = true),
         )),
+        Generation(7, "2026-12-02", listOf(
+            // "Space bar swipe distance" (vb_space_swipe_step, tenths of a dp per cursor step, a slider): the cursor swipe was 10 dp per step, fixed; the default is now 4.5 dp, about 2.2 times as sensitive. A new setting, so "old" is the fixed distance of before (100).
+            // A CORRECTION: an install that never set the slider follows the new default at once; an install that stored a value keeps it. Not a change of the key decision or of the touch term.
+            Change(dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_SWIPE_STEP, dev.vibeboard.typing.VbTypingSettings.OLD_SPACE_SWIPE_STEP, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_SWIPE_STEP, correction = true),
+        )),
+        Generation(8, "2026-12-02", listOf(
+            // "Wait for the model" (vb_llm_wait_ms, ms, a slider on the Language model screen; docs section 144): the commit at Space waits up to 60 ms for the model's answer, always the whole budget. It was a hidden 40 ms that the adaptive wait often cut short or skipped; now the wait is always the whole budget. A new setting, so "old" is the budget of before (40).
+            // A CORRECTION: an install that never set the slider follows the new default at once; an install that stored a value keeps it. Not a change of the key decision or of the touch term.
+            Change(dev.vibeboard.typing.VbTypingSettings.PREF_LLM_WAIT_MS, dev.vibeboard.typing.VbTypingSettings.OLD_LLM_WAIT_MS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LLM_WAIT_MS, correction = true),
+        )),
     )
 
     val CURRENT: Int get() = GENERATIONS.last().id

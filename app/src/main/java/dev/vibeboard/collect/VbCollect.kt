@@ -219,6 +219,8 @@ object VbCollect {
         dev.vibeboard.engine.KeyViz.setEnabled(!quiet && p.getBoolean(dev.vibeboard.engine.KeyViz.PREF, dev.vibeboard.engine.KeyViz.DEFAULT))
         dev.vibeboard.engine.KeyViz.setExact(!quiet && p.getBoolean(dev.vibeboard.engine.KeyViz.PREF_EXACT, dev.vibeboard.engine.KeyViz.DEFAULT_EXACT))
         dev.vibeboard.engine.KeyViz.setShapes(!quiet && p.getBoolean(dev.vibeboard.engine.KeyViz.PREF_SHAPES, dev.vibeboard.engine.KeyViz.DEFAULT_SHAPES))
+        dev.vibeboard.engine.KeyViz.setLitRegions(!quiet && p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_LIGHT_UP_PRESSED, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LIGHT_UP_PRESSED)
+            && p.getString(dev.vibeboard.typing.VbTypingSettings.PREF_LIGHT_UP_SHAPE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LIGHT_UP_SHAPE) == dev.vibeboard.typing.VbTypingSettings.LIGHT_UP_REGION)
         dev.vibeboard.engine.KeyViz.motion = p.getBoolean(dev.vibeboard.engine.KeyViz.PREF_MOTION, dev.vibeboard.engine.KeyViz.DEFAULT_MOTION)
         dev.vibeboard.engine.KeyViz.setLegacy(p.getBoolean(dev.vibeboard.engine.KeyViz.PREF_LEGACY, false))
         dev.vibeboard.shadow.SpaceRepair.enabled = p.getBoolean(dev.vibeboard.shadow.SpaceRepair.PREF, dev.vibeboard.shadow.SpaceRepair.DEFAULT)

@@ -165,14 +165,15 @@ class VbStrayJoinTest : VbInputHarness() {
     /** a lexicon in which a fragment typed "hwl" (a slip onto w) is corrected at its Space (to "hell" or "he'll") */
     private fun withHeLl() { DecoderShadow.installLexiconForTest(Lexicon.of(*(lexicon.words.indices.map { lexicon.words[it] to lexicon.counts[it] } + ("he'll" to 400000L) + ("hell" to 400000L)).toTypedArray())); setText("") }
 
-    @Test fun backspaceAfterACorrectedFragmentContinuesTheTypedString() {
+    /** the owner's rule (p3-dashrevert2): after Backspace over the Space of a corrected word, typing goes on from the word as corrected, never from the typed string */
+    @Test fun backspaceAfterACorrectedFragmentContinuesTheCorrectedWord() {
         switch(VbTypingSettings.PREF_DECODER_CORRECTS, true); withHeLl()
         tapKey('h'); tapKey('e', dxP = 0.45f, registered = 'w'); tapKey('l'); space(-0.3f)
-        val corrected = text
-        assertTrue(corrected != "hwl ", "the fragment is corrected first (the case this test is about): $corrected")
+        val corrected = text.trim()
+        assertTrue(corrected != "hwl", "the fragment is corrected first (the case this test is about): $corrected")
         backspace()
-        typeTaps("lo"); space()
-        assertEquals("hello ", text, "after '$corrected'")
+        typeTaps("lo")
+        assertEquals(corrected + "lo", text, "the letters follow the correction")
     }
 
     @Test fun withTheSettingOffACorrectedWordContinuesAsItStands() {

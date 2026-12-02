@@ -38,6 +38,7 @@ class VbDefaultsTest {
         D("vb_backup_learned", dev.vibeboard.collect.LearnedBackup.PREF, dev.vibeboard.collect.LearnedBackup.DEFAULT, true),   // on by default since 2026-11-28 (the user asked: a lost phone must not lose the learning; the switch turns it off)
         D("vb_best_in_middle", dev.vibeboard.typing.VbTypingSettings.PREF_BEST_IN_MIDDLE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_BEST_IN_MIDDLE, true),
         D("vb_cascade_threshold", dev.vibeboard.typing.VbTypingSettings.PREF_CASCADE_THRESHOLD, dev.vibeboard.typing.VbTypingSettings.DEFAULT_CASCADE_THRESHOLD, 2.5),
+        D("vb_llm_wait_ms", dev.vibeboard.typing.VbTypingSettings.PREF_LLM_WAIT_MS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LLM_WAIT_MS, 60),   // new key (0.3.2): ms the commit waits for the model; 60 (the budget was 40, hidden; defaults generation 8, a correction)
         D("vb_cascade_wait_ms", dev.vibeboard.typing.VbTypingSettings.PREF_CASCADE_WAIT_MS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_CASCADE_WAIT_MS, 40L),
         D("vb_collect_tap_sample", dev.vibeboard.collect.CollectPrefs.TAP_SAMPLE, dev.vibeboard.collect.CollectPrefs.DEF_TAP_SAMPLE, true),
         D("vb_collect_timing", dev.vibeboard.collect.CollectPrefs.TIMING, dev.vibeboard.collect.CollectPrefs.DEF_TIMING, false),
@@ -96,7 +97,11 @@ class VbDefaultsTest {
         D("vb_space_edge", dev.vibeboard.engine.HitEngine.SPACE_PREF, dev.vibeboard.engine.HitEngine.DEFAULT, true),
         D("vb_space_long_press", dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_LONG_PRESS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_LONG_PRESS, "nothing"),
         D("vb_space_swipe_vertical", dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_SWIPE_VERTICAL, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_SWIPE_VERTICAL, true),
-        D("vb_spellcheck_underline", dev.vibeboard.typing.VbTypingSettings.PREF_SPELLCHECK_UNDERLINE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPELLCHECK_UNDERLINE, false),
+        D("vb_space_swipe_step", dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_SWIPE_STEP, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_SWIPE_STEP, 45),   // new key (0.3.2): tenths of a dp per cursor step; 4.5 dp (the fixed 10 dp before, defaults generation 7, a correction)
+        D("vb_space_bar_background", dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_BAR_BACKGROUND, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_BAR_BACKGROUND, true),   // new key (0.3.2): the space bar is drawn as before
+        D("vb_light_up_pressed", dev.vibeboard.typing.VbTypingSettings.PREF_LIGHT_UP_PRESSED, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LIGHT_UP_PRESSED, false),   // new key (0.3.2): off for everyone
+        D("vb_light_up_shape", dev.vibeboard.typing.VbTypingSettings.PREF_LIGHT_UP_SHAPE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LIGHT_UP_SHAPE, "region"),   // new key (0.3.2): the lit key's shape (only with the switch on)
+        D("vb_spellcheck_underline",dev.vibeboard.typing.VbTypingSettings.PREF_SPELLCHECK_UNDERLINE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPELLCHECK_UNDERLINE, false),
         D("vb_spelling_channel", dev.vibeboard.shadow.LiveDecoder.PREF_SPELLING_CHANNEL, dev.vibeboard.shadow.LiveDecoder.DEFAULT_SPELLING_CHANNEL, false),   // the one default changed on purpose (2026-11-28: the user asked for it off)
         D("vb_strip_paste", dev.vibeboard.strip.PasteStrip.PREF, dev.vibeboard.strip.PasteStrip.DEFAULT, true),
         D("vb_strip_paste_ended", dev.vibeboard.strip.PasteStrip.PREF_ENDED, dev.vibeboard.strip.PasteStrip.DEFAULT, true),

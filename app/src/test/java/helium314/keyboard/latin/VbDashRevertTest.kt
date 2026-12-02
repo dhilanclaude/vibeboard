@@ -124,6 +124,58 @@ class VbDashRevertTest : VbInputHarness() {
         assertEquals("hello-", text)
     }
 
+    @Test fun aLetterAfterACorrectionThatChangedTheLengthContinuesTheCorrectedWord() {
+        latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_DECODER_CORRECTS, false) }
+        setText("")
+        FakeDictionary.typing["helo"] = listOf(FakeDictionary.word("hello", 20000000))
+        typeTaps("helo"); type(" ")
+        assertEquals("hello ", text)
+        backspace()
+        tapKey('s')
+        assertEquals("hellos", text)
+    }
+
+    /** the stock corrector's "teh" -> "the" or "helo" -> "hello", the setting [reverts], Backspace [backspaces] times, then [ch] (null: nothing) */
+    private fun matrix(typed: String, corrected: String, reverts: Boolean, backspaces: Int, ch: Char?): String {
+        latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_DECODER_CORRECTS, false); putBoolean(Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, reverts) }
+        setText("")
+        FakeDictionary.typing[typed] = listOf(FakeDictionary.word(corrected, 20000000))
+        typeTaps(typed); type(" ")
+        assertEquals("$corrected ", text)
+        repeat(backspaces) { backspace() }
+        if (ch != null) tapKey(ch)
+        return text
+    }
+
+    @Test fun settingOnTehTheFirstBackspaceRevertsAndTypingFollowsTheTypedWord() {
+        assertEquals("teh", matrix("teh", "the", true, 1, null))
+        assertEquals("teh-", matrix("teh", "the", true, 1, '-'))
+        // HeliBoard's revert leaves the typed word committed with its Space pending: a letter starts the next word (stock behavior of the setting, unchanged)
+        assertEquals("teh s", matrix("teh", "the", true, 1, 's'))
+    }
+
+    @Test fun settingOnHeloHelloTheFirstBackspaceRevertsAndTypingFollowsTheTypedWord() {
+        assertEquals("helo", matrix("helo", "hello", true, 1, null))
+        assertEquals("helo-", matrix("helo", "hello", true, 1, '-'))
+        assertEquals("helo s", matrix("helo", "hello", true, 1, 's'))
+    }
+
+    @Test fun aSecondBackspaceAfterTheRevertDeletesALetterOfTheTypedWord() {
+        assertEquals("te", matrix("teh", "the", true, 2, null))
+    }
+
+    @Test fun settingOffTehTheBackspaceKeepsTheCorrectionAndTypingFollowsIt() {
+        assertEquals("the", matrix("teh", "the", false, 1, null))
+        assertEquals("the-", matrix("teh", "the", false, 1, '-'))
+        assertEquals("thes", matrix("teh", "the", false, 1, 's'))
+        assertEquals("th", matrix("teh", "the", false, 2, null))
+    }
+
+    @Test fun settingOffHeloHelloTypingFollowsTheCorrection() {
+        assertEquals("hello-", matrix("helo", "hello", false, 1, '-'))
+        assertEquals("hellos", matrix("helo", "hello", false, 1, 's'))
+    }
+
     @Test fun aWordThatWasNotCorrectedIsUnchanged() {
         typeTaps("cat"); type(" ")
         assertEquals("cat ", text)

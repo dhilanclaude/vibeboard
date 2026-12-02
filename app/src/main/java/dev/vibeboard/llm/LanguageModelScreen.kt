@@ -34,6 +34,7 @@ import helium314.keyboard.settings.dialogs.TextInputDialog
 import helium314.keyboard.settings.filePicker
 import helium314.keyboard.settings.preferences.Preference
 import helium314.keyboard.settings.preferences.PreferenceCategory
+import helium314.keyboard.settings.preferences.SliderPreference
 import helium314.keyboard.settings.preferences.SwitchPreference
 
 /** the folder a browser puts a download in: the system picker starts there (Android 8 and later; an older picker ignores it) */
@@ -249,6 +250,15 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                 default = true,
                 description = stringResource(R.string.vb_llm_threads_wait_summary),
             ) { runtime.engine.setThreadSetup(runtime.engine.threadSetup().withWait(LlmPrefs.wait(prefs))) }
+            // how long the commit at Space waits for the model's answer (docs/engine-decoder.md section 144): always on the screen, grayed with the reason while there is no model
+            SliderPreference(
+                name = stringResource(R.string.vb_llm_wait),
+                key = dev.vibeboard.typing.VbTypingSettings.PREF_LLM_WAIT_MS, default = dev.vibeboard.typing.VbTypingSettings.DEFAULT_LLM_WAIT_MS,
+                range = dev.vibeboard.typing.VbTypingSettings.LLM_WAIT_MS_MIN.toFloat()..dev.vibeboard.typing.VbTypingSettings.LLM_WAIT_MS_MAX.toFloat(),
+                stepSize = dev.vibeboard.typing.VbTypingSettings.LLM_WAIT_MS_STEP,
+                enabled = installed != null,
+                description = { v -> (if (v == 0) stringResource(R.string.vb_llm_wait_off) else stringResource(R.string.vb_llm_wait_value, v)) + (if (installed == null) "\n" + stringResource(R.string.vb_needs_model) else "") },
+            )
             // last on the screen: how long an idle model stays in memory (a small model stays by default: it costs memory, no processor time while idle)
             PreferenceCategory(stringResource(R.string.vb_llm_category_memory))
             val modelBytes = installed?.sizeBytes ?: 0L

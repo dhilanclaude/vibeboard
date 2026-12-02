@@ -124,7 +124,8 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     /** the user's own word-mixture weights (Language model screen, advanced; off by default and then null): they replace the catalog's and win over the learned ones (dev.vibeboard.llm.MixWeights) */
     val customMix: dev.vibeboard.llm.MixWeights.Custom? = dev.vibeboard.llm.MixWeights.read(prefs)
     val cascadeThreshold: Double = prefs.getString(PREF_CASCADE_THRESHOLD, null)?.toDoubleOrNull()?.coerceIn(0.0, 20.0) ?: DEFAULT_CASCADE_THRESHOLD
-    val cascadeWaitMs: Long = prefs.getString(PREF_CASCADE_WAIT_MS, null)?.toLongOrNull()?.coerceIn(0L, 500L) ?: DEFAULT_CASCADE_WAIT_MS
+    /** how long the commit at Space waits for the model's answer (ms; the slider vb_llm_wait_ms on the Language model screen; the hidden vb_cascade_wait_ms is no longer read) */
+    val cascadeWaitMs: Long = llmWaitMs(prefs).toLong()
 
     /** a word restored by tapping the typed string after an autocorrection is learned at once (see InputLogic.vbRestoreLearning): one restore protects it */
     val learnOnRestore = prefs.getBoolean(PREF_LEARN_ON_RESTORE, DEFAULT_LEARN_ON_RESTORE)
@@ -157,6 +158,18 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
 
     /** vb_space_swipe_vertical: the cursor swipe also moves up and down by lines, in the same gesture */
     val spaceSwipeVertical = prefs.getBoolean(PREF_SPACE_SWIPE_VERTICAL, DEFAULT_SPACE_SWIPE_VERTICAL)
+
+    /** vb_space_swipe_step in tenths of a dp (see [PREF_SPACE_SWIPE_STEP]) */
+    val spaceSwipeStep = spaceSwipeStep(prefs)
+
+    /** vb_space_bar_background: the space bar's key background is drawn */
+    val spaceBarBackground = prefs.getBoolean(PREF_SPACE_BAR_BACKGROUND, DEFAULT_SPACE_BAR_BACKGROUND)
+
+    /** vb_light_up_pressed: pressed keys are lit */
+    val lightUpPressed = prefs.getBoolean(PREF_LIGHT_UP_PRESSED, DEFAULT_LIGHT_UP_PRESSED)
+
+    /** vb_light_up_shape: the lit key is its decision region (true) or the printed rectangle (false) */
+    val lightUpRegion = (try { prefs.getString(PREF_LIGHT_UP_SHAPE, DEFAULT_LIGHT_UP_SHAPE) } catch (_: ClassCastException) { DEFAULT_LIGHT_UP_SHAPE }) != LIGHT_UP_PRINTED
 
     /** vb_space_long_press: what holding the space bar does: "nothing" (the swipe takes over) or "picker" (the input method picker, as in HeliBoard) */
     val spaceLongPressPicker = prefs.getString(PREF_SPACE_LONG_PRESS, DEFAULT_SPACE_LONG_PRESS) == SPACE_LONG_PRESS_PICKER
@@ -256,6 +269,21 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val DEFAULT_CASCADE_THRESHOLD = 2.5
         const val PREF_CASCADE_WAIT_MS = "vb_cascade_wait_ms"
         const val DEFAULT_CASCADE_WAIT_MS = 40L
+        /**
+         * vb_llm_wait_ms: how long the commit at Space waits for the model's answer when it is not there yet, in ms (an int, a slider on the Language model screen, 0 to 150 in steps of 10; 0: never wait).
+         * It was the hidden [PREF_CASCADE_WAIT_MS] (40 ms, which the adaptive wait also cut short or skipped); the default is now [DEFAULT_LLM_WAIT_MS] and the wait is always the whole budget
+         * (docs/engine-decoder.md section 144; defaults generation 8, a correction: installs that never set it follow the new default). [OLD_LLM_WAIT_MS] is what the budget was before.
+         */
+        const val PREF_LLM_WAIT_MS = "vb_llm_wait_ms"
+        const val OLD_LLM_WAIT_MS = 40
+        const val DEFAULT_LLM_WAIT_MS = 60
+        const val LLM_WAIT_MS_MIN = 0
+        const val LLM_WAIT_MS_MAX = 150
+        const val LLM_WAIT_MS_STEP = 10
+        @JvmStatic fun llmWaitMs(prefs: android.content.SharedPreferences): Int {
+            val v = try { prefs.getInt(PREF_LLM_WAIT_MS, DEFAULT_LLM_WAIT_MS) } catch (_: ClassCastException) { DEFAULT_LLM_WAIT_MS }
+            return v.coerceIn(LLM_WAIT_MS_MIN, LLM_WAIT_MS_MAX)
+        }
         const val PREF_LEARN_ON_RESTORE = "vb_learn_on_restore"
         const val PREF_LEARN_EMAILS = "vb_learn_emails"
         const val PREF_SHIFT_SUGGESTIONS = "vb_shift_suggestions"
@@ -303,6 +331,32 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val PREF_SPACE_SWIPE_IMMEDIATE = "vb_space_swipe_immediate"
         const val PREF_SPACE_SWIPE_SENSITIVITY = "vb_space_swipe_sensitivity"
         const val PREF_SPACE_SWIPE_VERTICAL = "vb_space_swipe_vertical"
+        /**
+         * vb_space_swipe_step: how far a horizontal space bar swipe travels per cursor step, in tenths of a dp (an int, slider). HeliBoard's fixed distance was 10 dp
+         * ([OLD_SPACE_SWIPE_STEP], what installs before defaults generation 7 had); the default is about 2.2 times as sensitive ([DEFAULT_SPACE_SWIPE_STEP] = 4.5 dp, 100 / 45 = 2.22).
+         * Only the cursor move uses it: the language switch swipe has its own distance setting and the vertical and delete swipes keep their own steps.
+         */
+        const val PREF_SPACE_SWIPE_STEP = "vb_space_swipe_step"
+        const val OLD_SPACE_SWIPE_STEP = 100
+        const val DEFAULT_SPACE_SWIPE_STEP = 45
+        const val SPACE_SWIPE_STEP_MIN = 20
+        const val SPACE_SWIPE_STEP_MAX = 200
+        const val SPACE_SWIPE_STEP_STEP = 5
+        @JvmStatic fun spaceSwipeStep(prefs: android.content.SharedPreferences): Int {
+            val v = try { prefs.getInt(PREF_SPACE_SWIPE_STEP, DEFAULT_SPACE_SWIPE_STEP) } catch (_: ClassCastException) { DEFAULT_SPACE_SWIPE_STEP }
+            return v.coerceIn(SPACE_SWIPE_STEP_MIN, SPACE_SWIPE_STEP_MAX)
+        }
+        /** vb_space_bar_background: the space bar has a key background (and border) like the other keys; off: only its label and hints are drawn */
+        const val PREF_SPACE_BAR_BACKGROUND = "vb_space_bar_background"
+        const val DEFAULT_SPACE_BAR_BACKGROUND = true
+        /** vb_light_up_pressed: a pressed key is also lit as a rounded, semi-transparent highlight over its printed rectangle */
+        const val PREF_LIGHT_UP_PRESSED = "vb_light_up_pressed"
+        const val DEFAULT_LIGHT_UP_PRESSED = false
+        /** vb_light_up_shape: what the lit key looks like: "region" = the key's current decision region (what the key targets resized it to; the printed key where the key targets are off), "printed" = the printed rounded rectangle */
+        const val PREF_LIGHT_UP_SHAPE = "vb_light_up_shape"
+        const val LIGHT_UP_REGION = "region"
+        const val LIGHT_UP_PRINTED = "printed"
+        const val DEFAULT_LIGHT_UP_SHAPE = LIGHT_UP_REGION
         const val PREF_SPACE_LONG_PRESS = "vb_space_long_press"
         const val SPACE_LONG_PRESS_NOTHING = "nothing"
         const val SPACE_LONG_PRESS_PICKER = "picker"

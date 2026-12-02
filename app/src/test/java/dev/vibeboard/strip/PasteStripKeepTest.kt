@@ -12,7 +12,7 @@ class PasteStripKeepTest {
 
     private fun inputs(
         password: Boolean = false, private: Boolean = false, expired: Boolean = false, visible: Boolean = true,
-    ) = PasteStrip.Inputs(true, password, visible, true, false, false, false, false, false, false, private, expired)
+    ) = PasteStrip.Inputs(true, password, visible, true, false, false, false, false, false, false, expired = expired)
 
     @Test fun theSettingIsOffByDefaultAndTheTimeoutIsNone() {
         assertFalse(PasteStrip.DEFAULT_KEEP)
@@ -134,26 +134,31 @@ class PasteStripKeepTest {
 
     // fields
 
-    @Test fun noPasteInPasswordIncognitoOrNoLearningFields() {
+    @Test fun keepNeverAppliesInPasswordIncognitoOrNoLearningFields() {
+        assertTrue(PasteStrip.keeps(true, false, fieldAllowed = true))
+        assertFalse(PasteStrip.keeps(true, false, fieldAllowed = PasteStrip.fieldAllowed(true, false, false)))
+        assertFalse(PasteStrip.keeps(true, false, fieldAllowed = PasteStrip.fieldAllowed(false, true, false)))
+        assertFalse(PasteStrip.keeps(true, false, fieldAllowed = PasteStrip.fieldAllowed(false, false, true)))
         assertTrue(PasteStrip.fieldAllowed(password = false, incognito = false, noLearning = false))
         assertFalse(PasteStrip.fieldAllowed(password = true, incognito = false, noLearning = false))
         assertFalse(PasteStrip.fieldAllowed(password = false, incognito = true, noLearning = false))
         assertFalse(PasteStrip.fieldAllowed(password = false, incognito = false, noLearning = true))
     }
 
+    @Test fun anOrdinaryClipIsShownInAnIncognitoOrNoLearningFieldAsBefore() {
+        assertTrue(PasteStrip.show(inputs(private = true)), "ordinary clip copied just now, private field: the chip is shown as before dev39")
+    }
+
     @Test fun theRuleHidesTheChipInAPrivateFieldAndWhenExpired() {
         assertTrue(PasteStrip.show(inputs()))
         assertFalse(PasteStrip.show(inputs(password = true)))
-        assertFalse(PasteStrip.show(inputs(private = true)))
         assertFalse(PasteStrip.show(inputs(expired = true)))
         assertFalse(PasteStrip.show(inputs(visible = false)))
     }
 
-    @Test fun aSensitiveOrPrivateCaseNeverGetsALongLivedChipTogether() {
-        // a private field: not shown whatever the keep flag; and keeps() is false for a sensitive clip, so neither path shows a kept chip
-        val keep = PasteStrip.keeps(true, false)
+    @Test fun inAPrivateFieldTheOrdinaryRuleHoldsAfterTyping() {
+        val keep = PasteStrip.keeps(true, false, fieldAllowed = false)
         val o = offer(); o.onTyped(chipVisible = true, keep = keep)
-        assertTrue(o.visible(keep))
-        assertFalse(PasteStrip.show(inputs(private = true, visible = o.visible(keep))))
+        assertFalse(o.visible(keep), "typing ends the offer as without the setting")
     }
 }

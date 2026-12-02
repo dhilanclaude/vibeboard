@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit
  *     connection's cache and queues the request on the model's one worker through the glue, which puts it in front of the shadow scoring that is still queued. The answer arrives on the
  *     worker, finishes the ticket and asks for the suggestions to be computed again ([refresh]), which now uses the model's decision.
  *  3. [beforeCommit] (main thread, the user pressed Space or a mark) uses a finished ticket at once, otherwise waits for it as long as [AdaptiveWait] plans from this device's recent
- *     answer times and the age of this request (no wait when the answer cannot plausibly come in time; never longer than the budget, default 40 ms), then lets the decoder's own
+ *     answer times and the age of this request (the whole budget, default 60 ms, whenever the answer is not there; no wait only when the budget is 0 or the device has hardly ever answered within it, [AdaptiveWait.planAlways]; never longer than the budget), then lets the decoder's own
  *     decision stand; the late answer is not used for the text (the log still gets it).
  */
 object CascadeLive {
@@ -320,7 +320,7 @@ object CascadeLive {
         }
         // the adaptive wait: from how long ago this exact request was queued and this device's recent answer times (AdaptiveWait)
         val age = if (t.submittedAt != 0L) ((t.committedAt - t.submittedAt) / 1e6f).coerceAtLeast(0f) else 0f
-        val plan = answerTimes.plan(age, waitMs)
+        val plan = answerTimes.planAlways(age, waitMs)
         t.plannedWaitMs = plan.waitMs
         t.waitPlan = plan.kind
         if (plan.waitMs <= 0L) {
@@ -350,7 +350,7 @@ object CascadeLive {
     private fun shadowPlan(t: Ticket) {
         if (!t.shadow || t.finished || t.waitPlan != null) return
         val age = if (t.submittedAt != 0L) ((t.committedAt - t.submittedAt) / 1e6f).coerceAtLeast(0f) else 0f
-        val plan = answerTimes.plan(age, t.waitMs)
+        val plan = answerTimes.planAlways(age, t.waitMs)
         t.waitPlan = plan.kind; t.plannedWaitMs = plan.waitMs
         if (plan.waitMs <= 0L) Timing.record("cascade_wait_shadow_skip", age, 1) else Timing.record("cascade_wait_shadow_wait", plan.waitMs.toFloat(), 1)
     }

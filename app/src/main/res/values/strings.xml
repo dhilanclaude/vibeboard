@@ -1121,6 +1121,17 @@ New dictionary:
     <string name="vb_space_swipe_normal">Normal (one character, guards fast taps)</string>
     <string name="vb_space_swipe_careful">Careful (one key width)</string>
     <string name="vb_space_swipe_off">Off (HeliBoard timing)</string>
+    <string name="vb_space_swipe_step">Space bar swipe distance</string>
+    <string name="vb_space_swipe_step_summary">How far you slide along the space bar for each step of the cursor. Smaller moves the cursor farther for the same slide. Only for the Move cursor action; the language switch swipe has its own distance.</string>
+    <string name="vb_space_swipe_step_value">%1$s dp per step (%2$s times as sensitive as the old fixed 10 dp)</string>
+    <string name="vb_space_bar_background">Show the space bar\'s background</string>
+    <string name="vb_space_bar_background_summary">Off: the space bar has no key background or border, only its label and hints (and its arrows), in every theme, with and without key borders.</string>
+    <string name="vb_light_up_pressed">Light up keys while pressed</string>
+    <string name="vb_light_up_pressed_summary">A key you hold down is lit as a rounded, translucent highlight over the key as printed, for as long as the finger is on it. Not drawn on the space bar when its background is hidden.</string>
+    <string name="vb_light_up_shape">Lit key shape</string>
+    <string name="vb_light_up_shape_summary">Resized area: the lit shape is the key\'s current target area, as the key targets have resized it (the same shape as the key borders that follow moving keys; with the key targets off it is the printed key). Printed key: the rounded rectangle of the key as printed.</string>
+    <string name="vb_light_up_shape_region">Resized area</string>
+    <string name="vb_light_up_shape_printed">Printed key</string>
     <string name="vb_space_swipe_vertical">Space bar cursor swipe also moves up and down</string>
     <string name="vb_space_swipe_vertical_summary">While you slide on the space bar, moving the finger up or down moves the cursor by lines (not in single-line fields), in the same gesture as left and right. Off, or with the vertical spacebar swipe gesture set to anything but None or Move cursor, only left and right move the cursor</string>
     <string name="vb_space_long_press">Holding the space bar</string>
@@ -1184,6 +1195,10 @@ New dictionary:
     <string name="vb_function_keys_summary">Off (as before): Shift, 123, the language key, Emoji, Backspace and Enter keep their whole key. On: near their edges a tap may go to the letter, space bar, comma or period beside them when that is likelier. The middle of these keys always stays theirs. How often you press each of them on purpose, and how often by accident (for example Emoji, straight back to the letters, then the key next to it), is learned from the keys that follow, as counts only and only in fields that are collected from. Needs Key targets to be on (Protected, Balanced or Free).</string>
     <string name="vb_move_in_url_title">Move keys in address fields</string>
     <string name="vb_move_in_url_summary">Off (as before): in a field for a web address the keys follow where you tap and stay still. On: they move there as in ordinary fields (Protected, Balanced or Free as chosen under Key targets), from the first letter, also when the field holds a search with a space. The word typed so far is read for it in memory only; nothing typed there is learned, counted or stored, and the language model\'s letter table is not used there. E-mail and password fields are not included.</string>
+    <string name="vb_llm_wait">Wait for the model</string>
+    <string name="vb_llm_wait_summary">How long Space waits for the model\'s answer when it has not arrived yet, up to this many milliseconds. Longer means more words get the model\'s judgment before they are committed, at the cost of a short pause at the space (a few milliseconds on average); no key you press during the pause is lost. 0 never waits.</string>
+    <string name="vb_llm_wait_value">Up to %1$d ms after Space</string>
+    <string name="vb_llm_wait_off">Do not wait</string>
     <string name="vb_llm_category_memory">Memory</string>
     <string name="vb_llm_idle">Unload the model when idle</string>
     <string name="vb_llm_idle_summary">Unloaded <xliff:g id="choice">%1$s</xliff:g>. Tap to change: after 10 minutes, after 1 hour or never. A loaded model keeps its memory (a small one is about its file size) but uses no processor time while you do not type, and the first word of a field is decided with it at once. After it is unloaded the keyboard loads it again, which takes about half a second.</string>
@@ -1575,7 +1590,7 @@ New dictionary:
     <string name="vb_strip_paste_summary">After you copy something, a paste button with a preview of the text takes the place of the third suggestion whenever a text box is open and you have not typed in it yet. It goes away when you paste (with it or with any paste of the keyboard), when you start typing while it is showing (it is not offered again for that copy), when you swipe it away or long-press it, and when you copy something newer. It is not removed by time. Replaces the keyboard\'s own clipboard suggestion. Never shown in password fields; text that the app marked as sensitive is not previewed. HeliBoard\'s “Suggest clipboard content” is a separate setting.</string>
     <string name="vb_strip_paste_image">Image</string>
     <string name="vb_strip_paste_keep">Keep the paste suggestion until used or dismissed</string>
-    <string name="vb_strip_paste_keep_summary">Off: the paste button goes away as soon as you start typing in a text box. On: it stays, even while you type, until you paste it, dismiss it (the x on the button when it is alone in the bar; a swipe or a long press on it works too), copy something newer, or the time below runs out. Not for text that the app marked as sensitive, and never in password, incognito or no-learning fields.</string>
+    <string name="vb_strip_paste_keep_summary">Off: the paste button goes away as soon as you start typing in a text box. On: it stays, even while you type, until you paste it, dismiss it (the x on the button when it is alone in the bar; a swipe or a long press on it works too), copy something newer, or the time below runs out. Not for text that the app marked as sensitive, and not in password, incognito or no-learning fields: there the button works as with this setting off.</string>
     <string name="vb_strip_paste_keep_hours">Stop keeping it after</string>
     <string name="vb_strip_paste_keep_hours_summary">Only matters while the setting above is on.</string>
     <string name="vb_strip_paste_keep_forever">Never (until used or dismissed)</string>
