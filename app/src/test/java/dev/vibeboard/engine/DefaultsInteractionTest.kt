@@ -203,7 +203,7 @@ class DefaultsInteractionTest {
             dev.vibeboard.typing.VbTypingSettings.PREF_ABSORB_SPACE_AFTER_PICK to "text editing",
             Settings.PREF_THEME_COLORS to "colors",
             dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_SWIPE_VIBRATION to "how strong the cursor swipe's tick is: feedback, not the tap decision",
-            dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_SWIPE_STEP to"how far a space bar swipe moves the cursor: gesture, not the tap decision",
+            dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_SWIPE_STEP to "how far a space bar swipe moves the cursor: gesture, not the tap decision",
             dev.vibeboard.typing.VbTypingSettings.PREF_LLM_WAIT_MS to "how long the commit at Space waits for the model's answer: timing of a text decision, not the key decision at rest",
         )
 
