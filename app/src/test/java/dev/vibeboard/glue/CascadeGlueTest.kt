@@ -74,6 +74,16 @@ class CascadeGlueTest {
         assertFalse(core.cascadeReady(), "a new field: cold")
     }
 
+    @Test fun theAnswerCarriesTheWordEndOddsOfEveryString() {
+        backend.emojiAfter = { if (it == "cat") 0.125f else -1f }
+        commitWord("one", listOf("one", "ones")); waitIdle()
+        val done = CountDownLatch(1)
+        var odds: FloatArray? = null
+        core.submitCascade("ctx ", listOf("cat", "cst"), { odds = it }) { _, _ -> done.countDown() }
+        assertTrue(done.await(8, TimeUnit.SECONDS))
+        assertEquals(listOf(-1f, -1f, -1f, 0.125f, -1f, -1f, -1f, -1f), odds!!.toList())
+    }
+
     /** the model-time budget (dev.vibeboard.llm.Purpose): the cascade's request is the decision request, first; log-only shadow scoring is last */
     @Test fun theCascadeRequestGoesBeforeShadowRequestsAndTheScoresComeBackOnTheWorkerThread() {
         backend.stepDelayMs = 40

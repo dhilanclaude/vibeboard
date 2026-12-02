@@ -108,7 +108,7 @@ object DictionaryInfoUtils {
     @JvmStatic
     fun getLocalesWithEmojiDicts(context: Context): List<Locale> =
         SubtypeSettings.getEnabledSubtypes(true)
-            .map { it.locale() }.filter { getCachedDictForLocaleAndType(it, Dictionary.TYPE_EMOJI, context) != null }
+            .map { it.locale() }.filter { dev.vibeboard.strip.EmojiSearch.covers(it) || getCachedDictForLocaleAndType(it, Dictionary.TYPE_EMOJI, context) != null }   // vibeboard: built-in English
 
     @JvmStatic
     fun getCachedDictForLocaleAndType(locale: Locale, type: String, context: Context): File? =

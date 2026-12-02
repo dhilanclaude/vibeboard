@@ -23,7 +23,7 @@ the one before it as an ordinary update and keeps what the keyboard learned.
   typed. A picture is traced from the key decision while you type, and a Shift or Caps Lock press (or a setting) that arrived during the few milliseconds of the tracing mixed the old and
   the new decision in one picture, which was then kept. Now such a picture is detected, never shown, and made again from the state as it is. The number of times it happens is counted
   (numbers only, in the data export) to see how often it really does. No setting or default changed.
-
+- **Emoji suggestions that compete for the right slot, and English emoji search without a download** (Settings > Text correction > "Suggest emojis", now OFF by default, also for installs that never set it; an install that chose a value keeps it). When on, an emoji that fits the word you type, or are likely to type, can take the third suggestion; tapping it replaces the word or adds the emoji after a space. Emoji search (the panel's search key, ":" search) and emoji descriptions work in English with the built-in list, without a download, and are not tied to that switch (pull request #12 by dmanam).
 - **Wait for the model (a slider) and a wait that is never skipped** (Settings > Language model). Pressing Space waits for the model's answer when it has not arrived yet, up to
   the slider's number of milliseconds (0 to 150 in steps of 10, default 60; 0 never waits; grayed until a model is imported). Before, the wait was a hidden 40 ms that the keyboard
   often cut short or skipped, so the model's judgment missed the word more often than needed; now the wait is always the whole budget and ends the moment the answer arrives,
@@ -62,6 +62,17 @@ the one before it as an ordinary update and keeps what the keyboard learned.
   it, so a tap that lands just next to it still counts for the mark; before, only the neighbors could gain on them. On public typing data, per 1,000
   comma and period taps, about 28 fewer wrong ones with a loosely aimed mark and 6 fewer with a tightly aimed one, with no change for letters, the
   space bar or digits. Off: the rule of the build before.
+- **Suggest emojis works now, with a list of its own** (Settings > Text correction, "Suggest emojis", on by default as before). The emoji of a downloaded
+  emoji dictionary came after the words of the strip and were never seen. Now an emoji that fits the word you type, or will likely type, can take the
+  place of the third suggestion when it is the better offer; there is never more than one. Tapping it replaces the word while you type it and adds the emoji
+  after a space. The list is built in (English, about 3,900 words and phrases) and replaces the emoji dictionary in English suggestions; other languages
+  use an installed emoji dictionary. With a language model, its estimate of how likely an emoji is at this point in the text makes an emoji more or less
+  likely to be shown. Suggestions, autocorrection and what Space inserts do not change.
+- **Emoji search works in English without a download.** Emoji search, typing ":" and a word to find an emoji, and the emoji descriptions used a
+  downloaded emoji dictionary, and the search key was missing without one. English now has a built-in one, made from the same sources as the
+  suggestion list: every emoji of the panel with its name, about 7,900 search terms, and a ranking that puts the emoji people mean first ("pizza":
+  🍕, "lol": 😂, "usa": 🇺🇸). Typos are forgiven, by the keyboard's own autocorrection ("cofee": ☕, "thnks": 🙏), but a word
+  you are still typing is not "corrected" ("cof" finds ☕). Other languages still use a downloaded emoji dictionary.
 - **"Which function keys" under "Key targets over function keys": a narrow choice.** New option (Settings > Typing accuracy, grayed while the switch above it is off; default "All (as before)", so nothing changes unless you choose it). "Only ?123, Enter and emoji" lets a tap near the edge of those three keys go to the letter, space bar, comma or period beside them, and leaves Shift, Backspace and the language key their whole keys. Builds on the "Key targets over function keys" option from pull request #5 by dmanam.
 - **Typing after Backspace over an autocorrected word goes on from the corrected word.** Fix. "teh" became "the ", Backspace removed the Space, and a dash
   (or an apostrophe or a letter) gave "teh-" instead of "the-": the word you had typed came back. Now typing always continues from the corrected word

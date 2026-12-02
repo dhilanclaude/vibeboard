@@ -11,6 +11,7 @@ data class CandidateScore(
     val endComma: Float = -1f,
     val endPeriod: Float = -1f,
     val endSpace: Float = -1f,
+    val endEmoji: Float = -1f,
 )
 
 /**
@@ -90,7 +91,7 @@ class ShadowScorer(
         engine.score(ScoreRequest(context, words, eventId), purpose) { outcome ->
             if (outcome is LlmOutcome.Done) {
                 val r = outcome.value
-                val scores = r.score.words.map { CandidateScore(it.word, it.firstLogProb, it.logProb, it.tokenCount, it.endComma, it.endPeriod, it.endSpace) }
+                val scores = r.score.words.map { CandidateScore(it.word, it.firstLogProb, it.logProb, it.tokenCount, it.endComma, it.endPeriod, it.endSpace, it.endEmoji) }
                 listener.onLlmResult(
                     LlmResult(
                         eventId = r.eventId,

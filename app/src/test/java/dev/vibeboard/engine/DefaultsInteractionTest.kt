@@ -198,6 +198,7 @@ class DefaultsInteractionTest {
             Settings.PREF_AUTO_CAP to "capitalization of the committed text",
             Settings.PREF_KEY_USE_DOUBLE_SPACE_PERIOD to "text editing",
             Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT to "text editing",
+            Settings.PREF_SUGGEST_EMOJIS to "the emoji in the suggestion strip and the emoji dictionary in suggestions; no touch decision",
             dev.vibeboard.typing.VbTypingSettings.PREF_KEEP_LOWERCASE to "capitalization of the committed text",
             dev.vibeboard.typing.VbTypingSettings.PREF_ABSORB_SPACE_AFTER_PICK to "text editing",
             Settings.PREF_THEME_COLORS to "colors",

@@ -33,7 +33,9 @@ object DictionaryFactory {
     fun createEmojiDictionaryCollection(context: Context, locale: Locale, otherLocales: Collection<Locale>): DictionaryCollection? {
         val locales = listOf(locale) + otherLocales
         val dicts = locales.mapNotNull { locale ->
-            DictionaryInfoUtils.getCachedDictForLocaleAndType(locale, Dictionary.TYPE_EMOJI, context)
+            // vibeboard: the built-in emoji dictionary where there is one (English), no download needed
+            if (dev.vibeboard.strip.EmojiSearch.covers(locale)) dev.vibeboard.strip.EmojiSearchDictionary(context, locale)
+            else DictionaryInfoUtils.getCachedDictForLocaleAndType(locale, Dictionary.TYPE_EMOJI, context)
                 ?.let { getDictionary(it, locale) }
         }
         return if (dicts.isEmpty()) null

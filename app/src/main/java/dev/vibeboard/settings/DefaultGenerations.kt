@@ -94,6 +94,11 @@ object DefaultGenerations {
             Change(dev.vibeboard.typing.VbTypingSettings.PREF_LLM_WAIT_MS, dev.vibeboard.typing.VbTypingSettings.OLD_LLM_WAIT_MS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LLM_WAIT_MS, correction = true),
         )),
         Generation(9, "2026-12-02", listOf(
+            // "Suggest emojis" (HeliBoard's suggest_emojis; docs section 146): the strip may give an emoji the third slot, and the emoji dictionary is added to the normal suggestions. It was on; the default is now OFF so that nobody's typing changes with this build.
+            // A CORRECTION: an install that never set the switch follows the new default (off); an install that stored a value keeps it. Not a change of the key decision or of the touch term. Emoji search (":"), the emoji panel's search and the emoji descriptions are not tied to this switch.
+            Change(helium314.keyboard.latin.settings.Settings.PREF_SUGGEST_EMOJIS, true, helium314.keyboard.latin.settings.Defaults.PREF_SUGGEST_EMOJIS, correction = true),
+        )),
+        Generation(10, "2026-12-02", listOf(
             // "Swipe start distance" (vb_swipe_start_distance, percent of a key width, a slider): 75 instead of 50, so that a finger that rolls a little when it presses a key is less often taken for a swipe. A CORRECTION: an install that never set the slider follows the new default; an install that stored a value keeps it.
             Change(dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_START_DISTANCE, dev.vibeboard.typing.VbTypingSettings.OLD_SWIPE_START_DISTANCE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_START_DISTANCE, correction = true),
         )),

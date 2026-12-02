@@ -255,6 +255,8 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         // when the decoder would keep the typed string, an explicit replacement of the keyboard's dictionary (whitelist, shortcut: "im" to "I'm") still goes through
         val stockExplicit = hasAutoCorrection && suggestionsList.getOrNull(1)?.let { it.isKindOf(SuggestedWordInfo.KIND_WHITELIST) || it.isKindOf(SuggestedWordInfo.KIND_SHORTCUT) } == true
         val decoderDecision = if (rawDecoderDecision != null && rawDecoderDecision.keep && stockExplicit) { LiveDecoder.deferToStock(typedWordString); null } else rawDecoderDecision
+        // vibeboard: what the alternatives are worth, for the emoji that may take the slot of one of them
+        if (!resultsArePredictions) dev.vibeboard.strip.EmojiWeights.decided(typedWordString, decoderDecision?.alternatives ?: emptyList(), decoderDecision?.shares ?: emptyList())
         // vibeboard: a digit typed instead of the letter below it ("5he", "wha5")
         val digitSlip = if (isNumber || forcedCorrection != null || decoderDecision != null || !isCorrectionEnabled || resultsArePredictions || wordComposer.isResumed
                 || wordComposer.isCursorFrontOrMiddleOfComposingWord || typedWordString.none { it.isDigit() }
