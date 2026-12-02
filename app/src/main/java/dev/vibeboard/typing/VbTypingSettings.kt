@@ -124,7 +124,8 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     /** the user's own word-mixture weights (Language model screen, advanced; off by default and then null): they replace the catalog's and win over the learned ones (dev.vibeboard.llm.MixWeights) */
     val customMix: dev.vibeboard.llm.MixWeights.Custom? = dev.vibeboard.llm.MixWeights.read(prefs)
     val cascadeThreshold: Double = prefs.getString(PREF_CASCADE_THRESHOLD, null)?.toDoubleOrNull()?.coerceIn(0.0, 20.0) ?: DEFAULT_CASCADE_THRESHOLD
-    val cascadeWaitMs: Long = prefs.getString(PREF_CASCADE_WAIT_MS, null)?.toLongOrNull()?.coerceIn(0L, 500L) ?: DEFAULT_CASCADE_WAIT_MS
+    /** how long the commit at Space waits for the model's answer (ms; the slider vb_llm_wait_ms on the Language model screen; the hidden vb_cascade_wait_ms is no longer read) */
+    val cascadeWaitMs: Long = llmWaitMs(prefs).toLong()
 
     /** a word restored by tapping the typed string after an autocorrection is learned at once (see InputLogic.vbRestoreLearning): one restore protects it */
     val learnOnRestore = prefs.getBoolean(PREF_LEARN_ON_RESTORE, DEFAULT_LEARN_ON_RESTORE)
@@ -268,6 +269,21 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val DEFAULT_CASCADE_THRESHOLD = 2.5
         const val PREF_CASCADE_WAIT_MS = "vb_cascade_wait_ms"
         const val DEFAULT_CASCADE_WAIT_MS = 40L
+        /**
+         * vb_llm_wait_ms: how long the commit at Space waits for the model's answer when it is not there yet, in ms (an int, a slider on the Language model screen, 0 to 150 in steps of 10; 0: never wait).
+         * It was the hidden [PREF_CASCADE_WAIT_MS] (40 ms, which the adaptive wait also cut short or skipped); the default is now [DEFAULT_LLM_WAIT_MS] and the wait is always the whole budget
+         * (docs/engine-decoder.md section 144; defaults generation 8, a correction: installs that never set it follow the new default). [OLD_LLM_WAIT_MS] is what the budget was before.
+         */
+        const val PREF_LLM_WAIT_MS = "vb_llm_wait_ms"
+        const val OLD_LLM_WAIT_MS = 40
+        const val DEFAULT_LLM_WAIT_MS = 60
+        const val LLM_WAIT_MS_MIN = 0
+        const val LLM_WAIT_MS_MAX = 150
+        const val LLM_WAIT_MS_STEP = 10
+        @JvmStatic fun llmWaitMs(prefs: android.content.SharedPreferences): Int {
+            val v = try { prefs.getInt(PREF_LLM_WAIT_MS, DEFAULT_LLM_WAIT_MS) } catch (_: ClassCastException) { DEFAULT_LLM_WAIT_MS }
+            return v.coerceIn(LLM_WAIT_MS_MIN, LLM_WAIT_MS_MAX)
+        }
         const val PREF_LEARN_ON_RESTORE = "vb_learn_on_restore"
         const val PREF_LEARN_EMAILS = "vb_learn_emails"
         const val PREF_SHIFT_SUGGESTIONS = "vb_shift_suggestions"

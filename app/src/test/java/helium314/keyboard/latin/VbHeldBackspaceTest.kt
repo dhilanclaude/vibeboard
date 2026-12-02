@@ -64,6 +64,17 @@ class VbHeldBackspaceTest : VbInputHarness() {
         assertEquals("", text)
     }
 
+    @Test fun `a held Backspace takes the rest of a contraction in one word step`() {
+        for (apostrophe in listOf("'", "’")) {
+            setText("say don${apostrophe}t")
+            backspace() // the press: the t
+            assertEquals("say don$apostrophe", text)
+            backspaceRepeat() // one word step: "don'" with its apostrophe, not the apostrophe alone
+            assertEquals("say ", text, "apostrophe $apostrophe")
+            releaseBackspace()
+        }
+    }
+
     @Test fun `character mode deletes exactly one character per repeat and resumes the word once after the release`() {
         latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_HOLD_BACKSPACE_WORDS, false) }
         dictionary()

@@ -89,6 +89,11 @@ object DefaultGenerations {
             Change(dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_SWIPE_STEP, dev.vibeboard.typing.VbTypingSettings.OLD_SPACE_SWIPE_STEP, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_SWIPE_STEP, correction = true),
         )),
         Generation(8, "2026-12-02", listOf(
+            // "Wait for the model" (vb_llm_wait_ms, ms, a slider on the Language model screen; docs section 144): the commit at Space waits up to 60 ms for the model's answer, always the whole budget. It was a hidden 40 ms that the adaptive wait often cut short or skipped; now the wait is always the whole budget. A new setting, so "old" is the budget of before (40).
+            // A CORRECTION: an install that never set the slider follows the new default at once; an install that stored a value keeps it. Not a change of the key decision or of the touch term.
+            Change(dev.vibeboard.typing.VbTypingSettings.PREF_LLM_WAIT_MS, dev.vibeboard.typing.VbTypingSettings.OLD_LLM_WAIT_MS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LLM_WAIT_MS, correction = true),
+        )),
+        Generation(9, "2026-12-02", listOf(
             // "Swipe start distance" (vb_swipe_start_distance, percent of a key width, a slider): 75 instead of 50, so that a finger that rolls a little when it presses a key is less often taken for a swipe. A CORRECTION: an install that never set the slider follows the new default; an install that stored a value keeps it.
             Change(dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_START_DISTANCE, dev.vibeboard.typing.VbTypingSettings.OLD_SWIPE_START_DISTANCE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_START_DISTANCE, correction = true),
         )),

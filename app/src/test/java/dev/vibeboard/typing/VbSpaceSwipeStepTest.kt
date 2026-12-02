@@ -81,7 +81,7 @@ class VbSpaceSwipeStepTest {
         assertEquals(VbTypingSettings.PREF_SPACE_SWIPE_STEP, row.key)
         assertEquals(100, row.old); assertEquals(45, row.new)
         assertTrue(row.correction); assertTrue(row.active)
-        assertEquals(8, DefaultGenerations.CURRENT)
+        assertTrue(DefaultGenerations.CURRENT >= 7)
         // an install that saw generation 6 and never set the slider: nothing is frozen at 10 dp, it follows; a stored value stays
         assertFalse(VbTypingSettings.PREF_SPACE_SWIPE_STEP in DefaultGenerations.freezeWrites(emptyMap(), 6))
         assertFalse(VbTypingSettings.PREF_SPACE_SWIPE_STEP in DefaultGenerations.freezeWrites(emptyMap(), 0))
@@ -90,12 +90,12 @@ class VbSpaceSwipeStepTest {
     }
 
     @Test fun theSwipeStartDistanceDefaultIs75AsACorrection() {
-        val row = DefaultGenerations.GENERATIONS.single { it.id == 8 }.changes.single()
+        val row = DefaultGenerations.GENERATIONS.single { it.id == 9 }.changes.single()
         assertEquals(VbTypingSettings.PREF_SWIPE_START_DISTANCE, row.key)
         assertEquals(50, row.old); assertEquals(75, row.new); assertTrue(row.correction)
         assertEquals(75, VbTypingSettings.DEFAULT_SWIPE_START_DISTANCE)
         // installs that never set the slider follow it (nothing frozen at 50); a stored value is kept
-        assertFalse(VbTypingSettings.PREF_SWIPE_START_DISTANCE in DefaultGenerations.freezeWrites(emptyMap(), 7))
+        assertFalse(VbTypingSettings.PREF_SWIPE_START_DISTANCE in DefaultGenerations.freezeWrites(emptyMap(), 8))
         assertFalse(VbTypingSettings.PREF_SWIPE_START_DISTANCE in DefaultGenerations.freezeWrites(emptyMap(), 0))
         val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("vb_start", Context.MODE_PRIVATE)
         prefs.edit().clear().commit()
