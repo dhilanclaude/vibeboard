@@ -11,6 +11,7 @@ import helium314.keyboard.keyboard.Key
 import helium314.keyboard.keyboard.KeyDetector
 import helium314.keyboard.keyboard.Keyboard
 import helium314.keyboard.keyboard.MainKeyboardView
+import helium314.keyboard.latin.common.Constants
 import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
 
@@ -50,6 +51,9 @@ object SymbolPos {
 
     // ---- the decision
 
+    /** a key a long press may take its menu from under "learned" and "printed": the swappable keys, the space bar (its picker) and a key that has popups (the same rule for every key, whatever key the tap decision gave) */
+    @JvmStatic fun usable(key: Key?): Boolean = key != null && (swappable(key) || key.code == Constants.CODE_SPACE || key.popupKeys != null)
+
     /** a key whose symbol may be taken over by, or from, another: the letters, digits, comma and period (the keys the key targets decide between) */
     @JvmStatic fun swappable(key: Key?): Boolean {
         if (key == null) return false
@@ -65,10 +69,10 @@ object SymbolPos {
 
     /** null: not in play (the choice is moving and no shadow wanted, the keyboard is not the main alphabet keyboard, the tap key cannot change hands) */
     @JvmStatic fun pick(keyboard: Keyboard, hit: KeyHit?, x: Int, y: Int, tap: Key): Pick? = try {
-        if (!KeyPriors.wanted() || KeyPriors.oldRule || !KeyPriors.applicable(keyboard) || !swappable(tap)) null
+        if (!KeyPriors.wanted() || KeyPriors.oldRule || !KeyPriors.applicable(keyboard)) null
         else {
-            val learned = KeyDetector.vbDecideAt(keyboard, hit, null, KeyPriors.zeroFor(keyboard), x, y, null)?.takeIf { swappable(it) }
-            val printed = KeyDetector.stockKeyAt(keyboard, x, y)?.takeIf { swappable(it) }
+            val learned = KeyDetector.vbDecideAt(keyboard, hit, null, KeyPriors.zeroFor(keyboard), x, y, null)?.takeIf { usable(it) }
+            val printed = KeyDetector.stockKeyAt(keyboard, x, y)?.takeIf { usable(it) }
             val c = effective()
             Pick(c, when (c) { SymbolKeys.LEARNED -> learned ?: tap; SymbolKeys.PRINTED -> printed ?: tap; else -> tap }, learned, printed)
         }
@@ -76,6 +80,7 @@ object SymbolPos {
 
     /** one long press was decided: the counters (numbers only): by the choice in effect, and while it is moving, in shadow what each rule would have changed */
     @JvmStatic fun count(p: Pick, tap: Key) {
+        if (!swappable(tap) && p.applied === tap && !(p.choice == SymbolKeys.MOVING && (p.learned != null && p.learned !== tap || p.printed != null && p.printed !== tap))) return   // a key outside the swappable ones whose long press this rule left alone: not a long press of this setting
         android.util.Log.d("VbSymbolPos", "long press: choice=${p.choice.pref} tap=${tap.code.toChar()} applied=${p.applied.code.toChar()} learned=${p.learned?.code?.toChar()} printed=${p.printed?.code?.toChar()}")
         VbTouch.counted(Counter.SYMBOL_LP_TOTAL + p.choice.pref)
         if (p.choice == SymbolKeys.MOVING) {

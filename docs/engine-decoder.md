@@ -5755,7 +5755,7 @@ Builds on section 85 (the paste button in the suggestion strip).
   (default) lights the key's current decision region, the shape the key borders draw for moving keys (`KeyBorders.build` with a plain look; made beside the picture of the key shapes while the setting asks
   for it, `KeyViz.litRegions`, and not at all in a field where the key-target machinery is off); keys that have no region (function keys, the space bar), a picture not ready, or key targets off fall back to
   the printed rounded rectangle; "printed" lights the printed rectangle. The space bar is not lit while its background is hidden.
-- Long presses: a long press takes its menu from the tap's key, or from the key chosen by "Long-press symbols use" (`SymbolPos`: moving = the tap's key, learned = the context-free decision, printed = the printed
+- Long presses (every tap key alike, the space bar and function keys included: `SymbolPos.pick` no longer needs the tap key to be a letter, digit, comma or period; `usable` = those, the space bar, or a key with popups): a long press takes its menu from the tap's key, or from the key chosen by "Long-press symbols use" (`SymbolPos`: moving = the tap's key, learned = the context-free decision, printed = the printed
   cell), picked from the touch-down point. While the press could still be a tap the tap's key is lit; at the long press `PointerTracker.onLongPressed` moves the press to the menu's key and the highlight with it,
   in the shape that chose it (printed rectangle under "printed", the context-free region under "learned", the live region under "moving"). The key whose menu opened stays lit while the finger is in the menu
   (`Key.vbSetMenuLit`) and goes out when the menu is dismissed or the finger lifts.
