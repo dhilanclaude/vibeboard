@@ -112,6 +112,8 @@ class LlmEngine(
         fun marks(textBeforeCursor: String, tokens: List<TokenScore>, pieces: List<String>) {}
     }
     @Volatile var boundaryTap: BoundaryTap? = null
+    /** gets (worker thread) how likely an emoji is right after the text of a prediction ([LlmBackend.emojiStart]); read from its distribution, nothing more is computed */
+    @Volatile var emojiTap: ((String, Double) -> Unit)? = null
     @Volatile var boundaryTokens: Int = 0
     @Volatile var boundaryMarks: Int = 0
 
@@ -456,6 +458,8 @@ class LlmEngine(
                 if (ctx.status != LlmStatus.OK) return failJob(callback, "context", "context evaluation failed")
                 val t1 = System.nanoTime()
                 // the same distribution, read further when the key prior keeps it ([boundaryTap]): one partial sort, no extra decode
+                val emoji = emojiTap
+                if (emoji != null) try { emoji(textBeforeCursor, backend.emojiStart()) } catch (_: Throwable) { emit("llm_emoji_tap_error", 0f) }
                 val tap = boundaryTap
                 val all = backend.topTokens(if (tap != null) maxOf(topK, boundaryTokens) else topK, true)
                 val top = if (all.size > topK) all.subList(0, topK) else all

@@ -241,12 +241,13 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         toolbarExpandKey.scaleX = (if (toolbarVisible) -1f else 1f) * direction
     }
 
-    fun setSuggestions(suggestions: SuggestedWords, isRtlLanguage: Boolean) {
+    @JvmOverloads // vibeboard: vbEmoji: an emoji for the right slot (dev.vibeboard.strip.EmojiStrip)
+    fun setSuggestions(suggestions: SuggestedWords, isRtlLanguage: Boolean, vbEmoji: SuggestedWordInfo? = null) {
         clear()
         setRtl(isRtlLanguage)
         suggestedWords = suggestions
         startIndexOfMoreSuggestions = layoutHelper.layoutAndReturnStartIndexOfMoreSuggestions(
-            context, suggestedWords, suggestionsStrip, this
+            context, suggestedWords, suggestionsStrip, this, vbEmoji
         )
         isExternalSuggestionVisible = false
         updateKeys()
@@ -385,6 +386,11 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             setToolbarVisibility(toolbarContainer.visibility != VISIBLE)
         }
 
+        if (tag is SuggestedWordInfo) { // vibeboard: the emoji in the right slot
+            listener.pickSuggestionManually(tag)
+            return
+        }
+
         // tag for word views is set in SuggestionStripLayoutHelper (setupWordViewsTextAndColor, layoutPunctuationSuggestions)
         if (tag is Int) {
             if (tag >= suggestedWords.size) {
@@ -406,7 +412,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             return true
         }
         AudioAndHapticFeedbackManager.getInstance().performHapticFeedback(this, HapticEvent.KEY_LONG_PRESS)
-        return if (view is TextView && wordViews.contains(view)) {
+        return if (view is TextView && wordViews.contains(view) && view.tag !is SuggestedWordInfo) { // vibeboard: an emoji is no word to remove
             onLongClickSuggestion(view)
         } else {
             showMoreSuggestions()

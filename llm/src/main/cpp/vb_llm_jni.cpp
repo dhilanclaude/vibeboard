@@ -182,6 +182,7 @@ JNIEXPORT jdoubleArray JNICALL Java_dev_vibeboard_llm_NativeLlm_scoreWords(JNIEn
             out.push_back(r.end_c);
             out.push_back(r.end_p);
             out.push_back(r.end_s);
+            out.push_back(r.end_e);
         }
         return doubles(env, out);
     } catch (...) {
@@ -303,6 +304,16 @@ JNIEXPORT jdoubleArray JNICALL Java_dev_vibeboard_llm_NativeLlm_topTokens(JNIEnv
         return doubles(env, out);
     } catch (...) {
         return doubles(env, {2});
+    }
+}
+
+// P(the next token begins with a space and an emoji) after the context, -1 without one. Needs setContext first.
+JNIEXPORT jdouble JNICALL Java_dev_vibeboard_llm_NativeLlm_emojiStart(JNIEnv *, jclass) {
+    try {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        return g_llm.loaded() ? g_llm.emoji_start() : -1.0;
+    } catch (...) {
+        return -1.0;
     }
 }
 

@@ -320,17 +320,19 @@ final class SuggestionStripLayoutHelper {
      * @return the start index of more suggestions.
      */
     public int layoutAndReturnStartIndexOfMoreSuggestions(Context context, SuggestedWords suggestedWords,
-                                                          ViewGroup stripView, ViewGroup placerView) {
+                                                          ViewGroup stripView, ViewGroup placerView,
+                                                          @Nullable SuggestedWordInfo vbEmoji) { // vibeboard: vbEmoji: takes the right slot (EmojiStrip)
         if (suggestedWords instanceof PunctuationSuggestions punc) {
             return layoutPunctuationsAndReturnStartIndexOfMoreSuggestions(punc, stripView);
         }
 
         final int wordCountToShow = suggestedWords.getWordCountToShow();
         final int startIndexOfMoreSuggestions = setupWordViewsAndReturnStartIndexOfMoreSuggestions(
-                suggestedWords, mSuggestionsCountInStrip);
+                suggestedWords, vbEmoji == null ? mSuggestionsCountInStrip : mSuggestionsCountInStrip - 1);
+        if (vbEmoji != null) vbSetEmoji(vbEmoji); // vibeboard
         final TextView centerWordView = mWordViews.get(mCenterPositionInStrip);
         final int stripWidth = stripView.getWidth();
-        if (wordCountToShow == 1) { // vibeboard: a long text no longer collapses the strip, it is shrunk or cut in its slot
+        if (wordCountToShow == 1 && vbEmoji == null) { // vibeboard: an emoji keeps the three slots; a long text no longer collapses the strip, it is shrunk or cut in its slot
             // Layout only the most relevant suggested word at the center of the suggestion strip
             // by consolidating all slots in the strip.
             final int countInStrip = 1;
@@ -346,7 +348,7 @@ final class SuggestionStripLayoutHelper {
         }
 
         final int countInStrip = mSuggestionsCountInStrip;
-        mMoreSuggestionsAvailable = (wordCountToShow > countInStrip);
+        mMoreSuggestionsAvailable = (wordCountToShow > (vbEmoji == null ? countInStrip : countInStrip - 1));
         @SuppressWarnings("unused")
         int x = 0;
         for (int positionInStrip = 0; positionInStrip < countInStrip; positionInStrip++) {
@@ -442,7 +444,7 @@ final class SuggestionStripLayoutHelper {
     private int setupWordViewsAndReturnStartIndexOfMoreSuggestions(
             final SuggestedWords suggestedWords, final int maxSuggestionInStrip) {
         // Clear all suggestions first
-        for (int positionInStrip = 0; positionInStrip < maxSuggestionInStrip; ++positionInStrip) {
+        for (int positionInStrip = 0; positionInStrip < mSuggestionsCountInStrip; ++positionInStrip) { // vibeboard: all slots, also the one an emoji takes
             final TextView wordView = mWordViews.get(positionInStrip);
             wordView.setText(null);
             wordView.setTag(null);
@@ -473,6 +475,15 @@ final class SuggestionStripLayoutHelper {
             count++;
         }
         return indexInSuggestedWords;
+    }
+
+    // vibeboard: the emoji in the right slot; its tag is the entry itself, as it is none of the suggestions (SuggestionStripView.onClick)
+    private void vbSetEmoji(final SuggestedWordInfo emoji) {
+        final TextView wordView = mWordViews.get(mSuggestionsCountInStrip - 1);
+        wordView.setTag(emoji);
+        wordView.setText(emoji.getWord());
+        wordView.setTextColor(mColorSuggested);
+        KeyboardTypeface.applyToTextView(wordView);
     }
 
     private int layoutPunctuationsAndReturnStartIndexOfMoreSuggestions(

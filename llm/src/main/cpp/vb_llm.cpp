@@ -285,6 +285,7 @@ void Llm::unload() {
     pieces_.clear();
     is_end_.clear();
     cls_.clear();
+    emoji_starts_.clear();
     start_plain_.clear();
     start_space_.clear();
     n_vocab_ = 0;
@@ -432,6 +433,7 @@ void Llm::build_vocab() {
     pieces_.assign(n_vocab_, std::string());
     is_end_.assign(n_vocab_, 0);
     cls_.assign(n_vocab_, 0);
+    emoji_starts_.clear();
     start_plain_.assign(n_vocab_, 0);
     start_space_.assign(n_vocab_, 0);
     char buf[256];
@@ -451,6 +453,8 @@ void Llm::build_vocab() {
         const std::string &p = pieces_[i];
         if (p.empty()) continue;
         cls_[i] = p[0] == ',' ? 1 : p[0] == '.' ? 2 : p[0] == ' ' ? 4 : 0;
+        // U+1F000 to U+1FFFF in UTF-8 (byte-level vocabularies spell an emoji in two or three tokens: the first of them tells)
+        if (p.size() >= 3 && p[0] == ' ' && (unsigned char)p[1] == 0xF0 && (unsigned char)p[2] == 0x9F) { cls_[i] = 12; emoji_starts_.push_back(i); }
         size_t at = 0;
         uint32_t cp;
         if (next_cp(p, at, cp)) {
@@ -587,7 +591,7 @@ void Llm::row_stats(const float *l, float &lse, float &end_lp, float *odds) cons
     const float floor = mx - 24.0f;  // exp(-24) = 4e-11: dropping the tail is exact to ~1e-6 nats
     double z = 0, e = 0;
     const uint8_t *ends = is_end_.data();
-    double oc = 0, op = 0, os = 0;
+    double oc = 0, op = 0, os = 0, oe = 0;
     const uint8_t *cls = cls_.data();
     for (int i = 0; i < n_vocab_; i++) {
         float v = l[i];
@@ -596,12 +600,12 @@ void Llm::row_stats(const float *l, float &lse, float &end_lp, float *odds) cons
             z += x;
             e += x * ends[i];
             const uint8_t k = cls[i];
-            if (k) { if (k == 1) oc += x; else if (k == 2) op += x; else os += x; }
+            if (k) { if (k == 1) oc += x; else if (k == 2) op += x; else { os += x; if (k == 12) oe += x; } }
         }
     }
     lse = mx + (float)std::log(z);
     end_lp = e > 0 ? (float)std::log(e / z) : -INFINITY;
-    if (odds) { odds[0] = (float)(oc / z); odds[1] = (float)(op / z); odds[2] = (float)(os / z); }
+    if (odds) { odds[0] = (float)(oc / z); odds[1] = (float)(op / z); odds[2] = (float)(os / z); odds[3] = (float)(oe / z); }
 }
 
 void Llm::free_snapshot(Snapshot &s) {
@@ -830,6 +834,13 @@ Status Llm::top_tokens(int k, bool word_starts_only, std::vector<TokenLp> &out) 
     return Status::Ok;
 }
 
+double Llm::emoji_start() const {
+    if (!ctx_ || !root_valid_ || root_.size() != (size_t)n_vocab_ || lead_ != " ") return -1;
+    double p = 0;
+    for (Token t : emoji_starts_) p += std::exp((double)root_[(size_t)t]);
+    return p;
+}
+
 std::vector<Token> Llm::first_tokens(const std::vector<std::string> &words, const std::string &lead) const {
     std::vector<Token> out(words.size(), -1);
     for (size_t i = 0; i < words.size(); i++) {
@@ -1026,7 +1037,7 @@ Status Llm::score_group(const std::vector<const std::vector<Token> *> &cands, st
         }
         w.first_lp = (float)t.n[(size_t)first].cum;
         w.lp = std::isfinite(n.end_lp) ? (float)(n.cum + n.end_lp) : -INFINITY;
-        w.end_c = n.odds[0]; w.end_p = n.odds[1]; w.end_s = n.odds[2];
+        w.end_c = n.odds[0]; w.end_p = n.odds[1]; w.end_s = n.odds[2]; w.end_e = n.odds[3];
         res[c] = w;
     }
     return Status::Ok;
@@ -1272,7 +1283,7 @@ Status Llm::score_flat(const std::vector<const std::vector<Token> *> &cands, std
     if (st) { st->ms_copy += t1 - t0; st->ms_decode += t2 - t1; st->decodes++; st->nodes += outputs; st->rows += (int)b.tok.size(); }
     if (rc != 0) { free_all(); return rc == 2 ? Status::Cancelled : Status::Error; }
     // per output row: log-normaliser and P(word ends here)
-    struct RowEnd { float lse, el, odds[3]; };
+    struct RowEnd { float lse, el, odds[4]; };
     std::map<int, RowEnd> stats;   // batch index -> (lse, end_lp, word-end odds)
     Status result = Status::Ok;
     for (size_t c = 0; c < n && result == Status::Ok; c++) {
@@ -1283,7 +1294,7 @@ Status Llm::score_flat(const std::vector<const std::vector<Token> *> &cands, std
         w.first_lp = (float)cum;
         std::vector<Token> pre;
         float end_lp = -INFINITY;
-        float eo[3] = {-1.0f, -1.0f, -1.0f};
+        float eo[4] = {-1.0f, -1.0f, -1.0f, -1.0f};
         for (size_t j = 0; j < p.size(); j++) {
             pre.push_back(p[j]);
             auto r = row_of.find(pre);
@@ -1297,10 +1308,10 @@ Status Llm::score_flat(const std::vector<const std::vector<Token> *> &cands, std
                 sit = stats.emplace(r->second, re).first;
             }
             if (j + 1 < p.size()) cum += (double)(row[p[j + 1]] - sit->second.lse);
-            else { end_lp = sit->second.el; eo[0] = sit->second.odds[0]; eo[1] = sit->second.odds[1]; eo[2] = sit->second.odds[2]; }
+            else { end_lp = sit->second.el; eo[0] = sit->second.odds[0]; eo[1] = sit->second.odds[1]; eo[2] = sit->second.odds[2]; eo[3] = sit->second.odds[3]; }
         }
         w.lp = std::isfinite(end_lp) ? (float)(cum + end_lp) : -INFINITY;
-        w.end_c = eo[0]; w.end_p = eo[1]; w.end_s = eo[2];
+        w.end_c = eo[0]; w.end_p = eo[1]; w.end_s = eo[2]; w.end_e = eo[3];
         res[c] = w;
     }
     free_all();

@@ -1435,8 +1435,9 @@ public class LatinIME extends InputMethodService implements
                 || currentSettingsValues.mInputAttributes.mApplicationSpecifiedCompletionOn
                 // We should clear the contextual strip if there is no suggestion from dictionaries.
                 || noSuggestionsFromDictionaries) {
-            mSuggestionStripView.setSuggestions(suggestedWords,
-                    mRichImm.getCurrentSubtype().isRtlSubtype());
+            final SuggestedWordInfo vbEmoji = mInputLogic.vbEmojiFor(currentSettingsValues, suggestedWords); // vibeboard: takes the right slot; the suggestions themselves stay as they are
+            mSuggestionStripView.setSuggestions(mInputLogic.vbEmojiOn(currentSettingsValues, suggestedWords) ? dev.vibeboard.strip.EmojiStrip.drawn(suggestedWords) : suggestedWords,
+                    mRichImm.getCurrentSubtype().isRtlSubtype(), vbEmoji);
             // Auto hide the toolbar if dictionary suggestions are available
             if (currentSettingsValues.mAutoHideToolbar && !noSuggestionsFromDictionaries) {
                 mSuggestionStripView.setToolbarVisibility(false);

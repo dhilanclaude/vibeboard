@@ -262,7 +262,7 @@ object LiveDecoder {
     fun clearNote() { shadowNote = null }
 
     /** A field started or ended: what is held about its last word (the typed string, its taps, the cached decode) is dropped, so nothing of a private field outlives it; the decoder itself stays. */
-    fun fieldChanged() { synchronized(lock) { cached = null }; last = null; lastTapsRef = null; shadowNote = null; dev.vibeboard.inspect.DecisionInspector.fieldChanged() }
+    fun fieldChanged() { synchronized(lock) { cached = null }; last = null; lastTapsRef = null; shadowNote = null; dev.vibeboard.strip.EmojiWeights.forget(); dev.vibeboard.inspect.DecisionInspector.fieldChanged() }
     fun shadowNoteFor(typed: String): ShadowNote? = shadowNote?.takeIf { it.typed == typed }
 
     /** The decoder would keep [typed], but the keyboard's own explicit replacement stands: the decoder did not decide this one. */
