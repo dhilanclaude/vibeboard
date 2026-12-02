@@ -23,12 +23,12 @@ class GestureGuardStartDistanceTest {
         return -1
     }
 
-    @Test fun theDefaultIsTodaysHalfAKey() {
-        assertEquals(50, VbTypingSettings.DEFAULT_SWIPE_START_DISTANCE)
+    @Test fun theGuardsReferenceIsHalfAKeyAndTheSettingsDefaultIsThreeQuarters() {
+        assertEquals(75, VbTypingSettings.DEFAULT_SWIPE_START_DISTANCE); assertEquals(50, VbTypingSettings.OLD_SWIPE_START_DISTANCE)
         assertEquals(50, GestureGuard.DEFAULT_START_PERCENT)
         assertEquals(50, (GestureGuard.START_KEY_WIDTHS * 100).toInt())
         assertEquals(50, boundary(null))
-        assertEquals(boundary(null), boundary(VbTypingSettings.DEFAULT_SWIPE_START_DISTANCE))
+        assertEquals(75, boundary(VbTypingSettings.DEFAULT_SWIPE_START_DISTANCE))
         // at the timer: the rest limit is the old fifth of a key, and HeliBoard's own start is not held back
         assertEquals(GestureGuard.SLOP_KEY_WIDTHS, guard(null).slopKeyWidths(), 1e-9)
         assertTrue(guard(null).distanceMet(kw))
@@ -71,12 +71,12 @@ class GestureGuardStartDistanceTest {
         }
     } as SharedPreferences
 
-    @Test fun theSettingReadsFiftyByDefaultAndStaysInItsRange() {
+    @Test fun theSettingReadsSeventyFiveByDefaultAndStaysInItsRange() {
         assertEquals("vb_swipe_start_distance", VbTypingSettings.PREF_SWIPE_START_DISTANCE)
-        assertEquals(50, VbTypingSettings.swipeStartDistancePercent(prefsWith(null)))
+        assertEquals(75, VbTypingSettings.swipeStartDistancePercent(prefsWith(null)))
         assertEquals(35, VbTypingSettings.swipeStartDistancePercent(prefsWith(35)))
         assertEquals(20, VbTypingSettings.swipeStartDistancePercent(prefsWith(1)))
         assertEquals(150, VbTypingSettings.swipeStartDistancePercent(prefsWith(900)))
-        assertEquals(50, VbTypingSettings.swipeStartDistancePercent(prefsWith("x")))
+        assertEquals(75, VbTypingSettings.swipeStartDistancePercent(prefsWith("x")))
     }
 }

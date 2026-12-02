@@ -89,6 +89,21 @@ class VbSpaceSwipeStepTest {
         assertEquals(45, DefaultGenerations.newTable()[VbTypingSettings.PREF_SPACE_SWIPE_STEP])
     }
 
+    @Test fun theSwipeStartDistanceDefaultIs75AsACorrection() {
+        val row = DefaultGenerations.GENERATIONS.single { it.id == 10 }.changes.single()
+        assertEquals(VbTypingSettings.PREF_SWIPE_START_DISTANCE, row.key)
+        assertEquals(50, row.old); assertEquals(75, row.new); assertTrue(row.correction)
+        assertEquals(75, VbTypingSettings.DEFAULT_SWIPE_START_DISTANCE)
+        // installs that never set the slider follow it (nothing frozen at 50); a stored value is kept
+        assertFalse(VbTypingSettings.PREF_SWIPE_START_DISTANCE in DefaultGenerations.freezeWrites(emptyMap(), 9))
+        assertFalse(VbTypingSettings.PREF_SWIPE_START_DISTANCE in DefaultGenerations.freezeWrites(emptyMap(), 0))
+        val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("vb_start", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        assertEquals(75, VbTypingSettings.swipeStartDistancePercent(prefs))
+        prefs.edit().putInt(VbTypingSettings.PREF_SWIPE_START_DISTANCE, 50).commit()
+        assertEquals(50, VbTypingSettings.swipeStartDistancePercent(prefs))
+    }
+
     @Test fun theOtherNewSettingsDefaultToToday() {
         assertEquals(true, VbTypingSettings.DEFAULT_SPACE_BAR_BACKGROUND)   // the space bar is drawn as before
         assertEquals(false, VbTypingSettings.DEFAULT_LIGHT_UP_PRESSED)      // nothing lights up unless asked

@@ -53,7 +53,7 @@ class KeyLookTest {
         ShadowInputMethodService.reset()
         VbCollect.data()!!.clear()
         HitEngine.reset(); HitEngine.enabled = true
-        KeyPriors.resetForTest(); KeyViz.resetForTest()
+        KeyPriors.resetForTest(); KeyViz.resetForTest(); KeyViz.traceTap = null   // (another test may leave a tap on the trace: the regions would then be reported as made from two functions)
         latinIME.prefs().edit { oldDefaults(); putBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, false) }
         VbCollect.startField(latinIME, EditorInfo(), Settings.getValues())
         KeyPriors.enabled = true

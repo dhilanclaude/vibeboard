@@ -317,8 +317,9 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         }
 
         const val PREF_SWIPE_START_DISTANCE = "vb_swipe_start_distance"
-        /** the swipe start distance, percent of a key width: the default is what the keyboard always did (dev.vibeboard.swipe.GestureGuard.START_KEY_WIDTHS) */
-        const val DEFAULT_SWIPE_START_DISTANCE = 50
+        /** the swipe start distance, percent of a key width: the guard always used 50 (dev.vibeboard.swipe.GestureGuard.START_KEY_WIDTHS, still the guard own reference); the default is 75 since defaults generation 8, a correction */
+        const val OLD_SWIPE_START_DISTANCE = 50
+        const val DEFAULT_SWIPE_START_DISTANCE = 75
         const val SWIPE_START_DISTANCE_MIN = 20
         const val SWIPE_START_DISTANCE_MAX = 150
         const val SWIPE_START_DISTANCE_STEP = 5

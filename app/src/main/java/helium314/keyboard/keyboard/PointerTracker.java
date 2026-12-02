@@ -907,7 +907,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     /** vibeboard: the swipe start distance, percent of a key width (setting vb_swipe_start_distance) */
     private static int vbSwipeStartPercent() {
         final SettingsValues sv = Settings.getValues();
-        return sv != null && sv.mVbTyping != null ? sv.mVbTyping.getSwipeStartDistancePercent() : dev.vibeboard.swipe.GestureGuard.DEFAULT_START_PERCENT;
+        return sv != null && sv.mVbTyping != null ? sv.mVbTyping.getSwipeStartDistancePercent() : dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_START_DISTANCE;
     }
 
     /** vibeboard: the swipe start allowance in ms (0: off, or gestures are not handled for this finger) */

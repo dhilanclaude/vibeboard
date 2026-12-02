@@ -13,6 +13,8 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased
 
+- **Swipe start distance now starts at 75 percent of a key** (Settings > Swipe typing; it was 50). A finger that rolls a little while it presses a key is less often taken for the start of a
+  swipe. Installs that never moved the slider follow the new default (a value you set is kept; set 50 for the old behavior).
 - **A comma or period in the middle of text gets its space at once.** Fix. At the end of a message the space after . , ; : ! ? came right away, but with a letter or digit
   right after the cursor it came only when the next character was typed. Now it is the same: "word," typed before "there" gives "word, there" at once. Still no space when
   a space, a closing bracket or quote or another mark follows, in URL, email, password and number fields, and with the autospace setting off.
