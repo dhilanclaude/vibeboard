@@ -186,6 +186,11 @@ public final class InputLogic {
      * @param settingsValues the current settings values
      */
     public void startInput(String combiningSpec, SettingsValues settingsValues) {
+        startInput(combiningSpec, settingsValues, true);
+    }
+
+    /** vibeboard: readEditor false leaves the read of the cursor position to the later read of the view start (it blocks while the editor is busy) */
+    public void startInput(String combiningSpec, SettingsValues settingsValues, final boolean readEditor) {
         vbEmailFieldEnded(); // vibeboard: an app that restarts its input ends no field
         vbMessageStart(settingsValues); // vibeboard: before the connection forgets the previous text (an app that restarts its field at a send)
         mConnection.onStartInput();
@@ -211,10 +216,10 @@ public final class InputLogic {
         mSuggestedWords = SuggestedWords.getEmptyInstance();
         // In some cases (e.g. after rotation of the device, or when scrolling the text before bringing up keyboard)
         // editorInfo.initialSelStart is not the actual cursor position, so we try using some heuristics to find the correct position.
-        mConnection.tryFixIncorrectCursorPosition();
+        if (readEditor) mConnection.tryFixIncorrectCursorPosition();
         cancelDoubleSpacePeriodCountdown();
         mInputLogicHandler.reset();
-        mConnection.requestCursorUpdates(true, true);
+        if (readEditor) mConnection.requestCursorUpdates(true, true); // vibeboard: otherwise with the later read (it waits for the editor's answer)
         setInlineEmojiSearchAction(false);
     }
 
@@ -3822,6 +3827,7 @@ public final class InputLogic {
     public boolean retryResetCachesAndReturnSuccess(final boolean tryResumeSuggestions,
             final int remainingTries, final LatinIME.UIHandler handler) {
         if (remainingTries < 0 && mConnection.isCursorPositionKnown()) return false; // a key already read the field (vbRelearnCursor): nothing to retry
+        if (remainingTries == 5) mConnection.requestCursorUpdates(true, true); // vibeboard: left out of startInput by the view start
         final boolean shouldFinishComposition = mConnection.hasSelection()
                 || !mConnection.isCursorPositionKnown();
         if (!mConnection.resetCachesUponCursorMoveAndReturnSuccess(
