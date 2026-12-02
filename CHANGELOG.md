@@ -13,6 +13,9 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased
 
+- **Holding Backspace now erases a contraction in one word step.** Fix. With "Hold Backspace deletes words" on, "don't" went as "t", then "'", then "don"
+  (three erases). The press still takes the last letter, and the first word step takes the rest, "don'", with its apostrophe (the straight and the typographic
+  one). A closing quote ("'hi'") and a hyphen ("well-known") keep their own steps; a single tap is unchanged.
 - **Space bar swipe distance (a slider) and a faster cursor swipe by default** (Settings > Advanced, under "Space bar swipe sensitivity"). How far a horizontal slide on the
   space bar goes per cursor step: 2 to 20 dp in steps of 0.5 dp. It was a fixed 10 dp; the default is now 4.5 dp, about 2.2 times as sensitive, and installs that never set
   the slider follow it (a value you set is kept; set 10 dp for the old feel). Only the Move cursor action uses it: the language switch swipe keeps its own distance setting.
