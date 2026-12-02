@@ -14,13 +14,13 @@ package dev.vibeboard.strip
  * There is no timer. The chip's life is a function of events on the clip ([PasteOffer]): a copy creates an offer; the offer is shown whenever a text field is
  * open and nothing has been typed in it since the field opened (or since the copy); it ends when the clip is pasted (by the chip or by any paste of the keyboard),
  * when a character is typed while the chip is visible (the user chose not to paste; the clip is not offered again), when the chip is swiped or long-pressed
- * away, or when a newer copy replaces the clip. Never in a password, incognito or no-learning field; a clip that the app marked as sensitive shows the paste icon
- * and dots, never any of its text.
+ * away, or when a newer copy replaces the clip. A clip that the app marked as sensitive shows the paste icon and dots, never any of its text. The ordinary offer
+ * is made in every field it was made in before the keep setting existed (HeliBoard's own chip, with the setting off, also in password fields, masked).
  *
  * "Keep the paste suggestion until used or dismissed" (`vb_strip_paste_keep`, off by default): typing no longer ends or hides the offer; it ends only when the clip
  * is pasted, dismissed (the close button of the wide chip, a swipe or a long press), replaced by a newer copy, or older than the chosen timeout
  * (`vb_strip_paste_keep_hours`, 0 = none). It never applies to a clip that Android marks as sensitive, nor to a clip whose sensitivity cannot be known (before
- * Android 7): those keep the rule above.
+ * Android 7), nor in a password, incognito or no-learning field: those keep the rule above.
  */
 object PasteStrip {
     const val PREF = "vb_strip_paste"
@@ -55,7 +55,7 @@ object PasteStrip {
      * Whether the keep setting applies to this clip: the setting is on and Android says (and only if it says) that the clip is not sensitive.
      * [sensitive] is `ClipboardManagerCompat.getClipSensitivity`: true = marked sensitive, false = not, null = cannot be told (before Android 7).
      */
-    fun keeps(keepOn: Boolean, sensitive: Boolean?): Boolean = keepOn && sensitive == false
+    fun keeps(keepOn: Boolean, sensitive: Boolean?, fieldAllowed: Boolean = true): Boolean = keepOn && sensitive == false && fieldAllowed
 
     /** where the chip goes in a strip: the whole bar, the third suggestion's slot (the first two keep theirs) or the right third beside one suggestion */
     enum class Place { WHOLE_BAR, THIRD_SLOT, RIGHT_THIRD }
@@ -74,13 +74,12 @@ object PasteStrip {
     fun expired(keeping: Boolean, hours: Int, stampMillis: Long, nowMillis: Long): Boolean =
         keeping && hours > 0 && stampMillis >= MIN_REAL_STAMP && nowMillis - stampMillis > hours * 3_600_000L
 
-    /** whether the strip may offer a paste in this field at all: not in a password, incognito or no-learning field */
+    /** whether the long-lived offer (keep) may be used in this field: not in a password, incognito or no-learning field. The ordinary offer is not limited by this. */
     fun fieldAllowed(password: Boolean, incognito: Boolean, noLearning: Boolean): Boolean = !password && !incognito && !noLearning
 
     /**
      * What the rule looks at besides the offer: [offerVisible] is [PasteOffer.visible]; [clipTextBlank] (only for a text clip), [numberField] and [clipIsNumber] keep
-     * text out of number fields like HeliBoard's chip; [composing] and [hasSelection] hide it while a word is being typed or text is selected. [privateField]: the
-     * field is an incognito or no-learning one (a password field is [passwordField]).
+     * text out of number fields like HeliBoard's chip; [composing] and [hasSelection] hide it while a word is being typed or text is selected.
      */
     class Inputs(
         val on: Boolean,
@@ -93,12 +92,11 @@ object PasteStrip {
         val clipIsNumber: Boolean,
         val composing: Boolean,
         val hasSelection: Boolean,
-        val privateField: Boolean = false,
         val expired: Boolean = false,
     )
 
     fun show(i: Inputs): Boolean {
-        if (!i.on || i.passwordField || i.privateField || i.expired || !i.offerVisible || i.composing || i.hasSelection) return false
+        if (!i.on || i.passwordField || i.expired || !i.offerVisible || i.composing || i.hasSelection) return false
         return if (i.clipHasText) !i.clipTextBlank && !(i.numberField && !i.clipIsNumber)
         else i.clipHasImage && !i.numberField
     }
