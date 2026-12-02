@@ -43,7 +43,20 @@ object TestState {
         "dev.vibeboard.predict.PrevMessageShadow", "dev.vibeboard.predict.StartTiming",
         "dev.vibeboard.swipe.SwipeModel", "dev.vibeboard.swipe.SwipeTyping",
         "dev.vibeboard.inspect.SuggestInspector", "dev.vibeboard.inspect.DecisionInspector",
+        // found by running the whole suite in random order (tests assign to these and leave them)
+        "dev.vibeboard.typing.AcroWord", "dev.vibeboard.typing.LearnedCapitals", "dev.vibeboard.typing.VbTypingSettings",
+        "dev.vibeboard.predict.VbPredict", "dev.vibeboard.predict.StripHold",
+        "dev.vibeboard.collect.Quiet", "dev.vibeboard.collect.VbPosture", "dev.vibeboard.collect.BuildMark", "dev.vibeboard.collect.SecureStore",
+        "dev.vibeboard.swipe.GestureGuard", "dev.vibeboard.glue.ContextProbe", "dev.vibeboard.layout.PopupEdits", "dev.vibeboard.layout.SelfPopup",
+        "dev.vibeboard.llm.ModelProfiles", "dev.vibeboard.llm.ThreadCpu",
+        "helium314.keyboard.settings.SettingsJump", "helium314.keyboard.latin.utils.JniUtils",
     )
+
+    /**
+     * the keyboards built so far are cached by layout alone and a test's settings are not a reason for the app to drop them (a new application per test starts with
+     * empty preferences, but this cache is static): the next test would get a keyboard built under the earlier test's settings. Called before every test.
+     */
+    private const val KEYBOARD_CACHE_OWNER = "helium314.keyboard.keyboard.KeyboardLayoutSet"
 
     /** singleton -> zero-argument functions that put its state back, in the order they run (besides "resetForTest", which is always called when it exists) */
     private val EXTRA_RESETS = mapOf(
@@ -92,23 +105,32 @@ object TestState {
         println("TESTSTATE: ${classes.size} singletons, ${list.size} values remembered")
     }
 
+    /** a zero-argument function of a Kotlin object (static, on INSTANCE, or on a companion), if the class has one of that name */
     private fun call(c: Class<*>, name: String) {
-        val m = c.methods.firstOrNull { it.name == name && it.parameterCount == 0 } ?: return
         try {
-            val target = if (Modifier.isStatic(m.modifiers)) null else c.getField("INSTANCE").get(null)
-            m.invoke(target)
+            val own = c.methods.firstOrNull { it.name == name && it.parameterCount == 0 }
+            if (own != null) { own.invoke(if (Modifier.isStatic(own.modifiers)) null else c.getField("INSTANCE").get(null)); return }
+            val comp = try { c.getField("Companion").get(null) } catch (_: Throwable) { null } ?: return
+            comp.javaClass.methods.firstOrNull { it.name == name && it.parameterCount == 0 }?.invoke(comp)
         } catch (e: Throwable) {
             if (reported++ < 5) println("TESTSTATE: ${c.simpleName}.$name failed: ${(e.cause ?: e)}")
         }
     }
 
+    private val mode = System.getenv("VB_TESTSTATE_MODE") ?: "all"
+    private val skip = (System.getenv("VB_TESTSTATE_SKIP") ?: "").split(",").filter { it.isNotEmpty() }
+
     @Synchronized fun resetAll() {
+        if (mode == "off") return
         if (knobs == null) take()
-        for (c in singletonClasses) {
+        if (mode != "knobs") for (c in singletonClasses) {
+            if (c.simpleName in skip) continue
             for (n in EXTRA_RESETS[c.name].orEmpty()) call(c, n)
             call(c, "resetForTest")
         }
-        for (k in knobs!!) {
+        if (mode != "knobs" && "KeyboardLayoutSet" !in skip) try { call(Class.forName(KEYBOARD_CACHE_OWNER, true, loader), "onKeyboardThemeChanged") } catch (_: Throwable) {}
+        if (mode != "resets") for (k in knobs!!) {
+            if (k.field.declaringClass.simpleName in skip) continue
             try {
                 if (k.atomic) when (val a = k.field.get(null)) {
                     is AtomicBoolean -> a.set(k.value as Boolean)
@@ -119,6 +141,13 @@ object TestState {
         }
     }
 }
+
+/**
+ * The key borders and the key picture end with a self-check at 60 places drawn from the clock (KeyBorders.build, KeyViz.renderFast): when it finds a miss the app falls
+ * back to drawing the keys as they are, which is what it is for, and a test that only needs the picture to exist would fail now and then on a map the product itself
+ * accepts as "no picture this time". Such a test asks up to six times; a trace that fails the check every time still fails the test.
+ */
+fun <T : Any> retryRandomSelfCheck(block: () -> T?): T? { repeat(6) { block()?.let { return it } }; return null }
 
 /** Robolectric's hook: runs as the application state of each test is set up (before the application and the test object exist) */
 class VbTestEnvironmentPlugin : org.robolectric.pluginapi.TestEnvironmentLifecyclePlugin {

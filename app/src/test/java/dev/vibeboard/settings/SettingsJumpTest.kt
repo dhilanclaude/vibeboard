@@ -71,8 +71,9 @@ class SettingsJumpTest {
         SettingsDestination.navigateTo(route, title)
         // (wall-clock limits are generous: the gate runs this next to a whole test suite)
         return try {
-            if (title == null) { rule.waitUntil(timeoutMillis = 8000) { texts() != main }; rule.waitForIdle() } // the screen is open and drawn
-            else rule.waitUntil(timeoutMillis = 8000) { title in lit }
+            val limit = dev.vibeboard.testing.LoadScale.bound(8_000L)   // 8 s on a quiet machine, scaled by the calibration loop of this moment (a wait that succeeds costs nothing more)
+            if (title == null) { rule.waitUntil(timeoutMillis = limit) { texts() != main }; rule.waitForIdle() } // the screen is open and drawn
+            else rule.waitUntil(timeoutMillis = limit) { title in lit }
             true
         } catch (_: Throwable) { false }
     }

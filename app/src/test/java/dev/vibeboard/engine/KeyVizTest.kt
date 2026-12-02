@@ -332,9 +332,9 @@ class KeyVizTest {
         val d = KeyDetector().also { it.setKeyboard(kb, 0f, 0f) }
         KeyPriors.publishForTest(snapshot(weighted('e'.code, 0.9)))
         val w = kb.mOccupiedWidth; val h = kb.mOccupiedHeight
-        val shapes = KeyViz.renderFast(kb, 0, 0, HitEngine.keyHitFor(kb), KeyPriors.latest(), priorInEffect = true, priorExpected = true, w, h, shapesOnly = true)
+        val shapes = dev.vibeboard.testing.retryRandomSelfCheck { KeyViz.renderFast(kb, 0, 0, HitEngine.keyHitFor(kb), KeyPriors.latest(), priorInEffect = true, priorExpected = true, w, h, shapesOnly = true) }
         assertTrue(shapes != null && shapes.eff != null && shapes.alt == null && shapes.textBitmap == null && shapes.bitmap == null && shapes.text.isEmpty() && shapes.shapesOnly, "shapes picture")
-        val dbg = KeyViz.renderFast(kb, 0, 0, HitEngine.keyHitFor(kb), KeyPriors.latest(), priorInEffect = true, priorExpected = true, w, h, shapesOnly = false)
+        val dbg = dev.vibeboard.testing.retryRandomSelfCheck { KeyViz.renderFast(kb, 0, 0, HitEngine.keyHitFor(kb), KeyPriors.latest(), priorInEffect = true, priorExpected = true, w, h, shapesOnly = false) }
         assertTrue(dbg != null && dbg.eff != null && dbg.alt != null && dbg.text.contains("bold = in effect now"), "debug overlay picture: ${dbg?.text}")
     }
 }

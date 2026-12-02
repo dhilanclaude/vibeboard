@@ -51,6 +51,7 @@ class PunctShadowTest {
         VbCollect.data()!!.clear()
         HitEngine.reset(); HitEngine.enabled = true
         KeyPriors.resetForTest(); KeyViz.resetForTest(); KeyLabels.resetForTest(); PunctShadow.resetForTest()
+        Keep.lateMs = 0L   // the app refuses timing entries for 2 s after a private field ended; these tests count at once (they used to rely on another class leaving this at 0)
         latinIME.prefs().edit { putBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, false); putString(KeyPriors.MODE_PREF, "balanced") }
         VbCollect.startField(latinIME, EditorInfo(), Settings.getValues())
         KeyPriors.setMode(TapMode.BALANCED); KeyPriors.touchTail = false; KeyPriors.punctByTouch = true; KeyPriors.punctModel = false

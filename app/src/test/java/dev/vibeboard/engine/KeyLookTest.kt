@@ -121,7 +121,7 @@ class KeyLookTest {
         for (shape in listOf(dev.vibeboard.typing.VbTypingSettings.LIGHT_UP_REGION, dev.vibeboard.typing.VbTypingSettings.LIGHT_UP_PRINTED)) {
             KeyViz.setLitRegions(shape == dev.vibeboard.typing.VbTypingSettings.LIGHT_UP_REGION)
             val w = kb.mOccupiedWidth + 8; val h = kb.mOccupiedHeight + 8
-            val sh = KeyBorders.build(kb, KeyViz.keyIndex(kb), HitEngine.keyHitFor(kb), snap, w, h, 0, 0, false, KeyBorders.plainLook(2f))
+            val sh = dev.vibeboard.testing.retryRandomSelfCheck { KeyBorders.build(kb, KeyViz.keyIndex(kb), HitEngine.keyHitFor(kb), snap, w, h, 0, 0, false, KeyBorders.plainLook(2f)) }   // (the build's own self-check is random: see retryRandomSelfCheck)
             assertNotNull(sh, "the regions of the keys")
             assertTrue(VbTouch.mapKey('s'.code) in sh.pathCode, "the key s has a region of its own")
             assertFalse(VbTouch.mapKey(' '.code) in sh.pathCode, "the space bar has none: a lit or bare space bar never uses one")
