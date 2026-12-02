@@ -42,7 +42,8 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 - **Emoji search works in English without a download.** Emoji search, typing ":" and a word to find an emoji, and the emoji descriptions used a
   downloaded emoji dictionary, and the search key was missing without one. English now has a built-in one, made from the same sources as the
   suggestion list: every emoji of the panel with its name, about 7,900 search terms, and a ranking that puts the emoji people mean first ("pizza":
-  🍕, "lol": 😂, "usa": 🇺🇸). Other languages still use a downloaded emoji dictionary.
+  🍕, "lol": 😂, "usa": 🇺🇸). Typos are forgiven, by the keyboard's own autocorrection ("cofee": ☕, "thnks": 🙏), but a word
+  you are still typing is not "corrected" ("cof" finds ☕). Other languages still use a downloaded emoji dictionary.
 - **"Which function keys" under "Key targets over function keys": a narrow choice.** New option (Settings > Typing accuracy, grayed while the switch above it is off; default "All (as before)", so nothing changes unless you choose it). "Only ?123, Enter and emoji" lets a tap near the edge of those three keys go to the letter, space bar, comma or period beside them, and leaves Shift, Backspace and the language key their whole keys. Builds on the "Key targets over function keys" option from pull request #5 by dmanam.
 - **Typing a dash, an apostrophe or a letter after Backspace over an autocorrected word no longer brings back the word as you typed it.** Fix. "teh" became
   "the ", Backspace removed the Space, and a dash gave "teh-" instead of "the-". Typing now goes on from the corrected word. The word as typed is still

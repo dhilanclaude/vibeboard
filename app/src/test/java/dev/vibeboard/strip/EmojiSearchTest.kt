@@ -62,8 +62,24 @@ class EmojiSearchTest {
         assertTrue(s.getValue("🐱") > (s["🐛"] ?: 0), "cat before caterpillar")
         // a later word of a term
         assertTrue("👍" in find("up"), "up finds thumbs up")
-        assertTrue(find("xqzkv").isEmpty())
+        assertTrue(find("xqzkv").isEmpty(), "${index.typos.of("xqzkv")} ${find("xqzkv").take(5)}")
         assertTrue(find(" ").isEmpty())
+    }
+
+    @Test fun `typos find what was meant`() {
+        for ((q, e) in listOf("piza" to "🍕", "pizzs" to "🍕", "pozza" to "🍕", "cofee" to "☕", "haert" to "❤️", "hart" to "❤️", "thnks" to "🙏", "birthdya" to "🎂",
+            "dgo" to "🐶", "lpl" to "😂", "laughign" to "😂", "smiel" to "😄", "firw" to "🔥", "thums" to "👍", "sadd" to "😢"))
+            assertEquals(e, find(q).firstOrNull(), q)
+        assertTrue(find("hapy").take(3).any { it in setOf("😊", "😀", "😃", "😄", "😆") }, "${find("hapy").take(5)}")
+        // a word as typed is never read as a typo of another: an exact word, a word being typed (cof: coffee, not cog; hell: hello, not bell; bir: not bit)
+        assertEquals("🍺", find("beer").first()); assertEquals("🐻", find("bear").first())
+        assertTrue("⚙️" !in find("cof") && "☕" in find("cof").take(3), "${find("cof").take(5)}")
+        assertTrue("🔔" !in find("hell"), "${find("hell").take(5)}")
+        assertTrue("🤏" !in find("bir"), "${find("bir").take(5)}")
+        // short words and words with digits are not corrected
+        assertTrue(index.typos.of("ab").isEmpty() && index.typos.of("1oo").isEmpty())
+        // a reading is at most one edit away (two from a word of six letters or more), whatever its share
+        assertEquals(1, EmojiSearch.edits("birthdya", "birthday", 2)); assertEquals(1, EmojiSearch.edits("piza", "pizza", 1)); assertEquals(2, EmojiSearch.edits("xqzkv", "cask", 1))
     }
 
     @Test fun `names and terms`() {
