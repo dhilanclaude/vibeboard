@@ -13,6 +13,7 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased (after 0.3.2-rc4)
 
+- Smaller battery use while chatting: the keyboard now writes what it has learned in fewer rounds. A round takes every store that has unsaved changes instead of each store keeping its own clock, and after the keyboard hides, only changes that are at least a minute old (or ten or more waiting) are written early; a short message is saved with the next ones. Nothing waits longer than before: whatever you type is on disk within about two minutes, and it is still written at once when Android is about to stop the keyboard.
 - **Space bar swipe vibration (a slider, softer by default)** (Settings > Advanced, under "Space bar swipe distance"). How strong the tick is while you slide along the space bar to move the cursor, as a share
   of the vibration strength you chose for key presses: 0 turns it off, the default is 40 percent (it was 100). On a phone that can vary the strength (amplitude control or haptic primitives) the tick is really
   softer; a phone without that plays a shorter or fixed tick at the lower settings; with the classic vibration style the tick cannot be softened, only turned off. Installs that never set it follow the new default.
