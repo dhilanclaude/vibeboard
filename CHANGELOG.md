@@ -13,6 +13,11 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased
 
+- **Wait for the model (a slider) and a wait that is never skipped** (Settings > Language model). Pressing Space waits for the model's answer when it has not arrived yet, up to
+  the slider's number of milliseconds (0 to 150 in steps of 10, default 60; 0 never waits; grayed until a model is imported). Before, the wait was a hidden 40 ms that the keyboard
+  often cut short or skipped, so the model's judgment missed the word more often than needed; now the wait is always the whole budget and ends the moment the answer arrives,
+  so the pause at the space is a few milliseconds on average. Keys you press during the pause are kept, in order. Installs that never set it follow the new default (a value you set is kept).
+
 - **Holding Backspace now erases a contraction in one word step.** Fix. With "Hold Backspace deletes words" on, "don't" went as "t", then "'", then "don"
   (three erases). The press still takes the last letter, and the first word step takes the rest, "don'", with its apostrophe (the straight and the typographic
   one). A closing quote ("'hi'") and a hyphen ("well-known") keep their own steps; a single tap is unchanged.

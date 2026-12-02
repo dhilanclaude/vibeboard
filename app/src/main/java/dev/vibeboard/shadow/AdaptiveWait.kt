@@ -55,8 +55,26 @@ class AdaptiveWait(private val size: Int = SIZE) {
         return Plan(Kind.WAIT, w, hits, misses)
     }
 
+    /**
+     * The plan of the commit wait since p3-modelwait ([CascadeLive.beforeCommit]): always the whole budget [maxMs] while the answer is not there, with two exceptions that are not guesses about this word:
+     * the budget is 0 (the user turned the wait off), and a device whose answers hardly ever come within the budget: of the last answers still out at this age ([HOPELESS_MIN] or more of them) fewer than a
+     * tenth came within it. Only real answer times count: a request that ended without an answer (replaced by the next key's request) says nothing about how long the model takes, and counting it
+     * was what made the old rule skip waits that would have been answered (docs/engine-decoder.md section 144). Answers still flow in for requests that were not waited for, so a device that
+     * speeds up is waited for again.
+     */
+    @Synchronized fun planAlways(ageMs: Float, maxMs: Long): Plan {
+        if (maxMs <= 0) return Plan(Kind.SKIP, 0, 0, 0)
+        if (answers.n + unanswered.n < MIN_SAMPLES) return Plan(Kind.NO_HISTORY, maxMs, 0, 0)
+        val end = ageMs + maxMs
+        var hits = 0; var late = 0
+        for (i in 0 until answers.n) { val v = answers.v[i]; if (v > ageMs) { if (v <= end) hits++ else late++ } }
+        if (hits + late >= HOPELESS_MIN && hits * 10 < hits + late) return Plan(Kind.SKIP, 0, hits, late)
+        return Plan(Kind.WAIT, maxMs, hits, late)
+    }
+
     companion object {
         const val SIZE = 16
+        const val HOPELESS_MIN = 6
         const val MIN_SAMPLES = 4
         const val MIN_INFORMATIVE = 2
         const val MIN_HIT_SHARE = 0.2

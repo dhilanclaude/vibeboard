@@ -167,7 +167,7 @@ class VbCascadeTest : VbInputHarness() {
     }
 
     @Test fun anAnswerThatArrivesWithinTheBudgetIsUsedAndCountedAsWaited() {
-        latinIME.prefs().edit { putString(VbTypingSettings.PREF_CASCADE_WAIT_MS, "300") }
+        latinIME.prefs().edit { putInt(VbTypingSettings.PREF_LLM_WAIT_MS, 150) }
         setText("")                                                        // a field start clears the warm context, so warm it after
         core.warmForTest()
         modelLikes("cst")
