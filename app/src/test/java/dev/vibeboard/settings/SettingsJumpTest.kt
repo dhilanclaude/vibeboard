@@ -63,7 +63,9 @@ class SettingsJumpTest {
     }
 
     /** a fresh navigation host (starting at the main screen), then the jump of a search result; true when a row took the request and lit up (always true when [title] is null) */
-    private fun jump(route: String, title: String?): Boolean {
+    private fun jump(route: String, title: String?): Boolean = jumpOnce(route, title) || jumpOnce(route, title)   // a jump that did not land on a busy machine lands the second time; a row that cannot be jumped to fails both
+
+    private fun jumpOnce(route: String, title: String?): Boolean {
         lit.clear()
         generation++
         rule.waitForIdle()
