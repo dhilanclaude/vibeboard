@@ -80,6 +80,23 @@ class HeldBackspace {
             return if (start in 0 until endIndex) start else endIndex - Character.charCount(Character.codePointBefore(text, endIndex))
         }
 
+        private fun isQuote(cp: Int) = isApostrophe(cp) || cp == '"'.code || cp == 0x2018 || cp == 0x201C || cp == 0x201D || cp == 0x201A || cp == 0x201B
+
+        /**
+         * The text ends (at [end]) with an apostrophe right behind a letter: the start of the word it belongs to, so that "don'" (what is left of "don't"
+         * after the key press deleted its last letter) and "they'" go with their word in one step, not the apostrophe alone and then the word. -1 when it is
+         * not that: no letter in front of it, or the word starts behind a quote (a closing quote: "say 'hi'" keeps the quote as a step of its own).
+         */
+        private fun contractionStart(text: CharSequence, end: Int): Int {
+            val apostrophe = Character.codePointBefore(text, end)
+            if (!isApostrophe(apostrophe)) return -1
+            var j = end - Character.charCount(apostrophe)
+            if (j == 0 || !Character.isLetter(Character.codePointBefore(text, j))) return -1
+            while (j > 0 && kindBefore(text, j) == Kind.WORD) j -= Character.charCount(Character.codePointBefore(text, j))
+            if (j > 0 && isQuote(Character.codePointBefore(text, j))) return -1
+            return j
+        }
+
         /**
          * Chars to delete for one word step: the blanks directly before the cursor and one unit before them. A unit is a run of word
          * characters (letters, digits, an apostrophe between letters), or a run of punctuation and symbols, or one emoji. A step never
@@ -96,6 +113,8 @@ class HeldBackspace {
                 if (i > 0 && text[i] == '\n' && text[i - 1] == '\r') i--
                 return text.length - i
             }
+            val contraction = contractionStart(text, i)
+            if (contraction >= 0) return text.length - contraction
             val kind = kindBefore(text, i)
             if (kind == Kind.EMOJI) return text.length - clusterStart(text, i)
             while (i > 0 && !isBlank(text, i) && kindBefore(text, i) == kind) i -= Character.charCount(Character.codePointBefore(text, i))

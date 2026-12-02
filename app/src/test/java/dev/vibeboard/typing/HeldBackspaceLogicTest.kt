@@ -36,9 +36,33 @@ class HeldBackspaceLogicTest {
         assertEquals(listOf("say 'hi", "say '", "say ", ""), steps("say 'hi'"))
     }
 
+    /** the press deletes one character (a tap), then every word step: the contraction does not fall apart into "t", "'" and "don" */
+    private fun pressThenSteps(start: String): List<String> {
+        val afterPress = start.dropLast(Character.charCount(start.codePointBefore(start.length)))
+        return listOf(afterPress) + steps(afterPress)
+    }
+
+    @Test fun `a contraction goes in one word step, also behind a typographic apostrophe`() {
+        assertEquals(listOf(""), steps("don't"))
+        assertEquals(listOf(""), steps("don't "))
+        assertEquals(listOf(""), steps("don’t"))
+        assertEquals(listOf("so ", ""), steps("so they'll"))
+        assertEquals(listOf("don'", ""), pressThenSteps("don't"))              // the press takes the t, one step takes the rest
+        assertEquals(listOf("don’", ""), pressThenSteps("don’t"))
+        assertEquals(listOf("so I'", "so ", ""), pressThenSteps("so I'm"))
+        assertEquals(listOf("they'l", ""), pressThenSteps("they'll"))
+    }
+
+    @Test fun `a closing quote and a hyphen are not part of the contraction rule`() {
+        assertEquals(listOf("say 'hi", "say '", "say ", ""), steps("say 'hi'"))
+        assertEquals(listOf("say ‘hi", "say ‘", "say ", ""), steps("say ‘hi’"))
+        assertEquals(listOf("well-", "well", ""), steps("well-known"))
+        assertEquals(listOf("well-", "well", ""), steps("well-don't"))
+    }
+
     @Test fun `an apostrophe needs a letter on both sides`() {
         assertEquals(listOf("a ", ""), steps("a rock'n'roll"))
-        assertEquals(listOf("dogs", ""), steps("dogs'"))
+        assertEquals(listOf(""), steps("dogs'"))
         assertEquals(listOf("5", ""), steps("5'"))
         assertEquals(listOf(""), steps("'"))
     }
