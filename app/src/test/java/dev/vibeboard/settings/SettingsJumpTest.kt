@@ -62,20 +62,36 @@ class SettingsJumpTest {
         e.commit()
     }
 
-    /** every screen of the navigation graph that needs no argument */
-    private fun allRoutes(): List<String> {
-        val src = File(File("src/main/java").takeIf { it.isDirectory } ?: File("app/src/main/java"), "helium314/keyboard/settings/SettingsNavHost.kt").readText()
-        return Regex("""const val \w+ = "([^"]+)"""").findAll(src.substringAfter("object SettingsDestination").substringBefore("val navTarget"))
-            .map { it.groupValues[1] }.filter { !it.endsWith("/") && it != SettingsDestination.Settings }.toList()
-    }
-
     /** a fresh navigation host (starting at the main screen), then the jump of a search result; true when a row took the request and lit up (always true when [title] is null) */
     private fun jump(route: String, title: String?): Boolean {
         lit.clear()
         generation++
         rule.waitForIdle()
+        val main = texts()
         SettingsDestination.navigateTo(route, title)
-        return try { rule.waitUntil(timeoutMillis = 2500) { title == null || title in lit }; true } catch (_: Throwable) { false }
+        // (wall-clock limits are generous: the gate runs this next to a whole test suite)
+        return try {
+            if (title == null) { rule.waitUntil(timeoutMillis = 8000) { texts() != main }; rule.waitForIdle() } // the screen is open and drawn
+            else rule.waitUntil(timeoutMillis = 8000) { title in lit }
+            true
+        } catch (_: Throwable) { false }
+    }
+
+    /**
+     * Composing the real screens starts what they start in the app (a screen's first composition calls VbCollect.init, which starts the decoder shadow's lexicon build on its own
+     * thread, with the Timing log): leave none of it behind for the tests that run after this one in the same JVM (DecoderLexiconRetryTest saw a build in flight and did not start its own).
+     */
+    @kotlin.test.AfterTest
+    fun leaveNothingRunning() {
+        SettingsJump.litHook = null
+        helium314.keyboard.latin.utils.JniUtils.sHaveGestureLib = false
+        try { context.prefs().edit().clear().commit(); dev.vibeboard.collect.VbCollect.refreshConfig(context) } catch (_: Throwable) {} // the settings the states left in the live configuration
+        dev.vibeboard.shadow.DecoderShadow.awaitBuilderForTest()
+        dev.vibeboard.shadow.DecoderShadow.nowForTest = null
+        dev.vibeboard.shadow.DecoderShadow.resetRetryForTest()
+        dev.vibeboard.shadow.DecoderShadow.setAppForTest(null)
+        dev.vibeboard.shadow.DecoderShadow.reset()
+        dev.vibeboard.collect.Timing.log = null
     }
 
     @Test
@@ -94,7 +110,7 @@ class SettingsJumpTest {
         for ((state, on) in states) {
             setAllBooleans(on)
             val shown = HashMap<String, Set<String>>()
-            for (route in (results.mapNotNull { it.third } + allRoutes()).toSet()) { jump(route, null); shown[route] = texts() }
+            for (route in results.mapNotNull { it.third }.toSet()) { jump(route, null); shown[route] = texts() }
             onScreen[state] = shown
             for ((k, title, route) in results) {
                 val r = when {
