@@ -5676,7 +5676,7 @@ weight would stay: 0.0078 off). Further tests: `beforeCalibrationUnknownSideTaps
 
 **Stray spaces after this change.** The joins and splits are decided where they always were (`StrayJoin` and `SpaceRepair` at the Space, `rememberCorrection`, a restore by the strip), not by `continueTyped`: "hel lo" typed without Backspace still joins (VbStrayJoinTest, unchanged). What changed: a fragment corrected at a stray Space ("hwl" -> "he'll"), Backspace over that Space, then "lo" gives the correction followed by "lo" instead of being decided as "hello" from the taps; the user who wants the fragment back taps it in the strip.
 
-**With "Backspace reverts autocorrect" on** (stock HeliBoard, off by default): the first Backspace restores the typed word ("teh") with its Space pending, as the setting says. A following "-" continues it ("teh-"); a letter starts the next word after the pending Space ("teh s"), as stock HeliBoard does; a second Backspace deletes a letter of the typed word ("te"). This was not changed. A swiped word: Backspace right after a swipe undoes the whole swipe (`vbUndoSwipe`), with the setting on or off.
+**With "Backspace reverts autocorrect" on** (stock HeliBoard, off by default): the first Backspace restores the typed word ("teh") with its Space pending, as the setting says. A following "-" or letter continues it ("teh-", "tehs" on the emulator; the unit harness, which has no editor selection updates, shows HeliBoard's pending Space instead: "teh s"); a second Backspace deletes a letter of the typed word ("te"). This was not changed. A swiped word: Backspace right after a swipe undoes the whole swipe (`vbUndoSwipe`), with the setting on or off.
 
 **Tests.** `VbDashRevertTest` (both states of the setting, "teh"/"helo", second Backspace, dash, apostrophe, letter, stock and decoder corrections, the strip restores the typed string, an uncorrected word), `VbDashRevertSwipeTest`, `VbStrayJoinTest` (join unchanged; `backspaceAfterACorrectedFragmentContinuesTheCorrectedWord`).
 
@@ -5719,7 +5719,7 @@ context only a mark gains. Two engine tests that said "the context cannot turn a
 **Not verified.** No phone; the marks' own landing scatter is bounded (S, L), not measured; the context is in-vocabulary text (a quarter of non-words gave the same picture with a re-implementation: letters +0.01); the app
 learns centers for letters and digits only, none for the marks.
 
-## 142. The paste button alone in the bar, and keeping it (branch p3-clipstrip; settings `vb_strip_paste_keep` and `vb_strip_paste_keep_hours`, off and "never" by default; no rule version change, export schema unchanged)
+## 142. The paste button alone in the bar, and keeping it (branch p3-clipstrip; settings `vb_strip_paste_keep` (off) and `vb_strip_paste_keep_minutes` (a slider, 2 to 60, 15 by default); no rule version change, export schema unchanged)
 
 Builds on section 85 (the paste button in the suggestion strip).
 
@@ -5727,8 +5727,10 @@ Builds on section 85 (the paste button in the suggestion strip).
   two blank ones. With one suggestion the button keeps the right third; with three it replaces the third, as before.
 - **Keep it.** "Keep the paste suggestion until used or dismissed" (Settings > Text correction, off by default). Off, the rule of section 85 holds: typing in a
   field while the button is showing ends the offer for that copy. On, typing neither ends nor hides it; it ends when the clip is pasted, dismissed (the x on the
-  wide button, a swipe or a long press), replaced by a newer copy, or older than the timeout "Stop keeping it after" (`vb_strip_paste_keep_hours`: never, 1, 6, 24
-  or 168 hours, stored as hours, 0 = never). The age is the clip's own time stamp; a clip without one never times out. The end of an offer is the same stored number
+  wide button, a swipe or a long press), replaced by a newer copy, or its time has run out at the moment the keyboard opens ("Stop offering it after", `vb_strip_paste_keep_minutes`, a slider from 2 to 60 minutes in steps of one, 15 by default,
+  counted from the copy by the clip's own time stamp; a clip without one never times out). The clock is looked at only when the keyboard opens (`PasteStrip.onOpen`, not on a
+  restart of the field it is showing in): a button on screen when the time runs out is not taken away, it stays until the keyboard closes and is not offered the next time.
+  The key `vb_strip_paste_keep_hours` of the first version (0.3.2-dev39 to dev44, never in a published build) is gone: no row, no migration; a value stored under it is ignored. The end of an offer is the same stored number
   as before (`vb_strip_paste_ended`).
 - **Safeguards.** The keep rule applies to a clip only when Android says it is not sensitive (`android.content.extra.IS_SENSITIVE`, the key of
   `ClipDescription.EXTRA_IS_SENSITIVE` since Android 13, read by `ClipboardManagerCompat.getClipSensitivity`); a sensitive clip, or one whose sensitivity
