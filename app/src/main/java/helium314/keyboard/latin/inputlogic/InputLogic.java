@@ -828,7 +828,7 @@ public final class InputLogic {
         final CharSequence after = mConnection.getTextAfterCursor(1, 0);
         final String nextClass = dev.vibeboard.typing.NextChar.classOf(after);
         final String described = dev.vibeboard.typing.NextChar.describe(after, nextClass);
-        if (dev.vibeboard.typing.NextChar.blocksSpace(nextClass, movedSpace)) {
+        if (dev.vibeboard.typing.NextChar.blocksSpace(nextClass, movedSpace, kind == VB_SPACE_MARK)) {
             dev.vibeboard.typing.EditorTrace.callback(VB_SPACE_TRACE[kind], "skipped:" + described);
             return dev.vibeboard.typing.NextChar.WORD.equals(nextClass) ? VB_SPACE_BLOCKED_WORD : VB_SPACE_BLOCKED;
         }

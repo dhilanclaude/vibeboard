@@ -13,6 +13,10 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased
 
+- **A comma or period in the middle of text gets its space at once.** Fix. At the end of a message the space after . , ; : ! ? came right away, but with a letter or digit
+  right after the cursor it came only when the next character was typed. Now it is the same: "word," typed before "there" gives "word, there" at once. Still no space when
+  a space, a closing bracket or quote or another mark follows, in URL, email, password and number fields, and with the autospace setting off.
+
 - **Fix: key borders and shape lines drawn twice and jagged.** Seen a few times: two sets of border lines on top of each other, one of them full of saw-tooth spikes, until the next key was
   typed. A picture is traced from the key decision while you type, and a Shift or Caps Lock press (or a setting) that arrived during the few milliseconds of the tracing mixed the old and
   the new decision in one picture, which was then kept. Now such a picture is detected, never shown, and made again from the state as it is. The number of times it happens is counted
@@ -43,7 +47,7 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 - **Paste suggestion: one wide button when it is alone, and an option to keep it** (Settings > Text correction). When the paste button is the only thing the strip has to show, it now takes the whole
   width of the bar instead of one slot. New setting "Keep the paste suggestion until used or dismissed" (off by default): the button then stays while you type, until you paste it, dismiss it
-  (an x on the button when it is alone in the bar; a swipe or a long press on it works too), copy something newer, or an optional timeout runs out (never, 1 hour, 6 hours, 1 day or 1 week). It never
+  (an x on the button when it is alone in the bar; a swipe or a long press on it works too), copy something newer, or its time runs out (a slider from 2 to 60 minutes, 15 by default; a button on screen stays until the keyboard closes and is not shown the next time it opens). It never
   applies to a copy that the app marked as sensitive (a password manager's, for example). In password, incognito and no-learning fields the paste button works as before and is never kept.
 - **Setup: the line about Android's backup is now complete.** The first screen of the setup said the backup carries "a plain copy of what it learned"; by default it also carries your settings, your typing
   history and your clipboard history. The line now says so and says what the switch "Include learned data in Android backup" turns off (all of it but the settings and your own layouts).
