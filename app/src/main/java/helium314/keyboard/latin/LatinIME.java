@@ -271,6 +271,12 @@ public class LatinIME extends InputMethodService implements
             }
         }
 
+        /** vibeboard: the first read of the editor of a view start, a short moment after the start returned and the window is shown */
+        public void postResetCachesAfterStart(final boolean tryResumeSuggestions, final long delayMs) {
+            removeMessages(MSG_RESET_CACHES);
+            sendMessageDelayed(obtainMessage(MSG_RESET_CACHES, tryResumeSuggestions ? 1 : 0, 5, null), delayMs);
+        }
+
         public void postResetCaches(final boolean tryResumeSuggestions, final int remainingTries) {
             removeMessages(MSG_RESET_CACHES);
             sendMessage(obtainMessage(MSG_RESET_CACHES, tryResumeSuggestions ? 1 : 0,
@@ -836,6 +842,11 @@ public class LatinIME extends InputMethodService implements
         }
     }
 
+    /** vibeboard: false restores the read of the editor inside the view start (the HeliBoard behavior) */
+    static final boolean VB_DEFER_START_READ = true;
+    private boolean mVbStartReadPending = false;
+    private boolean mVbStartTryResume = false;
+
     void onStartInputViewInternal(EditorInfo editorInfo, boolean restarting) {
         super.onStartInputView(editorInfo, restarting);
 
@@ -913,7 +924,7 @@ public class LatinIME extends InputMethodService implements
             // span, so we should reset our state unconditionally, even if restarting is true.
             // We also tell the input logic about the combining rules for the current subtype, so
             // it can adjust its combiners if needed.
-            mInputLogic.startInput(mRichImm.getCombiningRulesExtraValueOfCurrentSubtype(), currentSettingsValues);
+            mInputLogic.startInput(mRichImm.getCombiningRulesExtraValueOfCurrentSubtype(), currentSettingsValues, !VB_DEFER_START_READ);
 
             resetDictionaryFacilitatorIfNecessary();
 
@@ -921,7 +932,17 @@ public class LatinIME extends InputMethodService implements
             // vibeboard: a view start without an input start (the keyboard was hidden by an action, the field kept its focus) works from the newest
             // selection the editor reported meanwhile, not from the selection the EditorInfo had at the time the field gained focus
             final int[] vbSel = mInputLogic.mConnection.vbStartSelection(editorInfo.initialSelStart, editorInfo.initialSelEnd);
-            if (!mInputLogic.mConnection.resetCachesUponCursorMoveAndReturnSuccess(
+            // vibeboard: the read of the editor does not happen inside this start (VB_DEFER_START_READ): a slow editor (a browser address bar
+            // that has just moved its focus answers after about 250 ms) kept the keyboard from showing its window while the system's hide
+            // animation of the previous field ran to its end; the end of that animation hid the keyboard again, after one tap on the field.
+            // The read is the same retry a failed read gets, a moment after the window is up.
+            if (VB_DEFER_START_READ) {
+                mInputLogic.mConnection.vbDeferStartRead(vbSel[0], vbSel[1]);
+                mVbStartTryResume = isDifferentTextField;
+                mVbStartReadPending = !isInputViewShown(); // the window is not up yet: onWindowShown starts the read, this one is the fallback
+                mHandler.postResetCachesAfterStart(isDifferentTextField, mVbStartReadPending ? 600 : 40);
+                needToCallLoadKeyboardLater = true;
+            } else if (!mInputLogic.mConnection.resetCachesUponCursorMoveAndReturnSuccess(
                     vbSel[0], vbSel[1],
                     false /* shouldFinishComposition */)) {
                 // Sometimes, while rotating, for some reason the framework tells the app we are not
@@ -1006,6 +1027,10 @@ public class LatinIME extends InputMethodService implements
     public void onWindowShown() {
         dev.vibeboard.typing.EditorTrace.lifeWindow = true; dev.vibeboard.typing.EditorTrace.callback("onWindowShown", "viewStarted=" + dev.vibeboard.typing.EditorTrace.lifeView); // vibeboard
         super.onWindowShown();
+        if (mVbStartReadPending) { // vibeboard: the window is up: now the read of the editor that the view start left for later
+            mVbStartReadPending = false;
+            mHandler.postResetCachesAfterStart(mVbStartTryResume, 40);
+        }
         dev.vibeboard.feedback.SystemHaptics.register(this); // vibeboard: the system's keyboard vibration and touch feedback switches, watched while the keyboard is shown
         final long vbShown = System.nanoTime(); // vibeboard
         if (isInputViewShown()) {

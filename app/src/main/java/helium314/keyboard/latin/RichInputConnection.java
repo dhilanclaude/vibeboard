@@ -190,6 +190,15 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     // reported (the retry used to pass -1, so a successful retry still left the cursor unknown when the text before it was long)
     private int mVbReportedSelStart = INVALID_CURSOR_POSITION;
     private int mVbReportedSelEnd = INVALID_CURSOR_POSITION;
+    /** vibeboard: a view start that reads the editor later: nothing is known until the retry reads it, from the selection the editor reported */
+    public void vbDeferStartRead(final int selStart, final int selEnd) {
+        mComposingText.setLength(0);
+        mCommittedTextBeforeComposingText.setLength(0);
+        mExpectedSelStart = INVALID_CURSOR_POSITION;
+        mExpectedSelEnd = INVALID_CURSOR_POSITION;
+        mVbReportedSelStart = selStart;
+        mVbReportedSelEnd = selEnd;
+    }
     public int vbRetrySelStart() { return mExpectedSelStart != INVALID_CURSOR_POSITION ? mExpectedSelStart : mVbReportedSelStart; }
     public int vbRetrySelEnd() { return mExpectedSelEnd != INVALID_CURSOR_POSITION ? mExpectedSelEnd : mVbReportedSelEnd; }
 
