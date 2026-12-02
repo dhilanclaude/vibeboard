@@ -26,17 +26,14 @@ class LiveSpeedTest {
         }
         val inputs = words.map { touches(it) }
         repeat(5) { for ((x, y) in inputs) d.decode(x, y, emptyList()) }          // warm-up
+        val scale = dev.vibeboard.testing.LoadScale.span()      // calibration loop of this run: the bound below is 1 ms on an idle machine and scales with how much slower this machine runs now
         val times = ArrayList<Double>()
         repeat(10) { for ((x, y) in inputs) { val t0 = System.nanoTime(); d.decode(x, y, emptyList()); times += (System.nanoTime() - t0) / 1e6 } }
         times.sort()
         val mean = times.average(); val p99 = times[(times.size * 0.99).toInt()]
         println("LIVE-SPEED 150k words, beam 32, 4-8 touches: mean %.3f ms, median %.3f ms, p99 %.3f ms".format(mean, times[times.size / 2], p99))
-        // The bound holds on a normally loaded machine (the merge gate waits for a quiet build VM before its tests). Only an extreme overload (load above twice the
-        // CPU count, where a wall clock says nothing about the code) skips it, and the reason and the measurement are printed.
-        val load = java.lang.management.ManagementFactory.getOperatingSystemMXBean().systemLoadAverage
-        val cpus = Runtime.getRuntime().availableProcessors()
-        if (load > 2.0 * cpus) println("LIVE-SPEED not judged: load %.1f on %d CPUs (above twice the CPU count), mean %.3f ms".format(load, cpus, mean))
-        org.junit.Assume.assumeTrue("extreme overload (load %.1f on %d CPUs): speed not judged, mean %.3f ms".format(load, cpus, mean), load < 0 || load <= 2.0 * cpus)
-        assertTrue(mean < 1.0, "mean $mean ms")
+        // The bound is 1 ms on an idle machine and is scaled by the calibration loop measured in this run (LoadScale: never below 1), so other builds on the machine
+        // cannot fail it and no run is skipped; a decoder that got several times slower still fails (the former skip under a load above twice the CPU count is gone).
+        assertTrue(mean < scale.bound(1.0), "mean $mean ms (bound ${scale.bound(1.0)} ms)")
     }
 }

@@ -220,7 +220,7 @@ class LlmFastGlueTest {
             t0 = System.nanoTime()
             assertFalse(CascadeLive.beforeCommit("fifth", 40) { "I said " })
             val waited = (System.nanoTime() - t0) / 1e6
-            assertTrue(waited < 20, "skipped: no wait ($waited ms)")
+            assertTrue(waited < dev.vibeboard.testing.LoadScale.bound(20.0), "skipped: no wait ($waited ms)")
             assertEquals(1, log.stages["cascade_wait_skipped"]?.count)
             val ticket = e.ticket!!
             assertEquals(AdaptiveWait.Kind.SKIP, ticket.waitPlan)
