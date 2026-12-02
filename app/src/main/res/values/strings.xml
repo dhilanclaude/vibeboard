@@ -1124,11 +1124,15 @@ New dictionary:
     <string name="vb_space_swipe_step">Space bar swipe distance</string>
     <string name="vb_space_swipe_step_summary">How far you slide along the space bar for each step of the cursor. Smaller moves the cursor farther for the same slide. Only for the Move cursor action; the language switch swipe has its own distance.</string>
     <string name="vb_space_swipe_step_value">%1$s dp per step (%2$s times as sensitive as the old fixed 10 dp)</string>
+    <string name="vb_space_swipe_vibration">Space bar swipe vibration</string>
+    <string name="vb_space_swipe_vibration_summary">How strong the tick is while you slide along the space bar to move the cursor, as a share of the vibration strength you chose for key presses (Preferences). 0 turns it off. A phone that cannot vary the strength plays a shorter or fixed tick at the lower settings; with the classic vibration style the tick cannot be softened, only turned off.</string>
+    <string name="vb_space_swipe_vibration_value">%1$d%% of the usual strength</string>
+    <string name="vb_space_swipe_vibration_off">Off</string>
     <string name="vb_space_bar_background">Show the space bar\'s background</string>
     <string name="vb_space_bar_background_summary">Off: the space bar has no key background or border, only its label and hints (and its arrows), in every theme, with and without key borders.</string>
     <string name="vb_light_up_pressed">Light up keys while pressed</string>
-    <string name="vb_light_up_pressed_summary">A key you hold down is lit as a rounded, translucent highlight over the key as printed, for as long as the finger is on it. Not drawn on the space bar when its background is hidden.</string>
-    <string name="vb_light_up_shape">Lit key shape</string>
+    <string name="vb_light_up_pressed_summary">A key you hold down is lit as a translucent highlight (its target area or the printed key, see "Lit key shape"), for as long as the finger is on it. Not drawn on the space bar when its background is hidden. While this is on, the popup on every tap ("Popup on keypress", Preferences) is off unless you set it yourself, so that it does not cover the lit key; long-press menus still open.</string>
+<string name="vb_light_up_shape">Lit key shape</string>
     <string name="vb_light_up_shape_summary">Resized area: the lit shape is the key\'s current target area, as the key targets have resized it (the same shape as the key borders that follow moving keys; with the key targets off it is the printed key). Printed key: the rounded rectangle of the key as printed.</string>
     <string name="vb_light_up_shape_region">Resized area</string>
     <string name="vb_light_up_shape_printed">Printed key</string>

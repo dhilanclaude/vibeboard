@@ -272,7 +272,7 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
         val actualSteps = actualSteps(steps)
         val start = connection.expectedSelectionStart + actualSteps
         if (start > end) return
-        gestureMoveBackHaptics()
+        gestureMoveBackHaptics(spaceSwipe = false) // vibeboard: the delete swipe keeps its own strength
         connection.setSelection(start, end)
     }
 
@@ -411,21 +411,22 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
         return true
     }
 
-    private fun gestureMoveBackHaptics() {
+    // vibeboard: [spaceSwipe]: the tick of a space bar cursor swipe, at the strength of "Space bar swipe vibration" (the delete swipe is not scaled)
+    private fun gestureMoveBackHaptics(spaceSwipe: Boolean = true) {
         if (connection.canDeleteCharacters()) {
-            performHapticFeedback(HapticEvent.GESTURE_MOVE)
+            performHapticFeedback(HapticEvent.GESTURE_MOVE, if (spaceSwipe) Settings.getValues().mVbTyping.spaceSwipeVibration else 100)
         }
     }
 
     // hasTextAfterCursor is used because text before the cursor is cached, going through the InputConnection can be slow
     private fun gestureMoveForwardHaptics(hasTextAfterCursor: Boolean? = null) {
         if (hasTextAfterCursor ?: connection.hasTextAfterCursor()) {
-            performHapticFeedback(HapticEvent.GESTURE_MOVE)
+            performHapticFeedback(HapticEvent.GESTURE_MOVE, Settings.getValues().mVbTyping.spaceSwipeVibration)
         }
     }
 
-    private fun performHapticFeedback(hapticEvent: HapticEvent) {
-        audioAndHapticFeedbackManager.performHapticFeedback(keyboardSwitcher.visibleKeyboardView, hapticEvent)
+    private fun performHapticFeedback(hapticEvent: HapticEvent, percent: Int = 100) {
+        audioAndHapticFeedbackManager.performHapticFeedback(keyboardSwitcher.visibleKeyboardView, hapticEvent, percent)
     }
 
     private fun getHardwareKeyEventDecoder(deviceId: Int): HardwareEventDecoder {

@@ -17,13 +17,15 @@ import java.util.concurrent.TimeUnit
  * same round. A field ending or a message being sent writes nothing. The final write ([SaveCoordinator.flushAll]) is for the moments the process can be
  * stopped: the system asks to trim memory in the background ([helium314.keyboard.latin.LatinIME.onTrimMemory]), the service is destroyed, the phone is
  * shutting down. What cannot be announced (the system killing the process outright, the package being replaced) loses at most what changed in the last
- * two minutes or 50 changes (about 50 words), whichever is less, while typing (half a minute for the capitals and corrections the user taught), or 20 seconds after the keyboard was hidden.
+ * two minutes or 50 changes (about 50 words), whichever is less, while typing (half a minute for the capitals and corrections the user taught). When a round fires every store that changed is
+ * taken, not only those due (one round, not one per store clock). After a hide the early write (20 seconds) is only for a store whose oldest change was at least 60 seconds old at the hide or that has
+ * 10 or more changes waiting; a short message is written with the next ones, inside the same two minutes.
  *
  * The coordinator only keeps time and posts: the write itself runs on the thread of the store ([SaveHub.dirty] takes the store's poster, which hands the
  * job to that thread), never on the main thread. The files are written atomically by [SecureStore] (a temporary file, fsync, rename).
  */
-class SavePolicy(val typingGapMs: Long = TYPING_GAP_MS, val hideWaitMs: Long = HIDE_WAIT_MS, private val gaps: Map<String, Long> = emptyMap(), val coalesceMs: Long = COALESCE_MS,
-                 val maxChanges: Int = MAX_CHANGES) {
+class SavePolicy(val typingGapMs: Long = TYPING_GAP_MS, val hideWaitMs: Long = HIDE_WAIT_MS, private val gaps: Map<String, Long> = emptyMap(),
+                 val maxChanges: Int = MAX_CHANGES, val hideMinAgeMs: Long = HIDE_MIN_AGE_MS, val hideMinChanges: Int = HIDE_MIN_CHANGES) {
     private val dirtySince = LinkedHashMap<String, Long>()
     /** how many times a store has changed since it was last taken, and the time the [maxChanges]th change came (it is due then) */
     private val changes = HashMap<String, Int>()
@@ -45,22 +47,23 @@ class SavePolicy(val typingGapMs: Long = TYPING_GAP_MS, val hideWaitMs: Long = H
     private fun dueOf(name: String, since: Long): Long {
         var due = since + (gaps[name] ?: typingGapMs)
         fullAt[name]?.let { due = minOf(due, it) }
-        return if (hiddenAt >= 0) minOf(due, hiddenAt + hideWaitMs) else due
+        if (hiddenAt < 0) return due
+        // after a hide only changes that are old enough (hideMinAgeMs) or numerous enough (hideMinChanges) are written early: a short chat message rides with the next one
+        val eligible = (changes[name] ?: 0) >= hideMinChanges || hiddenAt - since >= hideMinAgeMs
+        return if (eligible) minOf(due, hiddenAt + hideWaitMs) else due
     }
 
     /** when the next round is due (the coordinator's clock), or -1 when nothing waits */
     @Synchronized fun dueAt(): Long = dirtySince.entries.minOfOrNull { dueOf(it.key, it.value) } ?: -1L
 
     /**
-     * The stores to write at [now], and forgets that they changed: those whose own time is up, and those that would be up within [coalesceMs] (so that
-     * stores that changed within half a minute of each other go in one round). Empty before the first is due.
+     * The stores to write at [now], and forgets that they changed: when the first store is due, EVERY store that changed goes in the same round (writing a
+     * store before its own time never breaks the bound; stores on separate clocks used to cost a round each). Empty before the first is due.
      */
     @Synchronized fun take(now: Long): List<String> {
         val d = dueAt()
         if (d < 0 || now < d) return emptyList()
-        val out = dirtySince.entries.filter { dueOf(it.key, it.value) <= now + coalesceMs }.map { it.key }
-        out.forEach { forget(it) }
-        return out
+        return takeAll()
     }
 
     private fun forget(name: String) { dirtySince.remove(name); changes.remove(name); fullAt.remove(name) }
@@ -73,7 +76,10 @@ class SavePolicy(val typingGapMs: Long = TYPING_GAP_MS, val hideWaitMs: Long = H
         const val TYPING_GAP_MS = 120_000L
         /** after the keyboard is hidden and not shown again */
         const val HIDE_WAIT_MS = 20_000L
-        const val COALESCE_MS = 30_000L
+        /** after a hide, a store is written early only if its oldest change is this old at the hide ... */
+        const val HIDE_MIN_AGE_MS = 60_000L
+        /** ... or if it has this many changes waiting; otherwise the hide leaves it to the typing bound */
+        const val HIDE_MIN_CHANGES = 10
         /** a store that changed this many times (about one change per typed word) is due at once, however recently it was written */
         const val MAX_CHANGES = 50
         /** stores of what the user taught (capitals, corrections) change rarely and are small: written soon, not with the typing's five minutes */

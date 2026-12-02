@@ -102,6 +102,11 @@ object DefaultGenerations {
             // "Swipe start distance" (vb_swipe_start_distance, percent of a key width, a slider): 75 instead of 50, so that a finger that rolls a little when it presses a key is less often taken for a swipe. A CORRECTION: an install that never set the slider follows the new default; an install that stored a value keeps it.
             Change(dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_START_DISTANCE, dev.vibeboard.typing.VbTypingSettings.OLD_SWIPE_START_DISTANCE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_START_DISTANCE, correction = true),
         )),
+        Generation(11, "2026-12-02", listOf(
+            // "Space bar swipe vibration" (vb_space_swipe_vibration, percent of the strength the cursor swipe's tick had, a slider; 0 = none): 40 instead of the former 100 (softer). A new setting, so "old" is the strength of before (100).
+            // A CORRECTION: an install that never set the slider follows the new default; an install that stored a value keeps it. Not a change of the key decision or of the touch term.
+            Change(dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_SWIPE_VIBRATION, dev.vibeboard.typing.VbTypingSettings.OLD_SPACE_SWIPE_VIBRATION, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_SWIPE_VIBRATION, correction = true),
+        )),
     )
 
     val CURRENT: Int get() = GENERATIONS.last().id
