@@ -89,6 +89,10 @@ object Counter {
     const val MIDWORD_FIX = "mid_word_fixes"
     /** a touch whose personal hit-region detection threw: the stock key was used for that touch (a number, to see that it happens) */
     const val HIT_FAILED = "hit.failed"
+    /** a key-shape picture (lines or key borders) was traced while the decision changed under it and was dropped and made again (numbers only: how often it happens in real use) */
+    const val KEYVIZ_MIXED = "keyviz.mixed_field"
+    /** the same, and the picture was still mixed after the retries: nothing was drawn until the next state */
+    const val KEYVIZ_GAVE_UP = "keyviz.gave_up"
     /** taps labeled as aimed at the space bar although they landed on a letter key (the space was missed) */
     const val MISSED_SPACE = "words.missed_space"
     /** taps on the space bar labeled as aimed at the letter the final word has there */

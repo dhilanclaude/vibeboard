@@ -26,7 +26,9 @@ import kotlin.math.min
  * island away from every seed), and a sliver narrower than about 3 px at a junction. [complete] is false if a safety limit was hit (the caller then
  * draws the exact picture instead).
  */
-class RegionBorders(val w: Int, val h: Int, val lines: List<Line>, val junctions: List<FloatArray>, val evals: Int, val complete: Boolean, val stats: IntArray = IntArray(8)) {
+class RegionBorders(val w: Int, val h: Int, val lines: List<Line>, val junctions: List<FloatArray>, val evals: Int, val complete: Boolean, val stats: IntArray = IntArray(8),
+                    /** false: the decision function gave other labels at the end of the trace than during it (it changed while it was traced; see [Tracer.sameField]): the lines mix two functions and must not be drawn */
+                    val sameField: Boolean = true) {
     /** one border: the labels on its two sides (a < b) and its vertices */
     class Line(val a: Int, val b: Int, val xs: FloatArray, val ys: FloatArray) {
         val size: Int get() = xs.size
@@ -42,6 +44,32 @@ class RegionBorders(val w: Int, val h: Int, val lines: List<Line>, val junctions
     /** the labels that have at least one border */
     fun labels(): Set<Int> { val s = HashSet<Int>(); for (l in lines) { s.add(l.a); s.add(l.b) }; return s }
 
+    /**
+     * How many saw-tooth spikes the lines have (a cheap check of a finished trace, no call of the decision function): a spike is a vertex that turns by at least
+     * [SPIKE_TURN] radians the opposite way to the vertex before it, with the three segments around the pair all shorter than [SPIKE_LEN] px. A traced border of a
+     * smooth decision has a handful of long straight pieces; short pieces that turn back and forth are what a field that changed while it was traced, or a
+     * noisy one, makes. Counts every such pair once.
+     */
+    fun spikes(): Int {
+        var n = 0
+        for (l in lines) {
+            val m = l.size
+            if (m < 4) continue
+            var prevTurn = 0.0; var prevShort = false
+            for (i in 1 until m - 1) {
+                val ax = (l.xs[i] - l.xs[i - 1]).toDouble(); val ay = (l.ys[i] - l.ys[i - 1]).toDouble()
+                val bx = (l.xs[i + 1] - l.xs[i]).toDouble(); val by = (l.ys[i + 1] - l.ys[i]).toDouble()
+                val la = hypot(ax, ay); val lb = hypot(bx, by)
+                if (la < 1e-6 || lb < 1e-6) { prevTurn = 0.0; prevShort = false; continue }
+                val turn = Math.atan2(ax * by - ay * bx, ax * bx + ay * by)
+                val short = la <= SPIKE_LEN && lb <= SPIKE_LEN
+                if (short && prevShort && abs(turn) >= SPIKE_TURN && abs(prevTurn) >= SPIKE_TURN && turn * prevTurn < 0) n++
+                prevTurn = turn; prevShort = short
+            }
+        }
+        return n
+    }
+
     /** vertices in all lines */
     fun vertexCount(): Int = lines.sumOf { it.size }
 
@@ -51,6 +79,11 @@ class RegionBorders(val w: Int, val h: Int, val lines: List<Line>, val junctions
         private const val MAX_EVALS = 60000
         private const val MAX_LINES = 1500
         private const val MAX_STEP = 96.0
+        /** a spike (see [spikes]): the turn (radians, about 29 degrees) and the segment length (px) */
+        const val SPIKE_TURN = 0.5
+        const val SPIKE_LEN = 16.0
+        /** how many cached labels [Tracer.sameField] asks again */
+        private const val FIELD_CHECKS = 160
         private const val CACHE_BITS = 15
         private const val CACHE = 1 shl CACHE_BITS
         private const val MIN_STEP = 1.0
@@ -148,6 +181,27 @@ class RegionBorders(val w: Int, val h: Int, val lines: List<Line>, val junctions
             val v = decide.at(ix, iy)
             if (cn < CACHE * 6 / 10) { ck[s] = key; cv[s] = v; cn++ }
             return v
+        }
+
+        /**
+         * Whether the function is still the one the trace asked: [FIELD_CHECKS] of the labels kept in the cache (spread over all of them, the earliest and the latest alike)
+         * are asked again after the trace, and a function that did not change gives the same label. A function that changed while it was traced (its inputs are read on every
+         * call: a Shift press, a setting, a posture) gives a trace that follows the old function in part and the new one in the rest: two sets of borders, many of them saw-toothed,
+         * that nothing else notices (each looks like a border of the function as it is now).
+         */
+        fun sameField(): Boolean {
+            var used = 0
+            for (s in 0 until CACHE) if (ck[s] != -1) used++
+            if (used == 0) return true
+            val stride = max(1, used / FIELD_CHECKS)
+            var seen = 0
+            for (s in 0 until CACHE) {
+                val k = ck[s]
+                if (k == -1) continue
+                if (seen++ % stride != 0) continue
+                if (decide.at(k % w, k / w) != cv[s]) return false
+            }
+            return true
         }
 
         fun wanted(a: Int, b: Int) = a != OUT && b != OUT && a != b && draw(a, b)
@@ -566,7 +620,7 @@ class RegionBorders(val w: Int, val h: Int, val lines: List<Line>, val junctions
                 var tl = 0.0; for (i in 1 until m) tl += hypot(kx[i] - kx[i - 1], ky[i] - ky[i - 1])
                 if (tl >= 2.0) out.add(Line(l.a, l.b, FloatArray(m) { kx[it].toFloat() }, FloatArray(m) { ky[it].toFloat() }))
             }
-            return RegionBorders(w, h, out, junctions.map { floatArrayOf(it.x.toFloat(), it.y.toFloat()) }, evals, complete, byCat)
+            return RegionBorders(w, h, out, junctions.map { floatArrayOf(it.x.toFloat(), it.y.toFloat()) }, evals, complete, byCat, sameField())
         }
     }
 }
