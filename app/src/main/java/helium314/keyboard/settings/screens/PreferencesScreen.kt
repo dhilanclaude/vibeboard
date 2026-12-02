@@ -70,7 +70,6 @@ fun preferencesItems(context: Context): List<Any> {
         Settings.PREF_SHOW_TLD_POPUP_KEYS,
         Settings.PREF_VB_URL_FIELD_KEYS, // vibeboard
         dev.vibeboard.settings.VbScreen.POPUPS.entryKey, // vibeboard: "Long-press menus", the screen where the menu of every key is edited
-        Settings.PREF_POPUP_ON,
         rowOnlyIf(hasVibrator, Settings.PREF_VIBRATE_ON),
         // vibeboard: always listed (the search lists them): grayed with the reason while their parent switch is off, never left out
         Settings.PREF_VB_HAPTIC_STYLE,
@@ -232,9 +231,6 @@ fun createPreferencesSettings(context: Context) = listOf(
     },
     Setting(context, Settings.PREF_SHOW_POPUP_HINTS, R.string.show_popup_hints, R.string.show_popup_hints_summary) {
         SwitchPreference(it, Defaults.PREF_SHOW_POPUP_HINTS) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
-    },
-    Setting(context, Settings.PREF_POPUP_ON, R.string.popup_on_keypress) {
-        SwitchPreference(it, Defaults.PREF_POPUP_ON) { KeyboardSwitcher.getInstance().reloadKeyboard() }
     },
     Setting(context, Settings.PREF_VIBRATE_ON, R.string.vibrate_on_keypress) {
         SwitchPreference(it, Defaults.PREF_VIBRATE_ON)

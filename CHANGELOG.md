@@ -11,6 +11,18 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Unreleased (after 0.3.2-rc4)
+
+- Smaller battery use while chatting: the keyboard now writes what it has learned in fewer rounds. A round takes every store that has unsaved changes instead of each store keeping its own clock, and after the keyboard hides, only changes that are at least a minute old (or ten or more waiting) are written early; a short message is saved with the next ones. Nothing waits longer than before: whatever you type is on disk within about two minutes, and it is still written at once when Android is about to stop the keyboard.
+- **Space bar swipe vibration (a slider, softer by default)** (Settings > Advanced, under "Space bar swipe distance"). How strong the tick is while you slide along the space bar to move the cursor, as a share
+  of the vibration strength you chose for key presses: 0 turns it off, the default is 40 percent (it was 100). On a phone that can vary the strength (amplitude control or haptic primitives) the tick is really
+  softer; a phone without that plays a shorter or fixed tick at the lower settings; with the classic vibration style the tick cannot be softened, only turned off. Installs that never set it follow the new default.
+- **"Popup on keypress" now sits next to "Light up keys while pressed"** (Settings > Appearance; it was in Preferences). Same setting, same default.
+- **Fix: the lit key with "Resized area" is now exactly the key's area as the key shapes show it.** It was a smaller, shifted and rounded shape (made like a key background, eroded by the gap between keys), with a notch at some corners.
+  It is now the region enclosed by the same lines the key shapes draw. Also, with "Light up keys while pressed" on, the popup on every tap ("Popup on keypress" in Settings > Preferences) is off unless you set it yourself, so that it does not cover the lit key; long-press menus still open.
+
+- New read-only screen "Your typing" (Settings, Your data and privacy): wrong letters per 1,000 taps and hand fixes per 100 words by week as a small chart, words, taps and characters per week, the keys you miss most with the key you hit instead, the share of fast taps, and backspaces, autocorrections (and how many you undid) and suggestion picks per 100 words. It only reads numbers the keyboard already keeps: nothing new is stored, nothing typed is shown, and it says "Not enough typing yet" where there is too little to go on.
+
 ## 0.3.2-rc4 (2026-12-02, pre-release)
 
 Everything that changed since 0.3.2-rc3, the last published build. Development builds (`0.3.2-devN`) in between were not published.
@@ -72,10 +84,10 @@ distance 75 percent of a key. A value you set yourself is kept in every case.
   comma and period taps, about 28 fewer wrong ones with a loosely aimed mark and 6 fewer with a tightly aimed one, with no change for letters, the
   space bar or digits. Off: the rule of the build before.
 - **"Which function keys" under "Key targets over function keys": a narrow choice.** New option (Settings > Typing accuracy, grayed while the switch above it is off; default "All (as before)", so nothing changes unless you choose it). "Only ?123, Enter and emoji" lets a tap near the edge of those three keys go to the letter, space bar, comma or period beside them, and leaves Shift, Backspace and the language key their whole keys. Builds on the "Key targets over function keys" option from pull request #5 by dmanam.
-- **Typing after Backspace over an autocorrected word goes on from the corrected word.** Fix. "teh" became "the ", Backspace removed the Space, and a dash
-  (or an apostrophe or a letter) gave "teh-" instead of "the-": the word you had typed came back. Now typing always continues from the corrected word
-  ("the-", "thes", "hellos" after "helo" became "hello"). The word as typed is still one tap away in the suggestion strip, and with "Backspace reverts
-  autocorrect" on, Backspace still restores it first, as before.
+- **With "Backspace reverts autocorrect" off, typing after Backspace goes on from the corrected word.** Fix. Backspace then only removes the Space: "teh" became "the ",
+  Backspace, and a dash (or an apostrophe or a letter) gave "teh-" instead of "the-" ("the-", "thes", "hellos" after "helo" became "hello" now). With the setting on, which is
+  the default, Backspace right after an autocorrection undoes it ("wrold" became "world", Backspace gives "wrold") and what you type next continues from the typed word.
+  Tapping the typed word in the suggestion strip still restores it.
 - **Posture shares on the data screen: one thumb with the side not known is shown as that.** Fix. Taps typed with one thumb whose side the keyboard could not
   tell (a phone that sends no touch ellipse, or before the side is learned) were counted and shown as "right". They are now a share of their own,
   "one thumb, side unknown", in the Detected line and in the export (a new counter, numbers only). Which keys are hit, and what the keyboard

@@ -162,6 +162,9 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     /** vb_space_swipe_step in tenths of a dp (see [PREF_SPACE_SWIPE_STEP]) */
     val spaceSwipeStep = spaceSwipeStep(prefs)
 
+    /** vb_space_swipe_vibration: percent of the usual strength of the cursor swipe's tick (0 = none) */
+    val spaceSwipeVibration = spaceSwipeVibration(prefs)
+
     /** vb_space_bar_background: the space bar's key background is drawn */
     val spaceBarBackground = prefs.getBoolean(PREF_SPACE_BAR_BACKGROUND, DEFAULT_SPACE_BAR_BACKGROUND)
 
@@ -346,6 +349,20 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         @JvmStatic fun spaceSwipeStep(prefs: android.content.SharedPreferences): Int {
             val v = try { prefs.getInt(PREF_SPACE_SWIPE_STEP, DEFAULT_SPACE_SWIPE_STEP) } catch (_: ClassCastException) { DEFAULT_SPACE_SWIPE_STEP }
             return v.coerceIn(SPACE_SWIPE_STEP_MIN, SPACE_SWIPE_STEP_MAX)
+        }
+        /**
+         * vb_space_swipe_vibration: how strong the tick of a space bar cursor swipe is, percent of the strength it had before ([OLD_SPACE_SWIPE_VIBRATION] = 100); 0 = none. The default is
+         * softer ([DEFAULT_SPACE_SWIPE_VIBRATION], defaults generation 11, a correction). See dev.vibeboard.feedback.SwipeHaptics.
+         */
+        const val PREF_SPACE_SWIPE_VIBRATION = "vb_space_swipe_vibration"
+        const val OLD_SPACE_SWIPE_VIBRATION = 100
+        const val DEFAULT_SPACE_SWIPE_VIBRATION = 40
+        const val SPACE_SWIPE_VIBRATION_MIN = 0
+        const val SPACE_SWIPE_VIBRATION_MAX = 100
+        const val SPACE_SWIPE_VIBRATION_STEP = 5
+        @JvmStatic fun spaceSwipeVibration(prefs: android.content.SharedPreferences): Int {
+            val v = try { prefs.getInt(PREF_SPACE_SWIPE_VIBRATION, DEFAULT_SPACE_SWIPE_VIBRATION) } catch (_: ClassCastException) { DEFAULT_SPACE_SWIPE_VIBRATION }
+            return v.coerceIn(SPACE_SWIPE_VIBRATION_MIN, SPACE_SWIPE_VIBRATION_MAX)
         }
         /** vb_space_bar_background: the space bar has a key background (and border) like the other keys; off: only its label and hints are drawn */
         const val PREF_SPACE_BAR_BACKGROUND = "vb_space_bar_background"

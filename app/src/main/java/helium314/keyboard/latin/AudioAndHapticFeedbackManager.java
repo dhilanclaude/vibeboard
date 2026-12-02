@@ -101,6 +101,15 @@ public final class AudioAndHapticFeedbackManager {
     }
 
     public void performHapticFeedback(final View viewToPerformHapticFeedbackOn, final HapticEvent hapticEvent) {
+        performHapticFeedback(viewToPerformHapticFeedbackOn, hapticEvent, 100);
+    }
+
+    /**
+     * vibeboard: [percent] of the usual strength (the space bar swipe's tick, "Space bar swipe vibration"): 0 plays nothing; the Vibeboard style plays its effect at the scaled strength;
+     * the system's and the classic tick cannot be scaled (see dev.vibeboard.feedback.SwipeHaptics).
+     */
+    public void performHapticFeedback(final View viewToPerformHapticFeedbackOn, final HapticEvent hapticEvent, final int percent) {
+        if (percent <= 0) return;
         // vibeboard: the own switch and do-not-disturb come first; then the system's Keyboard vibration and Touch feedback switches (Android 15 and later, dev.vibeboard.feedback.HapticPolicy)
         final dev.vibeboard.feedback.HapticPolicy.Mode vbMode = vbHapticMode(mSettingsValues);
         if (vbMode == dev.vibeboard.feedback.HapticPolicy.Mode.NONE) {
@@ -119,7 +128,8 @@ public final class AudioAndHapticFeedbackManager {
             return;
         }
         // vibeboard: Lokey-style effects unless the classic style is selected
-        if (dev.vibeboard.feedback.VbHaptics.perform(mSettingsValues.mVbHapticStyle, mSettingsValues.mVbHapticProfile, mSettingsValues.mVbHapticStrength, hapticEvent)) {
+        if (dev.vibeboard.feedback.VbHaptics.perform(mSettingsValues.mVbHapticStyle, mSettingsValues.mVbHapticProfile,
+                dev.vibeboard.feedback.SwipeHaptics.scaledStrength(mSettingsValues.mVbHapticStrength, percent), hapticEvent)) {
             return;
         }
         if (hapticEvent.allowCustomDuration && mSettingsValues.mKeypressVibrationDuration >= 0) {
