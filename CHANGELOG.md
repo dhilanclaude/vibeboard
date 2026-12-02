@@ -13,6 +13,9 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased
 
+- **Holding Backspace now erases a contraction in one word step.** Fix. With "Hold Backspace deletes words" on, "don't" went as "t", then "'", then "don"
+  (three erases). The press still takes the last letter, and the first word step takes the rest, "don'", with its apostrophe (the straight and the typographic
+  one). A closing quote ("'hi'") and a hyphen ("well-known") keep their own steps; a single tap is unchanged.
 - **Fix: "show in settings" (a long press on a search result) now lands on its row for every setting.** Before, a number of results opened the wrong page or a page that
   did not have the row (rows that a switch above them hides, rows that only exist with a model or on some phones, rows that were not jump targets). Now the screens'
   own lists of rows decide where a result opens, a row that a switch turns off is shown grayed with what it needs instead of being left out, and a unit test jumps to every
