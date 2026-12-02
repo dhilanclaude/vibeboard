@@ -5729,7 +5729,8 @@ Builds on section 85 (the paste button in the suggestion strip).
   as before (`vb_strip_paste_ended`).
 - **Safeguards.** The keep rule applies to a clip only when Android says it is not sensitive (`android.content.extra.IS_SENSITIVE`, the key of
   `ClipDescription.EXTRA_IS_SENSITIVE` since Android 13, read by `ClipboardManagerCompat.getClipSensitivity`); a sensitive clip, or one whose sensitivity
-  cannot be told (before Android 7), keeps the rule of section 85 (dots instead of text, ends on typing). No paste button is offered in a password field, an
-  incognito field or a field that asked for no personalized learning (`PasteStrip.fieldAllowed`), with or without the setting; HeliBoard's own clipboard
-  suggestion (used when the strip's paste button is off) follows the same rule.
+  cannot be told (before Android 7), keeps the rule of section 85 (dots instead of text, ends on typing). In a password field, an incognito field or a field that
+  asked for no personalized learning (`PasteStrip.fieldAllowed`) the keep rule is never used either; the ordinary offer there is exactly what it was before this
+  section (the strip's chip is not built in a password field; HeliBoard's own clipboard suggestion, used when the strip's paste button is off, is, with a sensitive or
+  password-field clip masked as stars).
 - Tests: `PasteStripKeepTest` (the keep rule, sensitivity, timeout, fields), `PasteStripTest` unchanged; defaults in `VbDefaultsTest` and `DefaultsInteractionTest`.
