@@ -79,6 +79,26 @@ object TestState {
     /** singleton -> a one-argument function that a test uses to install its own data and that is called with null to forget it (the asset is read again when it is next asked) */
     private val NULL_ARG_RESETS = listOf("dev.vibeboard.strip.EmojiWords" to "setForTest")
 
+    /** singleton -> its properties that hold learned data or recorded calls (a model, a list): emptied with their own `clear()` before every test */
+    private val FIELDS_CLEARED = listOf(
+        "dev.vibeboard.typing.LearnedCapitals" to listOf("model"),   // a word typed in capitals by one test ("HELLO") came out in capitals in a later one
+        "dev.vibeboard.predict.VbPredict" to listOf("messages"),
+        "dev.vibeboard.swipe.SwipeTyping" to listOf("outcomesForTest"),
+        "helium314.keyboard.latin.VbShadowFacilitator" to listOf("learnedWords", "restoredWords"),
+        "helium314.keyboard.latin.VbShadowFeedback" to listOf("haptics", "sounds"),
+    )
+
+    private fun clearFields() {
+        for ((owner, names) in FIELDS_CLEARED) try {
+            val c = Class.forName(owner, true, loader)
+            for (n in names) try {
+                val f = c.getDeclaredField(n); f.isAccessible = true
+                val v = f.get(null) ?: continue
+                v.javaClass.methods.firstOrNull { it.name == "clear" && it.parameterCount == 0 }?.invoke(v)
+            } catch (_: Throwable) {}
+        } catch (_: Throwable) {}
+    }
+
     /** references that start as null and that a test sets (not caches): they go back to null */
     private val NULL_BACK = listOf("dev.vibeboard.collect.Timing.log", "helium314.keyboard.latin.RichInputMethodManager.forcedSubtypeForTesting")
 
@@ -196,7 +216,7 @@ object TestState {
             m.invoke(if (Modifier.isStatic(m.modifiers)) null else c.getField("INSTANCE").get(null), *arrayOf<Any?>(null))
         } catch (e: Throwable) { if (reported++ < 5) println("TESTSTATE: $owner.$fn(null) failed: ${(e.cause ?: e)}") }
         if (mode != "knobs" && "KeyboardLayoutSet" !in skip) for ((owner, fn) in KEYBOARD_CACHES) try { call(Class.forName(owner, true, loader), fn) } catch (_: Throwable) {}
-        if (mode != "knobs") { forgetPreferences(); emptyLists(); restartRichInputMethodManager() }
+        if (mode != "knobs") { forgetPreferences(); emptyLists(); clearFields(); restartRichInputMethodManager() }
         if (mode != "resets") for (k in knobs!!) {
             if (k.field.declaringClass.simpleName in skip) continue
             try {
