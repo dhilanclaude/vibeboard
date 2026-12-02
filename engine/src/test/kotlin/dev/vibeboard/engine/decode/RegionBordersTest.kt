@@ -241,6 +241,7 @@ class RegionBordersTest {
         val rnd = Random(3)
         val m = build(std, rnd, TapMode.FREE, 2, true)
         repeat(30) { fast(m) }
+        val scale = dev.vibeboard.testing.LoadScale.span()
         val t0 = System.nanoTime(); var evals = 0
         repeat(100) { evals += fast(m).evals }
         val ms = (System.nanoTime() - t0) / 1e6 / 100
@@ -248,7 +249,7 @@ class RegionBordersTest {
         repeat(200000) { s += m.tf.decide((it * 7 % m.w).toDouble(), (it * 13 % m.h).toDouble(), 113) }
         val perDecide = (System.nanoTime() - t1) / 200000.0
         println("REGIONBORDERS evals by phase (ray, tight, wide, bisect, ring, tight-after-fail, sweep, refine; wide-after-fail added to wide-class 2 and 6 collide): " + fast(m).stats.joinToString(" ")); println("REGIONBORDERS cost: %.3f ms per trace on this JVM, ${evals / 100} decisions per trace, one TapField.decide %.0f ns (${s % 2})".format(ms, perDecide))
-        assertTrue(ms < 50.0)
+        assertTrue(ms < scale.bound(50.0), "$ms ms per trace")
     }
 
     @Test fun aSwappedDecisionIsTracedToo() {

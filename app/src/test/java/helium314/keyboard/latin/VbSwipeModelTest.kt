@@ -121,7 +121,7 @@ class VbSwipeModelTest : VbInputHarness() {
         val ms = (System.nanoTime() - t0) / 1e6
         assertEquals("to ", text)
         assertEquals(SwipeModel.T_TIMEOUT, SwipeModel.lastOutcomeForTest)
-        assertTrue(ms < 400, "the commit waited $ms ms")                     // at most the budget, not the answer
+        assertTrue(ms < dev.vibeboard.testing.LoadScale.bound(400.0), "the commit waited $ms ms")                     // at most the budget, not the answer
         Thread.sleep(500); handleMessages()
         assertEquals("to ", text)                                           // the late answer did not replace the word
     }

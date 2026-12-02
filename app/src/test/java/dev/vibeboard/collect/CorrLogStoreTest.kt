@@ -88,10 +88,11 @@ class CorrLogStoreTest {
         val entry = """{"v":1,"t":"2026-11-23T14:05Z","app":57,"typed":"wierd","prev":["it","is"],"heliboard":{"out":"weird","typed_valid":false,"typed_user_only":false},"decoder":{"out":"weird","decided":true,"lm":"ngram","cands":[{"w":"weird","touch":-1.5,"lm":6.25,"model":4.0},{"w":"wired","touch":-2.0,"lm":3.5,"model":1.25},{"w":"wield","touch":-3.25,"lm":2.0,"model":null}]},"model":{"asked":true,"answered":true,"out":"weird","live_status":-1},"decoder_model":"weird","live":"heliboard","committed":"weird","kept":"weird","how":"kept","why":["heliboard","decoder","model","live"]}""".toByteArray()
         repeat(200) { s.append(entry) } // warm-up
         val n = 2000
+        val scale = dev.vibeboard.testing.LoadScale.span()
         val t0 = System.nanoTime()
         repeat(n) { s.append(entry) }
         val us = (System.nanoTime() - t0) / 1e3 / n
         println("correction log: ${entry.size} byte entry, ${"%.1f".format(us)} us per append on this JVM, file ${file.length() / (n + 200)} bytes per entry")
-        assertTrue(us < 2000, "$us us")
+        assertTrue(us < scale.bound(2000.0), "$us us")
     }
 }

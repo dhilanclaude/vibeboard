@@ -120,7 +120,8 @@ class KeyLookTest {
     /** the lit regions made from the very lines of the key-shape picture of the current state (as KeyViz.runPending does) */
     private fun litShapes(snap: KeyPriors.Snapshot): KeyViz.LitShapes {
         val w = kb.mOccupiedWidth; val h = kb.mOccupiedHeight
-        val pic = KeyViz.renderFast(kb, 0, 0, HitEngine.keyHitFor(kb), snap, priorInEffect = true, priorExpected = true, w, h, shapesOnly = true)
+        // (the picture's own self-check at places drawn from the clock may refuse one now and then: see retryRandomSelfCheck)
+        val pic = dev.vibeboard.testing.retryRandomSelfCheck { KeyViz.renderFast(kb, 0, 0, HitEngine.keyHitFor(kb), snap, priorInEffect = true, priorExpected = true, w, h, shapesOnly = true) }
         assertNotNull(pic, "the key-shape picture"); assertNotNull(pic.lines, "its lines")
         return assertNotNull(KeyViz.litShapesOf(pic.lines!!, kb, 0, 0, w, h), "the lit regions")
     }

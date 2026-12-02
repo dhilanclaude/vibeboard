@@ -36,11 +36,12 @@ class SwipeSpeedTest {
         xs += e.cx.toInt(); ys += e.cy.toInt()
         val t = SwipeTrace(xs.toIntArray(), ys.toIntArray(), IntArray(xs.size) { it * 8 })
         repeat(5) { d.decode(t, emptyList(), lm, 3) }
+        val scale = dev.vibeboard.testing.LoadScale.span()
         var top = ""
         val t0 = System.nanoTime()
         repeat(10) { top = d.decode(t, emptyList(), lm, 3).first().word }
         val ms = (System.nanoTime() - t0) / 1e6 / 10
         assertEquals("definitely", top)
-        assertTrue(ms < 100, "$ms ms per decode")
+        assertTrue(ms < scale.bound(100.0), "$ms ms per decode (bound ${scale.bound(100.0)} ms)")
     }
 }

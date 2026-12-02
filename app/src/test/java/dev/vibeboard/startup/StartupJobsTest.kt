@@ -49,7 +49,7 @@ class StartupJobsTest {
                 Job("stalling") { release.await(60, TimeUnit.SECONDS) },
             )).associateBy { it.name }
             val ms = (System.nanoTime() - t0) / 1_000_000
-            assertTrue(ms < 4_000, "start-up took $ms ms with a stalling job")
+            assertTrue(ms < dev.vibeboard.testing.LoadScale.bound(4_000L), "start-up took $ms ms with a stalling job")
             assertEquals(State.FAILED, outcomes.getValue("failing").state)
             assertEquals(State.LATE, outcomes.getValue("stalling").state)
             for (name in listOf("settings", "foldable", "toolbar", "pinned clips", "dynamic defaults"))

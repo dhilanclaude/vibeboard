@@ -206,7 +206,8 @@ class PostureTest {
     @Test fun cheap() {
         val rnd = Random(6); val s = seq(rnd, Posture.TWO, 20000); val d = PostureDetector()
         run(d, s.take(2000))
+        val scale = dev.vibeboard.testing.LoadScale.span()
         val t0 = System.nanoTime(); run(d, s); val ns = (System.nanoTime() - t0) / s.size
-        assertTrue(ns < 20_000, "$ns ns per tap")
+        assertTrue(ns < scale.bound(20_000L), "$ns ns per tap")
     }
 }

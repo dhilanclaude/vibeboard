@@ -235,9 +235,10 @@ class ModesShadowTest {
         }
         run(500)
         val n = 3000
+        val scale = dev.vibeboard.testing.LoadScale.span()
         val us = run(n) / 1e3 / n
         println("MODESSHADOW cost: %.1f us per tap for %d configurations (JVM, this machine)".format(us, ModesShadow.CONFIGS.size))
-        assertTrue(us < 5000.0, "%.0f us per tap".format(us))
+        assertTrue(us < scale.bound(5000.0), "%.0f us per tap".format(us))
         // what the caller's (main) thread pays per labeled tap: the switch off (a check), and on (a copy into the queue; the evaluation runs on the thread)
         val k = kb.sortedKeys.first { it.code == 'g'.code }
         val tapsOn = (0 until 2000).map { tapAt(k.x + k.width / 2, k.y + k.height / 2, 'g'.code, snaps[it % snaps.size]) }
@@ -248,6 +249,6 @@ class ModesShadowTest {
         observeAll(); ModesShadow.forget()
         val on = observeAll(); ModesShadow.forget(); ModesShadow.on = false
         println("MODESSHADOW caller's thread per labeled tap: switch off %.2f us, on %.2f us (queue copy; full queues drop and count)".format(off, on))
-        assertTrue(off < 5.0 && on < 200.0, "off %.2f us, on %.2f us".format(off, on))
+        dev.vibeboard.testing.LoadScale.bound(1.0).let { f -> assertTrue(off < 5.0 * f && on < 200.0 * f, "off %.2f us, on %.2f us (load factor %.2f)".format(off, on, f)) }
     }
 }

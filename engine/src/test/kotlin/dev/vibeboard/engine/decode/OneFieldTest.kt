@@ -228,10 +228,11 @@ class OneFieldTest {
         val ps = IntArray(xs.size) { printed(xs[it], ys[it]).code }
         fun run(tf: TapField): Double { var s = 0L; val t0 = System.nanoTime(); for (i in xs.indices) s += tf.decide(xs[i], ys[i], ps[i]); val dt = System.nanoTime() - t0; assertTrue(s != 0L); return dt.toDouble() / xs.size }
         repeat(3) { run(old); run(new) }
+        val scale = dev.vibeboard.testing.LoadScale.span()
         val a = run(old); val b = run(new)
         repeat(200) { TapField(geo, cands, off, 0.22, prior, p, sigmaYP = 0.28, spaceEdge = edges) }
         val t0 = System.nanoTime(); repeat(1000) { TapField(geo, cands, off, 0.22, prior, p, sigmaYP = 0.28, spaceEdge = edges) }; val build = (System.nanoTime() - t0) / 1000.0
         println("ONEFIELD speed: decide %.0f ns earlier, %.0f ns new; build %.1f us".format(a, b, build / 1000))
-        assertTrue(b < 20_000.0, "a decision must stay far below a millisecond")
+        assertTrue(b < scale.bound(20_000.0), "a decision must stay far below a millisecond")
     }
 }

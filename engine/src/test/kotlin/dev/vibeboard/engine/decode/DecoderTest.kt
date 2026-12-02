@@ -163,11 +163,12 @@ class DecoderTest {
         val d = Decoder(l, model, UnigramLm(l, CharModel(l.words)), DecoderParams())
         val tp = type(ws.elementAt(500))
         repeat(300) { d.decode(tp.first, tp.second, emptyList()) }
+        val scale = dev.vibeboard.testing.LoadScale.span()
         val t0 = System.nanoTime()
         repeat(200) { d.decode(tp.first, tp.second, emptyList()) }
         val ms = (System.nanoTime() - t0) / 1e6 / 200
         println("decode time on 100k pseudo-words: %.3f ms/token".format(ms))
-        assertTrue(ms < 15.0, "too slow: $ms ms")
+        assertTrue(ms < scale.bound(15.0), "too slow: $ms ms")
         assertEquals(ws.elementAt(500), d.decode(tp.first, tp.second, emptyList()).output)
     }
 

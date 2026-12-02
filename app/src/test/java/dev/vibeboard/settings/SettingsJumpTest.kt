@@ -71,7 +71,13 @@ class SettingsJumpTest {
         SettingsDestination.navigateTo(route, title)
         // (wall-clock limits are generous: the gate runs this next to a whole test suite)
         return try {
-            if (title == null) { rule.waitUntil(timeoutMillis = 8000) { texts() != main }; rule.waitForIdle() } // the screen is open and drawn
+            if (title == null) {
+                rule.waitUntil(timeoutMillis = 8000) { texts() != main }; rule.waitForIdle()   // the screen is open ...
+                // ... and drawn: a screen can fill in after it opened (a status read on another thread, a title composed in a second pass), so it counts as drawn when what it
+                // shows has not changed over three reads in a row, 40 ms apart (on a busy machine a read at the first moment found a screen without its title and called it "wrong")
+                var shown = texts(); var steady = 0; var tries = 0
+                while (steady < 3 && tries++ < 100) { Thread.sleep(40); rule.waitForIdle(); val now = texts(); if (now == shown) steady++ else { shown = now; steady = 0 } }
+            }
             else rule.waitUntil(timeoutMillis = 8000) { title in lit }
             true
         } catch (_: Throwable) { false }
