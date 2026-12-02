@@ -41,7 +41,7 @@ fun PreferenceCategory(
     title: String,
     modifier: Modifier = Modifier,
 ) {
-    Column {
+    Column(jumpModifier(title)) { // vibeboard: a category title can be the target of "show in settings" too (the Download section of the model screen)
         HorizontalDivider()
         Text(
             text = title,

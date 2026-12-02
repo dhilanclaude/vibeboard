@@ -13,13 +13,16 @@ import helium314.keyboard.settings.SearchSettingsScreen
  */
 @Composable
 fun SwipeTypingScreen(onClickBack: () -> Unit) {
-    val items = listOf(
-        R.string.vb_swipe_cat_own,
-        VbTypingSettings.PREF_SWIPE_TYPING,
-        VbTypingSettings.PREF_SWIPE_PREVIEW_TEXT,
-        VbTypingSettings.PREF_SWIPE_PERSONAL,
-        VbTypingSettings.PREF_SWIPE_START_MS,
-        VbTypingSettings.PREF_SWIPE_START_DISTANCE,
-    )
-    SearchSettingsScreen(onClickBack = onClickBack, title = stringResource(R.string.vb_swipe_screen_title), settings = items)
+    SearchSettingsScreen(onClickBack = onClickBack, title = stringResource(R.string.vb_swipe_screen_title),
+        settings = helium314.keyboard.settings.SettingsScreens.itemsOf(helium314.keyboard.settings.SettingsDestination.SwipeTyping, androidx.compose.ui.platform.LocalContext.current))
 }
+
+/** the rows of this screen, in order; the settings search derives its results (and where they open) from this list */
+fun swipeTypingItems(@Suppress("UNUSED_PARAMETER") context: android.content.Context): List<Any> = listOf(
+    R.string.vb_swipe_cat_own,
+    VbTypingSettings.PREF_SWIPE_TYPING,
+    VbTypingSettings.PREF_SWIPE_PREVIEW_TEXT,
+    VbTypingSettings.PREF_SWIPE_PERSONAL,
+    VbTypingSettings.PREF_SWIPE_START_MS,
+    VbTypingSettings.PREF_SWIPE_START_DISTANCE,
+)

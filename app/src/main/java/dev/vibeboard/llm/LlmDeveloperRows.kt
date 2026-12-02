@@ -108,20 +108,21 @@ fun LlmDeveloperSection() {
                 ?: stringResource(R.string.vb_llm_cmp_import_summary),
             onClick = { if (cmpImport.copiedBytes == null) cmpPicker.launch(pickModelIntent) },
         )
-        if (cmp != null) {
-            Preference(name = stringResource(R.string.vb_llm_cmp_remove), onClick = { confirmDeleteCmp = true })
-            Preference(
-                name = stringResource(R.string.vb_llm_cmp_swap),
-                description = stringResource(R.string.vb_llm_cmp_swap_summary),
-                onClick = {
-                    if (LlmRuntime.swapRoles(ctx)) {
-                        import.refresh()
-                        cmpImport.refresh()
-                        swapTick++
-                    }
-                },
-            )
-        }
+        // always on the screen (the search lists them, "show in settings" lands on them): grayed with the reason while there is no comparison model
+        Preference(name = stringResource(R.string.vb_llm_cmp_remove), description = if (cmp == null) stringResource(R.string.vb_llm_compare_needs_model) else null,
+            enabled = cmp != null, onClick = { confirmDeleteCmp = true })
+        Preference(
+            name = stringResource(R.string.vb_llm_cmp_swap),
+            description = stringResource(R.string.vb_llm_cmp_swap_summary) + if (cmp == null) "\n" + stringResource(R.string.vb_llm_compare_needs_model) else "",
+            enabled = cmp != null,
+            onClick = {
+                if (LlmRuntime.swapRoles(ctx)) {
+                    import.refresh()
+                    cmpImport.refresh()
+                    swapTick++
+                }
+            },
+        )
 
     ModelImportDialogs(cmpImport)
     if (confirmDeleteCmp)

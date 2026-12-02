@@ -13,6 +13,11 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased
 
+- **Fix: "show in settings" (a long press on a search result) now lands on its row for every setting.** Before, a number of results opened the wrong page or a page that
+  did not have the row (rows that a switch above them hides, rows that only exist with a model or on some phones, rows that were not jump targets). Now the screens'
+  own lists of rows decide where a result opens, a row that a switch turns off is shown grayed with what it needs instead of being left out, and a unit test jumps to every
+  result on the real screens in several states of the switches. No setting or default changed.
+
 - **Paste suggestion: one wide button when it is alone, and an option to keep it** (Settings > Text correction). When the paste button is the only thing the strip has to show, it now takes the whole
   width of the bar instead of one slot. New setting "Keep the paste suggestion until used or dismissed" (off by default): the button then stays while you type, until you paste it, dismiss it
   (an x on the button when it is alone in the bar; a swipe or a long press on it works too), copy something newer, or an optional timeout runs out (never, 1 hour, 6 hours, 1 day or 1 week). It never

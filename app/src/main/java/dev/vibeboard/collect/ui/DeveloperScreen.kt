@@ -174,7 +174,7 @@ fun DeveloperScreen(onClickBack: () -> Unit) {
                 PreferenceCategory(stringResource(R.string.vb_dev_cat_model))
                 LlmDeveloperSection()
                 PreferenceCategory(stringResource(R.string.vb_dev_cat_compat))
-                SettingsActivity.settingsContainer[dev.vibeboard.typing.VbTypingSettings.PREF_CORRECT_IN_OVERRIDDEN]?.Preference()
+                dev.vibeboard.settings.VbSearch.hostedOn(dev.vibeboard.settings.VbScreen.DEVELOPER).forEach { SettingsActivity.settingsContainer[it]?.Preference() } // (the settings this screen hosts: the search derives their route from this list)
                 Preference(name = stringResource(R.string.vb_recommended_title), description = stringResource(R.string.vb_recommended_summary), onClick = { confirmRecommended = true })
             }
         }
