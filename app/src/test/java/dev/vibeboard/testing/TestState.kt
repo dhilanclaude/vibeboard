@@ -51,6 +51,8 @@ object TestState {
         "dev.vibeboard.llm.ModelProfiles", "dev.vibeboard.llm.ThreadCpu",
         "helium314.keyboard.settings.SettingsJump", "helium314.keyboard.latin.utils.JniUtils",
         "helium314.keyboard.latin.RichInputMethodManager", "helium314.keyboard.latin.define.DebugFlags",
+        "dev.vibeboard.strip.EmojiWords", "dev.vibeboard.strip.EmojiWeights", "dev.vibeboard.strip.EmojiStrip",
+        "helium314.keyboard.ShadowInputMethodService", "helium314.keyboard.latin.FakeDictionary", "helium314.keyboard.latin.FakeKeyboard",
     )
 
     /**
@@ -69,7 +71,13 @@ object TestState {
     private val EXTRA_RESETS = mapOf(
         "dev.vibeboard.engine.HitEngine" to listOf("reset"),
         "dev.vibeboard.shadow.DecoderShadow" to listOf("awaitBuilderForTest", "resetRetryForTest"),
+        // the test doubles keep their state in statics too (the editor's text and input type, the fake dictionary): the keyboard of a test is built from them
+        "helium314.keyboard.ShadowInputMethodService" to listOf("reset"),
+        "helium314.keyboard.latin.FakeDictionary" to listOf("reset"),
     )
+
+    /** singleton -> a one-argument function that a test uses to install its own data and that is called with null to forget it (the asset is read again when it is next asked) */
+    private val NULL_ARG_RESETS = listOf("dev.vibeboard.strip.EmojiWords" to "setForTest")
 
     /** references that start as null and that a test sets (not caches): they go back to null */
     private val NULL_BACK = listOf("dev.vibeboard.collect.Timing.log", "helium314.keyboard.latin.RichInputMethodManager.forcedSubtypeForTesting")
@@ -182,6 +190,11 @@ object TestState {
             for (n in EXTRA_RESETS[c.name].orEmpty()) call(c, n)
             call(c, "resetForTest")
         }
+        if (mode != "knobs") for ((owner, fn) in NULL_ARG_RESETS) try {
+            val c = Class.forName(owner, true, loader)
+            val m = c.methods.firstOrNull { it.name == fn && it.parameterCount == 1 } ?: continue
+            m.invoke(if (Modifier.isStatic(m.modifiers)) null else c.getField("INSTANCE").get(null), *arrayOf<Any?>(null))
+        } catch (e: Throwable) { if (reported++ < 5) println("TESTSTATE: $owner.$fn(null) failed: ${(e.cause ?: e)}") }
         if (mode != "knobs" && "KeyboardLayoutSet" !in skip) for ((owner, fn) in KEYBOARD_CACHES) try { call(Class.forName(owner, true, loader), fn) } catch (_: Throwable) {}
         if (mode != "knobs") { forgetPreferences(); emptyLists(); restartRichInputMethodManager() }
         if (mode != "resets") for (k in knobs!!) {
