@@ -81,6 +81,8 @@ fun SearchSettingsScreen(
                         settings.forEach {
                             if (it is Int) {
                                 PreferenceCategory(stringResource(it))
+                            } else if (it is RowIf) {
+                                if (it.available) ConditionalRow(it) // vibeboard: a row is on its screen in every state (grayed with its reason), see SettingsRows.kt
                             } else {
                                 // this only animates appearing prefs
                                 // a solution would be using a list(visible to key)

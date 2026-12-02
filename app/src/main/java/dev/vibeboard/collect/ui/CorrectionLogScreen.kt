@@ -123,8 +123,8 @@ fun CorrectionLogScreen(onClickBack: () -> Unit) {
                     FilterRow(stringResource(R.string.vb_corrlog_filter_disagree), onlyDisagree) { onlyDisagree = it }
                     FilterRow(stringResource(R.string.vb_corrlog_filter_wrong), onlyWrong) { onlyWrong = it }
                     FlowRow(Modifier.padding(horizontal = 8.dp)) {   // wraps on a narrow phone
-                        TextButton(onClick = { exportLauncher.launch("vibeboard-corrections.jsonl") }) { Text(stringResource(R.string.vb_corrlog_export)) }
-                        TextButton(onClick = { confirmClear = true }) { Text(stringResource(R.string.vb_corrlog_clear)) }
+                        TextButton(onClick = { exportLauncher.launch("vibeboard-corrections.jsonl") }, modifier = helium314.keyboard.settings.jumpModifier(stringResource(R.string.vb_corrlog_export))) { Text(stringResource(R.string.vb_corrlog_export)) }
+                        TextButton(onClick = { confirmClear = true }, modifier = helium314.keyboard.settings.jumpModifier(stringResource(R.string.vb_corrlog_clear))) { Text(stringResource(R.string.vb_corrlog_clear)) }
                         TextButton(onClick = { reload++ }) { Text(stringResource(R.string.vb_corrlog_reload)) }
                     }
                     HorizontalDivider()

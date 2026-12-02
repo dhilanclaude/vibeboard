@@ -13,6 +13,11 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased
 
+- **Fix: "show in settings" (a long press on a search result) now lands on its row for every setting.** Before, a number of results opened the wrong page or a page that
+  did not have the row (rows that a switch above them hides, rows that only exist with a model or on some phones, rows that were not jump targets). Now the screens'
+  own lists of rows decide where a result opens, a row that a switch turns off is shown grayed with what it needs instead of being left out, and a unit test jumps to every
+  result on the real screens in several states of the switches. No setting or default changed.
+
 - **Choose the hint shown on each key** (Settings > Preferences > Long-press menus). For a key you pick on that screen, "Hint shown on the key" is Default (what
   "Select hint source" gives, as before), None, or one entry of the key's own menu; to show another character, add it to the menu first. The choice is part of the
   key's long-press menu edit (kept by the settings backup, cleared by "Reset to default"), falls back to Default if that entry leaves the menu, and is not drawn while
