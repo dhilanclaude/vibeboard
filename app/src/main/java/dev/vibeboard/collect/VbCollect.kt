@@ -257,7 +257,8 @@ object VbCollect {
                 val t0 = System.nanoTime()
                 r.store().load()
                 // health counters (HealthLog): what the last process left, and this start; after the load so that the numbers merge with the stored ones, and saved at once (a process killed in the next seconds must not lose them)
-                try { if (HealthLog.fold(r.app, r.config.touch) { n, by -> r.collector.countHealth(n, by) }.isNotEmpty()) save(r, force = true, minIntervalMs = 0) } catch (_: Throwable) {}
+                // saved at once only when something other than the start itself was counted (a crash, a guard trip); the start alone waits for the ordinary round
+                try { if (HealthLog.fold(r.app, r.config.touch) { n, by -> r.collector.countHealth(n, by) }.keys.any { it != "cold_start" }) save(r, force = true, minIntervalMs = 0) } catch (_: Throwable) {}
                 try { LearnedBackup.of(r.app).afterLoad(BackupTransport.Part.STATS, r.store()) } catch (_: Throwable) {} // vibeboard: a restored copy is merged now
                 Timing.record("store_load", (System.nanoTime() - t0) / 1e6f, 1)
                 dev.vibeboard.engine.HitEngine.invalidate() // the statistics are in memory now: the hit regions can use them
