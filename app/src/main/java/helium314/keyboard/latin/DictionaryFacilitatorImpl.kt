@@ -236,7 +236,7 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
                         return@mapNotNull null // This should never happen
                     }
                     if (dictionaryGroup.getDict(Dictionary.TYPE_MAIN)?.isInitialized == true) null
-                    else dictionaryGroup to DictionaryFactory.createMainDictionaryCollection(context, it, useEmojiDict)
+                    else dictionaryGroup to DictionaryFactory.createMainDictionaryCollection(context, it, useEmojiDict && !dev.vibeboard.strip.EmojiWords.covers(it)) // vibeboard: the built-in list is used instead
                 }
                 synchronized(this) {
                     dictGroupsWithNewMainDict.forEach { (dictGroup, mainDict) ->

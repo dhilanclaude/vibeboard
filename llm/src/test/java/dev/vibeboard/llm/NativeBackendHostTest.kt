@@ -163,4 +163,43 @@ class NativeBackendHostTest {
             engine.shutdown()
         }
     }
+
+    /** "Suggest emojis": the chance of an emoji after a word is the same read from the word's end row and as the context's next token; all scoring strategies and the memo have it. */
+    @Test fun theChanceOfAnEmojiAfterAWord() {
+        assumeTrue("no host model configured", model != null)
+        val engine = LlmEngine(NativeBackend(), "", LlmEngine.Settings(threads = 2))
+        try {
+            engine.setModel(model)
+            val done = CountDownLatch(1)
+            val err = AtomicReference<String?>(null)
+            engine.exclusive({ b ->
+                fun check(ok: Boolean, what: String) { if (!ok && err.get() == null) err.set(what) }
+                fun close(x: Double, y: Double) = Math.abs(Math.log(x) - Math.log(y)) < 0.2
+                val texts = listOf("omg that is so" to "funny", "I passed the exam, time for a" to "party", "The committee approved the annual" to "budget", "good morning" to "everyone")
+                val p = HashMap<String, Double>()
+                for ((t, w) in texts) {
+                    b.setContext("$t ")
+                    b.setStrategy(LlmStrategy.BATCHED)
+                    val one = b.scoreWords(listOf(w, "the")).words[0]
+                    val memo = b.scoreWords(listOf(w, "the")).words[0]
+                    b.setStrategy(LlmStrategy.FLAT)
+                    val flat = b.scoreWords(listOf(w, "the")).words[0]
+                    b.setStrategy(LlmStrategy.DEFAULT)
+                    check(b.setContext("$t $w ").status == LlmStatus.OK, "context")
+                    val next = b.emojiStart()
+                    println("EMOJI_START '$t $w' " + String.format(java.util.Locale.US, "%.2e %.2e %.2e %.2e", one.endEmoji, memo.endEmoji, flat.endEmoji, next))
+                    check(one.endEmoji in 0f..one.endSpace && one.endEmoji > 0f, "part of the space: ${one.endEmoji} ${one.endSpace}")
+                    check(memo.endEmoji == one.endEmoji, "memo")
+                    check(close(one.endEmoji.toDouble(), flat.endEmoji.toDouble()), "flat ${flat.endEmoji} v ${one.endEmoji}")
+                    check(close(one.endEmoji.toDouble(), next), "next token $next v ${one.endEmoji}")
+                    p[w] = next
+                }
+                check(p.getValue("funny") > 3 * p.getValue("budget") && p.getValue("party") > 3 * p.getValue("budget"), "$p")
+            }) { done.countDown() }
+            assertTrue(done.await(300, TimeUnit.SECONDS), "did not finish")
+            assertEquals(null, err.get())
+        } finally {
+            engine.shutdown()
+        }
+    }
 }

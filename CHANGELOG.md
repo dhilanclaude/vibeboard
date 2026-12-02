@@ -11,13 +11,28 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
-## Unreleased
+## 0.3.2-rc4 (2026-12-02, pre-release)
+
+Everything that changed since 0.3.2-rc3, the last published build. Development builds (`0.3.2-devN`) in between were not published.
+Updating keeps your settings and everything the keyboard learned. Defaults that change for existing installs (those that never set the
+value): comma and period can grow when likely (on), space bar swipe about 2.2 times as sensitive, model wait 60 ms, Suggest emojis off, swipe start
+distance 75 percent of a key. A value you set yourself is kept in every case.
+
+- **Health counters: how often the keyboard itself failed, numbers only.** New counters in the optional statistics (the export and the share file),
+  shown with the rest in "View the file" before anything is shared: starts of the keyboard's process, crashes (Java and native), out of memory,
+  "not responding", and the model's load guard (an unfinished load found at start, a load refused, a wait before loading, a load refused for lack of
+  memory). No message, no stack text, no device data, nothing from a field. Counted only while collection is on; "Erase collected data" erases them.
+- **Swipe start distance now starts at 75 percent of a key** (Settings > Swipe typing; it was 50). A finger that rolls a little while it presses a key is less often taken for the start of a
+  swipe. Installs that never moved the slider follow the new default (a value you set is kept; set 50 for the old behavior).
+- **A comma or period in the middle of text gets its space at once.** Fix. At the end of a message the space after . , ; : ! ? came right away, but with a letter or digit
+  right after the cursor it came only when the next character was typed. Now it is the same: "word," typed before "there" gives "word, there" at once. Still no space when
+  a space, a closing bracket or quote or another mark follows, in URL, email, password and number fields, and with the autospace setting off.
 
 - **Fix: key borders and shape lines drawn twice and jagged.** Seen a few times: two sets of border lines on top of each other, one of them full of saw-tooth spikes, until the next key was
   typed. A picture is traced from the key decision while you type, and a Shift or Caps Lock press (or a setting) that arrived during the few milliseconds of the tracing mixed the old and
   the new decision in one picture, which was then kept. Now such a picture is detected, never shown, and made again from the state as it is. The number of times it happens is counted
   (numbers only, in the data export) to see how often it really does. No setting or default changed.
-
+- **Emoji suggestions that compete for the right slot, and English emoji search without a download** (Settings > Text correction > "Suggest emojis", now OFF by default, also for installs that never set it; an install that chose a value keeps it). When on, an emoji that fits the word you type, or are likely to type, can take the third suggestion; tapping it replaces the word or adds the emoji after a space. Emoji search (the panel's search key, ":" search) and emoji descriptions work in English with the built-in list, without a download, and are not tied to that switch (pull request #12 by dmanam).
 - **Wait for the model (a slider) and a wait that is never skipped** (Settings > Language model). Pressing Space waits for the model's answer when it has not arrived yet, up to
   the slider's number of milliseconds (0 to 150 in steps of 10, default 60; 0 never waits; grayed until a model is imported). Before, the wait was a hidden 40 ms that the keyboard
   often cut short or skipped, so the model's judgment missed the word more often than needed; now the wait is always the whole budget and ends the moment the answer arrives,
@@ -43,7 +58,7 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 - **Paste suggestion: one wide button when it is alone, and an option to keep it** (Settings > Text correction). When the paste button is the only thing the strip has to show, it now takes the whole
   width of the bar instead of one slot. New setting "Keep the paste suggestion until used or dismissed" (off by default): the button then stays while you type, until you paste it, dismiss it
-  (an x on the button when it is alone in the bar; a swipe or a long press on it works too), copy something newer, or an optional timeout runs out (never, 1 hour, 6 hours, 1 day or 1 week). It never
+  (an x on the button when it is alone in the bar; a swipe or a long press on it works too), copy something newer, or its time runs out (a slider from 2 to 60 minutes, 15 by default; a button on screen stays until the keyboard closes and is not shown the next time it opens). It never
   applies to a copy that the app marked as sensitive (a password manager's, for example). In password, incognito and no-learning fields the paste button works as before and is never kept.
 - **Setup: the line about Android's backup is now complete.** The first screen of the setup said the backup carries "a plain copy of what it learned"; by default it also carries your settings, your typing
   history and your clipboard history. The line now says so and says what the switch "Include learned data in Android backup" turns off (all of it but the settings and your own layouts).

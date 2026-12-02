@@ -13,7 +13,7 @@ package dev.vibeboard.engine.decode
  */
 object ScoreLayout {
     const val HEADER = 15
-    const val PER_WORD = 6
+    const val PER_WORD = 7
 
     const val STATUS = 0
     const val MEMO_HITS = 10
@@ -30,6 +30,7 @@ object ScoreLayout {
     fun endComma(raw: DoubleArray, i: Int) = raw[HEADER + PER_WORD * i + 3]
     fun endPeriod(raw: DoubleArray, i: Int) = raw[HEADER + PER_WORD * i + 4]
     fun endSpace(raw: DoubleArray, i: Int) = raw[HEADER + PER_WORD * i + 5]
+    fun endEmoji(raw: DoubleArray, i: Int) = raw[HEADER + PER_WORD * i + 6]
 
     /** Whole-word log-probabilities of a valid answer, [unscorable] where the model could not score a word; null when [raw] is not valid. */
     fun logProbs(raw: DoubleArray, words: Int, unscorable: Double): DoubleArray? =
@@ -39,7 +40,7 @@ object ScoreLayout {
     fun build(status: Double, perWord: List<Triple<Double, Double, Int>>): DoubleArray {
         val a = DoubleArray(size(perWord.size))
         a[STATUS] = status
-        for ((i, t) in perWord.withIndex()) { a[HEADER + PER_WORD * i] = t.first; a[HEADER + PER_WORD * i + 1] = t.second; a[HEADER + PER_WORD * i + 2] = t.third.toDouble(); for (k in 3..5) a[HEADER + PER_WORD * i + k] = -1.0 }
+        for ((i, t) in perWord.withIndex()) { a[HEADER + PER_WORD * i] = t.first; a[HEADER + PER_WORD * i + 1] = t.second; a[HEADER + PER_WORD * i + 2] = t.third.toDouble(); for (k in 3 until PER_WORD) a[HEADER + PER_WORD * i + k] = -1.0 }
         return a
     }
 }

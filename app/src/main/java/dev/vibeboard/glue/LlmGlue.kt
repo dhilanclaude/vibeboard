@@ -407,7 +407,7 @@ class LlmGlueCore(
                     // the cascade's request: its scores go to its own callback; nothing is attached to an event
                     val scores = DoubleArray(req.words.size) { i -> result.candidates.getOrNull(i)?.wholeWordLogProb?.toDouble()?.takeIf { it.isFinite() } ?: Double.NEGATIVE_INFINITY }
                     if (!result.contextFull) warmAt = nowMs()
-                    req.ends?.let { e -> try { e(FloatArray(3 * req.words.size) { j -> result.candidates.getOrNull(j / 3)?.let { c -> if (c.wholeWordLogProb.isFinite()) (if (j % 3 == 0) c.endComma else if (j % 3 == 1) c.endPeriod else c.endSpace) else -1f } ?: -1f }) } catch (_: Throwable) {} }
+                    req.ends?.let { e -> try { e(FloatArray(LlmGlue.END_ODDS * req.words.size) { j -> result.candidates.getOrNull(j / LlmGlue.END_ODDS)?.let { c -> if (c.wholeWordLogProb.isFinite()) when (j % LlmGlue.END_ODDS) { 0 -> c.endComma; 1 -> c.endPeriod; 2 -> c.endSpace; else -> c.endEmoji } else -1f } ?: -1f }) } catch (_: Throwable) {} }
                     if (req.event != 0L) sink.attachCtx(req.event, ctxOf(2, result, req.shape))
                     sink.timing("llm_cascade_context", result.contextMs.toFloat(), result.tokensEvaluated)
                     sink.timing("llm_cascade_score", result.scoreMs.toFloat(), req.words.size)
@@ -506,6 +506,8 @@ class LlmGlueCore(
  * the service's life cycle. Every entry point swallows its exceptions: the model layer must never disturb typing.
  */
 object LlmGlue {
+    /** word-end odds per string of a cascade answer: comma, period, space, emoji */
+    const val END_ODDS = 4
     /** hidden preference (no setting, not in the search; for measuring): false = the decision request waits for a running key-target table job instead of stopping it (LlmEngine.decisionPreemptsTable); default true */
     const val PREF_DECISION_PREEMPTS_TABLE = "vb_decision_preempts_table"
     @Volatile private var app: Context? = null

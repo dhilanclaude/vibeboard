@@ -92,7 +92,7 @@ object VbSettingDefaults {
         "vb_strip_paste" to dev.vibeboard.strip.PasteStrip.DEFAULT,
         "vb_strip_paste_ended" to dev.vibeboard.strip.PasteStrip.DEFAULT,
         "vb_strip_paste_keep" to dev.vibeboard.strip.PasteStrip.DEFAULT_KEEP,
-        "vb_strip_paste_keep_hours" to dev.vibeboard.strip.PasteStrip.DEFAULT_KEEP_HOURS,
+        "vb_strip_paste_keep_minutes" to dev.vibeboard.strip.PasteStrip.DEFAULT_KEEP_MINUTES,
         "vb_swipe_personal" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_PERSONAL,
         "vb_swipe_preview_text" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_PREVIEW_TEXT,
         "vb_swipe_typing" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_TYPING,

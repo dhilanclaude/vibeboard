@@ -106,7 +106,7 @@ class VbDefaultsTest {
         D("vb_strip_paste", dev.vibeboard.strip.PasteStrip.PREF, dev.vibeboard.strip.PasteStrip.DEFAULT, true),
         D("vb_strip_paste_ended", dev.vibeboard.strip.PasteStrip.PREF_ENDED, dev.vibeboard.strip.PasteStrip.DEFAULT, true),
         D("vb_strip_paste_keep", dev.vibeboard.strip.PasteStrip.PREF_KEEP, dev.vibeboard.strip.PasteStrip.DEFAULT_KEEP, false),   // new key (0.3.2): off for everyone
-        D("vb_strip_paste_keep_hours", dev.vibeboard.strip.PasteStrip.PREF_KEEP_HOURS, dev.vibeboard.strip.PasteStrip.DEFAULT_KEEP_HOURS, 0),
+        D("vb_strip_paste_keep_minutes", dev.vibeboard.strip.PasteStrip.PREF_KEEP_MINUTES, dev.vibeboard.strip.PasteStrip.DEFAULT_KEEP_MINUTES, 15),
         D("vb_swipe_personal", dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_PERSONAL, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_PERSONAL, true),
         D("vb_swipe_preview_text", dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_PREVIEW_TEXT, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_PREVIEW_TEXT, false),
         D("vb_swipe_typing", dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_TYPING, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_TYPING, false),
@@ -120,7 +120,7 @@ class VbDefaultsTest {
         D("show_emoji_key", Settings.PREF_SHOW_EMOJI_KEY, Defaults.PREF_SHOW_EMOJI_KEY, true),   // generation 2 (was off)
         D("theme_colors", Settings.PREF_THEME_COLORS, Defaults.PREF_THEME_COLORS, "light"),   // generation 2 (was swiftkey, the black theme)
         D("vb_swipe_start_ms", VbTypingSettings.PREF_SWIPE_START_MS, VbTypingSettings.DEFAULT_SWIPE_START_MS, 200),   // generation 1 (was off); a slider in ms since 0.3.2, stored as "off" or text
-        D("vb_swipe_start_distance", VbTypingSettings.PREF_SWIPE_START_DISTANCE, VbTypingSettings.DEFAULT_SWIPE_START_DISTANCE, 50),   // new key (0.3.2): percent of a key width, the distance the guard always used
+        D("vb_swipe_start_distance", VbTypingSettings.PREF_SWIPE_START_DISTANCE, VbTypingSettings.DEFAULT_SWIPE_START_DISTANCE, 75),   // new key (0.3.2): percent of a key width; 50 (what the guard always used) until defaults generation 8, a correction
         D("auto_cap", Settings.PREF_AUTO_CAP, Defaults.PREF_AUTO_CAP, true),   // generation 1 (was off)
         D("use_double_space_period", Settings.PREF_KEY_USE_DOUBLE_SPACE_PERIOD, Defaults.PREF_KEY_USE_DOUBLE_SPACE_PERIOD, true),   // generation 1 (was off)
         D("backspace_reverts_autocorrect", Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, Defaults.PREF_BACKSPACE_REVERTS_AUTOCORRECT, true),   // generation 1 (was off)

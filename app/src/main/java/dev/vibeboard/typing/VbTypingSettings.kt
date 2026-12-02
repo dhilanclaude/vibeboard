@@ -254,8 +254,8 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val DEFAULT_STRIP_PASTE = dev.vibeboard.strip.PasteStrip.DEFAULT
         const val PREF_STRIP_PASTE_KEEP = dev.vibeboard.strip.PasteStrip.PREF_KEEP
         const val DEFAULT_STRIP_PASTE_KEEP = dev.vibeboard.strip.PasteStrip.DEFAULT_KEEP
-        const val PREF_STRIP_PASTE_KEEP_HOURS = dev.vibeboard.strip.PasteStrip.PREF_KEEP_HOURS
-        const val DEFAULT_STRIP_PASTE_KEEP_HOURS = dev.vibeboard.strip.PasteStrip.DEFAULT_KEEP_HOURS
+        const val PREF_STRIP_PASTE_KEEP_MINUTES = dev.vibeboard.strip.PasteStrip.PREF_KEEP_MINUTES
+        const val DEFAULT_STRIP_PASTE_KEEP_MINUTES = dev.vibeboard.strip.PasteStrip.DEFAULT_KEEP_MINUTES
         const val PREF_SPELLING_CHANNEL = dev.vibeboard.shadow.LiveDecoder.PREF_SPELLING_CHANNEL
         const val DEFAULT_SPELLING_CHANNEL = dev.vibeboard.shadow.LiveDecoder.DEFAULT_SPELLING_CHANNEL
         const val PREF_BKSP_LETTER = dev.vibeboard.shadow.LiveDecoder.PREF_BKSP_LETTER
@@ -317,8 +317,9 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         }
 
         const val PREF_SWIPE_START_DISTANCE = "vb_swipe_start_distance"
-        /** the swipe start distance, percent of a key width: the default is what the keyboard always did (dev.vibeboard.swipe.GestureGuard.START_KEY_WIDTHS) */
-        const val DEFAULT_SWIPE_START_DISTANCE = 50
+        /** the swipe start distance, percent of a key width: the guard always used 50 (dev.vibeboard.swipe.GestureGuard.START_KEY_WIDTHS, still the guard own reference); the default is 75 since defaults generation 8, a correction */
+        const val OLD_SWIPE_START_DISTANCE = 50
+        const val DEFAULT_SWIPE_START_DISTANCE = 75
         const val SWIPE_START_DISTANCE_MIN = 20
         const val SWIPE_START_DISTANCE_MAX = 150
         const val SWIPE_START_DISTANCE_STEP = 5

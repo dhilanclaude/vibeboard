@@ -325,7 +325,14 @@ class ClipboardHistoryManager(
     private fun vbSaveEnded() { latinIME.prefs().edit().putLong(PasteStrip.PREF_ENDED, PasteStrip.offer.endedStamp).apply() }
 
     /** a field opened or restarted: typing is counted from here */
-    fun vbFieldStart() { clipboardDao?.clearOldClips(true); PasteStrip.offer.onFieldStart() } // vibeboard: the retention time is applied at every start of a field
+    fun vbFieldStart(restarting: Boolean) {
+        clipboardDao?.clearOldClips(true); PasteStrip.offer.onFieldStart()
+        // the keep timeout is looked at only here, when the keyboard opens: a chip on screen at expiry stays until the keyboard closes
+        if (restarting || !vbPasteOn() || !latinIME.prefs().getBoolean(PasteStrip.PREF_KEEP, PasteStrip.DEFAULT_KEEP)) return
+        val clip = vbSync() ?: return
+        val minutes = latinIME.prefs().getInt(PasteStrip.PREF_KEEP_MINUTES, PasteStrip.DEFAULT_KEEP_MINUTES)
+        if (PasteStrip.onOpen(PasteStrip.offer, vbKeepActive(), minutes, vbStamp(clip), System.currentTimeMillis(), false)) vbSaveEnded()
+    } // vibeboard: the retention time is applied at every start of a field
 
     /** a character was typed ([chipVisible]: the chip is on screen, which makes it the user's choice not to paste) */
     fun vbTyped(chipVisible: Boolean) {
@@ -370,11 +377,6 @@ class ClipboardHistoryManager(
         if (InputTypeUtils.isPasswordInputType(inputType)) return null
         val clipData = vbSync() ?: return null
         val keep = vbKeepActive()
-        val hours = latinIME.prefs().getInt(PasteStrip.PREF_KEEP_HOURS, PasteStrip.DEFAULT_KEEP_HOURS)
-        if (PasteStrip.expired(keep, hours, vbStamp(clipData), System.currentTimeMillis())) {
-            if (PasteStrip.offer.live) { PasteStrip.offer.onExpired(); vbSaveEnded() }
-            return null
-        }
         if (!PasteStrip.offer.visible(keep) || clipData.itemCount == 0) return null
         val clipItem = clipData.getItemAt(0) ?: return null
         val description = clipData.description

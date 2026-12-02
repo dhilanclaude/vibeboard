@@ -769,7 +769,9 @@ object VbCollect {
         val composing = typed.isNotEmpty()
         if (composing && !batchMode) Cpu.word()   // the denominator of the battery line
         val cpu0 = Cpu.begin()
-        if (batchMode) r.collector.composingCleared() // gesture words have no taps
+        // an emoji picked in the place of a typed word says nothing about its letters: no taps to learn from, no decision that was right or wrong
+        val emoji = composing && commitType == LastComposedWord.COMMIT_TYPE_MANUAL_PICK && helium314.keyboard.latin.common.isEmoji(chosen)
+        if (batchMode || emoji) r.collector.composingCleared() // gesture words have no taps
         // a change of case alone (automatic capital I) is not an autocorrection for the statistics
         val autocorrected = commitType == LastComposedWord.COMMIT_TYPE_DECIDED_WORD && !typed.equals(chosen, ignoreCase = true)
         val source = when {
@@ -783,7 +785,7 @@ object VbCollect {
         val ev = latest
         latest = null
         if (r.config.tuning && r.collector.active) {
-            if (ev != null && ev.typed == typed) {
+            if (ev != null && ev.typed == typed && !emoji) {
                 val idx = ev.words.indexOf(chosen).let { if (it >= 0) it else if (chosen == typed) -2 else -1 }
                 val kind = when {
                     commitType == LastComposedWord.COMMIT_TYPE_MANUAL_PICK -> CommitKind.PICK

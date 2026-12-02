@@ -104,6 +104,10 @@ class FakeBackend(
     @Volatile var topTokenList: List<TokenScore> = emptyList()
     @Volatile var firstTokenOf: ((String) -> Int)? = null
     @Volatile var pieceOf: ((Int) -> String)? = null
+    /** tests: the chance of an emoji after the context, and after a word (null: not known) */
+    @Volatile var emojiNext: Double = -1.0
+    @Volatile var emojiAfter: ((String) -> Float)? = null
+    override fun emojiStart(): Double { calls += "emojiStart"; return emojiNext }
     override fun topTokens(k: Int, wordStartsOnly: Boolean): List<TokenScore> {
         calls += "topTokens"
         if (!loaded) { callsWithoutModel.incrementAndGet(); return emptyList() }
@@ -134,10 +138,10 @@ class FakeBackend(
     /** the score a word gets in the current context */
     fun score(word: String): WordScore {
         if (word.isEmpty()) return WordScore(word, Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY, 0)
-        scoreOf?.invoke(context, word)?.let { return WordScore(word, it, it, 1) }
+        scoreOf?.invoke(context, word)?.let { return WordScore(word, it, it, 1, endEmoji = emojiAfter?.invoke(word) ?: -1f) }
         val h = (context.takeLast(24) + "|" + word).hashCode() and 0x7fffffff
         val first = -1f - (h % 700) / 100f
         val tokens = (word.length + 3) / 4
-        return WordScore(word, first, first - 0.5f * (tokens - 1) - 0.3f, tokens)
+        return WordScore(word, first, first - 0.5f * (tokens - 1) - 0.3f, tokens, endEmoji = emojiAfter?.invoke(word) ?: -1f)
     }
 }

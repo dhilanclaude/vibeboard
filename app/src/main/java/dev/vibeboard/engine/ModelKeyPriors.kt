@@ -262,14 +262,15 @@ object ModelKeyPriors {
     @Volatile private var wordEnd: WordEnd? = null
 
     /**
-     * Model worker: the cascade's answer for the word typed in word slot [slot] carried the model's word-end odds [e] (comma, period, space per string of [strings], -1 where unknown): the odds of the typed
+     * Model worker: the cascade's answer for the word typed in word slot [slot] carried the model's word-end odds [e] (comma, period, space and emoji per string of [strings], -1 where unknown): the odds of the typed
      * string [typed] are kept (the newest only) and the current state's prior is computed again ([KeyPriors.wordEndArrived]). No second request is made: they are read from the row the answer scored anyway.
      */
     fun wordEndArrived(slot: Long, typed: String, strings: List<String>, e: FloatArray) {
         val t = typed.lowercase()
         val i = strings.indexOfFirst { it.lowercase() == t }
-        if (i < 0 || 3 * i + 2 >= e.size) return
-        val c = e[3 * i]; val p = e[3 * i + 1]; val s = e[3 * i + 2]
+        val n = dev.vibeboard.glue.LlmGlue.END_ODDS
+        if (i < 0 || n * i + 2 >= e.size) return
+        val c = e[n * i]; val p = e[n * i + 1]; val s = e[n * i + 2]
         if (c < 0f || p < 0f || s < 0f || c.isNaN() || p.isNaN() || s.isNaN()) return
         if (slot != KeyPriors.slot()) return   // the word moved on
         wordEnd = WordEnd(slot, t, doubleArrayOf(c.toDouble(), p.toDouble(), s.toDouble()))
@@ -283,8 +284,11 @@ object ModelKeyPriors {
     /** (comma, period) masses of the model at the start of word slot [slot], null if none were read for it (any thread) */
     fun punctFor(slot: Long): DoubleArray? = marks?.takeIf { it.slot == slot }?.masses
 
+    private val EMOJI_TAP: (String, Double) -> Unit = { text, p -> dev.vibeboard.strip.EmojiWeights.afterText(text, p) }
+
     /** Main thread: a next-word prediction is about to ask [engine] about [text] (the text before the next word). */
     @JvmStatic @JvmOverloads fun requested(engine: LlmEngine, text: String, kind: String = "strip"): Boolean {
+        engine.emojiTap = if (dev.vibeboard.strip.EmojiWeights.modelWanted) EMOJI_TAP else null
         if (!wanted()) { engine.boundaryTap = null; clearAsks(); return false }
         // completions without key priors: nothing else starts a word slot, so each new text of a prediction does (the table of the slot before is never read for this word)
         if (!KeyPriors.computeWanted() && !alreadyAsked(text)) KeyPriors.slotForCompletions()
