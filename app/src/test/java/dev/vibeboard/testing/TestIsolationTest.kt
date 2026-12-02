@@ -28,12 +28,16 @@ class TestIsolationTest {
         assertEquals(KeyPriors.DEFAULT_FREE_REST_LIMITS, KeyPriors.freeRestLimits)
         assertNull(Timing.log, "no timing log of an earlier test")
         assertEquals(true, Timing.enabled)
+        assertEquals(false, prefs().contains("vb_isolation_probe"), "the preferences of an earlier test are gone")
     }
+
+    private fun prefs() = helium314.keyboard.latin.utils.DeviceProtectedUtils.getSharedPreferences(org.robolectric.RuntimeEnvironment.getApplication())
 
     private fun dirty() {
         Keep.setPrivate(true, true); Keep.lateMs = 0L
         KeyPriors.touchTail = !KeyPriors.DEFAULT_TOUCH_TAIL; KeyPriors.punctByTouch = !KeyPriors.DEFAULT_PUNCT_TOUCH; KeyPriors.freeRestLimits = !KeyPriors.DEFAULT_FREE_REST_LIMITS
         Timing.log = TimingLog { 1L }; Timing.enabled = false
+        prefs().edit().putBoolean("vb_isolation_probe", true).commit()
     }
 
     @Test fun firstTestLeavesTheStateDirty() { assertClean(); dirty() }
