@@ -852,6 +852,7 @@ public class LatinIME extends InputMethodService implements
     void vbAfterDeferredRead(final SettingsValues settingsValues) {
         mVbDeferredStartPending = false;
         mInputLogic.vbFieldVerified(); // the field was read from the live connection (the view start does this after a read of its own)
+        mKeyboardSwitcher.updateShiftState(getCurrentAutoCapsState(), getCurrentRecapitalizeState()); // the reload before this call restored the saved state, from before the read
         if (mInputLogic.mConnection.isCursorTouchingWord(settingsValues.mSpacingAndPunctuations, true)) mHandler.postResumeSuggestions(true /* shouldDelay */);
         if (!mHandler.hasPendingResumeSuggestions()) mInputLogic.vbPredictAtFieldStart(settingsValues);
     }
