@@ -71,12 +71,12 @@ class GestureGuardStartDistanceTest {
         }
     } as SharedPreferences
 
-    @Test fun theSettingReadsFiftyByDefaultAndStaysInItsRange() {
+    @Test fun theSettingReadsSeventyFiveByDefaultAndStaysInItsRange() {
         assertEquals("vb_swipe_start_distance", VbTypingSettings.PREF_SWIPE_START_DISTANCE)
-        assertEquals(50, VbTypingSettings.swipeStartDistancePercent(prefsWith(null)))
+        assertEquals(75, VbTypingSettings.swipeStartDistancePercent(prefsWith(null)))
         assertEquals(35, VbTypingSettings.swipeStartDistancePercent(prefsWith(35)))
         assertEquals(20, VbTypingSettings.swipeStartDistancePercent(prefsWith(1)))
         assertEquals(150, VbTypingSettings.swipeStartDistancePercent(prefsWith(900)))
-        assertEquals(50, VbTypingSettings.swipeStartDistancePercent(prefsWith("x")))
+        assertEquals(75, VbTypingSettings.swipeStartDistancePercent(prefsWith("x")))
     }
 }
