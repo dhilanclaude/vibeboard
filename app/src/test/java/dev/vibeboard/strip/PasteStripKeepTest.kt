@@ -11,13 +11,14 @@ class PasteStripKeepTest {
     private fun offer(stamp: Long = 100L) = PasteOffer().also { it.sync(stamp) }
 
     private fun inputs(
-        password: Boolean = false, private: Boolean = false, expired: Boolean = false, visible: Boolean = true,
-    ) = PasteStrip.Inputs(true, password, visible, true, false, false, false, false, false, false, expired = expired)
+        password: Boolean = false, private: Boolean = false, visible: Boolean = true,
+    ) = PasteStrip.Inputs(true, password, visible, true, false, false, false, false, false, false)
 
-    @Test fun theSettingIsOffByDefaultAndTheTimeoutIsNone() {
+    @Test fun theSettingIsOffByDefaultAndTheTimeoutIs15MinutesInARangeOf2To60() {
         assertFalse(PasteStrip.DEFAULT_KEEP)
-        assertEquals(0, PasteStrip.DEFAULT_KEEP_HOURS)
-        assertEquals(listOf(0, 1, 6, 24, 168), PasteStrip.KEEP_HOURS_CHOICES)
+        assertEquals(15, PasteStrip.DEFAULT_KEEP_MINUTES)
+        assertEquals(2, PasteStrip.keepMinutes(0)); assertEquals(2, PasteStrip.keepMinutes(-5)); assertEquals(60, PasteStrip.keepMinutes(9999)); assertEquals(30, PasteStrip.keepMinutes(30))
+        assertEquals("vb_strip_paste_keep_minutes", PasteStrip.PREF_KEEP_MINUTES)
     }
 
     // where the chip goes
@@ -107,29 +108,56 @@ class PasteStripKeepTest {
         assertFalse(o.visible(keep), "typing ended the offer of a sensitive clip")
     }
 
-    // the timeout
+    // the timeout: looked at only when the keyboard opens
 
-    private val hour = 3_600_000L
+    private val minute = 60_000L
     private val t0 = 1_800_000_000_000L
 
-    @Test fun noTimeoutNeverExpires() {
-        assertFalse(PasteStrip.expired(true, 0, t0, t0 + 400 * 24 * hour))
-    }
-
-    @Test fun aTimeoutExpiresAfterItsHours() {
-        assertFalse(PasteStrip.expired(true, 6, t0, t0 + 6 * hour))
-        assertTrue(PasteStrip.expired(true, 6, t0, t0 + 6 * hour + 1))
-        assertFalse(PasteStrip.expired(true, 168, t0, t0 + 167 * hour))
-        assertTrue(PasteStrip.expired(true, 168, t0, t0 + 169 * hour))
+    @Test fun aTimeoutExpiresAfterItsMinutes() {
+        assertFalse(PasteStrip.expired(true, 15, t0, t0 + 15 * minute))
+        assertTrue(PasteStrip.expired(true, 15, t0, t0 + 15 * minute + 1))
+        assertTrue(PasteStrip.expired(true, 2, t0, t0 + 3 * minute))
+        assertFalse(PasteStrip.expired(true, 60, t0, t0 + 59 * minute))
+        assertTrue(PasteStrip.expired(true, 60, t0, t0 + 61 * minute))
+        assertTrue(PasteStrip.expired(true, 9999, t0, t0 + 61 * minute), "a stored value above the range counts as 60")
     }
 
     @Test fun aTimeoutOnlyAppliesToAKeptClip() {
-        assertFalse(PasteStrip.expired(false, 1, t0, t0 + 100 * hour))
+        assertFalse(PasteStrip.expired(false, 2, t0, t0 + 100 * minute))
     }
 
     @Test fun aClipWithoutARealStampNeverExpires() {
-        assertFalse(PasteStrip.expired(true, 1, 1L, t0 + 100 * hour))
-        assertFalse(PasteStrip.expired(true, 1, 0L, t0))
+        assertFalse(PasteStrip.expired(true, 2, 1L, t0 + 100 * minute))
+        assertFalse(PasteStrip.expired(true, 2, 0L, t0))
+    }
+
+    @Test fun aChipOnScreenAtExpiryStaysUntilTheKeyboardCloses() {
+        val o = offer(t0)
+        // time passes beyond the timeout while it is showing: nothing looks at the clock (no timer); a restart of the field it is showing in is not an opening
+        assertFalse(PasteStrip.onOpen(o, true, 15, t0, t0 + 20 * minute, restarting = true))
+        assertTrue(o.visible(keep = true))
+        o.onTyped(chipVisible = true, keep = true)
+        assertTrue(o.visible(keep = true))
+    }
+
+    @Test fun openedAfterExpiryItIsNotShown() {
+        val o = offer(t0)
+        assertTrue(PasteStrip.onOpen(o, true, 15, t0, t0 + 16 * minute, restarting = false))
+        assertFalse(o.visible(keep = true))
+        o.sync(t0) // the same clip again: still not offered
+        assertFalse(o.visible(keep = true))
+    }
+
+    @Test fun openedBeforeExpiryItIsShown() {
+        val o = offer(t0)
+        assertFalse(PasteStrip.onOpen(o, true, 15, t0, t0 + 14 * minute, restarting = false))
+        assertTrue(o.visible(keep = true))
+    }
+
+    @Test fun openedAfterExpiryAnOrdinaryOrPrivateFieldOfferIsNotTouched() {
+        val o = offer(t0)
+        assertFalse(PasteStrip.onOpen(o, PasteStrip.keeps(true, false, fieldAllowed = false), 15, t0, t0 + 99 * minute, restarting = false))
+        assertTrue(o.visible(), "the ordinary offer has no timeout")
     }
 
     // fields
@@ -149,10 +177,9 @@ class PasteStripKeepTest {
         assertTrue(PasteStrip.show(inputs(private = true)), "ordinary clip copied just now, private field: the chip is shown as before dev39")
     }
 
-    @Test fun theRuleHidesTheChipInAPrivateFieldAndWhenExpired() {
+    @Test fun theRuleHidesTheChipInAPasswordFieldAndWhenTheOfferIsNotVisible() {
         assertTrue(PasteStrip.show(inputs()))
         assertFalse(PasteStrip.show(inputs(password = true)))
-        assertFalse(PasteStrip.show(inputs(expired = true)))
         assertFalse(PasteStrip.show(inputs(visible = false)))
     }
 

@@ -142,7 +142,7 @@ fun correctionItems(context: Context): List<Any> {
         VbTypingSettings.PREF_COMPLETIONS,
         VbTypingSettings.PREF_STRIP_PASTE,
         VbTypingSettings.PREF_STRIP_PASTE_KEEP,
-        VbTypingSettings.PREF_STRIP_PASTE_KEEP_HOURS,
+        VbTypingSettings.PREF_STRIP_PASTE_KEEP_MINUTES,
         VbTypingSettings.PREF_URL_FIELD_SEARCH_MODE,
         R.string.vb_tc_cat_underline,
         VbTypingSettings.PREF_HIDE_COMPOSING_UNDERLINE, // one row for it and "only in text fields" (MergedRows.kt)
@@ -516,18 +516,14 @@ fun createCorrectionSettings(context: Context) = listOf(
     ) {
         SwitchPreference(it, VbTypingSettings.DEFAULT_STRIP_PASTE_KEEP)
     },
-    Setting(context, VbTypingSettings.PREF_STRIP_PASTE_KEEP_HOURS, R.string.vb_strip_paste_keep_hours) { setting ->
-        val choices = dev.vibeboard.strip.PasteStrip.KEEP_HOURS_CHOICES.map { h ->
-            (when (h) {
-                0 -> stringResource(R.string.vb_strip_paste_keep_forever)
-                1 -> stringResource(R.string.vb_strip_paste_keep_1h)
-                6 -> stringResource(R.string.vb_strip_paste_keep_6h)
-                24 -> stringResource(R.string.vb_strip_paste_keep_1d)
-                else -> stringResource(R.string.vb_strip_paste_keep_1w)
-            }) to h
-        }
-        helium314.keyboard.settings.preferences.ListPreference(setting, choices, VbTypingSettings.DEFAULT_STRIP_PASTE_KEEP_HOURS,
-            description = stringResource(R.string.vb_strip_paste_keep_hours_summary))
+    Setting(context, VbTypingSettings.PREF_STRIP_PASTE_KEEP_MINUTES, R.string.vb_strip_paste_keep_minutes) { setting ->
+        SliderPreference(
+            name = setting.title,
+            key = setting.key,
+            default = VbTypingSettings.DEFAULT_STRIP_PASTE_KEEP_MINUTES,
+            description = { stringResource(R.string.abbreviation_unit_minutes, it.toString()) },
+            range = dev.vibeboard.strip.PasteStrip.MIN_KEEP_MINUTES.toFloat()..dev.vibeboard.strip.PasteStrip.MAX_KEEP_MINUTES.toFloat(),
+        )
     },
     Setting(context, VbTypingSettings.PREF_DECODER_CORRECTS,
         R.string.vb_decoder_corrects, R.string.vb_decoder_corrects_summary

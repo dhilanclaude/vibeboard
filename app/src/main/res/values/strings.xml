@@ -1585,14 +1585,8 @@ New dictionary:
     <string name="vb_strip_paste_summary">After you copy something, a paste button with a preview of the text takes the place of the third suggestion whenever a text box is open and you have not typed in it yet. It goes away when you paste (with it or with any paste of the keyboard), when you start typing while it is showing (it is not offered again for that copy), when you swipe it away or long-press it, and when you copy something newer. It is not removed by time. Replaces the keyboard\'s own clipboard suggestion. Never shown in password fields; text that the app marked as sensitive is not previewed. HeliBoard\'s “Suggest clipboard content” is a separate setting.</string>
     <string name="vb_strip_paste_image">Image</string>
     <string name="vb_strip_paste_keep">Keep the paste suggestion until used or dismissed</string>
-    <string name="vb_strip_paste_keep_summary">Off: the paste button goes away as soon as you start typing in a text box. On: it stays, even while you type, until you paste it, dismiss it (the x on the button when it is alone in the bar; a swipe or a long press on it works too), copy something newer, or the time below runs out. Not for text that the app marked as sensitive, and not in password, incognito or no-learning fields: there the button works as with this setting off.</string>
-    <string name="vb_strip_paste_keep_hours">Stop keeping it after</string>
-    <string name="vb_strip_paste_keep_hours_summary">Only matters while the setting above is on.</string>
-    <string name="vb_strip_paste_keep_forever">Never (until used or dismissed)</string>
-    <string name="vb_strip_paste_keep_1h">1 hour</string>
-    <string name="vb_strip_paste_keep_6h">6 hours</string>
-    <string name="vb_strip_paste_keep_1d">1 day</string>
-    <string name="vb_strip_paste_keep_1w">1 week</string>
+    <string name="vb_strip_paste_keep_minutes">Stop offering it after</string>
+    <string name="vb_strip_paste_keep_summary">Off: the paste button goes away as soon as you start typing in a text box. On: it stays, even while you type, until you paste it, dismiss it (the x on the button when it is alone in the bar; a swipe or a long press on it works too), copy something newer, or the time below has run out when the keyboard opens (a button on screen is never taken away by the clock). Not for text that the app marked as sensitive, and not in password, incognito or no-learning fields: there the button works as with this setting off.</string>
     <!-- settings layout (Typing accuracy, Swipe typing, Developer, merged rows, search jump) -->
     <string name="vb_search_show_in_settings">Show in settings</string>
     <string name="vb_typing_accuracy_title">Typing accuracy</string>

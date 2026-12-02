@@ -30,7 +30,7 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 - **Paste suggestion: one wide button when it is alone, and an option to keep it** (Settings > Text correction). When the paste button is the only thing the strip has to show, it now takes the whole
   width of the bar instead of one slot. New setting "Keep the paste suggestion until used or dismissed" (off by default): the button then stays while you type, until you paste it, dismiss it
-  (an x on the button when it is alone in the bar; a swipe or a long press on it works too), copy something newer, or an optional timeout runs out (never, 1 hour, 6 hours, 1 day or 1 week). It never
+  (an x on the button when it is alone in the bar; a swipe or a long press on it works too), copy something newer, or its time runs out (a slider from 2 to 60 minutes, 15 by default; a button on screen stays until the keyboard closes and is not shown the next time it opens). It never
   applies to a copy that the app marked as sensitive (a password manager's, for example). In password, incognito and no-learning fields the paste button works as before and is never kept.
 - **Setup: the line about Android's backup is now complete.** The first screen of the setup said the backup carries "a plain copy of what it learned"; by default it also carries your settings, your typing
   history and your clipboard history. The line now says so and says what the switch "Include learned data in Android backup" turns off (all of it but the settings and your own layouts).

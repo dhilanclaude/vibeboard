@@ -105,7 +105,7 @@ class VbDefaultsTest {
         D("vb_strip_paste", dev.vibeboard.strip.PasteStrip.PREF, dev.vibeboard.strip.PasteStrip.DEFAULT, true),
         D("vb_strip_paste_ended", dev.vibeboard.strip.PasteStrip.PREF_ENDED, dev.vibeboard.strip.PasteStrip.DEFAULT, true),
         D("vb_strip_paste_keep", dev.vibeboard.strip.PasteStrip.PREF_KEEP, dev.vibeboard.strip.PasteStrip.DEFAULT_KEEP, false),   // new key (0.3.2): off for everyone
-        D("vb_strip_paste_keep_hours", dev.vibeboard.strip.PasteStrip.PREF_KEEP_HOURS, dev.vibeboard.strip.PasteStrip.DEFAULT_KEEP_HOURS, 0),
+        D("vb_strip_paste_keep_minutes", dev.vibeboard.strip.PasteStrip.PREF_KEEP_MINUTES, dev.vibeboard.strip.PasteStrip.DEFAULT_KEEP_MINUTES, 15),
         D("vb_swipe_personal", dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_PERSONAL, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_PERSONAL, true),
         D("vb_swipe_preview_text", dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_PREVIEW_TEXT, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_PREVIEW_TEXT, false),
         D("vb_swipe_typing", dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_TYPING, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_TYPING, false),
