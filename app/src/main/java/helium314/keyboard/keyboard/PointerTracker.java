@@ -719,7 +719,25 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         return (mPopupKeysPanel != null);
     }
 
+    // vibeboard: "Light up keys while pressed": the key whose long-press menu opened stays lit while the finger is in the menu (the key the menu belongs to: the tap's key, or the
+    // other key a long press on moved keys chose, see SymbolPos); the lit shape switches to it at the long-press moment because the keyboard moves the press to it first
+    private Key mVbMenuKey = null;
+    private void vbMenuLitBegin(final Key key) {
+        if (!Settings.getValues().mVbTyping.getLightUpPressed()) return;
+        mVbMenuKey = key;
+        key.vbSetMenuLit(true);
+        sDrawingProxy.onKeyReleased(key, false); // only to redraw the key (it is not pressed in the keyboard's own sense)
+    }
+    private void vbMenuLitEnd() {
+        final Key k = mVbMenuKey;
+        if (k == null) return;
+        mVbMenuKey = null;
+        k.vbSetMenuLit(false);
+        sDrawingProxy.onKeyReleased(k, false);
+    }
+
     private void dismissPopupKeysPanel() {
+        vbMenuLitEnd(); // vibeboard
         if (isShowingPopupKeysPanel()) {
             mPopupKeysPanel.dismissPopupKeysPanel();
             mPopupKeysPanel = null;
@@ -1024,15 +1042,24 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         return sv.mSpaceSwipeHorizontal == KeyboardActionListener.SwipeAction.NONE ? SpaceSwipeMode.OFF : sv.mVbTyping.getSpaceSwipeMode();
     }
 
-    private void vbSwipe2D(final int x, final int y, final SpaceSwipeMode mode) {
+    /**
+     * The distance per step of the horizontal space bar swipe, px: the slider vb_space_swipe_step when the action is Move cursor; any other action
+     * (language switch, numpad, d-pad) keeps HeliBoard's own 10 dp, so the language switch swipe is not made more sensitive (it has its own distance setting).
+     */
+    private int vbHorizontalStep(final SettingsValues sv) {
+        if (sv.mSpaceSwipeHorizontal != KeyboardActionListener.SwipeAction.MOVE_CURSOR) return sPointerStep;
+        return VbSpaceSwipe.INSTANCE.stepPxFor(sv.mVbTyping.getSpaceSwipeStep(), Resources.getSystem().getDisplayMetrics().density);
+    }
+
+    private void vbSwipe2D(final int x, final int y, final SpaceSwipeMode mode, final int stepX) {
         final VbSpaceSwipe.Plan p = VbSpaceSwipe.INSTANCE.plan(mode, mVbArmedX, mVbArmedY, x - mStartX, y - mStartY,
-                mKeyboard.mMostCommonKeyWidth, sPointerStep, VB_DEAD_Y, VB_STEP_Y, SystemClock.elapsedRealtime() - mStartTime);
+                mKeyboard.mMostCommonKeyWidth, stepX, VB_DEAD_Y, VB_STEP_Y, SystemClock.elapsedRealtime() - mStartTime);
         if (!p.getArmedX() && !p.getArmedY()) return; // still a tap
         if (!mVbArmedX && !mVbArmedY) sTimerProxy.cancelKeyTimersOf(this); // the swipe starts: no long press, no key repeat
         mVbArmedX = p.getArmedX();
         mVbArmedY = p.getArmedY();
         mInHorizontalSwipe = true; // "a swipe is running": the release types no space (both flags are only read together)
-        if (p.getStepsX() != 0 && sListener.onHorizontalSpaceSwipe(p.getStepsX())) { mStartX += p.getStepsX() * sPointerStep; mVbCursorMoved = true; }
+        if (p.getStepsX() != 0 && sListener.onHorizontalSpaceSwipe(p.getStepsX())) { mStartX += p.getStepsX() * stepX; mVbCursorMoved = true; }
         if (p.getStepsY() != 0) {
             if (sListener.onVbCursorLines(p.getStepsY())) mVbCursorMoved = true;
             mStartY += p.getStepsY() * VB_STEP_Y; // used up whether or not the field could move (single line, first or last line)
@@ -1046,9 +1073,10 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         if (code == Constants.CODE_SPACE && VbSpaceSwipe.INSTANCE.twoDimensional(sv.mVbTyping.getSpaceSwipeVertical(),
                 vbMode, sv.mSpaceSwipeHorizontal == KeyboardActionListener.SwipeAction.MOVE_CURSOR,
                 sv.mSpaceSwipeVertical == KeyboardActionListener.SwipeAction.NONE || sv.mSpaceSwipeVertical == KeyboardActionListener.SwipeAction.MOVE_CURSOR)) {
-            vbSwipe2D(x, y, vbMode);
+            vbSwipe2D(x, y, vbMode, vbHorizontalStep(sv));
             return;
         }
+        final int stepX = code == Constants.CODE_SPACE ? vbHorizontalStep(sv) : sPointerStep; // vibeboard: the cursor swipe's own distance per step
         final int fastTypingTimeout = 2 * sv.mKeyLongpressTimeout / 3;
         // we don't want keyswipes to start immediately if the user is fast-typing,
         // see https://github.com/openboard-team/openboard/issues/411
@@ -1057,7 +1085,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         // vibeboard: with vb_space_swipe_immediate the horizontal space swipe has no timing at all: it waits for a distance (one key width) instead of
         // the fast-typing delay below, see VbSpaceSwipe
         final VbSpaceSwipe.Decision vbDecision = code != Constants.CODE_SPACE ? VbSpaceSwipe.Decision.STOCK : VbSpaceSwipe.INSTANCE.decide(
-                vbMode, mInHorizontalSwipe || mInVerticalSwipe, x - mStartX, y - mStartY, mKeyboard.mMostCommonKeyWidth, sPointerStep,
+                vbMode, mInHorizontalSwipe || mInVerticalSwipe, x - mStartX, y - mStartY, mKeyboard.mMostCommonKeyWidth, stepX,
                 SystemClock.elapsedRealtime() - mStartTime);
         if (vbDecision == VbSpaceSwipe.Decision.WAIT) return;
         if (vbDecision == VbSpaceSwipe.Decision.STOCK && code != KeyCode.DELETE && SystemClock.elapsedRealtime() < mStartTime + fastTypingTimeout && sTypingTimeRecorder.isInFastTyping(eventTime))
@@ -1084,7 +1112,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             }
 
             // Horizontal movement
-            int stepsX = dX / sPointerStep;
+            int stepsX = dX / stepX;
             if (stepsX != 0 && !mInVerticalSwipe) {
                 if (!mInHorizontalSwipe) {
                     sTimerProxy.cancelKeyTimersOf(this);
@@ -1092,7 +1120,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
                 } else if (oneShotSwipe(sv.mSpaceSwipeHorizontal)) return;
                 if (sListener.onHorizontalSpaceSwipe(stepsX)) {
                     mVbCursorMoved = true; // vibeboard
-                    mStartX += stepsX * sPointerStep;
+                    mStartX += stepsX * stepX;
                 }
             }
         } else if (code == KeyCode.DELETE) {
@@ -1217,6 +1245,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
                 // To prevent the duplicate input, we set mPopupKeysPanel null before calling onUpEvent, so isShowingPopupKeysPanel returns false
                 PopupKeysPanel panel = mPopupKeysPanel;
                 mPopupKeysPanel = null;
+                vbMenuLitEnd(); // vibeboard
                 int translatedX = panel.translateX(x);
                 int translatedY = panel.translateY(y);
                 panel.onUpEvent(translatedX, translatedY, mPointerId, eventTime);
@@ -1246,7 +1275,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
                 return;
             }
             // vibeboard: a touch that slid at least one step on the space bar and still types a space (how often Instant would have swallowed it)
-            if (currentKey != null && currentKey.getCode() == Constants.CODE_SPACE && VbSpaceSwipe.INSTANCE.slideEndedAsSpace(mVbTravel, sPointerStep, false)) VbTouch.counted(Counter.SPACE_SLIDE_TYPED_SPACE);
+            if (currentKey != null && currentKey.getCode() == Constants.CODE_SPACE && VbSpaceSwipe.INSTANCE.slideEndedAsSpace(mVbTravel, vbHorizontalStep(Settings.getValues()), false)) VbTouch.counted(Counter.SPACE_SLIDE_TYPED_SPACE);
         }
 
         if (sInGesture) {
@@ -1394,6 +1423,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         final int translatedY = popupKeysPanel.translateY(mLastY);
         popupKeysPanel.onDownEvent(translatedX, translatedY, mPointerId, SystemClock.uptimeMillis());
         mPopupKeysPanel = popupKeysPanel;
+        vbMenuLitBegin(key); // vibeboard
         mVbGuard.longPressFired(Settings.getValues().mKeyLongpressTimeout, vbAllowance); // vibeboard: the gesture stays a long press (sliding selects among the popup's entries), final after the allowance
         dev.vibeboard.layout.VbLayout.popupOpened(key); // vibeboard
         if (mKeySwipeAllowed) {

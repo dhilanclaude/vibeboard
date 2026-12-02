@@ -96,7 +96,11 @@ class VbDefaultsTest {
         D("vb_space_edge", dev.vibeboard.engine.HitEngine.SPACE_PREF, dev.vibeboard.engine.HitEngine.DEFAULT, true),
         D("vb_space_long_press", dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_LONG_PRESS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_LONG_PRESS, "nothing"),
         D("vb_space_swipe_vertical", dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_SWIPE_VERTICAL, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_SWIPE_VERTICAL, true),
-        D("vb_spellcheck_underline", dev.vibeboard.typing.VbTypingSettings.PREF_SPELLCHECK_UNDERLINE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPELLCHECK_UNDERLINE, false),
+        D("vb_space_swipe_step", dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_SWIPE_STEP, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_SWIPE_STEP, 45),   // new key (0.3.2): tenths of a dp per cursor step; 4.5 dp (the fixed 10 dp before, defaults generation 7, a correction)
+        D("vb_space_bar_background", dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_BAR_BACKGROUND, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_BAR_BACKGROUND, true),   // new key (0.3.2): the space bar is drawn as before
+        D("vb_light_up_pressed", dev.vibeboard.typing.VbTypingSettings.PREF_LIGHT_UP_PRESSED, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LIGHT_UP_PRESSED, false),   // new key (0.3.2): off for everyone
+        D("vb_light_up_shape", dev.vibeboard.typing.VbTypingSettings.PREF_LIGHT_UP_SHAPE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LIGHT_UP_SHAPE, "region"),   // new key (0.3.2): the lit key's shape (only with the switch on)
+        D("vb_spellcheck_underline",dev.vibeboard.typing.VbTypingSettings.PREF_SPELLCHECK_UNDERLINE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPELLCHECK_UNDERLINE, false),
         D("vb_spelling_channel", dev.vibeboard.shadow.LiveDecoder.PREF_SPELLING_CHANNEL, dev.vibeboard.shadow.LiveDecoder.DEFAULT_SPELLING_CHANNEL, false),   // the one default changed on purpose (2026-11-28: the user asked for it off)
         D("vb_strip_paste", dev.vibeboard.strip.PasteStrip.PREF, dev.vibeboard.strip.PasteStrip.DEFAULT, true),
         D("vb_strip_paste_ended", dev.vibeboard.strip.PasteStrip.PREF_ENDED, dev.vibeboard.strip.PasteStrip.DEFAULT, true),

@@ -78,7 +78,39 @@ object KeyViz {
     private const val MOTION_MS = 90L
 
     /** whether any picture is wanted: the debug overlay or the key shapes */
-    private fun active() = enabled || shapes
+    private fun active() = enabled || shapes || litRegions
+
+    /**
+     * "Light up keys while pressed" with the shape "Resized area" (dev.vibeboard.engine.KeyLook): the pictures are also made so that the pressed key can be lit as its region.
+     * Nothing of it is drawn but the lit key (the lines show only with "Show key shapes"); like the shapes it is off in a field where the machinery is off.
+     */
+    @Volatile @JvmField var litRegions = false
+    @JvmStatic fun setLitRegions(on: Boolean) {
+        if (on == litRegions) return
+        litRegions = on
+        picture = null; pending.set(null); last = null
+        if (on) changed()
+    }
+
+    /**
+     * The decision region of [key] as a path in the view's pixels, for the lit key (main thread): the one of the current picture, if it is made for this keyboard, size and field
+     * and has a region for the key (letters and, with the number row taking part, digits); null otherwise (the key targets are off, the picture is not ready, a function key):
+     * the caller then lights the printed rectangle.
+     */
+    @JvmStatic fun litPath(view: View, kb: Keyboard, key: Key): Path? {
+        try {
+            if (!litRegions) return null
+            if (SymbolPos.hold == SymbolKeys.PRINTED) return null   // a long press that goes by the printed keys: the printed rectangle decided it, so that is what is lit
+            val p = picture ?: return null
+            if (p.w != view.width || p.h != view.height) return null
+            if (p.keyboard !== kb && fingerprint(p.keyboard) != fingerprint(kb)) return null
+            if (!mayShow(p.gen, machineryOrUrl()) || !wantedOrUrl()) return null
+            val sh = (if (p.borders != null) borderShapes(view, kb) else p.regions) ?: return null
+            val code = VbTouch.mapKey(key.code)
+            for (j in sh.pathCode.indices) if (sh.pathCode[j] == code) return sh.paths[j]
+        } catch (_: Throwable) {}
+        return null
+    }
 
     /** the setting (read at the start of a field): with it on, the prior is also computed with the key targets off ([KeyPriors.preview]) */
     @JvmStatic fun setEnabled(on: Boolean) {
@@ -220,7 +252,9 @@ object KeyViz {
         @JvmField var gen = -1L
         /** "Key borders" with moving shapes ([KeyBorders]): the keys' backgrounds as their regions, drawn by the keyboard view itself under the labels; no lines then */
         @JvmField var borders: KeyBorders.Shapes? = null
-        fun withKeyboard(kb: Keyboard) = Picture(kb, w, h, bitmap, summary, effective, text, eff, alt, textBitmap, shapesOnly, eventAt).also { it.gen = gen; it.lines = lines; it.borders = borders }
+        /** the keys' regions as shapes, made only for the lit key ([litRegions]) when the keys' backgrounds are not drawn from them ([borders] is null) */
+        @JvmField var regions: KeyBorders.Shapes? = null
+        fun withKeyboard(kb: Keyboard) = Picture(kb, w, h, bitmap, summary, effective, text, eff, alt, textBitmap, shapesOnly, eventAt).also { it.gen = gen; it.lines = lines; it.borders = borders; it.regions = regions }
     }
 
     /**
@@ -382,7 +416,7 @@ object KeyViz {
     /** the keys of a keyboard as the regions see them, for the last keyboard (render thread) */
     internal class KeyIndex(val keyboard: Keyboard, val keys: Array<Key>, val index: IdentityHashMap<Key, Int>, val rule: BooleanArray, val space: Int)
     @Volatile private var keyIndexCache: KeyIndex? = null
-    private fun keyIndex(keyboard: Keyboard): KeyIndex {
+    internal fun keyIndex(keyboard: Keyboard): KeyIndex {
         keyIndexCache?.let { if (it.keyboard === keyboard) return it }
         val keys = keysOf(keyboard)
         val index = IdentityHashMap<Key, Int>(keys.size * 2)
@@ -627,6 +661,10 @@ object KeyViz {
             if (holdPics[h]?.key == key) { if (SymbolPos.hold == h) main.post { showHold(h, key, r) }; return }
             val pic = renderFast(r.keyboard, r.cx, r.cy, if (h == SymbolKeys.PRINTED) null else r.hit, null, false, false, r.w, r.h, r.shapesOnly, r.eventAt, h == SymbolKeys.PRINTED, r.look, r.padL, r.padT) ?: return
             pic.gen = r.gen
+            // the lit key of a long press is drawn in the shape of the rule that chose it (the context-free regions under "learned"; "printed" lights the printed rectangle, see litPath)
+            if (litRegions && pic.borders == null && h != SymbolKeys.PRINTED)
+                pic.regions = try { KeyBorders.build(r.keyboard, keyIndex(r.keyboard), r.hit, null, r.w, r.h, r.padL, r.padT, false,
+                    KeyBorders.plainLook(r.view.get()?.resources?.displayMetrics?.density ?: 2f)) } catch (_: Throwable) { null }
             if (r.gen != fieldGen) return
             holdPics[h] = HoldPic(key, pic)
             if (SymbolPos.hold == h) main.post { showHold(h, key, r) }
@@ -792,6 +830,9 @@ object KeyViz {
             if (fastPic == null && r.shapesOnly) { main.post { if (active() && picture != null) { picture = null; r.view.get()?.invalidate() } }; return }   // the shapes never fall back to the slow picture
             val pic = fastPic ?: render(r.keyboard, r.cx, r.cy, r.hit, snap, r.inEffect, r.expected, r.w, r.h, eventAt = r.eventAt)
             pic.gen = r.gen
+            if (litRegions && fastPic != null && pic.borders == null)   // the lit key's region (a read-only drawing aid: the decision function is only asked, as for the lines)
+                pic.regions = try { KeyBorders.build(r.keyboard, keyIndex(r.keyboard), r.hit, if (r.inEffect) snap else null, r.w, r.h, r.padL, r.padT, false,
+                    KeyBorders.plainLook(r.view.get()?.resources?.displayMetrics?.density ?: 2f)) } catch (_: Throwable) { null }
             if (r.gen != fieldGen) return                           // the field changed while this was computed: nothing of it is kept or shown
             TestHook.shapesOnRequest(r.keyboard, r.cx, r.cy, r.hit, if (r.inEffect) snap else null, r.w, r.h, r.expected)
             last = Made(r.keyboard, r.hit, snap, r.inEffect, r.expected, r.w, r.h, r.cx, r.cy, hitId, compareModel)
@@ -872,6 +913,7 @@ object KeyViz {
             if (p == null || p.w != view.width || p.h != view.height) return
             if (p.keyboard !== kb && fingerprint(p.keyboard) != fingerprint(kb)) return
             if (p.borders != null) return            // the keys' own backgrounds (KeyBorders), drawn by the keyboard view under the labels
+            if (!enabled && !shapes) return           // a picture made only for the lit key's region: no lines
             drawPicture(canvas, p, view)
         } catch (_: Throwable) {}
     }

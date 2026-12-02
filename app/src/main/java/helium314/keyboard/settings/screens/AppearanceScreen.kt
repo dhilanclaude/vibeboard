@@ -80,6 +80,10 @@ fun appearanceItems(context: Context): List<Any> {
         Settings.PREF_ACCENT_SHIFTED_ICON,
         Settings.PREF_CUSTOM_ICON_NAMES,
         Settings.PREF_THEME_KEY_BORDERS,
+        dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_BAR_BACKGROUND,
+        dev.vibeboard.typing.VbTypingSettings.PREF_LIGHT_UP_PRESSED,
+        rowIf(prefs.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_LIGHT_UP_PRESSED, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LIGHT_UP_PRESSED),
+            dev.vibeboard.typing.VbTypingSettings.PREF_LIGHT_UP_SHAPE, dev.vibeboard.typing.VbTypingSettings.PREF_LIGHT_UP_PRESSED),
         rowOnlyIf(dayNightAvailable, Settings.PREF_THEME_DAY_NIGHT),
         Settings.PREF_THEME_COLORS,
         rowIf(dayNightMode, Settings.PREF_THEME_COLORS_NIGHT, Settings.PREF_THEME_DAY_NIGHT, available = dayNightAvailable),
@@ -199,6 +203,19 @@ fun createAppearanceSettings(context: Context) = listOf(
     },
     Setting(context, Settings.PREF_THEME_KEY_BORDERS, R.string.key_borders, R.string.vb_key_borders_summary) {
         SwitchPreference(it, Defaults.PREF_THEME_KEY_BORDERS) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
+    },
+    Setting(context, dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_BAR_BACKGROUND, R.string.vb_space_bar_background, R.string.vb_space_bar_background_summary) {
+        SwitchPreference(it, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_BAR_BACKGROUND) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
+    },
+    Setting(context, dev.vibeboard.typing.VbTypingSettings.PREF_LIGHT_UP_PRESSED, R.string.vb_light_up_pressed, R.string.vb_light_up_pressed_summary) {
+        SwitchPreference(it, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LIGHT_UP_PRESSED) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
+    },
+    Setting(context, dev.vibeboard.typing.VbTypingSettings.PREF_LIGHT_UP_SHAPE, R.string.vb_light_up_shape, R.string.vb_light_up_shape_summary) {
+        val items = listOf(
+            stringResource(R.string.vb_light_up_shape_region) to dev.vibeboard.typing.VbTypingSettings.LIGHT_UP_REGION,
+            stringResource(R.string.vb_light_up_shape_printed) to dev.vibeboard.typing.VbTypingSettings.LIGHT_UP_PRINTED,
+        )
+        ListPreference(it, items, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LIGHT_UP_SHAPE) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
     },
     Setting(context, Settings.PREF_THEME_DAY_NIGHT, R.string.day_night_mode, R.string.day_night_mode_summary) {
         SwitchPreference(it, Defaults.PREF_THEME_DAY_NIGHT) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }

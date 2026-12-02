@@ -285,6 +285,10 @@ public class KeyboardView extends View {
         }
 
         mShowsHints = Settings.getValues().mShowsHints;
+        // vibeboard: "Show the space bar's background" and "Light up keys while pressed" (main keyboard only), read once per picture
+        mVbSpaceBarBackground = !(this instanceof MainKeyboardView) || Settings.getValues().mVbTyping.getSpaceBarBackground();
+        mVbLightUp = this instanceof MainKeyboardView && Settings.getValues().mVbTyping.getLightUpPressed();
+        mVbLightRegion = Settings.getValues().mVbTyping.getLightUpRegion();
         final float scale = Settings.getValues().mKeyboardHeightScale;
         mIconScaleFactor = scale < 0.8f ? scale + 0.2f : 1f;
         final Paint paint = mPaint;
@@ -340,7 +344,8 @@ public class KeyboardView extends View {
         final KeyDrawParams params = mKeyDrawParams.mayCloneAndUpdateParams((int) (key.getHeight() * mKeyScaleForText), attr);
         params.mAnimAlpha = Constants.Color.ALPHA_OPAQUE;
 
-        if (!key.isSpacer() && !(this instanceof MainKeyboardView && dev.vibeboard.engine.KeyBorders.owns(key))) { // vibeboard: a key whose background the shapes draw
+        final boolean vbSpaceBarBare = !mVbSpaceBarBackground && key.getBackgroundType() == Key.BACKGROUND_TYPE_SPACEBAR; // vibeboard: the space bar without its background
+        if (!key.isSpacer() && !vbSpaceBarBare && !(this instanceof MainKeyboardView && dev.vibeboard.engine.KeyBorders.owns(key))) { // vibeboard: a key whose background the shapes draw
             final Drawable background = key.selectBackgroundDrawable(
                     mKeyBackground, mFunctionalKeyBackground, mSpacebarBackground, mActionKeyBackground);
             // vibeboard: "Key targets over function keys": the part of a function key a letter's shape took is left out
@@ -355,9 +360,35 @@ public class KeyboardView extends View {
                 canvas.restore();
             }
         }
+        // vibeboard: "Light up keys while pressed": the key the keyboard decided for the touch (Key.vbHeld, set by PointerTracker for the key it types), over the key as printed
+        if (dev.vibeboard.engine.KeyLook.INSTANCE.lit(mVbLightUp, key.vbHeld(), key.isSpacer(), key.getBackgroundType() == Key.BACKGROUND_TYPE_SPACEBAR, mVbSpaceBarBackground)) vbDrawLit(key, canvas);
         onDrawKeyTopVisuals(key, canvas, paint, params);
 
         canvas.translate(-keyDrawX, -keyDrawY);
+    }
+
+    private boolean mVbSpaceBarBackground = true, mVbLightUp = false, mVbLightRegion = true;
+    private final Paint mVbLitPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final android.graphics.RectF mVbLitRect = new android.graphics.RectF();
+
+    /** the lit key: a rounded, translucent rectangle of the key's printed size (the canvas is at the key's printed top left corner), in the key text color */
+    private void vbDrawLit(@NonNull final Key key, @NonNull final Canvas canvas) {
+        mVbLitPaint.setStyle(Paint.Style.FILL);
+        mVbLitPaint.setColor(dev.vibeboard.engine.KeyLook.INSTANCE.litColor(mColors.get(ColorType.KEY_TEXT)));
+        // "Resized area": the key's current decision region (the same shape the key borders use for moving keys), where there is one; else the printed key
+        if (mVbLightRegion) {
+            final android.graphics.Path region = dev.vibeboard.engine.KeyViz.litPath(this, getKeyboard(), key);
+            if (region != null) {
+                canvas.save();
+                canvas.translate(-(key.getDrawX() + getPaddingLeft()), -(key.getY() + getPaddingTop())); // the path is in view pixels
+                canvas.drawPath(region, mVbLitPaint);
+                canvas.restore();
+                return;
+            }
+        }
+        mVbLitRect.set(0f, 0f, key.getDrawWidth(), key.getHeight());
+        final float radius = dev.vibeboard.engine.KeyLook.INSTANCE.litRadius(getResources().getDisplayMetrics().density, key.getDrawWidth(), key.getHeight());
+        canvas.drawRoundRect(mVbLitRect, radius, radius, mVbLitPaint);
     }
 
     // vibeboard: a plain action key is drawn like the other functional keys, not as a round button
