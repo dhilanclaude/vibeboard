@@ -111,6 +111,8 @@ object VbCollect {
             val ps = context.prefs()
             ps.registerOnSharedPreferenceChangeListener(incognitoListener)   // held by this object: the preferences keep only a weak reference
             readConfig(r, context.prefs())
+            dev.vibeboard.llm.LlmEngine.healthSink = { name -> HealthLog.note(r.app, name) }   // the model's load guard: numbers only (HealthLog)
+            try { r.executor.execute { try { HealthLog.fold(r.app, r.config.touch) { n, by -> r.collector.countHealth(n, by) } } catch (_: Throwable) {} } } catch (_: Throwable) {}
             r.main.postDelayed({ scheduleLoad(r); dev.vibeboard.shadow.DecoderShadow.start(r.app) }, 4000) // not on the way to the first frame
         } catch (_: Throwable) { rt = null }
     }
@@ -699,6 +701,9 @@ object VbCollect {
     @JvmStatic fun seeingTaps(): Boolean = rt?.collector?.seeingTaps == true
 
     @JvmStatic fun onTap(tap: Tap) = safe { if (dev.vibeboard.inspect.DecisionInspector.evalActive) return@safe; dev.vibeboard.shadow.DecoderShadow.keyPressed(); it.collector.onTap(tap) }   // vibeboard: keys typed into the inspector are no word's taps
+
+    /** a health counter now (HealthLog); false: the collector is not up, the caller keeps the number in its file */
+    @JvmStatic fun healthNote(name: String): Boolean { val r = rt ?: return false; r.collector.countHealth(name); return true }
 
     @JvmStatic @JvmOverloads fun countOnly(name: String, by: Long = 1) = safe { it.collector.countOnly(name, by) }
     /** a count of an action on a settings screen (no field open), numbers only, with collection switched on */

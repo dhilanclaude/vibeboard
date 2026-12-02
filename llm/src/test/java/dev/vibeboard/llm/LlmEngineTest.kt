@@ -372,4 +372,40 @@ class LlmEngineTest {
         e.boundaryTap = LlmEngine.BoundaryTap { _, _, _ -> throw IllegalStateException("x") }
         assertIs<LlmOutcome.Done<PredictResult>>(e.await<PredictResult> { cb -> e.predict("e f ", 4, { listOf("x") }, cb) })
     }
+
+    // ---- health counters: the load guard hands a name (a number to count) to LlmEngine.healthSink, whichever listener is set
+
+    private fun healthNames(block: () -> Unit): List<String> {
+        val got = java.util.concurrent.CopyOnWriteArrayList<String>()
+        LlmEngine.healthSink = { got += it }
+        try { block() } finally { LlmEngine.healthSink = null }
+        return got
+    }
+
+    @Test fun healthCounterLoadUnfinishedIsCountedOncePerStartThatFindsTheMarker() {
+        writeMarker("1\n\n")   // an hour old: no back-off
+        val got = healthNames { val e = engine(FakeBackend()); e.setModel(model.path); assertIs<LlmOutcome.Done<ScoreResult>>(e.scoreAndWait("hello", listOf("a"))); e.scoreAndWait("hello", listOf("a")) }
+        assertEquals(listOf("load_unfinished"), got)
+        assertEquals(emptyList(), healthNames { val e = engine(FakeBackend()); e.setModel(model.path); e.scoreAndWait("hello", listOf("a")) }, "no marker: nothing counted")
+    }
+
+    @Test fun healthCounterLoadBackoffIsCountedWhenTheStartHasToWait() {
+        writeMarker("1\n\n", ageMs = 1_000L)   // a minute of back-off, counted from the marker's time
+        val got = healthNames { val e = engine(FakeBackend()); e.setModel(model.path); e.scoreAndWait("hello", listOf("a")) }
+        assertEquals(listOf("load_unfinished", "load_backoff"), got)
+    }
+
+    @Test fun healthCounterLoadRefusedIsCountedWhenTheRetryDidNotReturnEither() {
+        writeMarker("3\n\nauto\n")
+        val got = healthNames { val e = engine(FakeBackend()); e.setModel(model.path); assertIs<LlmOutcome.Failed>(e.scoreAndWait("hello", listOf("a"))) }
+        assertEquals(listOf("load_unfinished", "load_refused"), got)
+    }
+
+    @Test fun healthCounterLoadNoMemoryIsCountedOncePerEpisode() {
+        val s = LlmEngine.Settings(memoryProbe = { ModelMemory.Probe(1L shl 20) })   // 1 MB free: the memory rule refuses the file
+        val b = FakeBackend()
+        val got = healthNames { val e = engine(b, s); e.setModel(model.path); e.scoreAndWait("hello", listOf("a")); e.scoreAndWait("hello", listOf("a")) }
+        assertEquals(listOf("load_no_memory"), got)
+        assertEquals(0, b.loadCount.get())
+    }
 }

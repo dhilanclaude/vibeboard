@@ -148,6 +148,15 @@ dual.words
 engine_differs.row#
 engine_space_gained
 engine_taps.row#
+health.anr
+health.cold_start
+health.crash_java
+health.crash_native
+health.load_backoff
+health.load_no_memory
+health.load_refused
+health.load_unfinished
+health.oom
 hyphen.corrected
 hyphen.kept
 hyphen.kept_known
