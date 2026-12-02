@@ -69,9 +69,6 @@ object KeyBorders {
         return try { sample(d, cols, dens).also { lookCache = it } } catch (_: Throwable) { null }
     }
 
-    /** a look for shapes that are not drawn as key backgrounds (the lit key's region, [KeyViz.litPath]): rounded like a key, no bevel, no colors of its own */
-    internal fun plainLook(density: Float) = Look(null, null, density, 6f * density, 0f, 0, 0, 0f, 0, 0)
-
     private const val S = 96
 
     private class Px(val argb: Int) { val a = Color.alpha(argb); val r = Color.red(argb); val g = Color.green(argb); val b = Color.blue(argb) }
