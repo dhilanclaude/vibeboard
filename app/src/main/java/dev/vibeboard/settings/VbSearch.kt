@@ -320,8 +320,9 @@ object VbSearch {
      * and the settings it hosts. The settings search derives the route of every one of them from this list. (The row list of the Swipe typing screen is [swipeTypingItems]: that
      * screen is built from a list.)
      */
-    fun rowsOf(screen: VbScreen, @Suppress("UNUSED_PARAMETER") context: Context): List<Any> =
-        entries.filter { it.screen == screen && it.key != screen.entryKey }.map { it.key } + hostedOn(screen)
+    fun rowsOf(screen: VbScreen, context: Context): List<Any> =
+        entries.filter { it.screen == screen && it.key != screen.entryKey }.map { it.key } + hostedOn(screen) +
+            (if (screen == VbScreen.POPUPS) popupHintRows(context) else emptyList()) // the hint switches that the Long-press menus screen hosts
 
     /** the entries as search results: a result shows where the setting is and opens that screen */
     fun createSettings(context: Context): List<Setting> = entries.map { entry ->

@@ -55,7 +55,13 @@ object PopupEdits {
         return if (h == HINT_NONE || h in menu) h else null
     }
 
-    /** layout name -> key label -> edit */
+    /** the name in the edits of the action key (Enter): a key with an icon and no label of its own; other keys are named by their label */
+    const val ENTER = "enter"
+
+    /** the name of the key with the spec code [code] when it is not named by its label ([ENTER] for the Enter key), else null */
+    @JvmStatic fun functionalId(code: Int): String? = if (code == helium314.keyboard.latin.common.Constants.CODE_ENTER) ENTER else null
+
+    /** layout name -> key label (or [ENTER]) -> edit */
     class Store(val layouts: Map<String, Map<String, Edit>>) {
         fun isEmpty() = layouts.isEmpty()
         fun edit(layout: String, key: String): Edit? = layouts[layout]?.get(key)

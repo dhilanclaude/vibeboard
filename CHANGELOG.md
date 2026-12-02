@@ -13,6 +13,11 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased (after 0.3.2-rc4)
 
+- **Long-press menus: special keys, hints on comma and period, hint settings on that screen, the Enter key.** "Add entry" has a button "Add special key..." that lists the
+  functional keys the popup syntax supports (settings, clipboard, emoji, voice, undo, redo, copy, paste, select all, cursor keys, one-handed mode, language switch, tab, ...),
+  each with its icon and name, and adds the one you tap exactly as the built-in menus have it. Fix: a hint chosen for the comma or the period key was not drawn (the layout
+  turns their hint off, and only the "..." of "Show functional hints" showed); a chosen hint now shows on them like on letters. "Show functional hints" and "Show hints on number
+  row" moved from Preferences to the Long-press menus screen. The Enter key can carry a menu too (the keys that switch the layout when pressed cannot).
 - **The lit key with "Resized area" has rounded corners, and sits where the key is.** The lit shape is the key's target area as the key shapes enclose it, its outward corners rounded to about the radius of a key (shortened
   where the area is thin, never outside the area). Before, the shape was shifted up: it was cut like a key background, which also takes the whole vertical gap between key rows off its bottom edge.
 

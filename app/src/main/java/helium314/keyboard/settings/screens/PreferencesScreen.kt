@@ -66,7 +66,7 @@ fun preferencesItems(context: Context): List<Any> {
         Settings.PREF_SHOW_HINTS,
         rowIf(hints, Settings.PREF_POPUP_KEYS_HINT_ORDER, Settings.PREF_SHOW_HINTS),
         Settings.PREF_POPUP_KEYS_ORDER,
-        Settings.PREF_SHOW_POPUP_HINTS,
+        // "Show functional hints" and "Show hints on number row" moved to the Long-press menus screen (their one home, keys unchanged: dev.vibeboard.settings.popupHintRows)
         Settings.PREF_SHOW_TLD_POPUP_KEYS,
         Settings.PREF_VB_URL_FIELD_KEYS, // vibeboard
         dev.vibeboard.settings.VbScreen.POPUPS.entryKey, // vibeboard: "Long-press menus", the screen where the menu of every key is edited
@@ -86,7 +86,6 @@ fun preferencesItems(context: Context): List<Any> {
         R.string.settings_category_additional_keys,
         Settings.PREF_SHOW_NUMBER_ROW,
         rowOnlyIf(SubtypeSettings.getEnabledSubtypes(true).any { it.locale().language in localesWithLocalizedNumberRow }, Settings.PREF_LOCALIZED_NUMBER_ROW),
-        rowIf(hints && numberRow, Settings.PREF_SHOW_NUMBER_ROW_HINTS, if (hints) Settings.PREF_SHOW_NUMBER_ROW else Settings.PREF_SHOW_HINTS),
         rowIf(!numberRow, Settings.PREF_SHOW_NUMBER_ROW_IN_SYMBOLS, Settings.PREF_SHOW_NUMBER_ROW, parentOff = true),
         Settings.PREF_SHOW_LANGUAGE_SWITCH_KEY,
         Settings.PREF_LANGUAGE_SWITCH_KEY,
