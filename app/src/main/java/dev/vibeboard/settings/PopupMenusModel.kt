@@ -27,16 +27,33 @@ object PopupMenusModel {
         val label: String, val x: Int, val y: Int, val w: Int, val h: Int, val defaults: List<String>, val current: List<String>,
         /** the hint label the key has now (null: none), and the one it has by default ("Select hint source"); both as the keyboard has them, before the global hint switches */
         val hint: String? = null, val defaultHint: String? = null,
+        /** the name of the icon the key shows as its hint, when the hint is an icon (a special key chosen as the hint) */
+        val hintIcon: String? = null,
+        /** what the tile of the picture reads: [label], or the sign of the Enter key */
+        val shown: String = label,
     )
 
     /** the keys of one layout, in rows from top to bottom; [languages] are the enabled languages that use it */
     class MenuLayout(val name: String, val languages: String, val rows: List<List<MenuKey>>, val width: Int)
 
     /** whether [key] is a key of the picture: a key that types its own text (a letter, a digit, comma, period), not a function key or a spacer */
-    fun listed(key: Key): Boolean {
-        val label = key.label ?: return false
-        return !key.isSpacer && key.iconName == null && label.isNotEmpty() && (key.code > helium314.keyboard.latin.common.Constants.CODE_SPACE || key.code == KeyCode.MULTIPLE_CODE_POINTS)
+    fun listed(key: Key): Boolean = keyId(key) != null
+
+    /**
+     * The name of [key] in the edits: its label for a key that types its own text (a letter, a digit, comma, period); [PopupEdits.ENTER] for the Enter key (the one function key
+     * of the bottom row that HeliBoard lets carry a menu: shift keeps its caps lock entry in a menu of its own, backspace would lose its repeat, and the keys that switch
+     * the layout (emoji, 123, numpad, language) act when they are pressed, before a long press could open anything); null for every other key
+     */
+    fun keyId(key: Key): String? {
+        if (key.isSpacer) return null
+        PopupEdits.functionalId(key.code)?.let { return it }
+        val label = key.label ?: return null
+        return label.takeIf { key.iconName == null && it.isNotEmpty() && (key.code > helium314.keyboard.latin.common.Constants.CODE_SPACE || key.code == KeyCode.MULTIPLE_CODE_POINTS) }
     }
+
+    private fun hintIconOf(key: Key): String? = try {
+        Key::class.java.getDeclaredField("mHintIconName").apply { isAccessible = true }.get(key) as String?
+    } catch (_: Throwable) { null }
 
     /** null: the keyboard cannot be made here (the settings were never loaded: the keyboard has not been shown yet) */
     fun layouts(ctx: Context): List<MenuLayout>? {
@@ -62,8 +79,9 @@ object PopupMenusModel {
         val keys = ArrayList<MenuKey>()
         for ((i, p) in plain.withIndex()) {
             val l = live.getOrNull(i) ?: continue
-            if (!listed(p) || l.label != p.label || !seen.add(p.label!!)) continue
-            keys.add(MenuKey(p.label!!, p.x, p.y, p.width, p.height, p.popupKeys.specs(), l.popupKeys.specs(), l.hintLabel, p.hintLabel))
+            val id = keyId(p) ?: continue
+            if (keyId(l) != id || !seen.add(id)) continue
+            keys.add(MenuKey(id, p.x, p.y, p.width, p.height, p.popupKeys.specs(), l.popupKeys.specs(), l.hintLabel, p.hintLabel, hintIconOf(l), if (id == PopupEdits.ENTER) "⏎" else id))
         }
         return keys.groupBy { it.y }.toSortedMap().values.map { row -> row.sortedBy { it.x } }
     }

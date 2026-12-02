@@ -41,11 +41,56 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import dev.vibeboard.layout.PopupEdits
+import dev.vibeboard.layout.SpecialKeys
+import helium314.keyboard.keyboard.internal.KeySpecParser
+import helium314.keyboard.keyboard.internal.KeyboardIconsSet
 import helium314.keyboard.latin.R
+import helium314.keyboard.latin.settings.Defaults
+import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.latin.utils.prefs
+import helium314.keyboard.settings.ConditionalRow
+import helium314.keyboard.settings.RowIf
 import helium314.keyboard.settings.SearchSettingsScreen
+import helium314.keyboard.settings.SettingsActivity
 import helium314.keyboard.settings.dialogs.ConfirmationDialog
 import helium314.keyboard.settings.dialogs.TextInputDialog
+import helium314.keyboard.settings.dialogs.ThreeButtonAlertDialog
+import helium314.keyboard.settings.painterResourceCompat
+import helium314.keyboard.settings.rowIf
+
+/**
+ * The settings about hints that this screen hosts (they were on Preferences: one home, keys unchanged): "Show functional hints" (the "..." and the hint labels on functional keys
+ * that open a menu) and "Show hints on number row"; the row that needs "Show key hints" and the number row is grayed with the reason while they are off.
+ * The settings search derives the route of both from this list ([VbSearch.rowsOf]).
+ */
+fun popupHintRows(context: android.content.Context): List<Any> {
+    val prefs = context.prefs()
+    val hints = prefs.getBoolean(Settings.PREF_SHOW_HINTS, Defaults.PREF_SHOW_HINTS)
+    val numberRow = prefs.getBoolean(Settings.PREF_SHOW_NUMBER_ROW, Defaults.PREF_SHOW_NUMBER_ROW)
+    return listOf(
+        Settings.PREF_SHOW_POPUP_HINTS,
+        rowIf(hints && numberRow, Settings.PREF_SHOW_NUMBER_ROW_HINTS, if (hints) Settings.PREF_SHOW_NUMBER_ROW else Settings.PREF_SHOW_HINTS),
+    )
+}
+
+/** what the person reads for a menu entry: the text of a text entry; the name of a special key (or of its icon) for an icon entry */
+private fun entryName(ctx: android.content.Context, spec: String): String {
+    val icon = KeySpecParser.getIconName(spec) ?: return PopupEdits.shown(spec)
+    return SpecialKeys.all().firstOrNull { it.spec == spec }?.name(ctx) ?: icon.removeSuffix("_key").replace('_', ' ')
+}
+
+@Composable
+private fun TinyIcon(name: String?, size: Dp, tint: Color) {
+    val id = KeyboardIconsSet.instance.iconIds[name?.lowercase()]
+    if (id != null) Icon(painterResourceCompat(id), null, Modifier.size(size), tint = tint) else Spacer(Modifier.size(size))
+}
 
 /**
  * "Long-press menus" (Preferences): pick any key of a letter layout, see its long-press menu, add entries (any text, also several characters), remove them, move them,
@@ -59,6 +104,7 @@ fun PopupMenusScreen(onClickBack: () -> Unit) {
     var layoutIndex by remember { mutableIntStateOf(0) }
     var selected by remember { mutableStateOf<String?>(null) }
     var adding by remember { mutableStateOf(false) }
+    var pickSpecial by remember { mutableStateOf(false) }
     var resetAll by remember { mutableStateOf(false) }
     val layouts = remember(version) { PopupMenusModel.layouts(ctx) }
     val store = remember(version) { PopupMenusModel.readStore(ctx) }
@@ -86,6 +132,7 @@ fun PopupMenusScreen(onClickBack: () -> Unit) {
                 Text(stringResource(R.string.vb_popups_layout_note), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
                 KeyPicture(layout, store, selected) { selected = it }
                 val key = layout.rows.flatten().firstOrNull { it.label == selected }
+                val tint = MaterialTheme.colorScheme.onSurface
                 if (key == null) {
                     Text(stringResource(R.string.vb_popups_pick_key), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
                 } else {
@@ -95,14 +142,18 @@ fun PopupMenusScreen(onClickBack: () -> Unit) {
                         PopupMenusModel.save(ctx, PopupMenusModel.withMenu(store, layout.name, key, wanted))
                         version++
                     }
-                    Text(stringResource(R.string.vb_popups_key_menu, key.label), Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.vb_popups_key_menu, key.shown), Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), style = MaterialTheme.typography.titleMedium)
                     Text(stringResource(if (edited) R.string.vb_popups_edited_menu else R.string.vb_popups_default_menu), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
                     if (menu.isEmpty()) Text(stringResource(R.string.vb_popups_empty), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
                     for ((i, spec) in menu.withIndex()) {
                         val shown = PopupEdits.shown(spec)
+                        val icon = KeySpecParser.getIconName(spec)
                         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text("${i + 1}", Modifier.widthIn(min = 28.dp), style = MaterialTheme.typography.bodyMedium)
-                            Text(shown, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                                if (icon != null) { TinyIcon(icon, 24.dp, tint); Spacer(Modifier.size(8.dp)) }
+                                Text(entryName(ctx, spec), style = MaterialTheme.typography.titleMedium)
+                            }
                             TextButton(enabled = i > 0, onClick = { change(menu.toMutableList().also { it.add(i - 1, it.removeAt(i)) }) },
                                 modifier = Modifier.semantics { contentDescription = ctx.getString(R.string.vb_popups_up, shown) }) { Text("↑") }
                             TextButton(enabled = i < menu.size - 1, onClick = { change(menu.toMutableList().also { it.add(i + 1, it.removeAt(i)) }) },
@@ -118,7 +169,7 @@ fun PopupMenusScreen(onClickBack: () -> Unit) {
                     FlowRow(Modifier.padding(horizontal = 8.dp)) {
                         val defaultShown = key.defaultHint ?: stringResource(R.string.vb_popups_hint_nothing)
                         val choices = listOf<Pair<String?, String>>(null to stringResource(R.string.vb_popups_hint_default, defaultShown), PopupEdits.HINT_NONE to stringResource(R.string.vb_popups_hint_none)) +
-                            menu.map { it to PopupEdits.shown(it) }
+                            menu.map { it to entryName(ctx, it) }
                         for ((value, text) in choices) {
                             val desc = stringResource(R.string.vb_popups_hint_button, text)
                             TextButton(onClick = { setHint(value) }, modifier = Modifier.semantics { contentDescription = desc }) {
@@ -137,11 +188,14 @@ fun PopupMenusScreen(onClickBack: () -> Unit) {
                     if (adding) TextInputDialog(
                         onDismissRequest = { adding = false },
                         onConfirmed = { text -> change(menu + PopupEdits.literal(text)) },
-                        title = { Text(stringResource(R.string.vb_popups_add_title, key.label)) },
+                        title = { Text(stringResource(R.string.vb_popups_add_title, key.shown)) },
                         description = { Text(stringResource(R.string.vb_popups_add_desc)) },
                         textInputLabel = { Text(stringResource(R.string.vb_popups_add_hint)) },
+                        neutralButtonText = stringResource(R.string.vb_popups_add_special),
+                        onNeutral = { pickSpecial = true },
                         checkTextValid = { PopupEdits.valid(it) && PopupEdits.literal(it) !in menu },
                     )
+                    if (pickSpecial) SpecialKeyDialog(menu, tint, onDismiss = { pickSpecial = false }) { spec -> change(menu + spec) }
                 }
                 TextButton(enabled = store.layouts.containsKey(layout.name), onClick = { resetAll = true }, modifier = Modifier.padding(horizontal = 8.dp)) {
                     Text(stringResource(R.string.vb_popups_reset_all))
@@ -153,9 +207,53 @@ fun PopupMenusScreen(onClickBack: () -> Unit) {
                     content = { Text(stringResource(R.string.vb_popups_reset_all_confirm, layout.name)) },
                 )
                 Text(stringResource(R.string.vb_popups_own_note), Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
+                // the settings about hints (moved here from Preferences)
+                Text(stringResource(R.string.vb_popups_hints_title), Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), style = MaterialTheme.typography.titleSmall)
+                for (row in popupHintRows(ctx)) when (row) {
+                    is String -> SettingsActivity.settingsContainer[row]?.Preference()
+                    is RowIf -> ConditionalRow(row)
+                }
             }
         }
     }
+}
+
+/**
+ * "Add special key...": the functional keys that HeliBoard's popup syntax supports ([SpecialKeys]), each with its icon and name; a tap adds it to the menu in the exact form
+ * HeliBoard uses for the same key in a layout, so it behaves like the built-in "settings", "clipboard" or "emoji" entries of the comma key. A key already in the menu is grayed.
+ */
+@Composable
+private fun SpecialKeyDialog(menu: List<String>, tint: Color, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val specials = remember { SpecialKeys.all() }
+    ThreeButtonAlertDialog(
+        onDismissRequest = onDismiss,
+        cancelButtonText = stringResource(R.string.dialog_close),
+        confirmButtonText = null,
+        onConfirmed = { },
+        title = { Text(stringResource(R.string.vb_popups_special_title)) },
+        content = {
+            Column {
+                Text(stringResource(R.string.vb_popups_special_note), style = MaterialTheme.typography.bodySmall)
+                LazyColumn {
+                    items(specials) { s ->
+                        val have = s.spec in menu
+                        val name = s.name(ctx)
+                        val desc = stringResource(R.string.vb_popups_special_button, name)
+                        Row(
+                            Modifier.fillMaxWidth().clickable(enabled = !have) { onDismiss(); onPick(s.spec) }.padding(vertical = 4.dp).semantics { contentDescription = desc },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (s.icon != null) TinyIcon(s.icon, 28.dp, if (have) tint.copy(alpha = 0.38f) else tint)
+                            else Text(s.label ?: "", Modifier.widthIn(min = 28.dp), color = if (have) tint.copy(alpha = 0.38f) else tint, fontSize = 12.sp)
+                            Spacer(Modifier.size(12.dp))
+                            Text(if (have) stringResource(R.string.vb_popups_special_have, name) else name, color = if (have) tint.copy(alpha = 0.38f) else tint)
+                        }
+                    }
+                }
+            }
+        },
+    )
 }
 
 /** the layout as rows of keys, each as wide as on the keyboard; a tap picks the key; a key whose menu was changed has the accent color */
@@ -177,7 +275,7 @@ private fun KeyPicture(layout: PopupMenusModel.MenuLayout, store: PopupEdits.Sto
                         else -> MaterialTheme.colorScheme.surfaceVariant
                     }
                     val fg = if (k.label == selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                    val shownHint = k.hint?.takeIf { hintsOn }
+                    val shownHint = (k.hint ?: k.hintIcon?.removeSuffix("_key")?.replace('_', ' '))?.takeIf { hintsOn }
                     val desc = if (shownHint == null) stringResource(R.string.vb_popups_key_button, k.label) else stringResource(R.string.vb_popups_key_button_hint, k.label, shownHint)
                     Box(
                         Modifier.weight(k.w.toFloat()).padding(1.5.dp).height(48.dp)
@@ -187,10 +285,10 @@ private fun KeyPicture(layout: PopupMenusModel.MenuLayout, store: PopupEdits.Sto
                             .semantics { contentDescription = desc },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(k.label, color = fg, fontSize = 16.sp, textAlign = TextAlign.Center)
+                        Text(k.shown, color = fg, fontSize = 16.sp, textAlign = TextAlign.Center)
                         // the hint the key shows (the chosen one, or the default), as the keyboard draws it; nothing while hints are off
-                        val hint = shownHint
-                        if (hint != null) Text(hint, color = fg, fontSize = 10.sp, modifier = Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 4.dp), maxLines = 1)
+                        if (shownHint != null && k.hint != null) Text(k.hint, color = fg, fontSize = 10.sp, modifier = Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 4.dp), maxLines = 1)
+                        else if (shownHint != null) Box(Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 3.dp)) { TinyIcon(k.hintIcon, 12.dp, fg) }
                     }
                     cursor = (k.x + k.w).toFloat()
                 }

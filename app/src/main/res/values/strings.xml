@@ -1782,6 +1782,23 @@ New dictionary:
     <string name="vb_popups_hint_button">Hint: %1$s</string>
     <string name="vb_popups_hint_note">Only an entry of this menu can be the hint. To show another character, add it to the menu first.</string>
     <string name="vb_popups_hint_off">Key hints are turned off (Preferences > Show key hints): no hint is drawn, whatever you choose here.</string>
+    <string name="vb_popups_add_special">Add special key…</string>
+    <string name="vb_popups_special_title">Add a special key</string>
+    <string name="vb_popups_special_note">A special key does what the key does when it is pressed, like the built-in settings, clipboard and emoji entries of the comma key.</string>
+    <string name="vb_popups_special_button">Add %1$s</string>
+    <string name="vb_popups_special_have">%1$s (already in the menu)</string>
+    <string name="vb_popups_hints_title">Hints on the keys</string>
+    <string name="vb_special_language_switch">Language switch</string>
+    <string name="vb_special_emoji_search">Emoji search</string>
+    <string name="vb_special_delete">Backspace</string>
+    <string name="vb_special_tab">Tab</string>
+    <string name="vb_special_escape">Escape</string>
+    <string name="vb_special_ctrl">Ctrl</string>
+    <string name="vb_special_alt">Alt</string>
+    <string name="vb_special_fn">Fn</string>
+    <string name="vb_special_meta">Meta</string>
+    <string name="vb_special_timestamp">Time stamp</string>
+    <string name="vb_special_zwnj">Zero-width non-joiner</string>
     <!-- Your typing: the read-only screen of numbers the keyboard already keeps (Your data and privacy) -->
     <string name="vb_stats_title">Your typing</string>
     <string name="vb_stats_row">Your typing</string>

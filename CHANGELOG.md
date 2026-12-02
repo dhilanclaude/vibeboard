@@ -13,6 +13,12 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased (after 0.3.2-rc4)
 
+- **Long-press menus: special keys, hints on comma and period, hint settings on that screen, the Enter key.** "Add entry" has a button "Add special key..." that lists the
+  functional keys the popup syntax supports (settings, clipboard, emoji, voice, undo, redo, copy, paste, select all, cursor keys, one-handed mode, language switch, tab, ...),
+  each with its icon and name, and adds the one you tap exactly as the built-in menus have it. Fix: a hint chosen for the comma or the period key was not drawn (the layout
+  turns their hint off, and only the "..." of "Show functional hints" showed); a chosen hint now shows on them like on letters. "Show functional hints" and "Show hints on number
+  row" moved from Preferences to the Long-press menus screen. The Enter key can carry a menu too (the keys that switch the layout when pressed cannot).
+
 - **Comma and period odds from the language model, a better rule** (Settings > Typing accuracy, still off by default). The space bar's lead over a comma or a period is now how much likelier the keyboard finds each key than it usually is, not the bar's raw share, so the comma and the period win the taps that land on the bar's side of them more often (about 6 in 1,000 comma and period taps fewer wrong on the benchmark; letters and the space bar are not affected). Nothing changes while the switch is off.
 - Smaller battery use while chatting: the keyboard now writes what it has learned in fewer rounds. A round takes every store that has unsaved changes instead of each store keeping its own clock, and after the keyboard hides, only changes that are at least a minute old (or ten or more waiting) are written early; a short message is saved with the next ones. Nothing waits longer than before: whatever you type is on disk within about two minutes, and it is still written at once when Android is about to stop the keyboard.
 - **Space bar swipe vibration (a slider, softer by default)** (Settings > Advanced, under "Space bar swipe distance"). How strong the tick is while you slide along the space bar to move the cursor, as a share

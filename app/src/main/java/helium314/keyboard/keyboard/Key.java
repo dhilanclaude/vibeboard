@@ -1132,8 +1132,11 @@ public class Key implements Comparable<Key> {
             // (automatic order), the own-letter switch below does not touch an edited menu (the person decides what it holds), and an entry of more than one character makes it a menu of labels
             String[] vbEdited = null;
             dev.vibeboard.layout.PopupEdits.Edit vbEdit = null;
-            if (params.mId.getElement().isAlphabet() && label != null && mIconName == null) {
-                vbEdit = dev.vibeboard.layout.PopupEdits.editOf(params.mId.getSubtype().getMainLayoutName(), label);
+            // the key's name in the edits: its label (a letter, a digit, comma, period), or "enter" for the action key (a key with an icon that has no label of its own)
+            final String vbKeyId = dev.vibeboard.layout.PopupEdits.functionalId(code) != null ? dev.vibeboard.layout.PopupEdits.functionalId(code)
+                    : (label != null && mIconName == null) ? label : null;
+            if (params.mId.getElement().isAlphabet() && vbKeyId != null) {
+                vbEdit = dev.vibeboard.layout.PopupEdits.editOf(params.mId.getSubtype().getMainLayoutName(), vbKeyId);
                 if (vbEdit != null) vbEdited = dev.vibeboard.layout.PopupEdits.editedMenu(vbEdit, finalPopupKeys);
             }
             final boolean vbIsEdited = vbEdited != null;
@@ -1177,14 +1180,15 @@ public class Key implements Comparable<Key> {
             }
 
             // hint label
-            if ((mLabelFlags & LABEL_FLAGS_DISABLE_HINT_LABEL) != 0) {
+            // vibeboard: "Hint shown on the key": None, or one entry of the menu, replaces the hint of the sources (the global hint switches still decide whether any hint is drawn).
+            // A chosen entry is shown also on a key whose layout turns the hint off (comma and period: labelFlags of functional_keys.json); with Default such a key shows none, as before
+            final String vbHintChoice = vbIsEdited ? dev.vibeboard.layout.PopupEdits.hintChoice(vbEdit, vbEdited) : null;
+            if ((mLabelFlags & LABEL_FLAGS_DISABLE_HINT_LABEL) != 0 && (vbHintChoice == null || vbHintChoice.isEmpty())) {
                 mHintLabel = null;
                 mHintIconName = null;
             } else {
                 // maybe also always null for comma and period keys
                 // vibeboard: an edited menu keeps the hint that is still in it; the entries the person added count as the layout's own (the "layout" hint source)
-                // and "Hint shown on the key": None, or one entry of the menu, replaces the hint of the sources (the global hint switches still decide whether any hint is drawn)
-                final String vbHintChoice = vbIsEdited ? dev.vibeboard.layout.PopupEdits.hintChoice(vbEdit, vbEdited) : null;
                 final String hintLabel = vbHintChoice != null
                         ? (vbHintChoice.isEmpty() ? null : KeySpecParser.getLabel(vbHintChoice))
                         : vbIsEdited
