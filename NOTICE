@@ -76,8 +76,8 @@ app/src/main/assets/ngram-en.NOTICE.txt. The MIT license text that applies to th
    Gradle files. The license text of Apache-2.0 is LICENSE-Apache-2.0.
    Unicode emoji data used by tools/make-emoji-keys is under the Unicode license.
 
-9. Words that have an emoji (app/src/main/assets/emoji-words-en.txt, built by tools/emoji-words)
-   Which emoji a word or phrase gets, derived from:
+9. Words that have an emoji and the built-in English emoji dictionary (app/src/main/assets/emoji-words-en.txt and emoji-search-en.txt, built by tools/emoji-words)
+   Which emoji a word or phrase gets, the search terms of the emoji and their names, derived from:
    - the English annotations of the Unicode CLDR (https://github.com/unicode-org/cldr, release-49, common/annotations/en.xml and
      common/annotationsDerived/en.xml), Unicode License v3 (below), Copyright (c) 2001-2026 Unicode, Inc.
    - gemoji (https://github.com/github/gemoji, db/emoji.json), MIT License, Copyright (c) 2019 GitHub, Inc.
