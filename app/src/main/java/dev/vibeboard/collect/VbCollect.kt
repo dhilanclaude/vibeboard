@@ -202,6 +202,7 @@ object VbCollect {
         dev.vibeboard.engine.KeyPriors.numberRowByTouch = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_NUMBER_ROW_TOUCH, dev.vibeboard.engine.KeyPriors.DEFAULT_NUMBER_ROW_TOUCH)   // comparison aids (Developer; on by default)
         dev.vibeboard.engine.KeyPriors.punctByTouch = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_PUNCT_TOUCH, dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_TOUCH)   // comparison aid
         dev.vibeboard.engine.KeyPriors.punctContextLead = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_PUNCT_CONTEXT_LEAD, dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_CONTEXT_LEAD)   // "Comma and period can grow when likely" (on by default; a correction in generation 6)
+        dev.vibeboard.engine.KeyPriors.markLearn = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_MARK_LEARN, dev.vibeboard.engine.KeyPriors.DEFAULT_MARK_LEARN)   // "Comma and period learn your aim" (on by default; no defaults generation: new with rule version 38)
         dev.vibeboard.engine.KeyPriors.punctModel = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_PUNCT_MODEL, dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_MODEL)   // "Comma and period odds from the language model" (off by default)
         dev.vibeboard.engine.KeyPriors.freeRestLimits = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_FREE_REST_LIMITS, dev.vibeboard.engine.KeyPriors.DEFAULT_FREE_REST_LIMITS)
         dev.vibeboard.typing.AcroWord.trust = p.getBoolean(dev.vibeboard.typing.AcroWord.PREF, dev.vibeboard.typing.AcroWord.DEFAULT)   // "Trust taps more in acronyms"
@@ -231,11 +232,12 @@ object VbCollect {
         dev.vibeboard.shadow.LiveDecoder.eagerSplit = p.getBoolean(dev.vibeboard.shadow.LiveDecoder.PREF_EAGER_SPLIT, dev.vibeboard.shadow.LiveDecoder.DEFAULT_EAGER_SPLIT)
         dev.vibeboard.inspect.DecisionInspector.apply(p.getBoolean(dev.vibeboard.inspect.DecisionInspector.PREF, dev.vibeboard.inspect.DecisionInspector.DEFAULT))
         dev.vibeboard.typing.VbComplete.on = p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_COMPLETIONS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_COMPLETIONS)
+        dev.vibeboard.typing.VbComplete.middleOn = p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_COMPLETE_SPACE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_COMPLETE_SPACE)
         dev.vibeboard.shadow.SpaceRepair.decoderOn = p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_DECODER_CORRECTS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_DECODER_CORRECTS)
         dev.vibeboard.shadow.DecoderShadow.applyPref(!quiet && p.getBoolean(dev.vibeboard.shadow.DecoderShadow.PREF, dev.vibeboard.shadow.DecoderShadow.DEFAULT),
             p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_DECODER_CORRECTS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_DECODER_CORRECTS),
             p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_TYPING, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_TYPING),
-            ((dev.vibeboard.shadow.SpaceRepair.enabled || dev.vibeboard.shadow.StrayJoin.enabled) && !dev.vibeboard.shadow.SpaceRepair.decoderOn) || dev.vibeboard.typing.VbComplete.on)
+            ((dev.vibeboard.shadow.SpaceRepair.enabled || dev.vibeboard.shadow.StrayJoin.enabled) && !dev.vibeboard.shadow.SpaceRepair.decoderOn) || dev.vibeboard.typing.VbComplete.on || dev.vibeboard.typing.VbComplete.middleOn)
     }
 
     /** adds what the battery account measured since the last flush to the stored counters (executor thread), under the quiet state it was measured in */

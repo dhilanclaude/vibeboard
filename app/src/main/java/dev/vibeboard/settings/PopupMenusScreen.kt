@@ -142,6 +142,7 @@ fun PopupMenusScreen(onClickBack: () -> Unit) {
                 Text(stringResource(R.string.vb_popups_intro), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
                 if (layouts.isNullOrEmpty()) {
                     Text(stringResource(R.string.vb_popups_no_keyboard), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+                    PopupHintSection(ctx)   // the hint settings live on this screen and do not need a keyboard: they stay when its layouts cannot be read yet
                     return@Column
                 }
                 val layout = layouts[layoutIndex.coerceIn(0, layouts.size - 1)]
@@ -329,14 +330,19 @@ fun PopupMenusScreen(onClickBack: () -> Unit) {
                     content = { Text(stringResource(R.string.vb_popups_reset_all_confirm, layout.name)) },
                 )
                 Text(stringResource(R.string.vb_popups_own_note), Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
-                // the settings about hints (moved here from Preferences)
-                Text(stringResource(R.string.vb_popups_hints_title), Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), style = MaterialTheme.typography.titleSmall)
-                for (row in popupHintRows(ctx)) when (row) {
-                    is String -> SettingsActivity.settingsContainer[row]?.Preference()
-                    is RowIf -> ConditionalRow(row)
-                }
+                PopupHintSection(ctx)
             }
         }
+    }
+}
+
+/** the settings about hints (moved here from Preferences): "Show functional hints" and "Show hints on number row" */
+@Composable
+private fun PopupHintSection(ctx: android.content.Context) {
+    Text(stringResource(R.string.vb_popups_hints_title), Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), style = MaterialTheme.typography.titleSmall)
+    for (row in popupHintRows(ctx)) when (row) {
+        is String -> SettingsActivity.settingsContainer[row]?.Preference()
+        is RowIf -> ConditionalRow(row)
     }
 }
 
