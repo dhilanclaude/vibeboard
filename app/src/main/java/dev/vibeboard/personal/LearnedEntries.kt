@@ -81,4 +81,18 @@ object LearnedEntries {
 
     /** the entries of [kind] that match [query], in list order */
     fun filter(items: List<LearnedItem>, kind: LearnedKind, query: String): List<LearnedItem> = items.filter { it.kind == kind && matches(it, query) }
+
+    /** the preference of the "Hide dictionary words" checkbox (a plain UI choice, off by default) */
+    const val HIDE_KNOWN_PREF = "vb_learned_hide_dictionary"
+
+    /** the kinds whose entries are plain words, which the checkbox can judge against the dictionary */
+    fun isWordKind(k: LearnedKind): Boolean = k == LearnedKind.WORDS || k == LearnedKind.HISTORY
+
+    /**
+     * [items] without the words that the main dictionary knows, so that what is left is what the keyboard learned on its own (typos, odd spellings, names, slang). Only
+     * word entries are judged; every other kind stays. [inDictionary] gets the folded word (lower case, curly apostrophe made straight), as the decoder looks it up. A pure
+     * function with no disk access: run it on a background thread for a long list.
+     */
+    fun withoutDictionaryWords(items: List<LearnedItem>, inDictionary: (String) -> Boolean): List<LearnedItem> =
+        items.filter { !isWordKind(it.kind) || !inDictionary(dev.vibeboard.engine.personal.PersonalFilter.fold(it.text)) }
 }

@@ -9,5 +9,5 @@ for members). It is derived from three public sources, all licensed Creative Com
 
 Only the words that are a joined pair of two common words (two letters or more each: "upvote", "dataframe", "bitcoin", "doordash") are kept, because those are the only strings the
 run-together rule of the word decoder can ask about; the set is the one thing the rule needs: "is this joined string a word somewhere?". The asset is built by engine-eval/tools/bigvocab-list.py
-and EvalMain bloom (see docs/engine-decoder.md, section 153). It is used only by the word decoder (vb_decoder_corrects) with "Split run-together words" (vb_eager_split), for English.
+and EvalMain bloom (see docs/engine-decoder.md, section 155). It is used only by the word decoder (vb_decoder_corrects) with "Split run-together words" (vb_eager_split), for English.
 The word set is a list of facts about the vocabulary of English; the sources are named here as the licenses ask.

@@ -1200,7 +1200,7 @@ New dictionary:
     <string name="vb_move_in_url_title">Move keys in address fields</string>
     <string name="vb_move_in_url_summary">Off (as before): in a field for a web address the keys follow where you tap and stay still. On: they move there as in ordinary fields (Protected, Balanced or Free as chosen under Key targets), from the first letter, also when the field holds a search with a space. The word typed so far is read for it in memory only; nothing typed there is learned, counted or stored, and the language model\'s letter table is not used there. E-mail and password fields are not included.</string>
     <string name="vb_llm_wait">Wait for the model</string>
-    <string name="vb_llm_wait_summary">How long Space waits for the model\'s answer when it has not arrived yet, up to this many milliseconds. Longer means more words get the model\'s judgment before they are committed, at the cost of a short pause at the space (a few milliseconds on average); no key you press during the pause is lost. 0 never waits.</string>
+    <string name="vb_llm_wait_summary">How long Space waits for the model\'s answer when it has not arrived yet, up to this many milliseconds. Longer means more words get the model\'s judgment before they are committed, at the cost of a short pause at the space (a few milliseconds on average); no key you press during the pause is lost. The default is 80. 0 never waits.</string>
     <string name="vb_llm_wait_value">Up to %1$d ms after Space</string>
     <string name="vb_llm_wait_off">Do not wait</string>
     <string name="vb_llm_category_memory">Memory</string>
@@ -1682,6 +1682,9 @@ New dictionary:
     <string name="vb_learned_list_none">Nothing here.</string>
     <string name="vb_learned_list_more">Showing the first %1$d of %2$d. Search to narrow the list.</string>
     <string name="vb_learned_list_forget">Forget</string>
+    <string name="vb_learned_hide_known">Hide dictionary words</string>
+    <string name="vb_learned_hide_known_hint">Only words the keyboard\'s dictionary does not know are shown: typos it may have learned, odd spellings, names and slang. Forget the ones you do not want.</string>
+    <string name="vb_learned_hide_known_nolex">The dictionary is not loaded yet, so nothing can be hidden. Type a few words with the keyboard and open this list again.</string>
     <string name="vb_learned_kind_words">Words</string>
     <string name="vb_learned_kind_capitals">Capitals</string>
     <string name="vb_learned_kind_signs">Sign words</string>

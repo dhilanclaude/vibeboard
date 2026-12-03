@@ -187,6 +187,8 @@ class LlmEngine(
     private val lock = ReentrantLock()
     private val wake = lock.newCondition()
     private val controls = ArrayDeque<Runnable>()
+    /** control tasks that wait behind the decision, context and prediction jobs ([exclusive] with background = true): a long chain of them (the prediction index build) never holds a decision back for more than one task */
+    private val backgroundControls = ArrayDeque<Runnable>()
     /** the jobs waiting, one queue per [Purpose] (index = purpose; see there for how many each keeps) */
     private val waiting = Array(Purpose.COUNT) { ArrayDeque<Job>() }
     /** the purpose of the running job, -1 when none runs or the running task is a control task */
@@ -531,10 +533,18 @@ class LlmEngine(
      * Runs [task] with exclusive access to a loaded backend on the worker thread (benchmarks). Waits behind and
      * cancels the running prediction. [done] gets null if the model could not be loaded or the task threw.
      */
-    fun <T> exclusive(task: (LlmBackend) -> T, done: (T?) -> Unit) = control {
-        val result = if (ensureLoaded()) guarded { task(backend) } else null
-        lastUse = nowMs()
-        try { done(result) } catch (_: Throwable) {}
+    fun <T> exclusive(task: (LlmBackend) -> T, background: Boolean = false, done: (T?) -> Unit) {
+        val run = Runnable {
+            val result = if (ensureLoaded()) guarded { task(backend) } else null
+            lastUse = nowMs()
+            try { done(result) } catch (_: Throwable) {}
+        }
+        if (!background) control { run.run() }
+        else lock.withLock {
+            // nothing is aborted for it: a running decision, context or prediction job finishes first, and every such job that waits goes before it
+            backgroundControls.add(run)
+            wake.signalAll()
+        }
     }
 
     fun shutdown(waitMs: Long = 5000) {
@@ -602,12 +612,29 @@ class LlmEngine(
     private fun yieldIfPreempted(): Boolean = lock.withLock { if (preempting) { yielded = true; true } else false }
 
     /** the next job to run, highest priority first (under the lock) */
-    private fun nextWaiting(): Job? {
-        for (p in 0 until Purpose.COUNT) {
+    private fun nextWaiting(last: Int = Purpose.COUNT - 1): Job? {
+        for (p in 0..last) {
             if (p == Purpose.LOW && !loaded) continue   // LOW never loads the model
             waiting[p].pollFirst()?.let { return it }
         }
         return null
+    }
+
+    /**
+     * What the worker is doing now, one word of a fixed set (numbers-only counters name it; never text): "loading" (a native load runs), "no_model", "unloaded", "unavailable"
+     * (the engine's state is not Ready), "control" (a control task runs: the prediction index build, a benchmark), a running job's [Purpose] name ("decision", "context",
+     * "predict", "shadow", "low"), "queued" (nothing runs, jobs wait: a moment between two jobs) or "idle". Any thread.
+     */
+    fun workState(): String = lock.withLock {
+        when {
+            loadingNow -> "loading"
+            state == State.NoModel -> "no_model"
+            state == State.Unloaded -> "unloaded"
+            state == State.Unavailable -> "unavailable"
+            running -> if (runningPurpose < 0) "control" else Purpose.NAMES[runningPurpose]
+            waiting.any { it.isNotEmpty() } || controls.isNotEmpty() || backgroundControls.isNotEmpty() -> "queued"
+            else -> "idle"
+        }
     }
 
     private fun dropped(why: String): LlmOutcome<Nothing> = when (why) {
@@ -641,6 +668,10 @@ class LlmEngine(
                 while (true) {
                     if (stopped) return@withLock
                     task = controls.poll()
+                    if (task != null) { running = true; break }
+                    val urgent = nextWaiting(Purpose.PREDICT)   // decisions, contexts and predictions go before a background control task, the log-only jobs after it
+                    if (urgent != null) { job = urgent; running = true; runningPurpose = urgent.purpose; runningTable = urgent.table; runningRef = urgent; break }
+                    task = backgroundControls.poll()
                     if (task != null) { running = true; break }
                     val next = nextWaiting()
                     if (next != null) { job = next; running = true; runningPurpose = next.purpose; runningTable = next.table; runningRef = next; break }
