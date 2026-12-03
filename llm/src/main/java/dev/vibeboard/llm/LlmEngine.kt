@@ -620,6 +620,23 @@ class LlmEngine(
         return null
     }
 
+    /**
+     * What the worker is doing now, one word of a fixed set (numbers-only counters name it; never text): "loading" (a native load runs), "no_model", "unloaded", "unavailable"
+     * (the engine's state is not Ready), "control" (a control task runs: the prediction index build, a benchmark), a running job's [Purpose] name ("decision", "context",
+     * "predict", "shadow", "low"), "queued" (nothing runs, jobs wait: a moment between two jobs) or "idle". Any thread.
+     */
+    fun workState(): String = lock.withLock {
+        when {
+            loadingNow -> "loading"
+            state == State.NoModel -> "no_model"
+            state == State.Unloaded -> "unloaded"
+            state == State.Unavailable -> "unavailable"
+            running -> if (runningPurpose < 0) "control" else Purpose.NAMES[runningPurpose]
+            waiting.any { it.isNotEmpty() } || controls.isNotEmpty() || backgroundControls.isNotEmpty() -> "queued"
+            else -> "idle"
+        }
+    }
+
     private fun dropped(why: String): LlmOutcome<Nothing> = when (why) {
         "superseded" -> LlmOutcome.Superseded
         "no model" -> LlmOutcome.NoModel

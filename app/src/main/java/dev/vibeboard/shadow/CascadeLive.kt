@@ -331,6 +331,7 @@ object CascadeLive {
             t.waitedMs = 0f
             t.timedOut = true
             Timing.record("cascade_wait_skipped", age, 1)
+            recordMiss(t, age)
             return false
         }
         val t0 = System.nanoTime()
@@ -342,8 +343,19 @@ object CascadeLive {
             AdaptiveWait.Kind.GRACE -> "cascade_wait_grace"
             else -> "cascade_wait_taken"
         }, w, if (ok) 1 else 0)   // n = 1: the answer came within the wait
-        if (!ok) { t.timedOut = true; return false }
+        if (!ok) { t.timedOut = true; recordMiss(t, if (t.submittedAt != 0L) ((now() - t.submittedAt) / 1e6f).coerceAtLeast(0f) else 0f); return false }
         return t.lm != null
+    }
+
+    /**
+     * A live decision's wait ran out (or was skipped) with no answer: why, as a count of one of a fixed set of names (numbers only, no text): `cascade_miss_<state>`, ms = the request's age,
+     * n = 1. The state is what the model's worker was doing at that moment ([dev.vibeboard.llm.LlmEngine.workState]: control, decision, context, predict, shadow, low, queued, idle,
+     * loading, no_model, unloaded, unavailable), or `not_submitted` when the request had not been queued at all. A running "decision" may be this request itself, slow, or an older key's.
+     */
+    private fun recordMiss(t: Ticket, ageMs: Float) {
+        if (t.shadow || !dev.vibeboard.collect.Keep.allowed(t.keepTicket)) return
+        val why = if (!t.submitted) "not_submitted" else try { LlmGlue.workState() } catch (_: Throwable) { "unknown" }
+        Timing.record("cascade_miss_$why", ageMs, 1)
     }
 
     /**
