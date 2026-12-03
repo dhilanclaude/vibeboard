@@ -68,7 +68,7 @@ object KeyViz {
     const val PREF_EXACT = "vb_show_key_targets_exact"
     /** hidden: trace the lines the former way (no fit), to compare */
     const val PREF_LEGACY = "vb_shape_legacy"
-    @JvmStatic fun setLegacy(on: Boolean) { if (on == RegionBorders.legacyThinning) return; RegionBorders.legacyThinning = on; picture = null; pending.set(null); last = null; if (active()) changed() }
+    @JvmStatic fun setLegacy(on: Boolean) { if (on == RegionBorders.legacyThinning) return; RegionBorders.legacyThinning = on; picture = null; pending.set(null); last = null; cacheClear(); if (active()) changed() }
     const val DEFAULT_EXACT = false
     @Volatile @JvmField var exactOnly = DEFAULT_EXACT
     /** "Glide between key shapes" (user setting at the end of the data screen, off by default, only with the key shapes on): the key shapes glide from the old lines to the new ones in [MOTION_MS] ms when the regions change instead of jumping */
@@ -88,7 +88,7 @@ object KeyViz {
     @JvmStatic fun setLitRegions(on: Boolean) {
         if (on == litRegions) return
         litRegions = on
-        picture = null; pending.set(null); last = null
+        picture = null; pending.set(null); last = null; cacheClear()
         if (on) changed()
     }
 
@@ -145,13 +145,13 @@ object KeyViz {
         if (on == enabled) return
         enabled = on
         KeyPriors.preview = on
-        picture = null; pending.set(null); last = null; baseCache = null
+        picture = null; pending.set(null); last = null; cacheClear(); baseCache = null
     }
 
     @JvmStatic fun setShapes(on: Boolean) {
         if (on == shapes) return
         shapes = on
-        picture = null; pending.set(null); last = null
+        picture = null; pending.set(null); last = null; cacheClear()
         if (on) changed()
     }
 
@@ -299,7 +299,7 @@ object KeyViz {
         // double buffering: the picture on screen STAYS (stamped for the new field, so that it is still drawn) until the next one is complete and swaps in; it is never cleared here, a cleared
         // picture was a frame without lines. Whether it may be drawn is still decided by [mayShow] (a field is open and has the machinery) at every draw.
         picture?.gen = fieldGen
-        pending.set(null); last = null; heldFor = -1L
+        pending.set(null); last = null; heldFor = -1L; entryPics = 0
     }
 
     /** whether a field is open: from its class being known ([fieldOpened]) to its end, the hiding of the keyboard or the start of the next one ([fieldClosed]); between fields nothing is drawn, whatever class the last field had */
@@ -757,6 +757,35 @@ object KeyViz {
         runHold(Req(r.view, r.keyboard, r.signature, r.cx, r.cy, r.hit, r.state, false, false, r.w, r.h, r.shapesOnly, r.eventAt, r.gen, c))
     }
 
+    // ---- cache of pictures per state (render thread; cleared on a setting change, release and a new touch model, which no entry can match any more)
+
+    /** [zero] and [alias]: the context-free functions of the field's class (a field without context; an address field) the picture was traced under: not part of [Made] */
+    private class Cached(val made: Made, val pic: Picture, val zero: Any? = KeyPriors.zeroFor(made.keyboard), val alias: Any? = KeyPriors.aliasFor(made.keyboard))
+    private val cache = ArrayList<Cached>()
+    private const val CACHE_MAX = 6
+    val cacheHits = java.util.concurrent.atomic.AtomicInteger()
+    /** pictures traced since the field started (render thread; reset by [fieldChanged]) */
+    @Volatile private var entryPics = 0
+    @JvmStatic fun cacheClear() { synchronized(cache) { cache.clear() } }
+
+    /** the picture made for the state of [r] and [snap], if one was: everything it depends on is compared as [sameRegions] does for reuse (rule, size, hit regions, keyboard keys, prior, touch model), and its look */
+    private fun cacheGet(r: Req, snap: KeyPriors.Snapshot?, hitId: Any?): Picture? = synchronized(cache) {
+        val i = cache.indexOfFirst { c ->
+            c.pic.w == r.w && c.pic.h == r.h && c.made.acro == KeyPriors.acroNow(r.keyboard) && c.made.hit === r.hit && c.pic.borders?.look === (if (r.shapesOnly) r.look else null) &&
+                (c.pic.shapesOnly == r.shapesOnly) && c.zero === KeyPriors.zeroFor(r.keyboard) && c.alias === KeyPriors.aliasFor(r.keyboard) && sameRegions(c.made, r, snap, hitId)
+        }
+        if (i < 0) null else { val c = cache.removeAt(i); cache.add(c); c.pic }
+    }
+    private fun cachePut(m: Made, pic: Picture) = synchronized(cache) {
+        cache.removeAll { it.made.keyboard === m.keyboard && it.pic.w == pic.w && it.pic.h == pic.h && sameRegionsMade(it.made, m) }
+        cache.add(Cached(m, pic)); while (cache.size > CACHE_MAX) cache.removeAt(0)
+    }
+    private fun sameRegionsMade(a: Made, b: Made): Boolean = a.rule == b.rule && a.inEffect == b.inEffect && a.expected == b.expected && a.acro == b.acro && a.hit === b.hit &&
+        a.prior === b.prior
+
+    /** tests: the cached pictures */
+    internal fun cacheSizeForTest() = synchronized(cache) { cache.size }
+
     /** what the last picture was made from (render thread): an identical request draws nothing new */
     private class Made(val keyboard: Keyboard, val hit: KeyHit?, val prior: KeyPriors.Snapshot?, val inEffect: Boolean, val expected: Boolean, val w: Int, val h: Int, val cx: Int, val cy: Int,
                        val hitId: Any? = null, val compareModel: Boolean = false,
@@ -805,7 +834,7 @@ object KeyViz {
     private val pending = AtomicReference<Req?>()
 
     /** the process is trimmed or the keyboard service destroyed (audit finding 31): the kept keyboard, detector, base maps and pictures go; the next change makes them again */
-    @JvmStatic fun release() { try { pending.set(null); picture = null; last = null; baseCache = null; askedFor = null; detector = null; holdPics.clear(); liveSaved = null; holdingPic = false } catch (_: Throwable) {} }
+    @JvmStatic fun release() { try { cacheClear(); pending.set(null); picture = null; last = null; baseCache = null; askedFor = null; detector = null; holdPics.clear(); liveSaved = null; holdingPic = false } catch (_: Throwable) {} }
     @Volatile private var picture: Picture? = null
     @Volatile private var last: Made? = null
     /** the prior-independent maps of the last keyboard/regions (render thread) */
@@ -899,6 +928,16 @@ object KeyViz {
                 if (lp.keyboard !== r.keyboard) main.post { if (active() && picture === lp) { picture = lp.withKeyboard(r.keyboard); r.view.get()?.invalidate() } }
                 return
             }
+            // a picture traced before for exactly this state (field entry: empty field at a sentence start, or a field without context; same rule, touch model, size, keyboard): shown at once, not traced
+            val cached = if (holdingPic) null else cacheGet(r, snap, hitId)
+            if (cached != null) {
+                val shown = cached.withKeyboard(r.keyboard); shown.gen = r.gen
+                last = Made(r.keyboard, r.hit, snap, r.inEffect, r.expected, r.w, r.h, r.cx, r.cy, hitId, cmp0, rule0, acroNow)
+                cacheHits.incrementAndGet()
+                android.util.Log.d("VbKeyViz", "picture from the cache ${SystemClock.uptimeMillis() - r.eventAt} ms after the event")
+                main.post { if (active() && mayShow(r.gen, machineryOrUrl()) && !holdingPic) { picture = shown; r.view.get()?.invalidate() } }
+                return
+            }
             val t0 = SystemClock.uptimeMillis()
             android.util.Log.d("VbKeyViz", "picture started ${t0 - r.eventAt} ms after the event (expected ${r.expected}, snapshot ${snap != null})")
             mixedPicture = false
@@ -920,7 +959,9 @@ object KeyViz {
             if (r.gen != fieldGen) return                           // the field changed while this was computed: nothing of it is kept or shown
             TestHook.shapesOnRequest(r.keyboard, r.cx, r.cy, r.hit, if (r.inEffect) snap else null, r.w, r.h, r.expected)
             last = Made(r.keyboard, r.hit, snap, r.inEffect, r.expected, r.w, r.h, r.cx, r.cy, hitId, cmp0, rule0, acroNow)
-            android.util.Log.d("VbKeyViz", "picture in ${SystemClock.uptimeMillis() - t0} ms (${if (fastPic != null) "lines, ${lastTraceCalls} calls, trace ${lastTraceMs} ms, ${lastStat}" else "pixels"}), reach ${pic.summary.reach} px, space ${pic.summary.spaceReach} px, model prior ${snap?.model != null}, compared ${compareModel}")
+            // only the pictures of a field's entry (the first two after it starts: without and with the prior of the empty field), complete and steady ones: the states a field starts in; later ones are words
+            if (entryPics++ < 2 && pic.lines != null && pic.lines!!.complete && pic.lines!!.sameField && !holdingPic) cachePut(last!!, pic)
+            android.util.Log.d("VbKeyViz", "picture in${SystemClock.uptimeMillis() - t0} ms (${if (fastPic != null) "lines, ${lastTraceCalls} calls, trace ${lastTraceMs} ms, ${lastStat}" else "pixels"}), reach ${pic.summary.reach} px, space ${pic.summary.spaceReach} px, model prior ${snap?.model != null}, compared ${compareModel}")
             main.post { if (active() && mayShow(r.gen, machineryOrUrl())) {
                 val old = picture; val ol = old?.lines; val nl = pic.lines
                 if (motion && pic.shapesOnly && old != null && ol != null && nl != null && old.w == pic.w && old.h == pic.h) { pic.from = ol; pic.animStart = SystemClock.uptimeMillis() }
@@ -932,7 +973,7 @@ object KeyViz {
     @JvmStatic fun setExact(on: Boolean) {
         if (on == exactOnly) return
         exactOnly = on
-        picture = null; pending.set(null); last = null
+        picture = null; pending.set(null); last = null; cacheClear()
         if (active()) changed()
     }
 
