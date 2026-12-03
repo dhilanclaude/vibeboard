@@ -19,15 +19,23 @@ object CellMap {
     @Volatile private var layout: String? = null
     @Volatile private var cached: Maps = none
 
-    /** called when the overrides change */
+    /** called when the overrides change (letters, [FnKeys]) */
     fun invalidate() { layout = null; cached = none }
 
+    /**
+     * The cells of letters changed on [layoutName] ([KeyOverrides]) and of the function keys whose action was changed ([FnKeys.cells]: the same rule for Shift, Backspace, ?123, comma,
+     * period, space and Enter, on every layout; their codes are the statistics' own, [dev.vibeboard.collect.Keys], and never a letter's).
+     */
     private fun maps(layoutName: String?): Maps {
-        val m = KeyOverrides.current().of(layoutName ?: return none)
-        if (m.isEmpty()) return none
+        val m = layoutName?.let { KeyOverrides.current().of(it) }.orEmpty()
+        val fn = FnKeys.cells()
+        if (m.isEmpty() && fn.isEmpty()) return none
         val c = cached
         if (layout == layoutName && c !== none) return c
-        val made = Maps(m.entries.associate { (orig, now) -> now to orig }, m)
+        val to = HashMap<Int, Int>(); val from = HashMap<Int, Int>()
+        for ((orig, now) in m) { to[now] = orig; from[orig] = now }
+        to.putAll(fn.toCell); from.putAll(fn.fromCell)
+        val made = Maps(to, from)
         cached = made; layout = layoutName
         return made
     }
