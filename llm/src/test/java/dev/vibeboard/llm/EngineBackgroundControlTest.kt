@@ -58,6 +58,20 @@ class EngineBackgroundControlTest {
         assertEquals((0 until 10).map { "chunk $it" } + "chain done", order.filter { it != "decision" }, "the chain itself runs in order")
     }
 
+    @Test fun theWorkStateNamesWhatTheWorkerIsDoing() {
+        val e = engine(FakeBackend(stepDelayMs = 1))
+        assertEquals("idle", e.workState())
+        val inside = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        e.exclusive({ inside.countDown(); release.await(5, TimeUnit.SECONDS) }) { }
+        assertTrue(inside.await(5, TimeUnit.SECONDS))
+        assertEquals("control", e.workState(), "a control task runs")
+        release.countDown()
+        val end = System.currentTimeMillis() + 5000
+        while (e.workState() != "idle" && System.currentTimeMillis() < end) Thread.sleep(2)
+        assertEquals("idle", e.workState())
+    }
+
     @Test fun anOrdinaryControlChainStillRunsToTheEndFirst() {
         val order = run(background = false)
         assertTrue(order.indexOf("decision") > order.indexOf("chunk 9"), "ordinary control tasks keep their absolute priority: $order")

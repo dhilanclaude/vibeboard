@@ -13,6 +13,7 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased (after 0.3.2-rc6)
 
+- **"Wait for the model" is 80 ms by default (it was 60).** On the phone this was tested on, most model answers that missed the 60 ms wait arrived 61 to 80 ms after Space; the longer wait takes about a quarter of the misses for under a millisecond of extra delay at Space on average. An install that never set the slider follows the new default; a value you set yourself is kept. Behind the scenes the keyboard now also counts (numbers only, no text) why the model had not answered when Space came, and the prediction index build no longer holds back the answers for the words typed meanwhile.
 - **Fix: a long press that began on a key with a long-press menu never lands on a key without one.** Where the key map ("Long-press symbols use": moving, learned or printed) gives part of a letter's printed cell to a key that does nothing on a long press (a digit without a menu, the space bar set to "nothing"), the long press now goes to the closest key of that same map that has a menu. A key whose map key has a menu keeps it, and a press that began on a key without a menu is unchanged. The earlier space bar case (a long press on another key's printed cell opens that printed key's menu) stays as a special case that goes first.
 
 ## 0.3.2-rc6 (2026-12-03, pre-release)
