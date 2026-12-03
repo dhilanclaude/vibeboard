@@ -61,6 +61,25 @@ class PredictIndexStoreTest {
         assertEquals("Lol", q.gather(emptyList(), emptyList(), listOf(TokenLp(7, -2f))).first { it.key == "lol" }.display)
     }
 
+    /** A rebuild (the personal store learned a word) makes the same index but asks the model's tokenizer only for what changed: here nothing, the lexicon is the same. */
+    @Test fun aRebuildAsksTheTokenizerOnlyForWhatChanged() {
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+        backend.firstTokenOf = { w -> asked.incrementAndGet(); if (w == "the") 9 else 7 }
+        DecoderShadow.installLexiconForTest(lex)
+        val p = awaitPredictor()!!
+        assertEquals(4, asked.get(), "the first build tokenizes the whole lexicon")
+        val before = p.gather(emptyList(), emptyList(), listOf(TokenLp(9, -1f), TokenLp(7, -2f))).map { it.key }.toSet()
+        PredictIndexStore.markStale()
+        PredictIndexStore.idleRebuild(System.currentTimeMillis())
+        val until = System.currentTimeMillis() + 15_000
+        while (PredictIndexStore.builds < 2 && System.currentTimeMillis() < until) Thread.sleep(20)
+        assertEquals(2, PredictIndexStore.builds, "rebuilt")
+        assertEquals(4, asked.get(), "no word of the unchanged lexicon was asked again")
+        val q = awaitPredictor()!!
+        assertTrue(q !== p, "a new pipeline replaced the old one")
+        assertEquals(before, q.gather(emptyList(), emptyList(), listOf(TokenLp(9, -1f), TokenLp(7, -2f))).map { it.key }.toSet(), "the same index")
+    }
+
     /** A model with another vocabulary imported over the first: its token ids are not the first one's, so the index is built again from the new model's tokens, with no restart. */
     @Test fun aNewModelGetsANewIndexBuiltFromItsOwnTokens() {
         DecoderShadow.installLexiconForTest(lex)

@@ -34,6 +34,8 @@ object PredictIndexStore {
         @Volatile var readyGen = Int.MIN_VALUE
         val ready = ConcurrentHashMap<String, Predictor>()
         val building = ConcurrentHashMap.newKeySet<String>()
+        /** per index: the lexicon words' first tokens of its last build, taken over by the next one ([FirstTokenReuse]); dropped with the indexes when the model changes */
+        val memo = ConcurrentHashMap<String, FirstTokenReuse.Memo>()
     }
     @Volatile private var state: State? = null
     private val creating = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -55,7 +57,7 @@ object PredictIndexStore {
         val gen = engine.generation
         // another model than the one the indexes were built with (an import over it, its removal): its tokens are not this model's; start again
         if (s.readyGen != gen) synchronized(s) {
-            if (s.readyGen != gen) { s.ready.clear(); s.building.clear(); s.readyGen = gen; Timing.record("predict_index_reset", 0f, 1) }
+            if (s.readyGen != gen) { s.ready.clear(); s.memo.clear(); s.building.clear(); s.readyGen = gen; Timing.record("predict_index_reset", 0f, 1) }
         }
         val key = "$lead|$capitalize"
         s.ready[key]?.let { return it }
@@ -72,11 +74,14 @@ object PredictIndexStore {
         for (w in lex.words) shown.add(display(w, capitalize))
         if (extras != null) for (w in extras.words) shown.add(display(w, capitalize))
         val first = IntArray(shown.size)
+        // a rebuild asks the tokenizer only for what changed since the last build of this index (the user's words, a changed shown form), not for the whole lexicon again
+        val need = FirstTokenReuse.plan(lex.words, lex.size, shown, capitalize, s.memo[key], gen, first)
         fun step(from: Int) {
-            if (from >= shown.size) {
+            if (from >= need.size) {
                 builder.execute {
                     try {
                         if (engine.generation != gen) return@execute
+                        s.memo[key] = FirstTokenReuse.memoOf(lex.words, lex.size, shown, capitalize, gen, first)
                         val index = PredictIndex(lex, first.copyOfRange(0, lex.size), extras?.words ?: emptyArray(),
                             extras?.let { e -> DoubleArray(e.size) { e.lp[it] } } ?: DoubleArray(0), extras?.let { first.copyOfRange(lex.size, first.size) } ?: IntArray(0))
                         s.ready[key] = Predictor(index, s.lm, s.followers, PredictConfig(), { dev.vibeboard.personal.VbPersonal.modelForUse() },
@@ -90,11 +95,13 @@ object PredictIndexStore {
                 }
                 return
             }
-            val to = minOf(shown.size, from + CHUNK)
-            engine.exclusive({ b -> b.firstTokens(shown.subList(from, to), lead) }) { res ->
+            val to = minOf(need.size, from + CHUNK)
+            val words = ArrayList<String>(to - from)
+            for (j in from until to) words.add(shown[need[j]])
+            engine.exclusive({ b -> b.firstTokens(words, lead) }) { res ->
                 if (engine.generation != gen) return@exclusive   // another model now: these tokens (or none) are not its own; the new generation's build is its own
                 if (res == null || res.size != to - from) { s.building.remove(key); return@exclusive }   // the model is gone: a later request starts again
-                System.arraycopy(res, 0, first, from, res.size)
+                for (j in res.indices) first[need[from + j]] = res[j]
                 step(to)
             }
         }
