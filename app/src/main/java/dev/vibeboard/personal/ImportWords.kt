@@ -48,9 +48,9 @@ object ImportWords {
             i = j
             // marks around the word go: everything before the first and after the last letter
             var a = 0; var b = piece.length
-            while (a < b && !isLetterLike(piece[a])) a++
-            while (b > a && !isLetterLike(piece[b - 1])) b--
-            if (a >= b) { if (piece.any { it.isDigit() }) notWords++; continue }   // marks only (a dash, a bullet, "...") are not a word and not counted; a number is skipped and counted
+            while (a < b && !isLetterLike(piece[a]) && !piece[a].isDigit()) a++
+            while (b > a && !isLetterLike(piece[b - 1]) && !piece[b - 1].isDigit()) b--
+            if (a >= b) continue          // marks only (a dash, a bullet, "...") are not a word and not counted; digits are kept here, so a number or "abc123" is skipped and counted below
             val core = piece.substring(a, b)
             if (!core.all { isLetterLike(it) || isJoiner(it) }) { notWords++; continue }
             if ((1 until core.length).any { isJoiner(core[it]) && isJoiner(core[it - 1]) }) { notWords++; continue }   // "a--b", "it''s"
