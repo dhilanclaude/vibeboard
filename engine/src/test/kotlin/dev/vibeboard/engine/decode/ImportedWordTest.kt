@@ -13,7 +13,9 @@ import kotlin.test.assertTrue
 class ImportedWordTest {
     private val geo = KeyboardGeometry.standard()
     private val model = TouchModel.simple(geo, 0.25, tailWeight = 0.1)
-    private val lex = Lexicon.of(
+    /** counts on the scale of a real lexicon (the stored frequency of a user word is read against that scale) */
+    private fun scaled(vararg p: Pair<String, Long>): Lexicon = Lexicon.of(*p.map { it.first to it.second * 1_000_000_000L }.toTypedArray())
+    private val lex = scaled(
         "the" to 5000L, "of" to 3000L, "to" to 2800L, "and" to 2700L, "a" to 2600L, "in" to 2000L, "is" to 1900L, "it" to 1800L, "i" to 1700L,
         "john" to 150L, "son" to 400L, "got" to 500L, "up" to 800L, "see" to 600L, "you" to 1600L, "later" to 300L, "was" to 1100L, "zoo" to 300L, "blast" to 100L)
     private val chars = CharModel(lex.words)
@@ -45,10 +47,19 @@ class ImportedWordTest {
 
     @Test fun anImportedWordIsOfferedForANearMiss() {
         val store = importedStore("zorblat")
-        // one key off the last letter: the user's word is a candidate and wins over the unknown string
+        // one key off the last letter: the user's word is a candidate
         val r = decode("zorblar", params(), store, true)
-        assertTrue(r.ranked.any { it.text == "zorblat" }, "offered")
-        assertEquals("zorblat", r.output)
+        assertTrue(r.ranked.any { it.text == "zorblat" }, "offered as a reading (the strip and the model may take it; the decoder alone keeps an unknown string)")
+        assertTrue(r.ranked.indexOfFirst { it.text == "zorblat" } < 3, "among the first readings")
+    }
+
+    @Test fun anImportedWordIsNotCorrectedAway() {
+        // "hte" is one swap from the commonest word: a word the user typed twice is corrected to it, a word the user imported is the user's own
+        val store = importedStore("hte")
+        assertEquals("the", decode("hte", params(), null, false).output, "without the import the typo is corrected")
+        assertEquals("hte", decode("hte", params(), store, true).output)
+        val typed = PersonalModel().also { m -> repeat(3) { m.observe("hte", null, null, 100) } }
+        assertEquals("the", decode("hte", params(), typed, true).output, "a word typed three times is not held")
     }
 
     @Test fun anImportedWordIsNeverSplit() {

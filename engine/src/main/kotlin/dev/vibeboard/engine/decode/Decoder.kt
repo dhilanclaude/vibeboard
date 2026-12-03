@@ -661,7 +661,8 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
      */
     @Volatile var userWords: Lexicon? = null
     /**
-     * Words the user imported (Import words): when the typed string is one of them ([holdWord] says so), no reading of several words replaces it: an imported word is never split.
+     * Words the user imported (Import words): when the typed string is one of them ([holdWord] says so) it is the decision, whatever the other readings: an imported word is never
+     * corrected away and never split (the other readings are still ranked, so a near miss of it can still offer it).
      * Set once by the factory; null means none.
      */
     @Volatile var holdWord: ((String) -> Boolean)? = null
@@ -1089,7 +1090,8 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         val held = holdWord?.let { try { it(literal) } catch (_: Throwable) { false } } == true
         fun decideOut(hs: List<Hypothesis>): String {
             val lit = hs.first { it.isLiteral }
-            val bestOther = hs.firstOrNull { !it.isLiteral && it.text != literal && !(held && it.words > 1) } ?: return literal
+            if (held) return literal   // an imported word is the user's own: not replaced by a correction, not split
+            val bestOther = hs.firstOrNull { !it.isLiteral && it.text != literal } ?: return literal
             val onlyApostrophes = normAp(bestOther.text) == normAp(literal)
             val need = (if (onlyApostrophes) p.apostropheMargin else if (bestOther.commonSplit) p.splitCommonMargin!! else if (bestOther.words > 1 && p.splitMargin != null) p.splitMargin!!
                 else if (unknown) (p.unknownMargin ?: p.margin) else p.margin) + (if (onlyApostrophes) 0.0 else p.shortMarginFor(literal))
