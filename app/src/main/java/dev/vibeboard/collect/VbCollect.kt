@@ -232,11 +232,12 @@ object VbCollect {
         dev.vibeboard.shadow.LiveDecoder.eagerSplit = p.getBoolean(dev.vibeboard.shadow.LiveDecoder.PREF_EAGER_SPLIT, dev.vibeboard.shadow.LiveDecoder.DEFAULT_EAGER_SPLIT)
         dev.vibeboard.inspect.DecisionInspector.apply(p.getBoolean(dev.vibeboard.inspect.DecisionInspector.PREF, dev.vibeboard.inspect.DecisionInspector.DEFAULT))
         dev.vibeboard.typing.VbComplete.on = p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_COMPLETIONS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_COMPLETIONS)
+        dev.vibeboard.typing.VbComplete.middleOn = p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_COMPLETE_SPACE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_COMPLETE_SPACE)
         dev.vibeboard.shadow.SpaceRepair.decoderOn = p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_DECODER_CORRECTS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_DECODER_CORRECTS)
         dev.vibeboard.shadow.DecoderShadow.applyPref(!quiet && p.getBoolean(dev.vibeboard.shadow.DecoderShadow.PREF, dev.vibeboard.shadow.DecoderShadow.DEFAULT),
             p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_DECODER_CORRECTS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_DECODER_CORRECTS),
             p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_TYPING, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_TYPING),
-            ((dev.vibeboard.shadow.SpaceRepair.enabled || dev.vibeboard.shadow.StrayJoin.enabled) && !dev.vibeboard.shadow.SpaceRepair.decoderOn) || dev.vibeboard.typing.VbComplete.on)
+            ((dev.vibeboard.shadow.SpaceRepair.enabled || dev.vibeboard.shadow.StrayJoin.enabled) && !dev.vibeboard.shadow.SpaceRepair.decoderOn) || dev.vibeboard.typing.VbComplete.on || dev.vibeboard.typing.VbComplete.middleOn)
     }
 
     /** adds what the battery account measured since the last flush to the stored counters (executor thread), under the quiet state it was measured in */

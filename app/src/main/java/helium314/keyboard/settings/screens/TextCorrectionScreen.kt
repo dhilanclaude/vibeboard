@@ -141,6 +141,7 @@ fun correctionItems(context: Context): List<Any> {
         VbTypingSettings.PREF_PERSONAL_PREDICTIONS, // vibeboard: always listed, grayed with the reason while "Next-word suggestions" is off
         VbTypingSettings.PREF_PREV_MESSAGE_CONTEXT,
         VbTypingSettings.PREF_COMPLETIONS,
+        VbTypingSettings.PREF_COMPLETE_SPACE,
         VbTypingSettings.PREF_STRIP_PASTE,
         VbTypingSettings.PREF_STRIP_PASTE_KEEP,
         VbTypingSettings.PREF_STRIP_PASTE_KEEP_MINUTES,
@@ -575,6 +576,11 @@ fun createCorrectionSettings(context: Context) = listOf(
         R.string.vb_completions, R.string.vb_completions_summary
     ) {
         SwitchPreference(it, VbTypingSettings.DEFAULT_COMPLETIONS)
+    },
+    Setting(context, VbTypingSettings.PREF_COMPLETE_SPACE, // vibeboard
+        R.string.vb_complete_space, R.string.vb_complete_space_summary
+    ) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_COMPLETE_SPACE)
     },
     Setting(context, VbTypingSettings.PREF_SWIPE_START_MS, // vibeboard: last
         R.string.vb_swipe_start_ms, R.string.vb_swipe_start_ms_summary

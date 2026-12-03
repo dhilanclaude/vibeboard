@@ -24,6 +24,8 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 - **Fix: the two hint settings on the Long-press menus screen no longer vanish before the keyboard has been used.** "Show functional hints" and "Show hints on number row" moved to that screen in 0.3.2-rc5, but the screen left them out whenever it could not read the keyboard's layouts yet (settings opened before the keyboard ever ran). They are now always listed. No setting or default changed.
 
+- **New setting, off by default: "Complete words with Space"** (Settings > Text correction). With it on, when the keyboard is quite sure which longer word you are typing, that word appears in the middle of the suggestion strip and Space inserts it, so you can stop partway through a long word and press Space. It happens only when the completion is far likelier than what you typed (as a word) and every other candidate, never while a correction is pending, and Backspace right after undoes it like an autocorrection (when "Backspace reverts autocorrect" is on). In a test on public text with simulated typing, it saved about 380 letters per 1,000 words and was wrong about once in 1,300 words; nothing of that came from your own typing. With the setting off nothing changes. No new stored data.
+
 ## 0.3.2-rc5 (2026-12-03, pre-release)
 
 Everything that changed since 0.3.2-rc4, the last published build. Development builds (`0.3.2-devN`) in between were not published.
