@@ -92,7 +92,7 @@ object SymbolPos {
     /** one long press was decided: the counters (numbers only): by the choice in effect, and while it is moving, in shadow what each rule would have changed */
     @JvmStatic fun count(p: Pick, tap: Key) {
         if (!swappable(tap) && p.applied === tap && !(p.choice == SymbolKeys.MOVING && (p.learned != null && p.learned !== tap || p.printed != null && p.printed !== tap))) return   // a key outside the swappable ones whose long press this rule left alone: not a long press of this setting
-        android.util.Log.d("VbSymbolPos", "long press: choice=${p.choice.pref} tap=${tap.code.toChar()} applied=${p.applied.code.toChar()} learned=${p.learned?.code?.toChar()} printed=${p.printed?.code?.toChar()}")
+        android.util.Log.d("VbSymbolPos", "long press: choice=${p.choice.pref} tap=${tap.code.toChar()} applied=${p.applied.code.toChar()} learned=${p.learned?.code?.toChar()} printed=${p.printed?.code?.toChar()} space_redirect=${p.spaceRedirect}")
         VbTouch.counted(Counter.SYMBOL_LP_TOTAL + p.choice.pref)
         if (p.choice == SymbolKeys.MOVING) {
             if (p.learned != null && p.learned !== tap) VbTouch.counted(Counter.SYMBOL_LP_SHADOW + "learned")
