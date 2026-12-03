@@ -104,6 +104,8 @@ class KeyVizCacheTest {
         KeyViz.cacheClear()
         val traced = enter(s, view)
         val first = KeyViz.pictureForTest()
+        // the acceptance step key-shapes (33) counts pictures by this log line: its wording is part of the contract
+        assertTrue(org.robolectric.shadows.ShadowLog.getLogs().any { it.tag == "VbKeyViz" && Regex("^picture in \\d+ ms \\(lines").containsMatchIn(it.msg) }, "log line 'picture in N ms (lines'")
         assertNotNull(first); assertEquals(1, KeyViz.cacheSizeForTest(), "the first picture of a field is kept")
         val hits = KeyViz.cacheHits.get()
         var cached = 0.0
