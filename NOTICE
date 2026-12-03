@@ -64,6 +64,9 @@ app/src/main/assets/ngram-en.NOTICE.txt. The MIT license text that applies to th
    The shares of spelling-mistake kinds used by the experimental decoder (engine/.../decode/Spelling.kt) were computed from Wikipedia's
    "Lists of common misspellings / For machines" (CC BY-SA, https://en.wikipedia.org/wiki/Wikipedia:Lists_of_common_misspellings). No text of
    the list is included. Details: docs/engine-decoder.md.
+   The set of joined words that keeps the run-together rule from splitting compounds and brands (app/src/main/assets/bigvocab-en.bin, about 230,000 lower-case
+   English words, a Bloom filter, no text) is derived from the English Wikipedia text and article titles and the English Wiktionary entry titles, all CC BY-SA 4.0
+   (LICENSE-CC-BY-SA-4.0). Attribution: Wikipedia contributors, Wiktionary contributors. Source and method: app/src/main/assets/bigvocab-en.NOTICE.txt.
 
 7. Language model (not bundled)
    LFM2.5 350M (https://huggingface.co/LiquidAI/LFM2.5-350M-GGUF), LFM Open License v1.0, Liquid AI, Inc. The model file is not part of this
