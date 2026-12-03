@@ -68,6 +68,7 @@ object PredictIndexStore {
     /** [gen]: the model's generation the index is built for; it is dropped (nothing stored, nothing touched) if the model changes meanwhile, as its tokens would be mixed from two vocabularies */
     private fun start(engine: LlmEngine, s: State, key: String, lead: String, capitalize: Boolean, parts: DecoderShadow.LexiconParts, user: UserDict?, gen: Int) {
         val t0 = System.nanoTime()
+        val cpuA = dev.vibeboard.collect.Cpu.begin()   // battery account, stage index_build: this thread's CPU here, the model worker's in the tokenizing job, the builder's in the finishing job
         val extras = try { user?.let { DecoderShadow.userWords(parts.lexicon, it, personal = true) } } catch (_: Throwable) { null }   // the index serves normal fields only
         val lex = parts.lexicon
         val shown = ArrayList<String>(lex.size + (extras?.size ?: 0))
@@ -76,9 +77,11 @@ object PredictIndexStore {
         val first = IntArray(shown.size)
         // a rebuild asks the tokenizer only for what changed since the last build of this index (the user's words, a changed shown form), not for the whole lexicon again
         val need = FirstTokenReuse.plan(lex.words, lex.size, shown, capitalize, s.memo[key], gen, first)
+        dev.vibeboard.collect.Cpu.end(dev.vibeboard.collect.Cpu.Stage.INDEX_BUILD, cpuA)
         fun step(from: Int) {
             if (from >= need.size) {
                 builder.execute {
+                    val cpuB = dev.vibeboard.collect.Cpu.begin()
                     try {
                         if (engine.generation != gen) return@execute
                         s.memo[key] = FirstTokenReuse.memoOf(lex.words, lex.size, shown, capitalize, gen, first)
@@ -91,14 +94,14 @@ object PredictIndexStore {
                         Timing.record("predict_index_build", (System.nanoTime() - t0) / 1e6f, shown.size)
                     } catch (_: Throwable) {
                         if (engine.generation == gen) s.building.remove(key)
-                    }
+                    } finally { dev.vibeboard.collect.Cpu.end(dev.vibeboard.collect.Cpu.Stage.INDEX_BUILD, cpuB) }
                 }
                 return
             }
             val to = minOf(need.size, from + CHUNK)
             val words = ArrayList<String>(to - from)
             for (j in from until to) words.add(shown[need[j]])
-            engine.exclusive({ b -> b.firstTokens(words, lead) }) { res ->
+            engine.exclusive({ b -> val cpuT = dev.vibeboard.collect.Cpu.begin(); try { b.firstTokens(words, lead) } finally { dev.vibeboard.collect.Cpu.end(dev.vibeboard.collect.Cpu.Stage.INDEX_BUILD, cpuT) } }) { res ->
                 if (engine.generation != gen) return@exclusive   // another model now: these tokens (or none) are not its own; the new generation's build is its own
                 if (res == null || res.size != to - from) { s.building.remove(key); return@exclusive }   // the model is gone: a later request starts again
                 for (j in res.indices) first[need[from + j]] = res[j]

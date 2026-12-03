@@ -222,9 +222,11 @@ object StrayJoin {
     private fun runPending() {
         val r = pending.getAndSet(null) ?: return
         if (r.stateId != state.get()) return
+        val cpu0 = dev.vibeboard.collect.Cpu.begin()
         try {
             val t0 = System.nanoTime()
-            val out = compute(r) ?: return
+            val got = try { compute(r) } finally { dev.vibeboard.collect.Cpu.end(dev.vibeboard.collect.Cpu.Stage.STRAY_JOIN, cpu0) }
+            val out = got ?: return
             Timing.record("stray_join", (System.nanoTime() - t0) / 1e6f, r.taps.size + r.prev.taps.size)
             synchronized(lock) { if (r.stateId == state.get()) ready = out }
         } catch (_: Throwable) {

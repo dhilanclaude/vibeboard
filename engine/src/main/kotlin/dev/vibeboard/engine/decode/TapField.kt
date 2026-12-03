@@ -293,6 +293,8 @@ class TapField(
     val slip: Double = slip.coerceIn(0.0, MAX_SLIP)
     private val slipTo: Array<IntArray>
     private val slipLn: Array<DoubleArray>
+    /** the largest ln of a slip neighbour's weight, per candidate (negative infinity: none): the first stage of [below] */
+    private val slipMaxLn: DoubleArray
     private val lnStay: Double = ln(1 - this.slip)
     // the touch term's tail (TapFieldParams.tailWeight; 0: the single Gaussian): weights and variance factors of the narrow and the wide part
     private val tailW: Double = params.tailWeight.coerceIn(0.0, TapFieldParams.MAX_TAIL_WEIGHT)
@@ -358,6 +360,8 @@ class TapField(
     /** with [TapFieldParams.barOffMarks] (and the bar a candidate): the candidates comma and period, whose printed cells the bar can never take; else none */
     private val markIdx: IntArray
     private val colL: DoubleArray; private val colR: DoubleArray; private val colAdd: DoubleArray
+    /** the largest term the bar's learned edge can add (0 without an edge): part of the upper bound [touchUpper] */
+    private val edgeMax: Double
     private val index = HashMap<Int, Int>(n * 2)
     /** per candidate: the candidates that can be eligible for a touch near its cell (itself first) */
     private val nearList: Array<IntArray>
@@ -405,9 +409,11 @@ class TapField(
             }
         }
         colL = kx.toDoubleArray(); colAdd = kv.toDoubleArray(); colR = colL
+        edgeMax = if (colAdd.isEmpty()) 0.0 else max(0.0, colAdd.max())
         val nb = if (this.slip > 0) slipNeighboursOf(geometry, codes, slipDirections) else null
         slipTo = Array(n) { i -> nb?.get(i)?.first ?: IntArray(0) }
         slipLn = Array(n) { i -> nb?.get(i)?.second?.let { s -> DoubleArray(s.size) { ln(this.slip * s[it]) } } ?: DoubleArray(0) }
+        slipMaxLn = DoubleArray(n) { i -> if (slipLn[i].isEmpty()) Double.NEGATIVE_INFINITY else slipLn[i].max() }
         if (prior != null) {
             val lp = DoubleArray(n)
             var maxLp = Double.NEGATIVE_INFINITY
@@ -463,6 +469,46 @@ class TapField(
         if (tailW <= 0) return l
         val a = lnCore - lnCoreV + l / coreV; val b = lnTailW - lnTailS + l / tailS
         return if (a >= b) a + Math.log1p(Math.exp(b - a)) else b + Math.log1p(Math.exp(a - b))
+    }
+
+    /**
+     * An upper bound of [logTouchIdx] that needs no exponential or logarithm of a sum: every term of the sum at most the largest term, and a sum of n terms at most
+     * ln n above its largest; the bar's edge term at most [edgeMax]. [decide] skips a candidate whose bound (plus its context term, less its reach penalty) is below the
+     * best score so far: such a candidate could not have become the best, so the decision is the same as without the skip (docs/engine-decoder.md, "Battery").
+     */
+    private fun touchUpperTight(i: Int, x: Double, y: Double): Double {
+        val l = rawTouch(i, x, y)
+        val to = slipTo[i]
+        if (tailW > 0) {
+            val lc = if (to.isEmpty()) lnCoreW0 else lnCoreWSlip
+            var mx = max(lc - lnCoreV + l / coreV, lnTailW - lnTailS + l / tailS)
+            if (to.isNotEmpty()) {
+                val sl = slipLn[i]
+                for (k in to.indices) { val t = sl[k] - lnCoreV + rawTouch(to[k], x, y) / coreV; if (t > mx) mx = t }
+            }
+            return mx + LN_N[2 + to.size] + (if (to.isEmpty() && i == spaceIdx) edgeMax else 0.0)
+        }
+        if (to.isNotEmpty()) {
+            var mx = lnStay + l
+            val sl = slipLn[i]
+            for (k in to.indices) { val t = sl[k] + rawTouch(to[k], x, y); if (t > mx) mx = t }
+            return mx + LN_N[1 + to.size]
+        }
+        return l + (if (i == spaceIdx) edgeMax else 0.0)
+    }
+
+    /**
+     * Whether the upper bound of candidate [i]'s touch term at ([x], [y]) plus [add] is below [limit] by more than [PRUNE_EPS]: then its score cannot reach [limit]. Two stages: the
+     * first takes the slip neighbours' Gaussians at their peak (their largest constant term, no distance), the second their real distances ([touchUpperTight]).
+     */
+    private fun below(i: Int, x: Double, y: Double, add: Double, limit: Double): Boolean {
+        val to = slipTo[i]
+        if (to.isEmpty()) return touchUpperTight(i, x, y) + add + PRUNE_EPS < limit
+        val l = rawTouch(i, x, y)
+        val ub1 = if (tailW > 0) max(max(lnCoreWSlip - lnCoreV + l / coreV, lnTailW - lnTailS + l / tailS), slipMaxLn[i] - lnCoreV) + LN_N[2 + to.size]
+                  else max(lnStay + l, slipMaxLn[i]) + LN_N[1 + to.size]
+        if (ub1 + add + PRUNE_EPS < limit) return true
+        return touchUpperTight(i, x, y) + add + PRUNE_EPS < limit
     }
 
     private fun logTouchIdx(i: Int, x: Double, y: Double): Double {
@@ -543,18 +589,22 @@ class TapField(
                 val pen = if (i == pi) 0.0 else reachPenalty(i, x, y)
                 if (pen < 0) continue
                 if (i != pi) dm = dm xor ((i + 1) * 0x9E3779B1.toInt() ushr 4)
-                if (apart[i]) { val s = logTouchIdx(i, x, y) - pen; if (s > bdT) { bdT = s; bdI = i } }
+                if (apart[i] && (bdI < 0 || !below(i, x, y, -pen, bdT))) { val s = logTouchIdx(i, x, y) - pen; if (s > bdT) { bdT = s; bdI = i } }
             }
             if (bdI >= 0) {
-                val ref = apartRef[bdI]; var bnS = Double.NEGATIVE_INFINITY
+                // the touch-best key of the number row / marks takes the touch if no other key's score reaches its touch term: every other key is only compared with [bdT], and the first
+                // one above it ends the loop; a key whose upper bound is not above it is not scored (the same outcome as the maximum over all of them, with no exponentials for most)
+                val ref = apartRef[bdI]; var apartWins = true
                 for (q in -1 until m) {
                     val i = if (q < 0) pi else if (list != null) list[q] else q
                     if ((q >= 0 && i == pi) || apart[i]) continue
                     val pen = if (i == pi) 0.0 else reachPenalty(i, x, y)
                     if (pen < 0) continue
-                    val v = logTouchIdx(i, x, y) - pen + leadOver(i, bdI, ref); if (v > bnS) bnS = v
+                    val lo = leadOver(i, bdI, ref)
+                    if (below(i, x, y, lo - pen, bdT)) continue
+                    if (logTouchIdx(i, x, y) - pen + lo > bdT) { apartWins = false; break }
                 }
-                if (bdT >= bnS) { if (why != null) { why[0] = dm; why[1] = codes[bdI] }; return codes[bdI] }
+                if (apartWins) { if (why != null) { why[0] = dm; why[1] = codes[bdI] }; return codes[bdI] }
             }
         }
         // printed on a key decided by touch but going to the other side (learned centers moved a letter's up): the others compete without that key's core
@@ -572,6 +622,7 @@ class TapField(
             mask = mask xor ((i + 1) * 0x9E3779B1.toInt() ushr 4)
             var t = term[i]
             if (core && t > tP) t = tP else if (wP < 1.0 && t > tP) t = tP + wP * (t - tP)
+            if (below(i, x, y, t - pen, bs)) continue   // cannot beat the best so far (the mask above is already updated): same decision, no exponentials
             val s = logTouchIdx(i, x, y) + t - pen
             if (s > bs) { bs = s; best = i }
         }
@@ -846,6 +897,11 @@ class TapField(
  * previous word (a mark typed after the space attaches to that word). Every value is floored at [BASE], so the keys keep their own area where nothing
  * is known.
  */
+/** ln n for the bound of a sum of n terms ([TapField.touchUpper]) */
+private val LN_N = DoubleArray(64) { if (it == 0) 0.0 else ln(it.toDouble()) }
+/** the margin (nats) a bound must be below the best score by before a candidate is skipped: far above rounding error, far below any real difference */
+private const val PRUNE_EPS = 1e-6
+
 object PunctuationPrior {
     const val BASE = 0.01
     private val CODES = intArrayOf(','.code, '.'.code)

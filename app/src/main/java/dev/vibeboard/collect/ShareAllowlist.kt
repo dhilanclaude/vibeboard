@@ -62,6 +62,10 @@ cpu.q#.decode_live.n
 cpu.q#.decode_live.us
 cpu.q#.decoder_shadow.n
 cpu.q#.decoder_shadow.us
+cpu.q#.draw.n
+cpu.q#.draw.us
+cpu.q#.index_build.n
+cpu.q#.index_build.us
 cpu.q#.key_labels.n
 cpu.q#.key_labels.us
 cpu.q#.key_model.n
@@ -70,6 +74,8 @@ cpu.q#.key_prior.n
 cpu.q#.key_prior.us
 cpu.q#.key_shadow.n
 cpu.q#.key_shadow.us
+cpu.q#.key_viz.n
+cpu.q#.key_viz.us
 cpu.q#.learner.n
 cpu.q#.learner.us
 cpu.q#.lexicon.n
@@ -96,6 +102,8 @@ cpu.q#.stats_extra.n
 cpu.q#.stats_extra.us
 cpu.q#.store_save.n
 cpu.q#.store_save.us
+cpu.q#.stray_join.n
+cpu.q#.stray_join.us
 cpu.q#.tap_collect.n
 cpu.q#.tap_collect.us
 cpu.q#.tap_link.n

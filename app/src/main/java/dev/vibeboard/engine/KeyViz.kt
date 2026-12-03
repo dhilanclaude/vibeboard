@@ -882,7 +882,13 @@ object KeyViz {
         } catch (_: Throwable) {}
     }
 
+    /** the work of the key-viz thread for one request, measured in the battery account (stage key_viz: this thread's CPU, not the time it waits for a prior) */
     private fun runPending() {
+        val cpu0 = dev.vibeboard.collect.Cpu.begin()
+        try { runPendingImpl() } finally { dev.vibeboard.collect.Cpu.end(dev.vibeboard.collect.Cpu.Stage.KEY_VIZ, cpu0) }
+    }
+
+    private fun runPendingImpl() {
         val r = pending.getAndSet(null) ?: return
         if (r.gen != fieldGen) return                               // asked for in another field
         if (r.hold != null) { runHold(r); return }                  // the picture of a long press's rule (SymbolPos)

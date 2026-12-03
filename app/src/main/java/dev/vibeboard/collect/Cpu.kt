@@ -49,6 +49,9 @@ object Cpu {
         LEXICON(NEEDED, "lexicon, n-gram, own words"),
         PERSONAL(NEEDED, "personal store, learned words and corrections"),
         POSTURE(NEEDED, "posture of the thumbs"),
+        KEY_VIZ(NEEDED, "key shape pictures (the trace of the regions)"),
+        DRAW(NEEDED, "drawing the keyboard (main thread and render thread)"),
+        STRAY_JOIN(NEEDED, "stray-space join"),
         // language model, decisions
         LLM_DECISION(DECISIONS, "model: decisions and context"),
         LLM_GLUE_DECISION(DECISIONS, "model decisions, keyboard side"),
@@ -56,6 +59,7 @@ object Cpu {
         // language model, predictions
         LLM_PREDICT(PREDICTIONS, "model: next-word predictions"),
         LLM_GLUE_PREDICT(PREDICTIONS, "predictions, keyboard side"),
+        INDEX_BUILD(PREDICTIONS, "prediction index build (tokenizing on the model worker, indexing)"),
         // measuring only
         LLM_SHADOW(MEASURE, "shadow scoring (model and keyboard side)"),
         DECODER_SHADOW(MEASURE, "decoder in shadow"),
@@ -136,6 +140,9 @@ object Cpu {
         return pairNs
     }
 
+    /** the render thread's CPU at the last flush (ns; -1 until the first read, which only sets the baseline) */
+    private var flushedRender = -1L
+
     private fun procMs(): Long = try { android.os.Process.getElapsedCpuTime() } catch (_: Throwable) { 0L }
 
     /**
@@ -149,6 +156,12 @@ object Cpu {
         var any = words.get() != flushedWords
         for (s in Stage.values()) if (!any && s != Stage.METER && s != Stage.STORE_SAVE && (ns.get(s.ordinal) != flushedNs[s.ordinal] || calls.get(s.ordinal) != flushedCalls[s.ordinal])) any = true
         if (!any) return
+        // the render thread's CPU since the last flush belongs to the stage DRAW (read from the kernel like the model's threads; counted with no call)
+        try {
+            val rt = dev.vibeboard.llm.ThreadCpu.modelNanos("RenderThread")
+            if (flushedRender >= 0 && rt > flushedRender) add(Stage.DRAW, rt - flushedRender, 0)
+            if (rt > 0) flushedRender = rt
+        } catch (_: Throwable) {}
         val per = calibrate()
         val p = pairs.get()
         val meterNs = (p - flushedPairs) * per
@@ -176,7 +189,7 @@ object Cpu {
         for (i in 0 until N) { ns.set(i, 0); calls.set(i, 0); flushedNs[i] = 0; flushedCalls[i] = 0 }
         pairs.set(0); words.set(0); flushedPairs = 0; flushedWords = 0; flushedProcMs = -1L; pairNs = 0
         for (i in 0 until M_SLOTS) { mCalls.set(i, 0); mWallNs.set(i, 0); mCpuNs.set(i, 0); mFlushedCalls[i] = 0; mFlushedWall[i] = 0; mFlushedCpu[i] = 0 }
-        mFlushedTotal = -1L; mFlushedWords = 0; mLastSlot = -1
+        mFlushedTotal = -1L; mFlushedWords = 0; mLastSlot = -1; flushedRender = -1L
     }
 
 

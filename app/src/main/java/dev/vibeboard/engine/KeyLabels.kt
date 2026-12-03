@@ -27,8 +27,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * newer state replaces a computation not yet started. No prior for the state (field start, password and other fields where the machinery is off, the
  * setting off): the offsets go to zero; while a new state's prior is computing the last offsets stay.
  *
- * Drawing (main thread): the keyboard view asks [offset] while drawing a key's label; the label moves from where it is towards the target over a few
- * frames ([FRAMES]) and is kept inside its own printed cell, clear of the hint letters at its top right and the popup hint at its bottom right ([place]):
+ * Drawing (main thread): the keyboard view asks [offset] while drawing a key's label; the label jumps to the target in one frame ([FRAMES] = 1) and is kept inside its own printed cell, clear of the hint letters at its top right and the popup hint at its bottom right ([place]):
  * labels can never overlap each other (each stays inside its own cell) and never leave the keyboard.
  */
 object KeyLabels {
@@ -40,8 +39,8 @@ object KeyLabels {
     /** the raster step: a ninth of a key width (12 px on a phone of 1080 px), at least 3 px */
     const val STEP_PER_KEY = 9
     fun stepOf(keyboard: Keyboard): Int = maxOf(3, keyboard.mMostCommonKeyWidth / STEP_PER_KEY)
-    /** frames over which a label moves to its new place (about 35 ms at 60 Hz; every frame redraws the whole keyboard view, so few) */
-    const val FRAMES = 2
+    /** frames over which a label moves to its new place: 1 = it jumps (the owner does not use the glide, 2026-12-03; every frame redraws the keyboard view, and the glide made two draws per move) */
+    const val FRAMES = 1
 
     @JvmStatic fun setEnabled(on: Boolean) {
         enabled = on
