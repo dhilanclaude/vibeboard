@@ -129,7 +129,8 @@ object LiveDecoder {
     /** 37: the key decision only, with "Comma and period odds from the language model" on (off by default): the space bar's lead over a mark is the base-rate lead gamma [(ln P(bar) - ln B(bar)) - (ln P(mark) - ln B(mark))] clamped to plus or minus 3 nats, no threshold on a probability (TapFieldParams.groupLead; docs section "The base-rate rule for comma and period odds"); the counters punct_shadow.* evaluate this rule from this version on */
     /** 39: run-together words (setting vb_eager_split "Split run-together words", on by default): a typed string that is no word and no word of the user's, read as two or more common words (unigram log probability >= LiveParams.EAGER_SPLIT_MIN_LP), needs LiveParams.EAGER_SPLIT_MARGIN decoder nats instead of the 2.0 of an unknown string, and the cascade's mixture takes LiveParams.EAGER_SPLIT_MIX_RELIEF touch nats off its margin for such a reading (docs section "Run-together words") */
     /** 38: the key decision only: comma and period take the vertical part of their learned landing point as the center of their touch term (HitOffsets.MARK_Y; docs section "Learned vertical positions for comma and period"); nothing without learned taps */
-    const val RULE_VERSION = 39
+    /** 40: a typed string that is a word the user imported (Import words) is kept as typed whatever the other readings are: never corrected away, never split (Decoder.holdWord; CascadeLive does not ask the model about it; docs section "Import words"); nothing for any other word */
+    const val RULE_VERSION = 40
     /**
      * The first rule version whose word features (the decoder's touch and language-model terms of each reading against the typed string) are those of today:
      * the learner of the decision weights keeps statistics gathered under any version from here to [RULE_VERSION] (dev.vibeboard.collect.VbLearner.sameWordBasis).
