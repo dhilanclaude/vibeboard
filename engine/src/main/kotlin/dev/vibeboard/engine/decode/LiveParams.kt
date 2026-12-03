@@ -38,6 +38,15 @@ object LiveParams {
     /** a word's end and two Space taps both meant (the double-space period): the prior against the first tap read as the word's last letter, and the margin that reading needs */
     const val P_DOUBLE_SPACE = 0.0005
     const val END_MARGIN = 4.0
+    /**
+     * Run-together words (setting vb_eager_split, "Split run-together words", docs/engine-decoder.md section "Run-together words"): a typed string that is no word and no word of
+     * the user's, read as two or more common words with no space between them ("justate" = "just ate"), needs EAGER_SPLIT_MARGIN decoder nats instead of the unknown-string
+     * margin (UNKNOWN_MARGIN_NGRAM, 2.0): the omitted-space prior ln 0.001 x 1.6 = -11.05 nats is what keeps such splits out otherwise. A word is common when its unigram log
+     * probability is at least EAGER_SPLIT_MIN_LP. The cascade's mixture (touch weight 1) gets the same relief in its own units: EAGER_SPLIT_MIX_RELIEF touch nats off its margin.
+     */
+    const val EAGER_SPLIT_MARGIN = -8.0
+    const val EAGER_SPLIT_MIN_LP = -11.2
+    const val EAGER_SPLIT_MIX_RELIEF = (UNKNOWN_MARGIN_NGRAM - EAGER_SPLIT_MARGIN) / ALPHA
     /** the prior that a Backspace tap inside a word was aimed at a missed letter (DecoderParams.pBkspLetter; acts only when its reading is live) */
     const val P_BKSP_LETTER = 0.9
 
@@ -46,10 +55,11 @@ object LiveParams {
      * [MARGIN] for every literal). [moves]: the touch model's moves. [channel]: the spelling channel (null: the flat model of [SPELLING_RATE] alone; the live default is
      * [SpellingChannel.DEFAULT]). [bkspLive]: the Backspace reading competes in the ranking (live: the setting vb_bksp_missed_letter); [pBkspLetter] is its prior.
      */
-    fun decoderParams(ngram: Boolean, moves: MoveModel = MoveModel(), channel: SpellingChannel? = SpellingChannel.DEFAULT, bkspLive: Boolean = false, pBkspLetter: Double = P_BKSP_LETTER): DecoderParams =
+    fun decoderParams(ngram: Boolean, moves: MoveModel = MoveModel(), channel: SpellingChannel? = SpellingChannel.DEFAULT, bkspLive: Boolean = false, pBkspLetter: Double = P_BKSP_LETTER, eagerSplit: Boolean = false): DecoderParams =
         DecoderParams(alpha = ALPHA, margin = if (ngram) MARGIN_NGRAM else MARGIN, apostropheMargin = APOSTROPHE_MARGIN, beam = BEAM, moves = moves,
             spelling = SpellingModel.default(SPELLING_RATE), channel = channel,
             shortUnknownBonus = SHORT_UNKNOWN_BONUS, shortUnknownMaxLen = SHORT_UNKNOWN_MAX_LEN, unknownMargin = if (ngram) UNKNOWN_MARGIN_NGRAM else null,
             shortMargins = SHORT_MARGINS.copyOf(), chatLetterBonus = CHAT_LETTER_BONUS, pOmitHyphen = P_OMIT_HYPHEN, pStraySpace = P_STRAY_SPACE, pBkspLetter = pBkspLetter, bkspLive = bkspLive,
-            joinMargin = JOIN_MARGIN, pDoubleSpace = P_DOUBLE_SPACE, endMargin = END_MARGIN)
+            joinMargin = JOIN_MARGIN, pDoubleSpace = P_DOUBLE_SPACE, endMargin = END_MARGIN,
+            splitCommonMargin = if (eagerSplit && ngram) EAGER_SPLIT_MARGIN else null, splitCommonMinLp = EAGER_SPLIT_MIN_LP)
 }

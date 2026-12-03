@@ -127,8 +127,9 @@ object LiveDecoder {
     /** 35: swipes only: the user's frequent words and continuations as candidates, learned corrections of swiped words, learned mixture weights (switch), the user's words weigh 1.1 with the model, a swipe deleted and typed by taps is evidence for the typed word (docs/engine-swipe.md sections 12 and 13); taps unchanged */
     /** 36: the key decision only: comma and period may lead the keys beside them through the context by up to 2 nats (TapFieldParams.markAllowance; switch vb_punct_context_lead, on by default; docs section "Comma and period can grow when likely") */
     /** 37: the key decision only, with "Comma and period odds from the language model" on (off by default): the space bar's lead over a mark is the base-rate lead gamma [(ln P(bar) - ln B(bar)) - (ln P(mark) - ln B(mark))] clamped to plus or minus 3 nats, no threshold on a probability (TapFieldParams.groupLead; docs section "The base-rate rule for comma and period odds"); the counters punct_shadow.* evaluate this rule from this version on */
+    /** 39: run-together words (setting vb_eager_split "Split run-together words", on by default): a typed string that is no word and no word of the user's, read as two or more common words (unigram log probability >= LiveParams.EAGER_SPLIT_MIN_LP), needs LiveParams.EAGER_SPLIT_MARGIN decoder nats instead of the 2.0 of an unknown string, and the cascade's mixture takes LiveParams.EAGER_SPLIT_MIX_RELIEF touch nats off its margin for such a reading (docs section "Run-together words") */
     /** 38: the key decision only: comma and period take the vertical part of their learned landing point as the center of their touch term (HitOffsets.MARK_Y; docs section "Learned vertical positions for comma and period"); nothing without learned taps */
-    const val RULE_VERSION = 38
+    const val RULE_VERSION = 39
     /**
      * The first rule version whose word features (the decoder's touch and language-model terms of each reading against the typed string) are those of today:
      * the learner of the decision weights keeps statistics gathered under any version from here to [RULE_VERSION] (dev.vibeboard.collect.VbLearner.sameWordBasis).
@@ -161,6 +162,14 @@ object LiveDecoder {
     const val PREF_BKSP_LETTER = "vb_bksp_missed_letter"
     const val DEFAULT_BKSP_LETTER = false
     @Volatile @JvmStatic var bkspLetter = DEFAULT_BKSP_LETTER
+    /**
+     * Run-together words (setting vb_eager_split, "Split run-together words", docs/engine-decoder.md section "Run-together words"): on, a typed string that is neither a word nor one of
+     * the user's words and reads as two or more common words ("justate" = "just ate") is split on less evidence (LiveParams.EAGER_SPLIT_MARGIN); off, the omitted-space prior of
+     * 0.001 and the margin of an unknown string decide as before. Needs the decoder to correct (vb_decoder_corrects) and the bundled n-gram.
+     */
+    const val PREF_EAGER_SPLIT = "vb_eager_split"
+    const val DEFAULT_EAGER_SPLIT = true
+    @Volatile @JvmStatic var eagerSplit = DEFAULT_EAGER_SPLIT
     /** the prior that a qualifying Backspace tap inside a word was aimed at a letter (section "A Backspace tap read as a missed letter": from geometry and public typing rates) */
     const val P_BKSP_LETTER = LiveParams.P_BKSP_LETTER
     /** the channel every decoder of the keyboard uses now (null: the flat model) */
@@ -326,6 +335,7 @@ object LiveDecoder {
             val r = synchronized(lock) {
                 val d = decoderFor(st)
                 d.params.bkspLive = bkspLetter
+                d.params.splitCommonMargin = if (eagerSplit && st.asset != null) LiveParams.EAGER_SPLIT_MARGIN else null
                 val ctx = if (st.asset != null) context else emptyList()
                 val c = cached
                 // the key prior's job decoded exactly this word already (same taps, context, user words, decoder): its result is this decision
@@ -691,7 +701,7 @@ object LiveDecoder {
         val uni = UnigramLm(lexicon, chars)
         val lm: LanguageModel = PersonalLm(base, { w -> uni.lp(w) }, lexicon) { dev.vibeboard.personal.VbPersonal.modelForUse() }
         return Decoder(lexicon, touch.model, lm,
-            LiveParams.decoderParams(ngram = asset != null, moves = touch.moves, channel = channelNow(), bkspLive = bkspLetter))
+            LiveParams.decoderParams(ngram = asset != null, moves = touch.moves, channel = channelNow(), bkspLive = bkspLetter, eagerSplit = eagerSplit))
     }
 
     /** What the user's dictionaries say about [typed] for a decision: the small trie of their words (null: none or not ready) and the stored frequency of [typed] if the phone lexicon does not have it (-1: unknown). */

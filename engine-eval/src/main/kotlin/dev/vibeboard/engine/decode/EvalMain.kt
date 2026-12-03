@@ -126,7 +126,11 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
     }
     val (avgLetters, avgDoubles) = textStats("$dataDir/train.txt", 50000)
     val moves = MoveModel.fromCounters(ex::counter, avgLetters, avgDoubles)
-    val rates = SimRates.fromCounters(ex::counter)
+    // missw=P: every simulated typist drops one letter in a word with probability P (the typist's own counters otherwise); doubles keep their factor
+    val rates = SimRates.fromCounters(ex::counter).let { r ->
+        val w = a["missw"]?.toDouble()
+        if (w == null) r else SimRates(r.extraWord, r.extraRepeat, r.extraAdjacent, r.extraOther, w, r.doubleFactor, r.swapWord, r.farSubWord)
+    }
     val pool = OolPool.fromTrain("$dataDir/train.txt", lex)
     val text = SegLookalikes.inject(Eval.loadText("$dataDir/$split.txt", lex, pool, words, seed, (a["ool"] ?: "0.025").toDouble()), (a["lookalike"] ?: "0").toDouble(), seed, lex)
         .let { ShortWords.inject(it, (a["shortinject"] ?: "0").toDouble(), seed, lex) }   // must-stay short strings (ShortDump.kt)
@@ -156,11 +160,25 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
             // short words: shortmargins=E1,E2 extra margins for literals of 1, 2 letters (DecoderParams.shortMargins; default none)
             chatLetterBonus = (o["chatbonus"] ?: "0").toDouble(),
             shortMargins = o["shortmargins"]?.let { v -> doubleArrayOf(0.0) + v.split(',').map { it.toDouble() } } ?: DoubleArray(0),
+            splitCommonMargin = o["splitcommon"]?.toDouble(), splitCommonMinLp = (o["splitcommonlp"] ?: "-9.5").toDouble(),
             // moves=default: the generic rates of a new user; omit=F: missed letters F times as likely (the other moves unchanged)
             moves = (if (o["moves"] == "default") MoveModel() else moves.scaled((o["moves"] ?: "1.0").toDouble())).let { m ->
                 val f = (o["omit"] ?: "1").toDouble()
-                if (f == 1.0) m else MoveModel(m.pInsert, m.insRepeat, m.insAdjacent, m.insOther, minOf(0.5, m.pOmitDouble * f), m.pOmitOther * f, m.pSwap)
+                val m2 = if (f == 1.0) m else MoveModel(m.pInsert, m.insRepeat, m.insAdjacent, m.insOther, minOf(0.5, m.pOmitDouble * f), m.pOmitOther * f, m.pSwap)
+                // pomitother=P: the missed-letter rate the decoder assumes, absolute (a doubled letter 8 times as likely, at most 0.2, as MoveModel.fromCounters; pomitdouble=Q overrides)
+                o["pomitother"]?.toDouble()?.let { po -> MoveModel(m2.pInsert, m2.insRepeat, m2.insAdjacent, m2.insOther, o["pomitdouble"]?.toDouble() ?: minOf(0.2, 8 * po), po, m2.pSwap) } ?: m2
             })
+    // probe=FILE: the typed strings of FILE (SplitProbe.kt) through the first dec system of the systems file; model=1 adds the cascade with the real model
+    a["probe"]?.let { f ->
+        val sp = specs.first { it.getOrNull(1) == "dec" }
+        val o = sp.drop(2).associate { it.substringBefore('=') to it.substringAfter('=') }
+        val p = decParams(o)
+        val tm = touchModel(o["touch"] ?: "personal", (o["tscale"] ?: "1.0").toDouble()).let { t0 -> val s = o["dslip"]?.toDouble() ?: 0.0; if (s > 0.0) t0.withSlip(s, TouchModel.SLIP_DIRECTIONS) else t0 }
+        val d1 = Decoder(lex, tm, lm(o["lm"] ?: "uni"), p)
+        val casc = if (a["model"] == "1") Cascade(d1, lm("real"), p, 1.3, 3.0, 2.0, 2.5, 4, 2.5, "unsure", 1.0, 1.0, 1.3, 3.0).also { it.mix = true } else null
+        splitProbe(f, sim, d1, p, unk, if (a["model"] == "1") lm("real") else null, casc)
+        System.out.flush(); Runtime.getRuntime().halt(0)
+    }
     class Inst(val label: String, val sys: EvalSystem)
     val spaceCores = HashMap<String, SpaceFixCore>(); val spaceStats = Metrics()
     val insts = specs.map { s ->
@@ -174,7 +192,8 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
             }
             "dec" -> {
                 val p = decParams(o)
-                val tm = touchModel(o["touch"] ?: "personal", (o["tscale"] ?: "1.0").toDouble())
+                // dslip=S: the decoder's touch model assumes a slip share S (the live decoder assumes 0.01)
+                val tm = touchModel(o["touch"] ?: "personal", (o["tscale"] ?: "1.0").toDouble()).let { t0 -> val s = o["dslip"]?.toDouble() ?: 0.0; if (s > 0.0) t0.withSlip(s, TouchModel.SLIP_DIRECTIONS) else t0 }
                 val dec = Decoder(lex, tm, CountingLm(lm(o["lm"] ?: "uni"), label), p)
                 // the user's dictionaries: userf=F gives every out-of-lexicon word of the text (the words this typist keeps) the stored frequency F; usermode: both, lookup (the typed string is protected only), overlay (the words are candidates only)
                 val userF = (o["userf"] ?: "0").toInt(); val userMode = o["usermode"] ?: "both"
@@ -184,9 +203,11 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
                 if (userF > 0 && userMode != "lookup") dec.userWords = UserWords.build(lex, userTypes.map { it to userF })
                 val litLp = if (userF > 0 && userMode != "overlay") UserWords.lpOf(lex, userF) else null
                 EvalSystem(label) { t, ctx ->
-                    val r = dec.decode(t.xs, t.ys, ctx, if (litLp != null && dec.literalOf(t.xs, t.ys) in userTypeSet) litLp else null)
+                    val lit = dec.literalOf(t.xs, t.ys)
+                    val r = dec.decode(t.xs, t.ys, ctx, if (litLp != null && lit in userTypeSet) litLp else null)
+                    val out = r.output
                     // cands=all: every hypothesis instead of the top 3 (the "top3" metrics then say whether the intended word was a candidate at all)
-                    Pair(r.output, if (o["cands"] == "all") r.ranked.map { it.text } else r.top(3))
+                    Pair(out, if (o["cands"] == "all") r.ranked.map { it.text } else r.top(3))
                 }
             }
             "seg" -> {   // segmentation (SegEval.kt): mode=hb (a plain corrector acts, the decoder's split rule on top: rule=new|old, M= the old rule's margin) or mode=dec (the decoder acts)
@@ -282,6 +303,8 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
     val trueCtx = a["ooctx"] == "1"
     val trueCtxLabels = specs.filter { s -> s.drop(2).contains("ooctx=1") }.map { it[0] }.toSet()
     // run
+    // TOKDUMP=file: one line per system and token (label, index, intended, literal, output, ool words, hidden spaces, words, misspelling), for analyses of the outcomes per token
+    val tokDump = System.getenv("TOKDUMP")?.let { java.io.PrintWriter(java.io.BufferedWriter(java.io.FileWriter(it, false)), false) }
     var done = 0; var tokensSeen = 0; var lastStatus = System.nanoTime(); val warm = minOf(400, text.sentences.sumOf { it.size } / 6)
     val total = text.sentences.sumOf { it.size }
     val oovDump = System.getenv("OOVDUMP")?.let { java.io.PrintWriter(java.io.FileWriter(it, true)) }
@@ -301,6 +324,7 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
                 val dt = System.nanoTime() - t0
                 ctxs[k].addAll(out.split(' ').filter { it.isNotEmpty() })
                 Eval.score(metrics[k], tok, lit, out, top3, dt, tokensSeen >= warm)
+                tokDump?.println("${inst.label}\t$tokensSeen\t${tok.text}\t$lit\t$out\t${tok.oolWords}\t${tok.hiddenSpaces}\t${tok.intended.size}\t${tok.misspelled ?: "-"}\t${tok.omits}")
                 if (oovDump != null && tok.oolWords > 0 && tok.intended.size == 1 && Eval.norm(lit) == Eval.norm(tok.text) && tok.text.all { it in 'a'..'z' }) {
                     var md = 0.0
                     for ((i, ch) in tok.text.withIndex()) { val c = truth.shiftedCentre(ch.code); md = maxOf(md, Math.hypot(tok.xs[i] - c[0], tok.ys[i] - c[1]) / geometry.pitch) }
@@ -312,6 +336,7 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
             wordsDone += tok.intended.size
         }
         done++
+        tokDump?.flush()
         if (System.nanoTime() - lastStatus > 5e9) {
             lastStatus = System.nanoTime()
             status("sim words $wordsDone/$total sentences $done/${text.sentences.size} seed $seed")
