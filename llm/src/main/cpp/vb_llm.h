@@ -40,6 +40,7 @@ typedef int32_t Token;
 //              costs and pays for its padding and repeated prefixes. A phone (fixed cost large) gets Flat, a fast desktop core
 //              mostly Batched.
 enum class Strategy { Auto = 0, Batched = 1, Sequential = 2, Flat = 3, Cost = 4 };
+#define VB_LLM_ROWSTATS 1   // row_stats_fast and row_stats_reference exist (the host tool's stats mode)
 #define VB_LLM_FAST 1   // this core has Strategy::Flat, the word memo and probe_rows (the host test's flow mode checks it)
 
 // How the compute threads of the model are organised (see Llm::configure_threads).
@@ -243,6 +244,9 @@ public:
     // Tokenise a string exactly as the context body is (no BOS, no special parsing).
     std::vector<Token> tokenize(const std::string &s) const;
     const std::string &last_log() const;
+    // The scalar double-precision loop that row_stats (vectorized) replaced, and row_stats itself, public so that the host tool compares the two.
+    void row_stats_reference(const float *logits, float &lse, float &end_lp, float *odds) const;
+    void row_stats_fast(const float *logits, float &lse, float &end_lp, float *odds) const { row_stats(logits, lse, end_lp, odds); }
 
 private:
     struct Snapshot {
@@ -295,6 +299,10 @@ private:
     bool continuation_tokens(const std::string &word, std::vector<Token> &out) const;
     void row_stats(const float *logits, float &lse, float &end_lp, float *odds = nullptr) const;
     void row_stats_exact(const float *logits, double &lse, double &end_lp) const;
+    // for row_stats: 0/1 masks (the token ends a word; its piece begins with a space), the short lists of the comma, period and emoji-start tokens, and a scratch row
+    std::vector<float> end_maskf_, space_maskf_;
+    std::vector<int> idx_comma_, idx_period_, idx_emoji_;
+    mutable std::vector<float> xbuf_;
 
     Config cfg_;
     llama_model *model_ = nullptr;

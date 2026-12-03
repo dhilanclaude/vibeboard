@@ -19,6 +19,9 @@ add_subdirectory("${VB_LLAMA_DIR}" llama EXCLUDE_FROM_ALL)
 add_executable(vb_llm_test ../src/test/cpp/vb_llm_test.cpp ../src/main/cpp/vb_llm.cpp)
 target_include_directories(vb_llm_test PRIVATE "${VB_LLAMA_DIR}/include" "${VB_LLAMA_DIR}/ggml/include")
 target_link_libraries(vb_llm_test PRIVATE llama)
+add_executable(vb_llm_fast ../src/test/cpp/vb_llm_fast.cpp ../src/main/cpp/vb_llm.cpp)
+target_include_directories(vb_llm_fast PRIVATE "${VB_LLAMA_DIR}/include" "${VB_LLAMA_DIR}/ggml/include")
+target_link_libraries(vb_llm_fast PRIVATE llama)
 
 # JNI library for JVM tests of the Kotlin layer against the real model (needs a JDK):
 #   cmake -DVB_JNI=ON ...; build target vb_llm; run gradle with -Pvb.llm.libdir=<build dir> -Pvb.llm.model=<gguf>
