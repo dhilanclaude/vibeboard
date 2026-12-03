@@ -128,7 +128,7 @@ class DecoderParams(
      * way. null: off, the class margin as before.
      */
     var splitCommonMargin: Double? = null,
-    var splitCommonMinLp: Double = -9.5,
+    var splitCommonMinLp: Double = -11.2,
     /**
      * nats added to the language-model score of a literal that is one of [PhoneLexicon.CHAT_LETTERS] ("u" for you, "k" for ok), on top of
      * [shortUnknownBonus]: these letters are typed as words in chat far more often than other single letters, and "u" and "k" sit next to "i"
