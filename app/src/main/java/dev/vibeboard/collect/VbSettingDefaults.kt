@@ -133,6 +133,7 @@ object VbSettingDefaults {
         // the settings the lists above missed (the export block lists every preference the screens define: SettingsBlockCoverageTest); null: no fixed default (a number or a text kept as a string,
         // or one that depends on the installed model), written when it is stored and omitted when it is text
         "vb_bksp_missed_letter" to dev.vibeboard.shadow.LiveDecoder.DEFAULT_BKSP_LETTER,
+        "vb_eager_split" to dev.vibeboard.shadow.LiveDecoder.DEFAULT_EAGER_SPLIT,
         "vb_key_targets_pause_button" to dev.vibeboard.engine.KeyPriors.PAUSE_KEY_DEFAULT,
         "vb_llm_predictions" to true,
         "vb_llm_compare" to false,

@@ -51,7 +51,7 @@ class PunctContextLeadGuardTest {
         // an install made before: nothing is frozen at the old value for a correction; an explicitly stored value stays
         assertTrue(KeyPriors.PREF_PUNCT_CONTEXT_LEAD !in DefaultGenerations.freezeWrites(emptyMap(), 5))
         assertTrue(KeyPriors.PREF_PUNCT_CONTEXT_LEAD !in DefaultGenerations.freezeWrites(mapOf(KeyPriors.PREF_PUNCT_CONTEXT_LEAD to false), 5))
-        assertEquals(11, DefaultGenerations.CURRENT)
+        assertEquals(12, DefaultGenerations.CURRENT)
     }
 
     @Test fun theSwitchSetsTheAllowanceOfEveryModeAndTheCachesSeeIt() {

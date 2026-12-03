@@ -579,6 +579,8 @@ spacefix.decoder_split
 spacefix.decoder_split.omit
 spacefix.decoder_split.tap
 spacefix.restored
+spacemiss.glued_suspect.d#_#
+spacemiss.hand_glued
 strayspace.checked
 strayspace.end_checked
 strayspace.end_joined
