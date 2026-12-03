@@ -468,6 +468,18 @@ void Llm::build_vocab() {
         }
         // Incomplete multi-byte start (byte-level BPE): neither an ender nor a clean word start.
     }
+    end_maskf_.assign((size_t)n_vocab_, 0.0f);
+    space_maskf_.assign((size_t)n_vocab_, 0.0f);
+    idx_comma_.clear(); idx_period_.clear(); idx_emoji_.clear();
+    xbuf_.assign((size_t)n_vocab_, 0.0f);
+    for (int i = 0; i < n_vocab_; i++) {
+        end_maskf_[(size_t)i] = is_end_[(size_t)i] ? 1.0f : 0.0f;
+        const uint8_t k = cls_[(size_t)i];
+        if (k >= 4) space_maskf_[(size_t)i] = 1.0f;
+        if (k == 1) idx_comma_.push_back(i);
+        else if (k == 2) idx_period_.push_back(i);
+        else if (k == 12) idx_emoji_.push_back(i);
+    }
 }
 
 bool Llm::build_prefix() {
@@ -585,7 +597,91 @@ Status Llm::decode_chunks(const std::vector<Token> &toks, size_t from, int seq, 
     return Status::Ok;
 }
 
+// The whole-vocabulary statistics of one logits row: the log-normalizer, the log-probability that the word ends here (the mass of the tokens that
+// begin a new word) and the four word-end odds. Called for every output row of every request, so it is the one loop that touches the whole
+// vocabulary: written with 4-lane vectors (GCC/Clang vector extensions: NEON on a phone, SSE on x86), a float exponential from a polynomial and
+// partial sums in float over blocks of 128 tokens, blocks added in double. It matches row_stats_reference (the scalar double-precision loop it
+// replaced) to about 1e-6 relative; a tail below e^-24 of the best token is dropped in both.
+namespace {
+typedef float v4f __attribute__((vector_size(16), aligned(4)));
+typedef int32_t v4i __attribute__((vector_size(16), aligned(4)));
+
+inline v4f splat(float f) { return v4f{f, f, f, f}; }
+inline v4f vload(const float *p) { v4f v; std::memcpy(&v, p, sizeof v); return v; }
+inline void vstore(float *p, v4f v) { std::memcpy(p, &v, sizeof v); }
+inline v4f vsel(v4i mask, v4f a, v4f b) { return (v4f)(((v4i)a & mask) | ((v4i)b & ~mask)); }   // lanes where mask is set from a, else from b
+inline float hsum(v4f v) { return (v[0] + v[1]) + (v[2] + v[3]); }
+
+// exp(x) for x in [-87, 0] (anything lower is clamped): x = n ln 2 + r with |r| <= ln 2 / 2, a degree-6 polynomial for e^r, scaled by 2^n through the exponent bits.
+// The reduction is done in float: relative error about 2e-6 at x = -24, below 3e-7 for x above -3, where nearly all of the probability mass is.
+inline v4f vexp_neg(v4f x) {
+    x = vsel((v4i)(x < splat(-87.0f)), splat(-87.0f), x);
+    const v4f t = x * splat(1.44269504089f);
+    const v4f magic = splat(12582912.0f);   // 1.5 * 2^23: adding and subtracting rounds to the nearest integer
+    const v4f n = (t + magic) - magic;
+    const v4f r = (t - n) * splat(0.693147180560f);
+    v4f p = splat(1.0f / 720.0f);
+    p = p * r + splat(1.0f / 120.0f);
+    p = p * r + splat(1.0f / 24.0f);
+    p = p * r + splat(1.0f / 6.0f);
+    p = p * r + splat(0.5f);
+    p = p * r + splat(1.0f);
+    p = p * r + splat(1.0f);
+    const v4i bits = (__builtin_convertvector(n, v4i) + 127) << 23;
+    return p * (v4f)bits;
+}
+
+inline float exp_neg(float x) {   // the same for one value (the tail of a row)
+    v4f v = vexp_neg(splat(x));
+    return v[0];
+}
+}  // namespace
+
 void Llm::row_stats(const float *l, float &lse, float &end_lp, float *odds) const {
+    const int n = n_vocab_;
+    const int n4 = n & ~3;
+    v4f mv = splat(-INFINITY);
+    for (int i = 0; i < n4; i += 4) { const v4f v = vload(l + i); mv = vsel((v4i)(v > mv), v, mv); }
+    float mx = -INFINITY;
+    for (int k = 0; k < 4; k++) mx = mv[k] > mx ? mv[k] : mx;
+    for (int i = n4; i < n; i++) mx = l[i] > mx ? l[i] : mx;
+    const float floor = mx - 24.0f;  // exp(-24) = 4e-11: dropping the tail is exact to ~1e-6 nats
+    if (xbuf_.size() != (size_t)n) xbuf_.assign((size_t)n, 0.0f);
+    float *x = xbuf_.data();
+    const float *em = end_maskf_.data();
+    const float *sm = space_maskf_.data();
+    const v4f vmx = splat(mx), vfloor = splat(floor), zero = splat(0.0f);
+    double z = 0, e = 0, os = 0;
+    constexpr int BLOCK = 128;   // partial sums in float over a block, blocks added in double
+    for (int b = 0; b < n4; b += BLOCK) {
+        const int hi = std::min(n4, b + BLOCK);
+        v4f zv = zero, ev = zero, sv = zero;
+        for (int j = b; j < hi; j += 4) {
+            const v4f v = vload(l + j);
+            const v4f xv = vsel((v4i)(v > vfloor), vexp_neg(v - vmx), zero);
+            vstore(x + j, xv);
+            zv += xv;
+            ev += xv * vload(em + j);
+            sv += xv * vload(sm + j);
+        }
+        z += hsum(zv); e += hsum(ev); os += hsum(sv);
+    }
+    for (int j = n4; j < n; j++) {
+        const float xv = l[j] > floor ? exp_neg(l[j] - mx) : 0.0f;
+        x[j] = xv;
+        z += xv; e += xv * em[j]; os += xv * sm[j];
+    }
+    double oc = 0, op = 0, oe = 0;
+    for (int t : idx_comma_) oc += x[t];
+    for (int t : idx_period_) op += x[t];
+    for (int t : idx_emoji_) oe += x[t];
+    lse = mx + (float)std::log(z);
+    end_lp = e > 0 ? (float)std::log(e / z) : -INFINITY;
+    if (odds) { odds[0] = (float)(oc / z); odds[1] = (float)(op / z); odds[2] = (float)(os / z); odds[3] = (float)(oe / z); }
+}
+
+// The scalar double-precision loop that row_stats replaced (test hook: the host tool compares the two on real logits).
+void Llm::row_stats_reference(const float *l, float &lse, float &end_lp, float *odds) const {
     float mx = -INFINITY;
     for (int i = 0; i < n_vocab_; i++) mx = l[i] > mx ? l[i] : mx;
     const float floor = mx - 24.0f;  // exp(-24) = 4e-11: dropping the tail is exact to ~1e-6 nats

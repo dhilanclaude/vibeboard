@@ -25,7 +25,8 @@ import java.util.concurrent.Executors
  * HeliBoard made it. One index per (what precedes the word, capitalized or not); they are built when first needed. A new lexicon invalidates them all.
  */
 object PredictIndexStore {
-    private const val CHUNK = 8000
+    /** words handed to the tokenizer in one model-worker task: about 35 ms on a phone, so that a decision request that arrives meanwhile waits for one chunk at most (it was 8000 words, 280 ms) */
+    private const val CHUNK = 1000
     private val builder = Executors.newSingleThreadExecutor { r -> Thread(r, "vb-predict-index").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }
 
     /** [personalLm]: a second n-gram model for the personal ranking's own worker (an [AssetLm] keeps scratch state: one instance per thread) */
@@ -101,7 +102,7 @@ object PredictIndexStore {
             val to = minOf(need.size, from + CHUNK)
             val words = ArrayList<String>(to - from)
             for (j in from until to) words.add(shown[need[j]])
-            engine.exclusive({ b -> val cpuT = dev.vibeboard.collect.Cpu.begin(); try { b.firstTokens(words, lead) } finally { dev.vibeboard.collect.Cpu.end(dev.vibeboard.collect.Cpu.Stage.INDEX_BUILD, cpuT) } }) { res ->
+            engine.exclusive({ b -> val cpuT = dev.vibeboard.collect.Cpu.begin(); try { b.firstTokens(words, lead) } finally { dev.vibeboard.collect.Cpu.end(dev.vibeboard.collect.Cpu.Stage.INDEX_BUILD, cpuT) } }, background = true) { res ->
                 if (engine.generation != gen) return@exclusive   // another model now: these tokens (or none) are not its own; the new generation's build is its own
                 if (res == null || res.size != to - from) { s.building.remove(key); return@exclusive }   // the model is gone: a later request starts again
                 for (j in res.indices) first[need[from + j]] = res[j]
