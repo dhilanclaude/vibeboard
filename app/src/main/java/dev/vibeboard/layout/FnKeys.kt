@@ -88,7 +88,56 @@ object FnKeys {
     @JvmStatic fun publish(value: String?) {
         if (value == raw) return
         parsed = parse(value)
+        cellsMade = cellsOf(parsed)
         raw = value
+        CellMap.invalidate()
+    }
+
+    // ---- the learned data belongs to the CELL --------------------------------------------------------------------------------------------------------------------
+
+    /**
+     * The same rule as for letters ([CellMap]): "changing what a key does does not change your aim" (owner, 2026-12-03). The statistics are kept per cell, named by the key that the
+     * layout file puts in a function key's slot (in the statistics' key space, [dev.vibeboard.collect.Keys]: space, comma, period, Backspace, Enter, Shift, the symbols key). When the
+     * action of a slot is changed, [toCell] names the cell that a key that now types [code] stands in, and [fromCell] the code of the key that stands in a cell now. A key that
+     * has no statistics ([dev.vibeboard.collect.Keys.OTHER]: the clipboard, emoji, ...) is in no cell's way: its cell keeps its data for the key that comes back. Cells are only
+     * moved when the edits are in force (the invariants hold, as in [apply]); a code that two slots send keeps the slot where it is at home, else the first.
+     */
+    class Cells(val toCell: Map<Int, Int>, val fromCell: Map<Int, Int>) {
+        fun isEmpty() = toCell.isEmpty() && fromCell.isEmpty()
+    }
+
+    private val NO_CELLS = Cells(emptyMap(), emptyMap())
+    @Volatile private var cellsMade: Cells = NO_CELLS
+
+    /** the cells moved by the stored edits now */
+    @JvmStatic fun cells(): Cells = cellsMade
+
+    /** the statistics code of the key that is a slot's own */
+    private fun cellCode(id: String): Int = dev.vibeboard.collect.VbTouch.mapKey(defaultCode(id) ?: KeyCode.UNSPECIFIED)
+
+    /** the cells that [store] moves (empty while no action is changed or when the edits would break an invariant and are not in force) */
+    fun cellsOf(store: Store): Cells {
+        if (store.isEmpty() || introduced(IDS, store).isNotEmpty()) return NO_CELLS
+        val other = dev.vibeboard.collect.Keys.OTHER
+        val occupant = HashMap<Int, Int>() // cell code -> the statistics code of the key that stands there now
+        val slots = IDS.filter { cellCode(it) != other }
+        for (id in slots) {
+            val action = store.edit(id)?.action
+            occupant[cellCode(id)] = if (action == null || action == id) cellCode(id) else dev.vibeboard.collect.VbTouch.mapKey(codeOf(action) ?: KeyCode.UNSPECIFIED)
+        }
+        if (occupant.all { it.key == it.value }) return NO_CELLS
+        val to = LinkedHashMap<Int, Int>()
+        val from = LinkedHashMap<Int, Int>()
+        val home = occupant.filter { it.key == it.value }.keys // a code that sits in its own cell stays there
+        for (id in slots) {
+            val cell = cellCode(id); val occ = occupant.getValue(cell)
+            if (occ == cell) continue
+            if (occ != other) {
+                from[cell] = occ
+                if (occ !in home && occ !in to) to[occ] = cell
+            } else from[cell] = other // the cell's key has no statistics now: its data waits, and is not read as another key's
+        }
+        return Cells(to, from)
     }
 
     /** changes whenever the stored edits change */
