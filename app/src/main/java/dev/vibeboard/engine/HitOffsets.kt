@@ -34,8 +34,8 @@ class OffsetTable(val signature: String, val offsets: List<KeyOffset>, val profi
  * keyboard width and height, pitch and row height within half a pixel, number row, one-handed, split, floating): the other keys
  * (Enter, period, space, ...) are what layout changes move, and nothing says where they were.
  *
- * Only letters and digits get an offset: function and punctuation keys (123, comma, period, space, Enter, Shift, backspace, ...)
- * keep their stock cells, so their rows in the table are zero (with the number of taps seen). Per key the mean landing offset (dx, dy in px, over all tiers, contexts and speed bins, older weeks weighed down by [HALF_LIFE_WEEKS]; taps counted as "far" are not in the sums)
+ * Letters and digits get an offset; comma and period get the vertical part of one ([MARK_Y], [markOffset]); the other function and punctuation keys (123, space,
+ * Enter, Shift, backspace, ...) keep their stock cells, so their rows in the table are zero (with the number of taps seen). Per key the mean landing offset (dx, dy in px, over all tiers, contexts and speed bins, older weeks weighed down by [HALF_LIFE_WEEKS]; taps counted as "far" are not in the sums)
  * is shrunk toward the mean of its group (same row, same half of the keyboard) with weight n/(n+[KEY_PRIOR]); the group mean, taken
  * over all taps of the group, is shrunk toward zero with weight n/(n+[GROUP_PRIOR]); keys without data get their group's value; the
  * length of an offset is clamped to half the smaller side of the key's cell.
@@ -55,9 +55,18 @@ object OffsetBuilder {
      */
     const val HALF_LIFE_WEEKS = 1.0
 
+    /**
+     * Comma and period learn the vertical part of their landing point ([MARK_Y]): thumbs land on these two keys, in the bottom row, a quarter of a key above
+     * the center (measured on public typists' bottom-row taps and on one person's own), and the decision of the keys beside them (letters above, the space bar)
+     * then meets them where they land instead of where they are printed. Only the vertical part: the horizontal one (the same measurement) moved the space bar's
+     * border with the marks and cost it taps (docs/engine-decoder.md, "Learned vertical positions for comma and period").
+     */
+    const val MARK_Y = true
+
     /** What the shrinkage does; the defaults are what the keyboard uses. [perKey] false gives every key its group's value (no key level). */
     class Params(val keyPrior: Double = KEY_PRIOR, val groupPrior: Double = GROUP_PRIOR, val perKey: Boolean = true, val space: SpaceParams = SpaceParams(),
-                 /** [HALF_LIFE_WEEKS]; infinity: every week weighs the same (before) */ val halfLifeWeeks: Double = HALF_LIFE_WEEKS)
+                 /** [HALF_LIFE_WEEKS]; infinity: every week weighs the same (before) */ val halfLifeWeeks: Double = HALF_LIFE_WEEKS,
+                 /** [MARK_Y]; false: comma and period keep their printed center (the table before) */ val markY: Boolean = MARK_Y)
 
     /** The mean landing point of the taps of a key, in px from the center of its cell, and how many taps there are. */
     class KeyMean(val n: Double, val mx: Double, val my: Double)
@@ -157,6 +166,7 @@ object OffsetBuilder {
 
         val out = ArrayList<KeyOffset>(table.size)
         for (k in table) {
+            if (params.markY && (k.code == Keys.COMMA || k.code == Keys.PERIOD)) { out.add(markOffset(k, n[k.code] ?: 0.0, sy[k.code] ?: 0.0, params, cur.pitch)); continue }
             if (!Keys.isAlignable(k.code)) { out.add(KeyOffset(k.code, 0f, 0f, (n[k.code] ?: 0.0).toInt())); continue }
             val key = group(k)
             val groupN = gn[key] ?: 0.0
@@ -186,6 +196,20 @@ object OffsetBuilder {
             }
         }
         return OffsetTable(cur.signature, out, used)
+    }
+
+    /**
+     * The offset of comma or period ([MARK_Y]): no horizontal part; the vertical part is the mean landing of its taps ([sumY] px over [taps], weeks weighed like the
+     * letters') shrunk toward the printed center with weight taps / (taps + [Params.keyPrior]) (there is no group to shrink to: the other keys of the row are
+     * letters and the space bar), at most half the smaller side of the cell.
+     */
+    private fun markOffset(k: KeyCell, taps: Double, sumY: Double, params: Params, pitch: Float): KeyOffset {
+        if (taps <= 0.0) return KeyOffset(k.code, 0f, 0f, 0)
+        val w = taps / (taps + params.keyPrior)
+        val side = if (k.width > 0f && k.height > 0f) minOf(k.width, k.height) else pitch
+        val limit = 0.5 * side
+        val oy = (w * sumY / taps).coerceIn(-limit, limit)
+        return KeyOffset(k.code, 0f, oy.toFloat(), taps.toInt())
     }
 
     private val alignableOnly: (Int) -> Boolean = { Keys.isAlignable(it) }
