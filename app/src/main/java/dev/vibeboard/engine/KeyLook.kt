@@ -29,4 +29,11 @@ object KeyLook {
      */
     fun lit(setting: Boolean, held: Boolean, isSpacer: Boolean, isSpaceBar: Boolean, spaceBarBackground: Boolean): Boolean =
         setting && held && !isSpacer && !(isSpaceBar && !spaceBarBackground)
+
+    /**
+     * Whether a key is also drawn with the theme's ordinary (pressed) key background: always, except when it is lit as the resized area ([resizedArea] and the area
+     * [hasRegion] is there to be drawn): the lit shape is then the whole picture of the held key, and the pressed background would show as a lighter rectangle in
+     * its middle. With the printed-key choice, or a key that has no region, the background is drawn as before.
+     */
+    fun drawsPressedBackground(lit: Boolean, resizedArea: Boolean, hasRegion: Boolean): Boolean = !(lit && resizedArea && hasRegion)
 }

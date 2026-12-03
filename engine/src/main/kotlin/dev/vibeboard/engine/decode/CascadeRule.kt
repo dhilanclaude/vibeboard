@@ -110,11 +110,11 @@ object CascadeRule {
      */
     fun decide(set: List<Hypothesis>, literal: String, lm: DoubleArray, ngramWeight: Double = MIX_NGRAM, modelWeight: Double = MIX_MODEL,
                margin: Double = MIX_MARGIN, apostropheMargin: Double = MIX_APOSTROPHE_MARGIN, userWeight: Double = MIX_USER,
-               shortMargins: DoubleArray = SHORT_MARGINS): String? {
+               shortMargins: DoubleArray = SHORT_MARGINS, eagerRelief: Double = 0.0): String? {
         val li = set.indexOfFirst { it.isLiteral }
         if (li < 0 || !lm[li].isFinite()) return null
         val sc = DoubleArray(set.size) { mixScore(set[it].touchLogLik, set[it].lmLogProb, lm[it], ngramWeight, modelWeight, set[it].lmBase, userWeight) }
-        return pick(set, literal, lm, sc, li, margin + shortMargin(literal, shortMargins), apostropheMargin)
+        return pick(set, literal, lm, sc, li, margin + shortMargin(literal, shortMargins), apostropheMargin, eagerRelief)
     }
 
 
@@ -127,7 +127,7 @@ object CascadeRule {
      */
     fun decideLead(set: List<Hypothesis>, literal: String, lm: DoubleArray, ngramWeight: Double = MIX_NGRAM, modelWeight: Double = MIX_MODEL,
                    margin: Double = MIX_MARGIN, apostropheMargin: Double = MIX_APOSTROPHE_MARGIN, userWeight: Double = MIX_USER,
-                   shortMargins: DoubleArray = SHORT_MARGINS): Lead? {
+                   shortMargins: DoubleArray = SHORT_MARGINS, eagerRelief: Double = 0.0): Lead? {
         val li = set.indexOfFirst { it.isLiteral }
         if (li < 0 || !lm[li].isFinite()) return null
         val sc = DoubleArray(set.size) { mixScore(set[it].touchLogLik, set[it].lmLogProb, lm[it], ngramWeight, modelWeight, set[it].lmBase, userWeight) }
@@ -137,7 +137,7 @@ object CascadeRule {
             if (bi < 0 || sc[i] > sc[bi]) bi = i
         }
         if (bi < 0) return Lead(literal, null)
-        val need = if (norm(set[bi].text) == norm(literal)) apostropheMargin else margin + shortMargin(literal, shortMargins)
+        val need = if (norm(set[bi].text) == norm(literal)) apostropheMargin else margin + shortMargin(literal, shortMargins) - (if (set[bi].commonSplit) eagerRelief else 0.0)
         val over = sc[bi] - sc[li] - need
         return Lead(if (over > 0) set[bi].text else literal, over)
     }
@@ -153,14 +153,14 @@ object CascadeRule {
         return pick(set, literal, lm, sc, li, margin, apostropheMargin)
     }
 
-    private fun pick(set: List<Hypothesis>, literal: String, lm: DoubleArray, sc: DoubleArray, li: Int, margin: Double, apostropheMargin: Double): String {
+    private fun pick(set: List<Hypothesis>, literal: String, lm: DoubleArray, sc: DoubleArray, li: Int, margin: Double, apostropheMargin: Double, eagerRelief: Double = 0.0): String {
         var bi = -1
         for (i in set.indices) {
             if (set[i].isLiteral || set[i].text == literal || !lm[i].isFinite()) continue
             if (bi < 0 || sc[i] > sc[bi]) bi = i
         }
         if (bi < 0) return literal
-        val need = if (norm(set[bi].text) == norm(literal)) apostropheMargin else margin
+        val need = if (norm(set[bi].text) == norm(literal)) apostropheMargin else margin - (if (set[bi].commonSplit) eagerRelief else 0.0)
         return if (sc[bi] - sc[li] > need) set[bi].text else literal
     }
 }

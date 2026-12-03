@@ -1802,6 +1802,9 @@ public final class InputLogic {
         final SettingsValues settingsValues = inputTransaction.getSettingsValues();
         final boolean wasComposingWord = mWordComposer.isComposingWord();
         final String vbTypedWord = mWordComposer.getTypedWord(); // vibeboard
+        // vibeboard: a Space typed inside a re-opened word (cursor in its middle): the numbers-only counter of a missed space fixed by hand (spacemiss.hand_glued)
+        if (Constants.CODE_SPACE == codePoint && wasComposingWord && mWordComposer.isCursorFrontOrMiddleOfComposingWord())
+            dev.vibeboard.shadow.RunTogether.onSpaceInsideWord(vbTypedWord, mWordComposer.getVbCursorPositionWithinWord());
         // vibeboard: a Space or Enter after a web address typed in an ordinary field keeps the address (scheme, host and path only; the Keep gate and the skeptical rule are the store's)
         if (Character.isWhitespace(codePoint) && !vbUriOrEmailField(settingsValues) && !settingsValues.mIncognitoModeEnabled) {
             final String vbForm = mConnection.addressFormBeforeCursor();

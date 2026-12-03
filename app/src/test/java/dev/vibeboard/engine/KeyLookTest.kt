@@ -85,6 +85,16 @@ class KeyLookTest {
         assertTrue(KeyLook.lit(true, true, false, true, true)); assertFalse(KeyLook.lit(true, true, false, true, false))
     }
 
+    @Test fun theOrdinaryPressedBackgroundIsLeftOutOnlyWhenTheLitAreaIsTheResizedArea() {
+        // lit as the resized area, with the area there: no pressed background under the lit shape
+        assertFalse(KeyLook.drawsPressedBackground(lit = true, resizedArea = true, hasRegion = true))
+        // the printed-key choice, a key without a region, a key not lit: the background is drawn as before
+        assertTrue(KeyLook.drawsPressedBackground(lit = true, resizedArea = false, hasRegion = true))
+        assertTrue(KeyLook.drawsPressedBackground(lit = true, resizedArea = true, hasRegion = false))
+        assertTrue(KeyLook.drawsPressedBackground(lit = false, resizedArea = true, hasRegion = true))
+        assertTrue(KeyLook.drawsPressedBackground(lit = false, resizedArea = false, hasRegion = false))
+    }
+
     @Test fun aHeldKeyIsOnlyTheKeyThatWasPressedAndTwoFingersLightTwoKeys() {
         val a = key('a'); val l = key('l'); val s = key('s')
         assertFalse(a.vbHeld()); assertFalse(l.vbHeld())

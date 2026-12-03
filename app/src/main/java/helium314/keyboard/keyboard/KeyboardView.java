@@ -345,7 +345,11 @@ public class KeyboardView extends View {
         params.mAnimAlpha = Constants.Color.ALPHA_OPAQUE;
 
         final boolean vbSpaceBarBare = !mVbSpaceBarBackground && key.getBackgroundType() == Key.BACKGROUND_TYPE_SPACEBAR; // vibeboard: the space bar without its background
-        if (!key.isSpacer() && !vbSpaceBarBare && !(this instanceof MainKeyboardView && dev.vibeboard.engine.KeyBorders.owns(key))) { // vibeboard: a key whose background the shapes draw
+        // vibeboard: "Light up keys while pressed": the lit key; lit as the resized area its shape is the whole picture of the held key (no pressed background under it)
+        final boolean vbLit = dev.vibeboard.engine.KeyLook.INSTANCE.lit(mVbLightUp, key.vbHeld(), key.isSpacer(), key.getBackgroundType() == Key.BACKGROUND_TYPE_SPACEBAR, mVbSpaceBarBackground);
+        final android.graphics.Path vbLitRegion = vbLit && mVbLightRegion ? dev.vibeboard.engine.KeyViz.litPath(this, getKeyboard(), key) : null;
+        if (!key.isSpacer() && !vbSpaceBarBare && !(this instanceof MainKeyboardView && dev.vibeboard.engine.KeyBorders.owns(key))
+                && dev.vibeboard.engine.KeyLook.INSTANCE.drawsPressedBackground(vbLit, mVbLightRegion, vbLitRegion != null)) { // vibeboard: a key whose background the shapes draw
             final Drawable background = key.selectBackgroundDrawable(
                     mKeyBackground, mFunctionalKeyBackground, mSpacebarBackground, mActionKeyBackground);
             // vibeboard: "Key targets over function keys": the part of a function key a letter's shape took is left out
@@ -361,7 +365,7 @@ public class KeyboardView extends View {
             }
         }
         // vibeboard: "Light up keys while pressed": the key the keyboard decided for the touch (Key.vbHeld, set by PointerTracker for the key it types), over the key as printed
-        if (dev.vibeboard.engine.KeyLook.INSTANCE.lit(mVbLightUp, key.vbHeld(), key.isSpacer(), key.getBackgroundType() == Key.BACKGROUND_TYPE_SPACEBAR, mVbSpaceBarBackground)) vbDrawLit(key, canvas);
+        if (vbLit) vbDrawLit(key, canvas, vbLitRegion);
         onDrawKeyTopVisuals(key, canvas, paint, params);
 
         canvas.translate(-keyDrawX, -keyDrawY);
@@ -372,12 +376,11 @@ public class KeyboardView extends View {
     private final android.graphics.RectF mVbLitRect = new android.graphics.RectF();
 
     /** the lit key: a rounded, translucent rectangle of the key's printed size (the canvas is at the key's printed top left corner), in the key text color */
-    private void vbDrawLit(@NonNull final Key key, @NonNull final Canvas canvas) {
+    private void vbDrawLit(@NonNull final Key key, @NonNull final Canvas canvas, @Nullable final android.graphics.Path region) {
         mVbLitPaint.setStyle(Paint.Style.FILL);
         mVbLitPaint.setColor(dev.vibeboard.engine.KeyLook.INSTANCE.litColor(mColors.get(ColorType.KEY_TEXT)));
         // "Resized area": the key's current decision region (the same shape the key borders use for moving keys), where there is one; else the printed key
         if (mVbLightRegion) {
-            final android.graphics.Path region = dev.vibeboard.engine.KeyViz.litPath(this, getKeyboard(), key);
             if (region != null) {
                 canvas.save();
                 canvas.translate(-(key.getDrawX() + getPaddingLeft()), -(key.getY() + getPaddingTop())); // the path is in view pixels
