@@ -1332,7 +1332,8 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
 
     // vibeboard: the key whose symbol the long-press timer of a press on [key] is about: the other key, when the choice gives one that has a symbol (the timer must start for it)
     private Key vbSymbolKeyForTimer(final Key key) {
-        if (key == null || key != mVbDownKey || dev.vibeboard.engine.SymbolPos.INSTANCE.effective() == dev.vibeboard.engine.SymbolKeys.MOVING) return key;
+        // the space bar is asked under every choice: a long press its targets took on another key's printed cell is that key's long press
+        if (key == null || key != mVbDownKey || (dev.vibeboard.engine.SymbolPos.INSTANCE.effective() == dev.vibeboard.engine.SymbolKeys.MOVING && key.getCode() != Constants.CODE_SPACE)) return key;
         final dev.vibeboard.engine.SymbolPos.Pick pick = mKeyDetector.vbSymbolPick(mVbSymX, mVbSymY, key);
         return pick != null && pick.applied != key && (pick.applied.getPopupKeys() != null || (pick.applied.getCode() == Constants.CODE_SPACE && Settings.getValues().mVbTyping.getSpaceLongPressPicker())) ? pick.applied : key;
     }
@@ -1361,7 +1362,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         // vibeboard: "Long-press symbols use": the key whose symbol / popup this long press uses is chosen from the touch-down point by the rule (the tap itself was decided as always).
         // Another key than the tap's: the highlight moves to it, nothing of the tap's key is typed; one that has no symbol: no popup opens, the press stays a tap of its own key.
         final dev.vibeboard.engine.SymbolPos.Pick vbPick = vbSymbolPick(key);
-        if (vbPick != null && vbPick.choice != dev.vibeboard.engine.SymbolKeys.MOVING) {
+        if (vbPick != null && vbPick.decides()) {
             final Key lp = vbPick.applied;
             if (lp != key) {
                 if (lp.getPopupKeys() == null && !(lp.getCode() == Constants.CODE_SPACE && Settings.getValues().mVbTyping.getSpaceLongPressPicker())) return;
