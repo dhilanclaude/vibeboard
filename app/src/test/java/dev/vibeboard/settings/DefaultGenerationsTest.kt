@@ -221,7 +221,7 @@ class DefaultGenerationsTest {
         assertEquals(mapOf("vb_show_key_shapes" to true), DefaultGenerations.GENERATIONS.single { it.id == 3 }.changes.associate { it.key to it.new })
         assertEquals(false, DefaultGenerations.GENERATIONS.single { it.id == 3 }.changes.single().old)
         assertEquals(true, dev.vibeboard.engine.KeyViz.DEFAULT_SHAPES)
-        assertEquals(12, DefaultGenerations.CURRENT)
+        assertEquals(13, DefaultGenerations.CURRENT)
         assertEquals(mapOf<String, Any>("vb_show_key_shapes" to false), DefaultGenerations.freezeWrites(mapOf(DefaultGenerations.MARKER to 2), 2))
         assertEquals(emptyMap<String, Any>(), DefaultGenerations.freezeWrites(mapOf(DefaultGenerations.MARKER to 2, "vb_show_key_shapes" to true), 2))
         assertEquals(DefaultGenerations.Kind.FRESH, DefaultGenerations.plan(emptyMap(), false, 1000L, 1000L).kind)
