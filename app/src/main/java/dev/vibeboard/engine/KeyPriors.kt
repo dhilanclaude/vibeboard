@@ -239,8 +239,18 @@ object KeyPriors {
     const val PREF_PUNCT_CONTEXT_LEAD = "vb_punct_context_lead"
     const val DEFAULT_PUNCT_CONTEXT_LEAD = TapFieldParams.MARK_CONTEXT_LEAD
     @Volatile @JvmField var punctContextLead = DEFAULT_PUNCT_CONTEXT_LEAD
-    /** the switches as one number (0 to 31): the index part of every cache of decision functions */
-    @JvmStatic fun switchBits(): Int = (if (numberRowByTouch) 1 else 0) or (if (freeRestLimits) 2 else 0) or (if (punctByTouch) 4 else 0) or (if (punctModel && punctByTouch) 8 else 0) or (if (punctContextLead && punctByTouch) 16 else 0)
+    /**
+     * "Comma and period learn your aim" (docs section "Learned vertical positions for comma and period"; on by default; rule version 38): comma and period take the vertical part of the
+     * landing point learned from their taps ([dev.vibeboard.engine.OffsetBuilder.MARK_Y]) as the center of their touch term. Off: their printed center, the decision of rule version 37; the learned
+     * numbers stay in the statistics (the table still has them) and are used again when the switch is turned on. A new setting of an unreleased feature: no defaults generation.
+     */
+    const val PREF_MARK_LEARN = "vb_mark_learn"
+    const val DEFAULT_MARK_LEARN = true
+    /** the zero-context functions hold the marks' centers of the state they were built in: a change drops them (the per-state caches are indexed by [switchBits]) */
+    @Volatile var markLearn = DEFAULT_MARK_LEARN
+        set(v) { if (field != v) { field = v; zero = null; postureZero = null } }
+    /** the switches as one number (0 to 63): the index part of every cache of decision functions */
+    @JvmStatic fun switchBits(): Int = (if (numberRowByTouch) 1 else 0) or (if (freeRestLimits) 2 else 0) or (if (punctByTouch) 4 else 0) or (if (punctModel && punctByTouch) 8 else 0) or (if (punctContextLead && punctByTouch) 16 else 0) or (if (markLearn) 32 else 0)
     private val switchedMemo = java.util.Collections.synchronizedMap(java.util.WeakHashMap<TapFieldParams, Array<TapFieldParams?>>())
     /**
      * [p], the parameters of mode [m], with the two comparison aids applied: the number row by touch as [numberRowByTouch] says, comma and period by touch as [punctByTouch] says, and, for Free, the limits at a word start as
@@ -363,7 +373,7 @@ object KeyPriors {
         /** the same state with [p] in effect (the key-target view draws the other rule through it; the decision function is the same) */
         fun withPrior(p: KeyPrior): Snapshot = Snapshot(stateId, signature, p, touch, geometry, ngram, model, modelLive, cands, ahead, offsets)
         /** the built functions per mode and touch term (index (mode x 2 + tail) x 4 + the two comparison aids) */
-        private val fields = java.util.concurrent.atomic.AtomicReferenceArray<TapField?>(TapMode.values().size * 2 * 32 * 2)
+        private val fields = java.util.concurrent.atomic.AtomicReferenceArray<TapField?>(TapMode.values().size * 2 * 64 * 2)
         @Volatile private var postureField: PostureField? = null
         @Volatile private var postureFieldAcro: PostureField? = null
         /** the single decision function of [m] for this state with the touch term in effect (built once per mode, any thread; immutable) */
@@ -379,14 +389,14 @@ object KeyPriors {
                 cached?.let { if (it.table === pt && it.mode == m && it.field.params === fieldParams(m, tail, acro)) return it.field }
                 return buildField(geometry, touch, pt, prior, m, tail, acro).also { if (acro) postureFieldAcro = PostureField(pt, m, it) else postureField = PostureField(pt, m, it) }
             }
-            val i = ((m.ordinal * 2 + (if (tail) 1 else 0)) * 32 + switchBits()) * 2 + (if (acro) 1 else 0)
+            val i = ((m.ordinal * 2 + (if (tail) 1 else 0)) * 64 + switchBits()) * 2 + (if (acro) 1 else 0)
             fields.get(i)?.let { return it }
             val built = buildField(geometry, touch, offsets, prior, m, tail, acro)
             fields.set(i, built)
             return built
         }
         /** the function of [m] and touch term [tail] built for this state without a posture's centers, if it was built (the comparison of key-target modes replays the decision with it) */
-        fun builtField(m: TapMode, tail: Boolean): TapField? = fields.get(((m.ordinal * 2 + (if (tail) 1 else 0)) * 32 + switchBits()) * 2)
+        fun builtField(m: TapMode, tail: Boolean): TapField? = fields.get(((m.ordinal * 2 + (if (tail) 1 else 0)) * 64 + switchBits()) * 2)
         /** the rule that is not in effect among the n-gram's and the model-mixed prior: null without a model prior */
         fun modelOther(): Snapshot? = if (model == null) null else withPrior(if (modelLive) ngram else model)
     }
@@ -465,7 +475,7 @@ object KeyPriors {
     fun buildFieldWith(geometry: KeyboardGeometry, touch: TouchModel, offsets: OffsetTable?, prior: KeyPrior?, params: TapFieldParams): TapField {
         val sg = TapField.sharedSigmas(touch)
         return TapField(geometry, candidatesOf(geometry), { code ->
-            if (offsets == null || !(Keys.isAlignable(code) || code == Keys.COMMA || code == Keys.PERIOD)) null else offsets[code]?.let { o -> doubleArrayOf(o.x.toDouble(), o.y.toDouble()) }   // comma and period: their vertical offset (HitOffsets MARK_Y), zero without data
+            if (offsets == null || !(Keys.isAlignable(code) || (markLearn && (code == Keys.COMMA || code == Keys.PERIOD)))) null else offsets[code]?.let { o -> doubleArrayOf(o.x.toDouble(), o.y.toDouble()) }   // comma and period: their vertical offset (HitOffsets MARK_Y), zero without data
         }, sg[0], prior, params, sigmaYP = sg[1],
             spaceEdge = if (offsets == null) null else { code -> (offsets[code]?.let { o -> if (prior != null) o.spaceEdgeContext else o.spaceEdge } ?: 0f).toDouble() },
             slip = touch.slip, slipDirections = touch.slipDirections)

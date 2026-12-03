@@ -13,6 +13,7 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased (after 0.3.2-rc5)
 
+- **Setting "Comma and period learn your aim"** (Settings > Typing accuracy, beside "Comma and period can grow when likely"; on by default). Turns the height learning of the next entry on or off. Off: the two keys keep their printed centers, as before; what was learned is kept (not deleted) and is used again when you turn it back on.
 - **Comma and period learn how high your thumb lands.** Thumbs land on these two keys a little above their middle, so the letter above them took touches meant for them. The keyboard now learns that height from the taps it has already seen on the two keys (the same numbers it kept before; nothing new is stored) and decides the touches between these keys and the letters above accordingly. On typists whose thumbs land high in the bottom row, about 15 fewer wrong commas and periods per 1,000 taps on them; letters, digits and the space bar are not worse. Only the height is learned, not the sideways position (that one cost the space bar its taps). No setting: with nothing learned yet, and after "Erase", the keys keep their printed centers. Backspace and Shift were studied too: a learned center and width for them did not change how often they are pressed by accident, so they stay as they are.
 
 ## 0.3.2-rc5 (2026-12-03, pre-release)
