@@ -27,6 +27,8 @@ the one before it as an ordinary update and keeps what the keyboard learned.
   Caps lock and the ?123/abc switch key cannot work from a menu (they act while the key is held and when it is let go, and a menu entry gets one tap), so the dialog lists them, grayed, under
   "Cannot be a menu entry" with the reason, together with the two keys that only exist on the clipboard view. No setting changed and no default changed.
 
+- **Fix: the two hint settings on the Long-press menus screen no longer vanish before the keyboard has been used.** "Show functional hints" and "Show hints on number row" moved to that screen in 0.3.2-rc5, but the screen left them out whenever it could not read the keyboard's layouts yet (settings opened before the keyboard ever ran). They are now always listed. No setting or default changed.
+
 ## 0.3.2-rc5 (2026-12-03, pre-release)
 
 Everything that changed since 0.3.2-rc4, the last published build. Development builds (`0.3.2-devN`) in between were not published.
