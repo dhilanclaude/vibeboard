@@ -69,6 +69,7 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
     remember { dev.vibeboard.personal.VbPersonal.init(ctx) } // vibeboard: the personal store is read in the background
     var confirmPersonalForget by remember { mutableStateOf(false) }
     var showSlips by remember { mutableStateOf(false) }             // vibeboard: the one-time clean-up of learned words that look like slips (docs/engine-decoder.md, "Learning with doubt")
+    var showImport by remember { mutableStateOf(false) }           // vibeboard: Import words
     var showLearned by remember { mutableStateOf(false) }          // vibeboard: the list of what the keyboard has learned
     var confirmCaps by remember { mutableStateOf(false) }          // vibeboard: every irreversible delete asks first
     var confirmRecentHours by remember { mutableStateOf(0) }       // 0: none asked, 1 or 24: the hours to forget
@@ -190,6 +191,7 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                     Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                Preference(name = stringResource(R.string.vb_import_words_title), description = stringResource(R.string.vb_import_words_summary), onClick = { showImport = true })
                 Preference(name = stringResource(R.string.vb_learned_list_title), description = stringResource(R.string.vb_learned_list_summary), onClick = { showLearned = true })
                 Preference(name = stringResource(R.string.vb_stats_row), description = stringResource(R.string.vb_stats_summary), onClick = { helium314.keyboard.settings.SettingsDestination.navigateTo(helium314.keyboard.settings.SettingsDestination.YourTyping) })
                 SwitchPreference(stringResource(R.string.vb_learned_weights), key = dev.vibeboard.collect.VbLearner.PREF, default = dev.vibeboard.collect.VbLearner.DEFAULT,
@@ -230,6 +232,7 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
             confirmButton = { TextButton(onClick = { val askedOff = askPersonalDelete; confirmPersonalForget = false; askPersonalDelete = false; dev.vibeboard.personal.VbPersonal.forgetAll(); if (askedOff) dev.vibeboard.personal.InheritedData.clearHistory(ctx.applicationContext) else dev.vibeboard.personal.InheritedData.forgetEverythingTyped(ctx.applicationContext) }) { Text(stringResource(R.string.vb_personal_delete)) } },
             dismissButton = { TextButton(onClick = { confirmPersonalForget = false; askPersonalDelete = false }) { Text(stringResource(if (askPersonalDelete) R.string.vb_personal_keep else android.R.string.cancel)) } },
         )
+    if (showImport) ImportWordsDialog(onClose = { showImport = false })
     if (showLearned) LearnedListDialog(onClose = { showLearned = false })
     if (showSlips) SlipsDialog(onClose = { showSlips = false })
     if (confirmLearnerReset)

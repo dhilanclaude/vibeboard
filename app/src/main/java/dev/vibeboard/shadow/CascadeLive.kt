@@ -135,6 +135,7 @@ object CascadeLive {
         thresholdNow = s.threshold
         activeAt = System.currentTimeMillis()
         whyTyped = typed; whyAtDecision = LlmGlue.modelWhy()   // the reason, at the key that made this string, for the word's export record
+        if (dev.vibeboard.personal.VbPersonal.isImported(typed)) { pending = null; return Eval(NOT_NEEDED, null, null) }   // vibeboard: a word the user imported is kept as typed (the decoder already decided so)
         val letters = typed.count { it.isLetter() }
         // every word (vb_model_every_word): the model is asked about every word of MIN_LETTERS letters or more, and its answer, when it is there in time, decides by the
         // mixture (CascadeRule.decide) exactly as for an unsure word; otherwise only where the decoder is unsure

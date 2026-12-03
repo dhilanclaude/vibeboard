@@ -660,6 +660,12 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
      * Set by the caller between decodes (the live decision swaps it when the keyboard's user dictionaries have changed); null means none.
      */
     @Volatile var userWords: Lexicon? = null
+    /**
+     * Words the user imported (Import words): when the typed string is one of them ([holdWord] says so) it is the decision, whatever the other readings: an imported word is never
+     * corrected away and never split (the other readings are still ranked, so a near miss of it can still offer it).
+     * Set once by the factory; null means none.
+     */
+    @Volatile var holdWord: ((String) -> Boolean)? = null
     private var bestByUser = DoubleArray(0)
 
     /** Search of touches [from, to) in the main trie and in the user words; (string, touch log-likelihood) of the shortlists of both. */
@@ -1081,8 +1087,10 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         val unknown = literalLp == null && lex.indexOf(literal) < 0
         // decision: one rule for every reading, one word or several
         if (p.splitCommonMargin != null && unknown) for (h in hyps) h.commonSplit = h.words > 1 && !h.isLiteral && normAp(h.text.replace(" ", "")) == literal && h.text.split(' ').all { w -> val j = lex.indexOf(w); j >= 0 && lex.lp[j] >= p.splitCommonMinLp }
+        val held = holdWord?.let { try { it(literal) } catch (_: Throwable) { false } } == true
         fun decideOut(hs: List<Hypothesis>): String {
             val lit = hs.first { it.isLiteral }
+            if (held) return literal   // an imported word is the user's own: not replaced by a correction, not split
             val bestOther = hs.firstOrNull { !it.isLiteral && it.text != literal } ?: return literal
             val onlyApostrophes = normAp(bestOther.text) == normAp(literal)
             val need = (if (onlyApostrophes) p.apostropheMargin else if (bestOther.commonSplit) p.splitCommonMargin!! else if (bestOther.words > 1 && p.splitMargin != null) p.splitMargin!!

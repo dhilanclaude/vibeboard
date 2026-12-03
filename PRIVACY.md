@@ -89,6 +89,10 @@ turned off; never taken from or used in the fields listed above. The store is ne
 trace or any export; the suggestion log records only whether it contributed to a suggestion or correction and how strongly (a rounded
 factor), never the word. It is read and written only while the phone is unlocked; while it is locked nothing is learned and nothing is used.
 
+## Imported words
+
+Settings > Your data and privacy > "Import words" reads a list of words once (the display names of your contacts after you grant the contacts permission, a text file you pick with the system picker, or a list you type) and keeps the words you tick, after a preview, in the personal language store, flagged as imported. Only display names are read from contacts (no numbers, addresses or notes), and the permission is handed back when the contacts dictionary does not use it. Imported words never leave the device: they are not in the Android backup copy, the backup file, the numbers export or the share screen, and nothing about them is logged; the encrypted store file on the phone is the only place they are. A word you had already typed is not flagged and is backed up as before. They are listed, and removed one by one or all at once, on the same screen. Erasing the personal store erases them.
+
 ## Backup of learned data
 
 The encrypted files cannot be backed up as they are (their Keystore keys never leave the phone, so a copy would be unreadable on a new
