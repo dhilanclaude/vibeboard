@@ -12,7 +12,7 @@ package dev.vibeboard.engine.decode
  * Pure arithmetic: no state, nothing of the user.
  */
 object MiddleCompletion {
-    /** nats by which the completion must lead every other word of the list (chosen on the replay in runs/vibeboard/middle-completion-2026-12-03.md) */
+    /** nats by which the completion must lead every other word of the list (chosen on a simulation of public text: docs/engine-decoder.md, section Middle completion) */
     const val MARGIN = 5.0
 
     /** the completion must add at least this many letters (one extra letter saves one key and risks a wrong word) */
