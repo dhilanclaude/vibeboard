@@ -117,6 +117,7 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | LiveParams.END_MARGIN | 4.0 | simulation | rule 21 |
 | LiveParams.EAGER_SPLIT_MARGIN | -8.0 | simulation | public typists (How We Type per-typist simulation, 60 typists), section "Run-together words"; the gain saturates below about -4, -8 also lets a split whose language-model gain is only 4 nats ("ran over") win |
 | LiveParams.EAGER_SPLIT_MIN_LP | -11.2 | simulation | the same: the unigram log probability of a "common" word; -9.5 left out "ate" (-11.08), -11.5 adds only 0.04 false splits per 1,000 words more than -11.2 |
+| LiveParams.EAGER_BLOCK_EXEMPT_LP | -8.5 | simulation | public typists, section "A second, large dictionary for the run-together rule": the second vocabulary does not block a split whose every word is at least this common; -7.6 / -8.0 / -8.5 / -9.0 repaired 67.3 / 67.5 / 67.7 / 67.8 % at 0.65 / 0.67 / 0.68 / 0.77 false splits per 1,000 words |
 | LiveParams.EAGER_SPLIT_MIX_RELIEF | (UNKNOWN_MARGIN_NGRAM - EAGER_SPLIT_MARGIN) / ALPHA | design | derived: 6.25 touch nats;  (UNKNOWN_MARGIN_NGRAM - EAGER_SPLIT_MARGIN) / ALPHA: the same relief in the mixture's touch nats |
 | LiveParams.P_BKSP_LETTER | 0.9 | assumption | round value (section "A Backspace tap read as a missed letter") |
 

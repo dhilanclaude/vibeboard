@@ -133,7 +133,7 @@ object CascadeRule {
         val sc = DoubleArray(set.size) { mixScore(set[it].touchLogLik, set[it].lmLogProb, lm[it], ngramWeight, modelWeight, set[it].lmBase, userWeight) }
         var bi = -1
         for (i in set.indices) {
-            if (set[i].isLiteral || set[i].text == literal || !lm[i].isFinite()) continue
+            if (set[i].isLiteral || set[i].blocked || set[i].text == literal || !lm[i].isFinite()) continue
             if (bi < 0 || sc[i] > sc[bi]) bi = i
         }
         if (bi < 0) return Lead(literal, null)
@@ -156,7 +156,7 @@ object CascadeRule {
     private fun pick(set: List<Hypothesis>, literal: String, lm: DoubleArray, sc: DoubleArray, li: Int, margin: Double, apostropheMargin: Double, eagerRelief: Double = 0.0): String {
         var bi = -1
         for (i in set.indices) {
-            if (set[i].isLiteral || set[i].text == literal || !lm[i].isFinite()) continue
+            if (set[i].isLiteral || set[i].blocked || set[i].text == literal || !lm[i].isFinite()) continue
             if (bi < 0 || sc[i] > sc[bi]) bi = i
         }
         if (bi < 0) return literal

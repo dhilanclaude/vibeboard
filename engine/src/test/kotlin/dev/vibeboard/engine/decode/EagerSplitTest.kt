@@ -99,4 +99,51 @@ class EagerSplitTest {
         val other = Hypothesis("just ate", -6.9, -18.0, -29.0, false, 2)
         assertEquals("justate", CascadeRule.decide(listOf(lit, other), "justate", lm, eagerRelief = LiveParams.EAGER_SPLIT_MIX_RELIEF))
     }
+
+    // ---- the second, large vocabulary (docs section "A second, large dictionary for the run-together rule")
+
+    private fun blocking(words: Set<String>, exempt: Double) = params(-8.0).also { it.splitBlock = { w -> w in words }; it.splitBlockExemptLp = exempt }
+
+    @Test fun aJoinedStringTheSecondVocabularyKnowsIsNotSplit() {
+        // "johnson" splits (the known cost); with the second vocabulary knowing it as a word it stays, and the reading is flagged blocked, not relaxed
+        val p = blocking(setOf("johnson"), exempt = 0.0)
+        val r = decode("johnson", p)
+        assertEquals("johnson", r.output)
+        assertTrue(r.ranked.first { it.text == "john son" }.blocked)
+        assertFalse(r.ranked.first { it.text == "john son" }.commonSplit)
+        // a string it does not know is split as before
+        assertEquals("just ate", decode("justate", p).output)
+    }
+
+    @Test fun veryCommonHalvesAreNotBlocked() {
+        // "justate" is in the vocabulary here, but both halves are at least as common as the exemption: a run-together mistake of frequent words, split
+        assertEquals("just ate", decode("justate", blocking(setOf("justate"), exempt = -5.0)).output)
+        // with a stricter exemption (ate is -4.2 here) it is blocked
+        assertEquals("justate", decode("justate", blocking(setOf("justate"), exempt = -4.0)).output)
+    }
+
+    @Test fun theBlockNeedsTheSettingAndAnUnknownString() {
+        val p = LiveParams.decoderParams(ngram = false).also { it.splitCommonMargin = null; it.splitBlock = { true }; it.splitBlockExemptLp = 0.0 }
+        assertFalse(decode("justate", p).ranked.any { it.blocked })   // setting off: nothing is flagged
+        val q = blocking(setOf("football"), exempt = 0.0)
+        assertEquals("football", decode("football", q).output)       // a lexicon word is no business of the block
+        assertFalse(decode("football", q).ranked.any { it.blocked })
+    }
+
+    @Test fun theCascadeNeverChoosesABlockedReading() {
+        val lit = Hypothesis("upvote", 0.0, -26.0, -26.0, true, 1)
+        val sp = Hypothesis("up vote", -6.9, -18.0, -29.0, false, 2).also { it.commonSplit = true; it.blocked = true }
+        val lm = doubleArrayOf(-30.0, -5.0)   // the model finds the split far likelier
+        assertEquals("upvote", CascadeRule.decide(listOf(lit, sp), "upvote", lm, eagerRelief = LiveParams.EAGER_SPLIT_MIX_RELIEF))
+        assertEquals(null, CascadeRule.decideLead(listOf(lit, sp), "upvote", lm)?.over)
+    }
+
+    @Test fun liveParamsHandsTheSecondVocabularyOnlyWithTheSetting() {
+        assertEquals(null, LiveParams.decoderParams(ngram = true).splitBlock)
+        assertTrue(LiveParams.decoderParams(ngram = true, eagerSplit = true).splitBlock != null)
+        assertEquals(LiveParams.EAGER_BLOCK_EXEMPT_LP, LiveParams.decoderParams(ngram = true, eagerSplit = true).splitBlockExemptLp)
+        SplitVocab.set = BloomSet.build(listOf("upvote", "dataframe"))
+        try { assertTrue(LiveParams.decoderParams(ngram = true, eagerSplit = true).splitBlock!!("upvote")) } finally { SplitVocab.set = null }
+        assertFalse(SplitVocab.contains("upvote"))
+    }
 }

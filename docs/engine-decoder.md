@@ -5964,3 +5964,43 @@ correction, Backspace undo with reverting on and off).
 **Why a request got no answer.** `CascadeLive.recordMiss` (called where a decision's wait ran out or was skipped, live tickets only, not in private fields) records a timing entry `cascade_miss_<state>` with the request's age in milliseconds: `<state>` is `LlmEngine.workState()` at that moment (`control`, `decision`, `context`, `predict`, `shadow`, `low`, `queued`, `idle`, `loading`, `no_model`, `unloaded`, `unavailable`), or `not_submitted`, or `unknown`. A fixed set of names in the share allowlist; numbers only. It tells whether the misses are slow answers (`decision`, `idle`), a busy worker (`control`: the prediction index build; `context`, `predict`, `shadow`, `low`) or no model (`loading`, `unloaded`, `unavailable`).
 
 Not added here: the CPU of a prediction index build (the battery branch's `index_build` stage in the battery account).
+## 155. A second, large dictionary for the run-together rule (branch p3-bigdict; with "Split run-together words" on; rule version 41; asset `assets/bigvocab-en.bin`)
+
+**Why.** Section 150's rule splits a typed string that is no word into two common words on a relaxed margin. Its false splits are almost all words the keyboard's lexicon lacks but that are words:
+compounds and jargon (upvote, offseason), brands and names (bitcoin, vscode), code identifiers. A big general vocabulary knows most of them.
+
+**The rule.** With the setting on and the bundled n-gram loaded, a typed string that is neither a lexicon word nor a word of the user's, whose letters are exactly a joined string that the second vocabulary
+(`SplitVocab`, a Bloom filter read from `bigvocab-en.bin`) knows, is NOT read as several words, by the relaxed margin or by any other, unless every word of the reading is very common (unigram log
+probability at least `LiveParams.EAGER_BLOCK_EXEMPT_LP` = -8.5, about the 250 most frequent words): "canbe", "doyou", "isthe" are mistakes, "upvote" is a word. The decoder flags the reading
+(`Hypothesis.blocked`); the cascade never chooses a flagged reading (`CascadeRule`). No asset, a missing or damaged file, another language, the setting off: the rule of section 150 as it was.
+
+**The vocabulary and its licenses.** A word list is a set of facts, but the sources must be licensed for redistribution of derived data in a GPL-3.0 application, and section 11 excluded sources with unclear rights
+(OpenSubtitles, Reddit). The `wordfreq` package's list (the best one measured, below) is built from exactly such sources next to clear ones (Wikipedia, Google Books Ngrams, Leeds, ParaCrawl, OpenSubtitles, SUBTLEX, Twitter, Reddit):
+its data is offered under CC BY-SA 4.0 with their terms, but it conflicts with section 11, so it was used to measure and not shipped. Norvig's `count_1w.txt` is the Google Web 1T corpus, whose raw data the
+LDC distributes (his MIT license covers his code). The shipped set is made of plainly licensed sources only: the English Wikipedia (article text, words occurring at least 10 times in three of the 27 dump partitions; the article titles) and the
+English Wiktionary (entry titles), all CC BY-SA 4.0 (`assets/bigvocab-en.NOTICE.txt`). Only the strings that are a joined pair of two common words are kept (they are the only ones the rule can ask about): 229,511 words,
+stored as a Bloom filter with 9.6 bits a word: **276 KB in the APK** (32 MB today), a lookup costs 7 hash probes, 1 % of unknown strings are taken for known (a split that is lost). `engine-eval/tools/bigvocab-list.py` makes the list,
+`EvalMain bloom` the file.
+
+**Measured (public typists: 60 typists x 15,000 words of formal, casual and stress text, never-tapped spaces at 0.3 %; J = words wrong + 2 x false corrections per 100 words, 95 % bootstrap over typists).**
+| system | false splits per 1,000 words | never-tapped spaces repaired | J | J against the rule off |
+|---|---|---|---|---|
+| rule off (section 149 before 150) | 0.55 | 61.5 % | 5.361 | |
+| section 150's rule (margin -8) | 1.05 | 68.0 % | 5.493 | +0.132 [+0.117, +0.149] |
+| + wordfreq list (32,000 strings; not shipped) | 0.47 | 67.2 % | 5.322 | -0.039 [-0.050, -0.027] |
+| + Wikipedia text only (count >= 3) | 0.67 | 67.0 % | 5.382 | +0.021 [+0.010, +0.033] |
+| + Wikipedia titles | 0.51 | 67.4 % | 5.335 | -0.026 [-0.037, -0.014] |
+| + Wiktionary titles | 0.47 | 67.4 % | 5.322 | -0.039 [-0.053, -0.026] |
+| **+ all three (shipped), exemption -8.5** | **0.38** | **67.1 %** | **5.296** | **-0.064 [-0.078, -0.051]** |
+Against section 150's rule the second vocabulary removes 63 % of the false splits (942 -> 344 in 900,000 words) and keeps 99 % of the repairs (1,715 -> 1,693 of 2,522 never-tapped spaces); against no rule at all it is better in words wrong
+(-0.32 per 1,000 [-0.38, -0.26]) and in false corrections (-0.16 per 1,000 [-0.21, -0.12]). The exemption matters: without it (a vocabulary that blocks "canbe", "doyou", "isthe" too) 5 of the 27 probe sentences that split lost their repair (canbe, doyou, youso, isthe, livein); with it all 27
+still split ("justate", "ranover", "gotup" are not in the vocabulary), and upvoted, dataframe, bitcoin and doordash stay one word. Vetoing every split of a known string, not only the relaxed margin's, is better than vetoing the relaxed margin's alone
+(0.41 against 0.68 false splits per 1,000 with the same list).
+
+**What the harness cannot tell: mistakes left in the final text.** The simulated typist types the intended word, taken from Reddit-style comments and forum text that are people's final messages, so a run-together
+mistake that nobody fixed ("alot", "eachother", "everytime", "aswell") is an "intended" word and its correct split counts as a false split. Scored both ways with my labels of 43 such strings (a lower bound): of section 150's 934 false splits
+126 (13 %) were splits of mistakes; of the 344 that remain 106 (31 %). Counting those splits as right (and the unsplit mistakes as wrong) the shipped system's J is 5.266 against 5.329 for the rule off. Strings that are in the vocabulary
+and are mistakes ("eachother", "everytime", "aswell") are still split because both halves are very common; "alot" (one-letter half) is split because it is not in the set.
+
+**Not done.** The Wikipedia text list uses 3 of 27 partitions (12 % of the text; more of it would approach the wordfreq list's effect); the exemption and the other constants are from the simulation, not from a device; the Bloom filter's 1 %
+false positives were not measured in the simulation (exact set); other languages have no second vocabulary.

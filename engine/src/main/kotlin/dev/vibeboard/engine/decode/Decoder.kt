@@ -130,6 +130,15 @@ class DecoderParams(
     var splitCommonMargin: Double? = null,
     var splitCommonMinLp: Double = -11.2,
     /**
+     * The second, large vocabulary of the run-together rule (docs/engine-decoder.md section "A second, large dictionary for the run-together rule"): a typed string that is neither a lexicon
+     * word nor one of the user's words, whose letters are exactly a joined string that [splitBlock] knows (a general word list: compounds, brands and jargon such as "upvote" or
+     * "dataframe" that the keyboard's lexicon lacks), is not read as several words, by the relaxed margin or by any other, unless every word of the reading is at least
+     * [splitBlockExemptLp] common (a run-together mistake of frequent words: "canbe", "doyou"). Active only with [splitCommonMargin] set. Such a reading is flagged [Hypothesis.blocked];
+     * the cascade honors the flag. null: no second vocabulary.
+     */
+    var splitBlock: ((String) -> Boolean)? = null,
+    var splitBlockExemptLp: Double = -8.5,
+    /**
      * nats added to the language-model score of a literal that is one of [PhoneLexicon.CHAT_LETTERS] ("u" for you, "k" for ok), on top of
      * [shortUnknownBonus]: these letters are typed as words in chat far more often than other single letters, and "u" and "k" sit next to "i"
      * (section "Short words"). They are not lexicon words, so nothing is ever corrected to them. 0: off.
@@ -218,6 +227,8 @@ class Hypothesis(val text: String, val touchLogLik: Double, val lmLogProb: Doubl
                  val bksp: Boolean = false) {
     /** a reading of several common words of a typed string that is no word ([DecoderParams.splitCommonMargin]); set by the decoder after the ranking */
     var commonSplit: Boolean = false
+    /** a reading of several words of a typed string that the second vocabulary knows as one word ([DecoderParams.splitBlock]): never chosen; set by the decoder after the ranking */
+    var blocked: Boolean = false
     companion object {
         const val BOUNDARY_TAP = 't'
         const val BOUNDARY_OMIT = 'o'
@@ -1086,12 +1097,21 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         hyps.sortByDescending { it.score }
         val unknown = literalLp == null && lex.indexOf(literal) < 0
         // decision: one rule for every reading, one word or several
-        if (p.splitCommonMargin != null && unknown) for (h in hyps) h.commonSplit = h.words > 1 && !h.isLiteral && normAp(h.text.replace(" ", "")) == literal && h.text.split(' ').all { w -> val j = lex.indexOf(w); j >= 0 && lex.lp[j] >= p.splitCommonMinLp }
+        if (p.splitCommonMargin != null && unknown) {
+            val known = p.splitBlock?.invoke(literal) == true   // the second vocabulary knows the typed string as one word
+            for (h in hyps) {
+                if (h.words < 2 || h.isLiteral || normAp(h.text.replace(" ", "")) != literal) continue
+                val ws = h.text.split(' ')
+                fun allAtLeast(lp: Double) = ws.all { w -> val j = lex.indexOf(w); j >= 0 && lex.lp[j] >= lp }
+                if (known && !allAtLeast(p.splitBlockExemptLp)) h.blocked = true else h.commonSplit = allAtLeast(p.splitCommonMinLp)
+            }
+        }
         val held = holdWord?.let { try { it(literal) } catch (_: Throwable) { false } } == true
         fun decideOut(hs: List<Hypothesis>): String {
             val lit = hs.first { it.isLiteral }
             if (held) return literal   // an imported word is the user's own: not replaced by a correction, not split
             val bestOther = hs.firstOrNull { !it.isLiteral && it.text != literal } ?: return literal
+            if (bestOther.blocked) return literal
             val onlyApostrophes = normAp(bestOther.text) == normAp(literal)
             val need = (if (onlyApostrophes) p.apostropheMargin else if (bestOther.commonSplit) p.splitCommonMargin!! else if (bestOther.words > 1 && p.splitMargin != null) p.splitMargin!!
                 else if (unknown) (p.unknownMargin ?: p.margin) else p.margin) + (if (onlyApostrophes) 0.0 else p.shortMarginFor(literal))
