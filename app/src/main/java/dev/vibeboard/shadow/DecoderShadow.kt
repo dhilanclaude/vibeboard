@@ -205,7 +205,7 @@ object DecoderShadow : DecoderHook {
     @JvmStatic fun resetRetryForTest() { startMs = 0L; lastRetryMs.set(0L); retryCount.set(0); buildForTest = null; buildThreadForTest = null }
 
     /** tests: returns when everything queued on the builder thread so far has run */
-    @JvmStatic fun awaitBuilderForTest() { try { builder.submit {}.get(10, java.util.concurrent.TimeUnit.SECONDS) } catch (_: Throwable) {} }
+    @JvmStatic fun awaitBuilderForTest() { try { builder.submit {}.get(120, java.util.concurrent.TimeUnit.SECONDS) } catch (_: Throwable) {} }   // a real lexicon build in flight can take far longer than 10 s on a loaded machine; the limit only ends a hang
     /** tests: returns when every decoder job queued so far has run (and so has what it handed to the collection's thread); the timeout only guards against a hang */
     @JvmStatic fun awaitDecoderForTest() { try { thread.submit {}.get(60, java.util.concurrent.TimeUnit.SECONDS) } catch (_: Throwable) {}; VbCollect.drainForTest() }
     @JvmStatic fun retriggerForTest() = retryLexiconIfDue()

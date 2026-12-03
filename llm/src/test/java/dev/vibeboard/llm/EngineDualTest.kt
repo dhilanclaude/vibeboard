@@ -16,21 +16,25 @@ import kotlin.test.assertTrue
 /** Two models at once: the comparison engine never delays or shares the CPU with the live engine's work, and skips its turn when the live engine has some. */
 class EngineDualTest {
     private lateinit var model: File
+    private lateinit var modelCmp: File
     private val engines = ArrayList<LlmEngine>()
     private val liveBackend = FakeBackend(); private val cmpBackend = FakeBackend()
     private lateinit var live: LlmEngine
     private lateinit var cmp: LlmEngine
 
     @BeforeTest fun setUp() {
+        // one file per engine: an engine marks the file of its model while it loads it ("unfinished load" marker next to the file), and a second engine that starts loading the same
+        // file at the same moment finds the marker, takes the load for an interrupted one and backs off for a minute (the two models of the app are two files)
         model = File.createTempFile("vb-dual", ".gguf").apply { writeText("GGUF") }
+        modelCmp = File.createTempFile("vb-dual-cmp", ".gguf").apply { writeText("GGUF") }
         live = LlmEngine(liveBackend, "", LlmEngine.Settings(), System::currentTimeMillis).also { engines += it; it.setModel(model.path) }
-        cmp = LlmEngine(cmpBackend, "", LlmEngine.Settings(), System::currentTimeMillis, ThreadCpu.NAME2).also { engines += it; it.setModel(model.path) }
+        cmp = LlmEngine(cmpBackend, "", LlmEngine.Settings(), System::currentTimeMillis, ThreadCpu.NAME2).also { engines += it; it.setModel(modelCmp.path) }
         live.peer = cmp
         val a = Box<ScoreResult>(); val b = Box<ScoreResult>()
         live.score(ScoreRequest("hello ", listOf("world"), 1)) { a.cb(it) }; cmp.score(ScoreRequest("hello ", listOf("world"), 1)) { b.cb(it) }
         a.get(); b.get()   // both loaded
     }
-    @AfterTest fun tearDown() { engines.forEach { it.shutdown() }; model.delete() }
+    @AfterTest fun tearDown() { engines.forEach { it.shutdown() }; model.delete(); modelCmp.delete() }
 
     private class Box<T> { val latch = CountDownLatch(1); val ref = AtomicReference<LlmOutcome<T>>()
         fun cb(o: LlmOutcome<T>) { ref.set(o); latch.countDown() }
