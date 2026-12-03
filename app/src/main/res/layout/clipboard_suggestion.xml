@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<dev.vibeboard.strip.PasteChipLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:orientation="horizontal"
     android:background="@drawable/clipboard_suggestion_background"
@@ -14,8 +14,8 @@
         android:layout_weight="1"
         android:layout_height="match_parent"
         android:drawablePadding="3dp"
-        android:paddingStart="12dp"
-        android:paddingEnd="6dp"
+        android:paddingStart="8dp"
+        android:paddingEnd="4dp"
         android:hapticFeedbackEnabled="false"
         android:soundEffectsEnabled="false"
         android:singleLine="true"
@@ -38,6 +38,7 @@
         android:src="@drawable/ic_close"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:padding="4dp"
         android:gravity="center" />
 
-</LinearLayout>
+</dev.vibeboard.strip.PasteChipLayout>

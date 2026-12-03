@@ -291,7 +291,6 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             // one wide button, the whole bar (with a close button while the clip is kept: the way to dismiss it)
             suggestionsStrip.removeAllViews()
             suggestionsStrip.addView(chip, params(1f))
-            if (keep) chip.findViewById<View>(R.id.clipboard_suggestion_close)?.isVisible = true
         } else if (place == dev.vibeboard.strip.PasteStrip.Place.THIRD_SLOT) {
             val w = (suggestionsStrip.getChildAt(4).layoutParams as? LinearLayout.LayoutParams)?.weight ?: 0f
             suggestionsStrip.removeViewAt(4)
@@ -300,6 +299,8 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             suggestionsStrip.getChildAt(0).layoutParams = params(2f)
             suggestionsStrip.addView(chip, params(1f))
         }
+        // while the clip is kept the close button is on the chip wherever it sits (the way to dismiss it); the chip's layout never cuts it, the text gives way first
+        if (keep) chip.findViewById<View>(R.id.clipboard_suggestion_close)?.isVisible = true
         if (!toolbarContainer.isVisible) suggestionsStrip.isVisible = true
     }
 
