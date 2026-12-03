@@ -48,6 +48,21 @@ class LearnedEntriesTest {
         assertEquals(listOf("gardening"), LearnedEntries.filter(all, LearnedKind.HISTORY, "garden").map { it.text })
     }
 
+    @Test fun hidingDictionaryWordsKeepsOnlyWhatTheDictionaryDoesNotKnow() {
+        val dict = setOf("garden", "tea", "don't")
+        val list = listOf(
+            item(LearnedKind.WORDS, "garden"), item(LearnedKind.WORDS, "Tea"), item(LearnedKind.WORDS, "teh"), item(LearnedKind.WORDS, "Zorbland"),
+            item(LearnedKind.WORDS, "don’t"), item(LearnedKind.HISTORY, "gardn"), item(LearnedKind.HISTORY, "garden"),
+            item(LearnedKind.SIGNS, "@garden"), item(LearnedKind.CORRECTIONS, "tea → garden"), item(LearnedKind.CAPITALS, "Tea"),
+        )
+        val left = LearnedEntries.withoutDictionaryWords(list) { it in dict }
+        // dictionary words go, case-insensitively and with a curly apostrophe; unknown words stay; kinds that are not words are never judged
+        assertEquals(listOf("teh", "Zorbland", "gardn", "@garden", "tea → garden", "Tea"), left.map { it.text })
+        assertEquals(list, LearnedEntries.withoutDictionaryWords(list) { false })
+        assertEquals(emptyList(), LearnedEntries.withoutDictionaryWords(emptyList()) { true })
+        assertEquals(2, LearnedEntries.counts(left, "")[LearnedKind.WORDS])
+    }
+
     @Test fun theCapitalsListHasTheLearnedFormsAndAnEntryCanBeForgotten() {
         val m = LearnedCapitals.CapsModel()
         repeat(4) { m.observe("zorbland", "Zorbland", true) }

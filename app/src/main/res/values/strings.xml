@@ -1682,6 +1682,9 @@ New dictionary:
     <string name="vb_learned_list_none">Nothing here.</string>
     <string name="vb_learned_list_more">Showing the first %1$d of %2$d. Search to narrow the list.</string>
     <string name="vb_learned_list_forget">Forget</string>
+    <string name="vb_learned_hide_known">Hide dictionary words</string>
+    <string name="vb_learned_hide_known_hint">Only words the keyboard\'s dictionary does not know are shown: typos it may have learned, odd spellings, names and slang. Forget the ones you do not want.</string>
+    <string name="vb_learned_hide_known_nolex">The dictionary is not loaded yet, so nothing can be hidden. Type a few words with the keyboard and open this list again.</string>
     <string name="vb_learned_kind_words">Words</string>
     <string name="vb_learned_kind_capitals">Capitals</string>
     <string name="vb_learned_kind_signs">Sign words</string>
