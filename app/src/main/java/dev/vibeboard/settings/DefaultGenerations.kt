@@ -91,7 +91,7 @@ object DefaultGenerations {
         Generation(8, "2026-12-02", listOf(
             // "Wait for the model" (vb_llm_wait_ms, ms, a slider on the Language model screen; docs section 144): the commit at Space waits up to 60 ms for the model's answer, always the whole budget. It was a hidden 40 ms that the adaptive wait often cut short or skipped; now the wait is always the whole budget. A new setting, so "old" is the budget of before (40).
             // A CORRECTION: an install that never set the slider follows the new default at once; an install that stored a value keeps it. Not a change of the key decision or of the touch term.
-            Change(dev.vibeboard.typing.VbTypingSettings.PREF_LLM_WAIT_MS, dev.vibeboard.typing.VbTypingSettings.OLD_LLM_WAIT_MS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LLM_WAIT_MS, correction = true),
+            Change(dev.vibeboard.typing.VbTypingSettings.PREF_LLM_WAIT_MS, dev.vibeboard.typing.VbTypingSettings.OLD_LLM_WAIT_MS, dev.vibeboard.typing.VbTypingSettings.OLD2_LLM_WAIT_MS, correction = true),   // 60: generation 13 moves it on to the current default
         )),
         Generation(9, "2026-12-02", listOf(
             // "Suggest emojis" (HeliBoard's suggest_emojis; docs section 146): the strip may give an emoji the third slot, and the emoji dictionary is added to the normal suggestions. It was on; the default is now OFF so that nobody's typing changes with this build.
@@ -111,6 +111,12 @@ object DefaultGenerations {
             // "Split run-together words" (vb_eager_split, docs section "Run-together words"): a new setting, on by default; "old" is the behavior of before (off: two common words typed with no space were split only on the evidence of the
             // omitted-space prior 0.001). A CORRECTION: an install that never set the switch follows the new default (it is meant for every install); an install that stored a value keeps it.
             Change(dev.vibeboard.typing.VbTypingSettings.PREF_EAGER_SPLIT, false, dev.vibeboard.typing.VbTypingSettings.DEFAULT_EAGER_SPLIT, correction = true),
+        )),
+        Generation(13, "2026-12-03", listOf(
+            // "Wait for the model" (vb_llm_wait_ms): 80 ms instead of 60. On the owner's phone most model answers that missed the 60 ms wait arrived 61 to 80 ms after the Space; an 80 ms wait takes about a quarter of the misses
+            // for under a millisecond of extra delay at Space on average (docs section 154). A CORRECTION: an install that never set the slider follows the new default; an install that stored a value keeps it.
+            // Not a change of the key decision or of the touch term. Same key as generation 8, whose row stays: old is 60 here.
+            Change(dev.vibeboard.typing.VbTypingSettings.PREF_LLM_WAIT_MS, dev.vibeboard.typing.VbTypingSettings.OLD2_LLM_WAIT_MS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LLM_WAIT_MS, correction = true),
         )),
     )
 

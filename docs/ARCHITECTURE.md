@@ -137,7 +137,7 @@ The ones that guard a rule rather than one feature (test files are under `app/sr
 | `OfflineTest` | No network access in the code. |
 | `AmericanSpellingTest` | American spelling in user-visible strings; the word list is `app/src/test/resources/american_spelling_words.txt`. |
 | `VbSearchTest` | Every row of Vibeboard's screens is searchable. |
-| `SettingsJumpTest` | Every result of the settings search jumps to its row and the row lights up, on the real navigation graph, in three states of the switches. |
+| `SettingsJumpTest` (abstract; run as `SettingsJumpAsInstalledTest`, `SettingsJumpAllOnTest`, `SettingsJumpAllOffTest`, one state each, so that they run in parallel) | Every result of the settings search jumps to its row and the row lights up, on the real navigation graph, in three states of the switches. |
 | `SettingsScreensTest` | A row has one home, every row a screen lists is a setting and every setting is on a screen, lists never leave a row out, a grayed row names what it needs. |
 
 **Settings search (how "show in settings" finds the row).** The screens' own lists of rows (`SettingsScreens`, `helium314.keyboard.settings.SettingsRows.kt`) are the only

@@ -78,6 +78,8 @@ class LlmGlueCore(
     private val modelLoading: () -> Boolean = { false },
     /** the engine gave up on the model: a failed load, a blocked retry or the load guard (State.Unavailable) */
     private val modelUnusable: () -> Boolean = { false },
+    /** what the model's worker is doing now ([dev.vibeboard.llm.LlmEngine.workState]); read when a decision's wait ran out without an answer */
+    private val workState: () -> String = { "unknown" },
     /** evaluates a context ahead of a question about it (the engine's lowest-priority job; see [prefetch]); null: none */
     private val prefetcher: ((String) -> Unit)? = null,
     /** energy proxy: the engine's model milliseconds and tokens so far (null: no engine yet); read per committed word */
@@ -295,6 +297,9 @@ class LlmGlueCore(
 
     /** whether a wake or prefetch would be accepted (the model is installed and on; a model the engine gave up on is retried by the engine itself, which knows its blocks) */
     fun canWake(): Boolean = enabled()
+
+    /** what the worker is doing now (one word of a fixed set, see [dev.vibeboard.llm.LlmEngine.workState]) */
+    fun workStateNow(): String = workState()
 
     fun cascadeReady(): Boolean = cascadeWhy() == ModelWhy.READY
 
@@ -547,6 +552,7 @@ object LlmGlue {
             modelReady = { engine().state == LlmEngine.State.Ready },
             modelLoading = { engine().loading },
             modelUnusable = { engine().state == LlmEngine.State.Unavailable },
+            workState = { engine().workState() },
             prefetcher = { c -> engine().prefetch(c) { info -> if (info != null) core.markWarm() } },
             busy = { engine().let { it.busyMs to it.busyTokens } },
             busyBy = { engine().let { it.busyMsByPurpose() to it.busyTokensByPurpose() } },
@@ -574,6 +580,9 @@ object LlmGlue {
     @JvmStatic fun modelWhy(): Int = try { core.cascadeWhy() } catch (_: Throwable) { ModelWhy.UNKNOWN }
     /** the model is installed and on: a wake or a prefetch would be accepted */
     @JvmStatic fun canWake(): Boolean = try { core.canWake() } catch (_: Throwable) { false }
+
+    /** what the model's worker is doing now, one word of a fixed set ("unknown" if it cannot be read) */
+    @JvmStatic fun workState(): String = try { core.workStateNow() } catch (_: Throwable) { "unknown" }
     /** A field started or the keyboard was shown (from VbCollect): wakes an unloaded model and primes its context, off the main thread; see [LlmGlueCore.wake]. */
     @JvmStatic fun wake() { try { core.wake() } catch (_: Throwable) {}; try { dev.vibeboard.shadow.DualModel.wake() } catch (_: Throwable) {} }
     /** the model is installed and on but the engine does not use it (a failed load, a block, the load guard): the strip says so */
