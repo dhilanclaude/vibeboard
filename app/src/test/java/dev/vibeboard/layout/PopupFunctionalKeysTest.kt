@@ -7,6 +7,7 @@ import helium314.keyboard.ShadowProximityInfo
 import helium314.keyboard.keyboard.Key
 import helium314.keyboard.keyboard.Keyboard
 import helium314.keyboard.keyboard.KeyboardElement
+import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode
 import helium314.keyboard.latin.LatinIME
 import helium314.keyboard.latin.common.Constants
 import helium314.keyboard.latin.settings.Settings
@@ -97,6 +98,17 @@ class PopupFunctionalKeysTest {
         assertEquals(others(plain()), others(kb()))
         PopupEdits.publish(null)
         assertEquals(d, kb().enter().specs())
+    }
+
+    @Test fun thePageSwitchesEnterAndSpaceBecomeMenuEntriesWithTheirCodes() {
+        val d = plain().key("e").specs()
+        val ids = listOf("symbols", "letters", "enter", "space")
+        val add = ids.map { id -> SpecialKeys.all().first { it.id == id }.spec }
+        publish("e", PopupEdits.diff(d, d + add))
+        val entries = kb().key("e").popupKeys!!
+        val codes = add.map { s -> entries.first { it.mSpec == s }.mCode }
+        assertEquals(listOf(KeyCode.SYMBOL, KeyCode.ALPHA, Constants.CODE_ENTER, Constants.CODE_SPACE), codes)
+        assertEquals(d + add, entries.map { it.mSpec })
     }
 
     @Test fun theKeyIdsOfTheEditsAreTheLabelOrEnter() {
