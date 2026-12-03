@@ -59,7 +59,9 @@ object LearnerSeed {
             if (row.profile != pid) continue
             val v = row.ext.v
             if (v.size < 9 || (v[0] != KeyPriors.READY_SAME && v[0] != KeyPriors.READY_CHANGED)) continue
-            val tgt = row.target; val comp = v[2]
+            // the sample keeps keys by cell ([dev.vibeboard.layout.CellMap]); the geometry and the fields here are of the keys as typed
+            val layout = g.profile.layout
+            val tgt = dev.vibeboard.layout.CellMap.fromCell(layout, row.target); val comp = dev.vibeboard.layout.CellMap.fromCell(layout, v[2])
             if (comp <= 0 || comp == tgt) continue
             val cx = g.centreX(tgt).toDouble(); val cy = g.centreY(tgt).toDouble()
             if (cx.isNaN() || cy.isNaN()) continue

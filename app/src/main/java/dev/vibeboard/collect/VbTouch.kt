@@ -213,7 +213,9 @@ object VbTouch {
             centres.putIfAbsent(code, floatArrayOf(k.x + k.width / 2f, k.y + (k.height + kb.mVerticalGap) / 2f,
                 (k.width + k.horizontalGap).toFloat(), (k.height + kb.mVerticalGap).toFloat()))
         }
-        val signature = GeometrySignature.of(centres.map { (code, c) -> KeyCell(code, c[0], c[1], c[2], c[3]) })
+        // the signature names the keys by CELL (the letter the layout file has there, dev.vibeboard.layout.CellMap): a changed letter is the same geometry, so what was learned still applies
+        val layoutName = kb.mId.subtype.mainLayoutName
+        val signature = GeometrySignature.of(centres.map { (code, c) -> KeyCell(dev.vibeboard.layout.CellMap.toCell(layoutName, code), c[0], c[1], c[2], c[3]) })
         val ctx = appContext
         val landscape = ctx?.resources?.configuration?.orientation == Configuration.ORIENTATION_LANDSCAPE
         val floating = try { ctx != null && isFloatingKeyboardEnabled(ctx) } catch (_: Throwable) { false }
