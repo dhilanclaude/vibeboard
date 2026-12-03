@@ -142,6 +142,9 @@ class KeyGeometry(val profile: Profile, private val centres: Map<Int, FloatArray
             dev.vibeboard.engine.decode.Key(code, c[0].toDouble(), c[1].toDouble(), c[2].toDouble(), c[3].toDouble()), profile.pitch.toDouble(), core.toDouble())
     }
 
+    /** the same geometry with every key named by [name] of its code (a changed letter named by its cell, see [dev.vibeboard.layout.CellMap]); the codes must stay distinct */
+    fun rekeyed(name: (Int) -> Int): KeyGeometry = KeyGeometry(profile, centres.entries.associate { name(it.key) to it.value })
+
     /** the table of this geometry, by key code (a size is 0 if it is not known) */
     fun keyTable(): List<KeyCell> = centres.entries.sortedBy { it.key }.map { (code, c) -> KeyCell(code, c[0], c[1], c.getOrElse(2) { 0f }, c.getOrElse(3) { 0f }) }
 

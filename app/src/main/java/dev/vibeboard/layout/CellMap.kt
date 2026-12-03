@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.layout
+
+/**
+ * The learned data of the keyboard (touch statistics, the landing offsets built from them, the posture sums, the samples) is kept per KEY CELL, named by the letter that the
+ * layout file puts there: "changing what a key does does not change your aim" (owner, 2026-12-03). With a [KeyOverrides] change a cell types another letter than it was
+ * learned under; this map says which cell a typed letter belongs to, so that
+ *  - what is stored goes in under the cell's letter ([toCell]), and
+ *  - what is read back for a key goes to the key that now types that cell's letter ([fromCell]).
+ * Everything outside the stores (the decoder, the key priors, the language model, the keyboard's keys) works on the letters as typed. With no changes both are the identity,
+ * so a store is byte-identical to one made without the feature, and a reset of the letters gives every cell its own data back with nothing copied or deleted.
+ *
+ * Letters are lower-case code points ([dev.vibeboard.collect.VbTouch.mapKey]); every other code (space, comma, digits, ...) maps to itself.
+ */
+object CellMap {
+    private class Maps(val toCell: Map<Int, Int>, val fromCell: Map<Int, Int>)
+    private val none = Maps(emptyMap(), emptyMap())
+
+    @Volatile private var layout: String? = null
+    @Volatile private var cached: Maps = none
+
+    /** called when the overrides change */
+    fun invalidate() { layout = null; cached = none }
+
+    private fun maps(layoutName: String?): Maps {
+        val m = KeyOverrides.current().of(layoutName ?: return none)
+        if (m.isEmpty()) return none
+        val c = cached
+        if (layout == layoutName && c !== none) return c
+        val made = Maps(m.entries.associate { (orig, now) -> now to orig }, m)
+        cached = made; layout = layoutName
+        return made
+    }
+
+    /** the cell (the layout file's letter) of a key that types [code] on the layout named [layoutName] */
+    @JvmStatic fun toCell(layoutName: String?, code: Int): Int = maps(layoutName).toCell[code] ?: code
+
+    /** the letter that the key of the cell [cell] types now */
+    @JvmStatic fun fromCell(layoutName: String?, cell: Int): Int = maps(layoutName).fromCell[cell] ?: cell
+
+    /** whether any letter of [layoutName] is changed */
+    @JvmStatic fun active(layoutName: String?): Boolean = maps(layoutName) !== none
+}

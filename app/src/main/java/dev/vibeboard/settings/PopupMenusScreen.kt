@@ -47,6 +47,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
+import dev.vibeboard.layout.KeyOverrides
 import dev.vibeboard.layout.PopupEdits
 import dev.vibeboard.layout.SpecialKeys
 import helium314.keyboard.keyboard.internal.KeySpecParser
@@ -121,10 +122,13 @@ fun PopupMenusScreen(onClickBack: () -> Unit) {
     var layoutIndex by remember { mutableIntStateOf(0) }
     var selected by remember { mutableStateOf<String?>(null) }
     var adding by remember { mutableStateOf(false) }
+    var changingLetter by remember { mutableStateOf(false) }
+    var pendingLetter by remember { mutableStateOf<KeyOverrides.Change?>(null) }
     var pickSpecial by remember { mutableStateOf(false) }
     var resetAll by remember { mutableStateOf(false) }
     val layouts = remember(version) { PopupMenusModel.layouts(ctx) }
     val store = remember(version) { PopupMenusModel.readStore(ctx) }
+    val overrides = remember(version) { PopupMenusModel.readOverrides(ctx) }
 
     SearchSettingsScreen(onClickBack = onClickBack, title = stringResource(R.string.vb_popups_title), settings = emptyList()) {
         Scaffold(contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)) { innerPadding ->
@@ -148,7 +152,7 @@ fun PopupMenusScreen(onClickBack: () -> Unit) {
                 }
                 Text(stringResource(R.string.vb_popups_layout_note), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
                 KeyPicture(layout, store, selected) { selected = it }
-                val key = layout.rows.flatten().firstOrNull { it.label == selected }
+                val key = layout.rows.flatten().firstOrNull { it.id == selected }
                 val tint = MaterialTheme.colorScheme.onSurface
                 if (key == null) {
                     Text(stringResource(R.string.vb_popups_pick_key), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
@@ -158,6 +162,36 @@ fun PopupMenusScreen(onClickBack: () -> Unit) {
                     fun change(wanted: List<String>) {
                         PopupMenusModel.save(ctx, PopupMenusModel.withMenu(store, layout.name, key, wanted))
                         version++
+                    }
+                    // "Key layout": the letter of a letter key (label and output change together; what was learned about the key's place stays with the place)
+                    val original = key.originalLetter
+                    if (original != null) {
+                        val now = key.letter ?: original
+                        val changedKey = now != original
+                        fun applyLetter(newLetter: Int) {
+                            val ch = PopupMenusModel.changeLetter(overrides, layout, key, newLetter) ?: return
+                            val gone = ch.removed
+                            if (gone != null && gone in PopupMenusModel.shownLetters(layout).keys) pendingLetter = ch // a letter of the layout is on no key any more: ask first
+                            else { PopupMenusModel.saveOverrides(ctx, ch.store); version++ }
+                        }
+                        Text(stringResource(R.string.vb_keyl_title), Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            if (changedKey) stringResource(R.string.vb_keyl_changed, String(Character.toChars(now)), String(Character.toChars(original)))
+                            else stringResource(R.string.vb_keyl_default, String(Character.toChars(now))),
+                            Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
+                        FlowRow(Modifier.padding(horizontal = 8.dp)) {
+                            TextButton(onClick = { changingLetter = true }) { Text(stringResource(R.string.vb_keyl_change)) }
+                            TextButton(enabled = changedKey, onClick = { applyLetter(original) }) { Text(stringResource(R.string.vb_keyl_reset)) }
+                        }
+                        Text(stringResource(R.string.vb_keyl_note), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
+                        if (changingLetter) TextInputDialog(
+                            onDismissRequest = { changingLetter = false },
+                            onConfirmed = { text -> applyLetter(Character.toLowerCase(text.codePointAt(0))) },
+                            title = { Text(stringResource(R.string.vb_keyl_dialog_title, key.shown)) },
+                            description = { Text(stringResource(R.string.vb_keyl_dialog_desc)) },
+                            textInputLabel = { Text(stringResource(R.string.vb_keyl_dialog_hint)) },
+                            checkTextValid = { it.isNotEmpty() && it.codePointCount(0, it.length) == 1 && Character.isLetter(it.codePointAt(0)) },
+                        )
                     }
                     Text(stringResource(R.string.vb_popups_key_menu, key.shown), Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), style = MaterialTheme.typography.titleMedium)
                     Text(stringResource(if (edited) R.string.vb_popups_edited_menu else R.string.vb_popups_default_menu), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
@@ -214,12 +248,24 @@ fun PopupMenusScreen(onClickBack: () -> Unit) {
                     )
                     if (pickSpecial) SpecialKeyDialog(menu, tint, onDismiss = { pickSpecial = false }) { spec -> change(menu + spec) }
                 }
-                TextButton(enabled = store.layouts.containsKey(layout.name), onClick = { resetAll = true }, modifier = Modifier.padding(horizontal = 8.dp)) {
+                pendingLetter?.let { ch ->
+                    val gone = ch.removed?.let { String(Character.toChars(it)) } ?: ""
+                    ConfirmationDialog(
+                        onDismissRequest = { pendingLetter = null },
+                        onConfirmed = { PopupMenusModel.saveOverrides(ctx, ch.store); version++ },
+                        title = { Text(stringResource(R.string.vb_keyl_warn_title)) },
+                        content = { Text(stringResource(R.string.vb_keyl_warn_text, gone)) },
+                    )
+                }
+                TextButton(enabled = store.layouts.containsKey(layout.name) || overrides.layouts.containsKey(layout.name), onClick = { resetAll = true }, modifier = Modifier.padding(horizontal = 8.dp)) {
                     Text(stringResource(R.string.vb_popups_reset_all))
                 }
                 if (resetAll) ConfirmationDialog(
                     onDismissRequest = { resetAll = false },
-                    onConfirmed = { PopupMenusModel.save(ctx, PopupEdits.withoutLayout(store, layout.name)); version++ },
+                    onConfirmed = {
+                        if (overrides.layouts.containsKey(layout.name)) PopupMenusModel.saveOverrides(ctx, KeyOverrides.withoutLayout(overrides, layout.name))
+                        PopupMenusModel.save(ctx, PopupEdits.withoutLayout(store, layout.name)); version++
+                    },
                     title = { Text(stringResource(R.string.vb_popups_reset_all)) },
                     content = { Text(stringResource(R.string.vb_popups_reset_all_confirm, layout.name)) },
                 )
@@ -287,18 +333,18 @@ private fun KeyPicture(layout: PopupMenusModel.MenuLayout, store: PopupEdits.Sto
                     if (gap > 1f) Spacer(Modifier.weight(gap))
                     val edited = store.edit(layout.name, k.label) != null
                     val bg = when {
-                        k.label == selected -> MaterialTheme.colorScheme.primary
+                        k.id == selected -> MaterialTheme.colorScheme.primary
                         edited -> MaterialTheme.colorScheme.tertiaryContainer
                         else -> MaterialTheme.colorScheme.surfaceVariant
                     }
-                    val fg = if (k.label == selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                    val fg = if (k.id == selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                     val shownHint = (k.hint ?: k.hintIcon?.removeSuffix("_key")?.replace('_', ' '))?.takeIf { hintsOn }
                     val desc = if (shownHint == null) stringResource(R.string.vb_popups_key_button, k.label) else stringResource(R.string.vb_popups_key_button_hint, k.label, shownHint)
                     Box(
                         Modifier.weight(k.w.toFloat()).padding(1.5.dp).height(48.dp)
                             .background(bg, RoundedCornerShape(6.dp))
                             .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline), RoundedCornerShape(6.dp))
-                            .clickable { onPick(k.label) }
+                            .clickable { onPick(k.id) }
                             .semantics { contentDescription = desc },
                         contentAlignment = Alignment.Center,
                     ) {

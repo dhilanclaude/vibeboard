@@ -56,7 +56,18 @@ object TypingStats {
     private fun scName(name: String, metric: String): Boolean = name.startsWith(Scorecard.PREFIX) && name.endsWith(".$metric") &&
         name.length > Scorecard.PREFIX.length + metric.length + 1 && name.substring(Scorecard.PREFIX.length, name.length - metric.length - 1).all { it.isDigit() }
 
-    fun compute(store: StatsStore): Result = synchronized(store) { compute(store.counters, store.cells, store.confusion) }
+    fun compute(store: StatsStore): Result = synchronized(store) {
+        // the keys are stored by cell ([dev.vibeboard.layout.CellMap]); the screen names them by the letter they type now
+        if (store.profiles.none { dev.vibeboard.layout.CellMap.active(it.layout) }) compute(store.counters, store.cells, store.confusion)
+        else {
+            fun typed(profile: Int, cell: Int) = dev.vibeboard.layout.CellMap.fromCell(store.profiles.getOrNull(profile)?.layout, cell)
+            val cells = HashMap<CellKey, TouchCell>()
+            for ((k, v) in store.cells) cells.getOrPut(k.copy(target = typed(k.profile, k.target))) { TouchCell() }.add(v)
+            val conf = HashMap<ConfusionKey, Long>()
+            for ((k, v) in store.confusion) { val nk = k.copy(target = typed(k.profile, k.target), pressed = typed(k.profile, k.pressed)); conf[nk] = (conf[nk] ?: 0L) + v }
+            compute(store.counters, cells, conf)
+        }
+    }
 
     fun compute(counters: Map<CounterKey, Long>, cells: Map<CellKey, TouchCell>, confusion: Map<ConfusionKey, Long>): Result {
         val byWeek = java.util.TreeMap<Int, Week>()

@@ -13,6 +13,10 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased (after 0.3.2-rc4)
 
+- **Key layout: change the letter of a key** (Settings > Preferences > Long-press menus, key page, "Character on this key"). Pick a key of the letter layout and give it
+  another letter: what it shows and what it types change together (the shifted form is the capital of the new letter), and a letter that another key already has swaps
+  with it. A letter that ends up on no key is asked about first. What the keyboard learned about where you tap stays with the key's place: the new letter starts with your
+  aim, and "Reset character" gives the old letter back with everything it had learned. Letters only for now; "Reset all keys of this layout" resets the letters too.
 - **Long-press menus: special keys, hints on comma and period, hint settings on that screen, the Enter key.** "Add entry" has a button "Add special key..." that lists the
   functional keys the popup syntax supports (settings, clipboard, emoji, voice, undo, redo, copy, paste, select all, cursor keys, one-handed mode, language switch, tab, ...),
   each with its icon and name, and adds the one you tap exactly as the built-in menus have it. Fix: a hint chosen for the comma or the period key was not drawn (the layout

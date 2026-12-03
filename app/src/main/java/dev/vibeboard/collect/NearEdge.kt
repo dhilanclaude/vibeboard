@@ -60,7 +60,7 @@ class NearEdge(private val store: StatsStore, private val mode: () -> Int) {
         val side = if (dist < 0f) SIDE_LETTER else SIDE_BAR
         val xb = ((tap.x - left) / (b.width / X_BUCKETS)).toInt().coerceIn(0, X_BUCKETS - 1)
         val db = (Math.abs(dist) / DIST_STEP_P).toInt().coerceIn(0, DIST_BUCKETS - 1)
-        return EdgeKey(store.profileId(g), week, mode() + (if (tap.priorState >= 2) PRIOR_MODE_OFFSET else 0), side, xb, db, code)
+        return EdgeKey(store.profileId(g), week, mode() + (if (tap.priorState >= 2) PRIOR_MODE_OFFSET else 0), side, xb, db, dev.vibeboard.layout.CellMap.toCell(g.profile.layout, code)) // by cell, like every stored key
     }
 
     companion object {
