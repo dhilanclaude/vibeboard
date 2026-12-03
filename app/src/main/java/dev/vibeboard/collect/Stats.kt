@@ -202,7 +202,8 @@ class StatsStore(private val random: Random = Random()) {
         val out = HashMap<Int, DoubleArray>()
         // the side-unknown part (slots 4 and 5) belongs to the right and left thumb's sums; it is faded out after the calibration
         for ((k, v) in postureCells) if ((if (k.posture >= UNKNOWN_SLOT) k.posture - UNKNOWN_SLOT + 1 else k.posture) == posture && k.profile in ids) {
-            val o = out.getOrPut(k.target) { DoubleArray(3) }; o[0] += v[0]; o[1] += v[1]; o[2] += v[2]
+            // stored under the cell's letter; read back for the key that types that letter now ([dev.vibeboard.layout.CellMap])
+            val o = out.getOrPut(dev.vibeboard.layout.CellMap.fromCell(profiles[k.profile].layout, k.target)) { DoubleArray(3) }; o[0] += v[0]; o[1] += v[1]; o[2] += v[2]
         }
         return out
     }
@@ -249,12 +250,24 @@ class StatsStore(private val random: Random = Random()) {
 
     @Synchronized fun setHitOffsets(profile: Int, rows: List<HitOffsetRow>) { if (!Keep.allowed()) return; changes++; hitOffsets[profile] = rows }
     /** [setHitOffsets] for the profile of [g], which is registered only when the rows may be kept ([Keep]) */
-    @Synchronized fun setHitOffsets(g: KeyGeometry, rows: List<HitOffsetRow>) { if (!Keep.allowed()) return; setHitOffsets(profileId(g), rows) }
+    @Synchronized fun setHitOffsets(g: KeyGeometry, rows: List<HitOffsetRow>) {
+        if (!Keep.allowed()) return
+        // the rows are of the keys as typed; the store keeps them by cell ([dev.vibeboard.layout.CellMap]), so a changed letter does not change what is stored
+        val layout = g.profile.layout
+        setHitOffsets(profileId(g), if (!dev.vibeboard.layout.CellMap.active(layout)) rows else rows.map { it.copy(code = dev.vibeboard.layout.CellMap.toCell(layout, it.code)) })
+    }
+
+    /** the code of the cell of the key that types [code] under the profile of [g] (the letter the layout file has there) */
+    internal fun cellOf(g: KeyGeometry, code: Int) = dev.vibeboard.layout.CellMap.toCell(g.profile.layout, code)
 
     /** the id of the profile of [g], which is new when any key moved or changed size; remembers the key table of a new profile */
     @Synchronized fun profileId(g: KeyGeometry): Int {
         val id = profileId(g.profile)
-        if (!keyTables.containsKey(id) && g.profile.signature.isNotEmpty()) keyTables[id] = g.keyTable()
+        if (!keyTables.containsKey(id) && g.profile.signature.isNotEmpty()) {
+            val layout = g.profile.layout
+            keyTables[id] = if (!dev.vibeboard.layout.CellMap.active(layout)) g.keyTable()
+                else g.keyTable().map { KeyCell(dev.vibeboard.layout.CellMap.toCell(layout, it.code), it.cx, it.cy, it.width, it.height) }.sortedBy { it.code } // by cell, like everything stored, in the same order as without a change
+        }
         return id
     }
 
@@ -424,13 +437,14 @@ class StatsStore(private val random: Random = Random()) {
         val p = tap.pitch.toDouble()
         val cx = g.centreX(l.target).toDouble(); val cy = g.centreY(l.target).toDouble()
         val dx = (tap.x - cx) / p; val dy = (tap.y - cy) / p
-        val cell = cells.getOrPut(CellKey(pid, week, tier, l.target, tap.ctx, tap.speedBin)) { TouchCell() }
+        val cellTarget = cellOf(g, l.target) // stored by cell, whatever the key types now ([dev.vibeboard.layout.CellMap]): a changed letter keeps its cell's aim
+        val cell = cells.getOrPut(CellKey(pid, week, tier, cellTarget, tap.ctx, tap.speedBin)) { TouchCell() }
         if (Math.hypot(dx, dy) > TouchCell.FAR_LIMIT) {
             cell.v[TouchCell.FAR] += 1.0
         } else {
             cell.addBase(dx, dy)
             if (tap.hasSame) cell.addWithM(dx, dy, (cx - tap.sameX) / p, (cy - tap.sameY) / p)
-            tap.posture?.let { if (!g.profile.landscape && g.profile.oneHanded == 0) addPosture(pid, l.target, it, dx, dy) }
+            tap.posture?.let { if (!g.profile.landscape && g.profile.oneHanded == 0) addPosture(pid, cellTarget, it, dx, dy) }
         }
         if (!quiet) {
             val ts = Cpu.begin()
@@ -438,7 +452,7 @@ class StatsStore(private val random: Random = Random()) {
             TailShadow.observe(tap, l.target, tier == Tier.PLAIN, this, week)
             ModesShadow.observe(tap, l.target, tier == Tier.PLAIN, this, week, when (tier) { Tier.PLAIN -> 0; Tier.AUTO -> 1; else -> 2 })   // "Compare key-target modes" (off by default): queued here, decided on its own thread
             if (tap.code != l.target) {
-                val k = ConfusionKey(pid, week, tier, l.target, tap.code)
+                val k = ConfusionKey(pid, week, tier, cellTarget, cellOf(g, tap.code))
                 confusion[k] = (confusion[k] ?: 0L) + 1
             }
             Cpu.end(Cpu.Stage.STATS_EXTRA, ts)
@@ -458,19 +472,25 @@ class StatsStore(private val random: Random = Random()) {
         val p = t.pitch.toDouble()
         var psKey = 0; var psDx = 0; var psDy = 0
         if (t.hasSame && t.geometry.hasKey(t.sameCode)) {
-            psKey = t.sameCode
+            psKey = cellOf(t.geometry, t.sameCode)
             psDx = r100((t.sameX - t.geometry.centreX(t.sameCode)) / p)
             psDy = r100((t.sameY - t.geometry.centreY(t.sameCode)) / p)
         }
         return TapSample(
-            pid, tier.ordinal, l.target, t.code, r100(dx), r100(dy), t.ctx.ordinal,
+            pid, tier.ordinal, cellOf(t.geometry, l.target), cellOf(t.geometry, t.code), r100(dx), r100(dy), t.ctx.ordinal,
             if (t.hasPrev && t.ctx != Ctx.FIRST) r5(t.gapMs) else -1,
             if (t.hasSame) r5(t.downMs - t.sameDownMs) else -1,
-            t.durationMs.toInt(), psKey, psDx, psDy, if (t.hasPrev) t.prevCode else 0,
+            t.durationMs.toInt(), psKey, psDx, psDy, if (t.hasPrev) cellOf(t.geometry, t.prevCode) else 0,
             r100(t.major / p), r100(t.minor / p), r100(t.orientation.toDouble()), l.swapped, l.pos.ordinal,
             when { l.wordLen <= 3 -> 0; l.wordLen <= 6 -> 1; else -> 2 },
-            TapTerms.of(t, l.target),
+            extByCell(TapTerms.of(t, l.target), t.geometry),
         )
+    }
+
+    /** the row's competitor key (field 2) by cell, like the target and the pressed key of the row */
+    private fun extByCell(e: TapTerms.Ext, g: KeyGeometry): TapTerms.Ext {
+        if (!dev.vibeboard.layout.CellMap.active(g.profile.layout) || e.v.size < 3 || e.v[2] <= 0) return e
+        val v = e.v.clone(); v[2] = cellOf(g, v[2]); return TapTerms.Ext(v)
     }
 
     /** Uniform reservoir; new rows go to a random position so the order carries no sequence information. */

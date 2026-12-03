@@ -11,9 +11,24 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
-## Unreleased (after 0.3.2-rc4)
+## Unreleased (after 0.3.2-rc5)
 
 - **Comma and period learn how high your thumb lands.** Thumbs land on these two keys a little above their middle, so the letter above them took touches meant for them. The keyboard now learns that height from the taps it has already seen on the two keys (the same numbers it kept before; nothing new is stored) and decides the touches between these keys and the letters above accordingly. On typists whose thumbs land high in the bottom row, about 15 fewer wrong commas and periods per 1,000 taps on them; letters, digits and the space bar are not worse. Only the height is learned, not the sideways position (that one cost the space bar its taps). No setting: with nothing learned yet, and after "Erase", the keys keep their printed centers. Backspace and Shift were studied too: a learned center and width for them did not change how often they are pressed by accident, so they stay as they are.
+
+## 0.3.2-rc5 (2026-12-03, pre-release)
+
+Everything that changed since 0.3.2-rc4, the last published build. Development builds (`0.3.2-devN`) in between were not published.
+Updating keeps your settings and everything the keyboard learned. One default changes for existing installs (those that never set the
+value): the space bar swipe vibration is 40 percent of the strength it had (it was 100). A value you set yourself is kept in every case.
+
+- **Fix: the keyboard comes up when you tap the address bar while a field of the page has focus.** In a browser, with the keyboard up for a text field of the page, a tap on the
+  address bar could leave the keyboard hidden: Android hid it as the field changed, and the keyboard was still reading the new field when that hid it. The keyboard no longer reads the
+  field before its window is shown; it does that right after. The first letter of a field is still capitalized (the reload after the read sets the Shift state again). No setting or default changed.
+
+- **Key layout: change the letter of a key** (Settings > Preferences > Long-press menus, key page, "Character on this key"). Pick a key of the letter layout and give it
+  another letter: what it shows and what it types change together (the shifted form is the capital of the new letter), and a letter that another key already has swaps
+  with it. A letter that ends up on no key is asked about first. What the keyboard learned about where you tap stays with the key's place: the new letter starts with your
+  aim, and "Reset character" gives the old letter back with everything it had learned. Letters only for now; "Reset all keys of this layout" resets the letters too.
 - **Long-press menus: special keys, hints on comma and period, hint settings on that screen, the Enter key.** "Add entry" has a button "Add special key..." that lists the
   functional keys the popup syntax supports (settings, clipboard, emoji, voice, undo, redo, copy, paste, select all, cursor keys, one-handed mode, language switch, tab, ...),
   each with its icon and name, and adds the one you tap exactly as the built-in menus have it. Fix: a hint chosen for the comma or the period key was not drawn (the layout

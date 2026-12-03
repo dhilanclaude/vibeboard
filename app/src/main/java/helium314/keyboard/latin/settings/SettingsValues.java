@@ -235,6 +235,7 @@ public class SettingsValues {
         mVbGreekPopups = prefs.getBoolean(Settings.PREF_VB_GREEK_POPUPS, Defaults.PREF_VB_GREEK_POPUPS); // vibeboard
         mVbSelfPopup = prefs.getBoolean(Settings.PREF_VB_SELF_POPUP, Defaults.PREF_VB_SELF_POPUP); // vibeboard
         dev.vibeboard.layout.PopupEdits.publish(prefs.getString(dev.vibeboard.layout.PopupEdits.PREF, null)); // vibeboard: the long-press menus the person made
+        dev.vibeboard.layout.KeyOverrides.publish(prefs.getString(dev.vibeboard.layout.KeyOverrides.PREF, null)); // vibeboard: the letters the person changed
         mVbNumberKeys = prefs.getString(Settings.PREF_VB_NUMBER_KEYS, Defaults.PREF_VB_NUMBER_KEYS); // vibeboard
         mVbEnterWidth = prefs.getInt(Settings.PREF_VB_ENTER_WIDTH, Defaults.PREF_VB_ENTER_WIDTH); // vibeboard
         mVbSymbolsWidth = prefs.getInt(Settings.PREF_VB_SYMBOLS_WIDTH, Defaults.PREF_VB_SYMBOLS_WIDTH); // vibeboard

@@ -1835,4 +1835,16 @@ New dictionary:
     <string name="vb_stats_basis_words">Based on %1$s words</string>
     <string name="vb_stats_basis_fired">Based on %1$s autocorrections</string>
     <string name="vb_stats_footer">Weeks start on Monday. Erasing the collected data on the previous screen also clears these numbers.</string>
+    <!-- Key layout: the letter of a key (Long-press menus screen) -->
+    <string name="vb_keyl_title">Character on this key</string>
+    <string name="vb_keyl_default">This key shows and types %1$s.</string>
+    <string name="vb_keyl_changed">This key shows and types %1$s (the layout has %2$s here).</string>
+    <string name="vb_keyl_change">Change character…</string>
+    <string name="vb_keyl_reset">Reset character</string>
+    <string name="vb_keyl_note">What the keyboard learned about where you tap stays with the key\'s place, so the new letter starts with your aim. If another key has the letter you choose, the two keys swap.</string>
+    <string name="vb_keyl_dialog_title">Character for the key %1$s</string>
+    <string name="vb_keyl_dialog_desc">One letter. It is what the key shows and types.</string>
+    <string name="vb_keyl_dialog_hint">Letter</string>
+    <string name="vb_keyl_warn_title">Remove a letter?</string>
+    <string name="vb_keyl_warn_text">The letter %1$s will no longer be on any key. You can still type it if you add it to the long-press menu of a key; words that need it are hard to type otherwise.</string>
 </resources>

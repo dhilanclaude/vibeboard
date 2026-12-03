@@ -71,7 +71,26 @@ object OffsetBuilder {
     /** The mean landing point of the taps of a key, in px from the center of its cell, and how many taps there are. */
     class KeyMean(val n: Double, val mx: Double, val my: Double)
 
+    /**
+     * The offsets of the keys of [g] as they are typed. What is stored is kept by CELL ([dev.vibeboard.layout.CellMap]): when a letter of the layout was changed, the table is
+     * built in cell space (the geometry named by cells, so the statistics and the stored key tables match) and the rows are given back to the keys that type those cells'
+     * letters now. With no change this is [buildByCell] itself.
+     */
     fun build(stats: StatsStore, g: KeyGeometry, params: Params = Params(), columnsOut: MutableMap<Int, SpaceColumn>? = null): OffsetTable {
+        val layout = g.profile.layout
+        if (!dev.vibeboard.layout.CellMap.active(layout)) return buildByCell(stats, g, params, columnsOut)
+        val toCell = { c: Int -> dev.vibeboard.layout.CellMap.toCell(layout, c) }
+        val fromCell = { c: Int -> dev.vibeboard.layout.CellMap.fromCell(layout, c) }
+        val cols = if (columnsOut != null) HashMap<Int, SpaceColumn>() else null
+        val t = buildByCell(stats, g.rekeyed(toCell), params, cols)
+        cols?.forEach { (c, v) ->
+            val code = fromCell(c)
+            columnsOut!![code] = SpaceColumn(code, v.shiftPx, v.rawShiftPx, v.spaceMeanPx, v.spaceSigmaPx, v.letterMeanPx, v.letterSigmaPx, v.spaceTapsInColumn, v.letterTaps)
+        }
+        return OffsetTable(t.signature, t.offsets.map { KeyOffset(fromCell(it.code), it.x, it.y, it.n, it.spaceEdge, it.spaceEdgeContext) }, t.profilesUsed)
+    }
+
+    private fun buildByCell(stats: StatsStore, g: KeyGeometry, params: Params, columnsOut: MutableMap<Int, SpaceColumn>?): OffsetTable {
         val cur = g.profile
         val table = g.keyTable()
         val currentByCode = table.associateBy { it.code }

@@ -4,6 +4,7 @@ package dev.vibeboard.settings
 import android.content.Context
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
+import dev.vibeboard.layout.KeyOverrides
 import dev.vibeboard.layout.PopupEdits
 import helium314.keyboard.keyboard.Key
 import helium314.keyboard.keyboard.KeyboardElement
@@ -24,6 +25,9 @@ import helium314.keyboard.latin.utils.SubtypeSettings
 object PopupMenusModel {
     /** a key of the picture: [defaults] and [current] are popup specs (the text of an entry is [PopupEdits.shown]) */
     class MenuKey(
+        /** the key's name in the picture and in "Key layout": the letter the layout FILE has on it (so a key keeps its name when its letter is changed), or its label for the other keys */
+        val id: String,
+        /** what the key shows and types now: the letter after a "Key layout" change; the name that the long-press menu edits go by */
         val label: String, val x: Int, val y: Int, val w: Int, val h: Int, val defaults: List<String>, val current: List<String>,
         /** the hint label the key has now (null: none), and the one it has by default ("Select hint source"); both as the keyboard has them, before the global hint switches */
         val hint: String? = null, val defaultHint: String? = null,
@@ -31,7 +35,12 @@ object PopupMenusModel {
         val hintIcon: String? = null,
         /** what the tile of the picture reads: [label], or the sign of the Enter key */
         val shown: String = label,
-    )
+    ) {
+        /** the code point of the letter this key has in the layout file, null for a key that is not a letter key */
+        val originalLetter: Int? get() = id.takeIf { it.codePointCount(0, it.length) == 1 && Character.isLetter(it.codePointAt(0)) }?.codePointAt(0)
+        /** the code point of the letter the key shows now */
+        val letter: Int? get() = label.takeIf { it.codePointCount(0, it.length) == 1 && Character.isLetter(it.codePointAt(0)) }?.codePointAt(0)
+    }
 
     /** the keys of one layout, in rows from top to bottom; [languages] are the enabled languages that use it */
     class MenuLayout(val name: String, val languages: String, val rows: List<List<MenuKey>>, val width: Int)
@@ -73,15 +82,19 @@ object PopupMenusModel {
     private fun rowsOf(ctx: Context, sv: helium314.keyboard.latin.settings.SettingsValues, subtype: RichInputMethodSubtype, width: Int, height: Int): List<List<MenuKey>> {
         val ei = EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT }
         val set = KeyboardLayoutSet.Builder(ctx, ei, sv).setKeyboardGeometry(width, height).setSubtype(subtype).build()
+        // three keyboards: the layout file's letters (the names of the keys), the letters as changed with the menus as HeliBoard makes them (the defaults an edit is applied to),
+        // and the keyboard as it is
+        val original = set.getKeyboardUncached(KeyboardElement.ALPHABET, plain = false, original = true).sortedKeys
         val plain = set.getKeyboardUncached(KeyboardElement.ALPHABET, true).sortedKeys
         val live = set.getKeyboardUncached(KeyboardElement.ALPHABET, false).sortedKeys
         val seen = HashSet<String>()
         val keys = ArrayList<MenuKey>()
         for ((i, p) in plain.withIndex()) {
             val l = live.getOrNull(i) ?: continue
-            val id = keyId(p) ?: continue
-            if (keyId(l) != id || !seen.add(id)) continue
-            keys.add(MenuKey(id, p.x, p.y, p.width, p.height, p.popupKeys.specs(), l.popupKeys.specs(), l.hintLabel, p.hintLabel, hintIconOf(l), if (id == PopupEdits.ENTER) "⏎" else id))
+            val label = keyId(p) ?: continue
+            val id = original.getOrNull(i)?.let { keyId(it) } ?: label
+            if (keyId(l) != label || !seen.add(id)) continue
+            keys.add(MenuKey(id, label, p.x, p.y, p.width, p.height, p.popupKeys.specs(), l.popupKeys.specs(), l.hintLabel, p.hintLabel, hintIconOf(l), if (label == PopupEdits.ENTER) "⏎" else label))
         }
         return keys.groupBy { it.y }.toSortedMap().values.map { row -> row.sortedBy { it.x } }
     }
@@ -109,6 +122,35 @@ object PopupMenusModel {
      */
     fun withMenu(store: PopupEdits.Store, layout: String, key: MenuKey, wanted: List<String>, hint: String? = store.edit(layout, key.label)?.hint): PopupEdits.Store =
         PopupEdits.with(store, layout, key.label, PopupEdits.diff(key.defaults, wanted, hint))
+
+    // ---- "Key layout": the letters ---------------------------------------------------------------------------------------------------------------------------
+
+    /** the changed letters as stored (nothing stored: none) */
+    fun readOverrides(ctx: Context): KeyOverrides.Store = KeyOverrides.parse(ctx.prefs().getString(KeyOverrides.PREF, null))
+
+    /** stores [store] (nothing to store: the preference is removed), tells the keyboard and drops the keyboards that were made before */
+    fun saveOverrides(ctx: Context, store: KeyOverrides.Store) {
+        val raw = KeyOverrides.render(store)
+        val e = ctx.prefs().edit()
+        if (raw == null) e.remove(KeyOverrides.PREF) else e.putString(KeyOverrides.PREF, raw)
+        e.apply()
+        KeyOverrides.publish(raw)
+        KeyboardLayoutSet.onKeyboardThemeChanged()
+        helium314.keyboard.keyboard.KeyboardSwitcher.getInstance().reloadKeyboard()
+    }
+
+    /** what every letter key of [layout] shows now: the letter of the layout file -> the letter shown (the identity for a key that is not changed) */
+    fun shownLetters(layout: MenuLayout): Map<Int, Int> =
+        layout.rows.flatten().mapNotNull { k -> k.originalLetter?.let { o -> o to (k.letter ?: o) } }.toMap()
+
+    /**
+     * The key [key] of [layout] made to show and type [newLetter] (a lower-case letter; the letter it has in the layout file resets the key): the change to store, and what it
+     * does to the letters (see [KeyOverrides.Change]: another key that has [newLetter] takes this key's letter, otherwise this key's letter is gone from the keyboard).
+     */
+    fun changeLetter(store: KeyOverrides.Store, layout: MenuLayout, key: MenuKey, newLetter: Int): KeyOverrides.Change? {
+        val o = key.originalLetter ?: return null
+        return KeyOverrides.set(store, layout.name, o, newLetter, shownLetters(layout))
+    }
 
     /** whether hints are drawn at all (Preferences > Show hints) */
     fun hintsOn(): Boolean = Settings.getValues()?.mShowsHints ?: true
