@@ -28,6 +28,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
@@ -111,7 +112,7 @@ class SymbolPosTest {
             for (p in s) {
                 if (choice == SymbolKeys.MOVING && !swappable(p.tap)) continue
                 val pick = assertNotNull(d.vbSymbolPick(p.x, p.y, p.tap))
-                val want = when (choice) { SymbolKeys.MOVING -> p.tap; SymbolKeys.LEARNED -> p.learned?.takeIf { usable(it) } ?: p.tap; SymbolKeys.PRINTED -> p.printed?.takeIf { usable(it) } ?: p.tap }
+                val want = redirected(p, when (choice) { SymbolKeys.MOVING -> p.tap; SymbolKeys.LEARNED -> p.learned?.takeIf { usable(it) } ?: p.tap; SymbolKeys.PRINTED -> p.printed?.takeIf { usable(it) } ?: p.tap })
                 assertSame(want, pick.applied, "$choice at (${p.x}, ${p.y}): ${p.tap.code.toChar()} tapped")
                 if (choice == SymbolKeys.MOVING) {
                     if (p.learned != null && swappable(p.learned) && p.learned !== p.tap) contextVsStatic++
@@ -190,6 +191,42 @@ class SymbolPosTest {
     /** [SymbolPos.usable]: a key a long press may take its menu from (the keys the targets decide between, the space bar, a key with popups) */
     private fun usable(k: Key?) = k != null && (swappable(k) || k.code == ' '.code || k.popupKeys != null)
 
+    /** the space bar's long press on another key's printed cell is that key's long press (everything else as the rule gave it) */
+    private fun redirected(p: Spot, byRule: Key): Key = if (byRule.code == ' '.code && p.printed != null && usable(p.printed) && p.printed.code != ' '.code) p.printed else byRule
+
+    @Test fun aLongPressTheSpaceBarsTargetsTookOnAnotherKeysPrintedCellIsThatKeysLongPress() {
+        setUp()
+        val touch = TouchModel.simple(kg, 0.25, tailWeight = 0.04, tailScale = 3.0, slip = 0.01)
+        KeyPriors.publishForTest(KeyPriors.Snapshot(KeyPriors.currentState(), sig, sure(' '.code), touch, kg, offsets = HitEngine.tableFor(sig)))
+        val d = KeyDetector().also { it.setKeyboard(kb, 0f, 0f) }
+        val all = spots()
+        val over = all.filter { it.tap.code == ' '.code && it.printed != null && it.printed.code != ' '.code && usable(it.printed) }
+        val inside = all.filter { it.tap.code == ' '.code && it.printed?.code == ' '.code }
+        assertTrue(over.size > 10, "the test needs points where the targets gave the space bar another key's cell")
+        assertTrue(inside.isNotEmpty(), "and points inside the space bar's own cell")
+        for (choice in SymbolKeys.entries) {
+            SymbolPos.choice = choice
+            for (p in over) {
+                val k = assertNotNull(d.vbSymbolPick(p.x, p.y, p.tap))
+                // learned keeps the context-free key where that is a key of its own (not the space bar); moving and printed end on the printed key
+                val want = if (choice == SymbolKeys.LEARNED) p.learned?.takeIf { usable(it) && it.code != ' '.code } ?: p.printed else p.printed
+                assertSame(want, k.applied, "$choice at (${p.x}, ${p.y})")
+                if (choice == SymbolKeys.MOVING) assertTrue(k.spaceRedirect && k.decides())
+            }
+            for (p in inside) { val k = assertNotNull(d.vbSymbolPick(p.x, p.y, p.tap)); 
+                val want = when (choice) { SymbolKeys.MOVING -> p.tap; SymbolKeys.LEARNED -> p.learned?.takeIf { usable(it) } ?: p.tap; SymbolKeys.PRINTED -> p.printed!! }
+                assertSame(want, k.applied, "$choice: inside the space bar's own cell the rule's key as before"); assertFalse(k.spaceRedirect)
+            }
+        }
+        // every other tap key keeps what the choice gave: no redirect, and under moving the pick does not decide
+        SymbolPos.choice = SymbolKeys.MOVING
+        for (p in all.filter { swappable(it.tap) }) { val k = assertNotNull(d.vbSymbolPick(p.x, p.y, p.tap)); assertSame(p.tap, k.applied); assertFalse(k.spaceRedirect || k.decides()) }
+        // learned: a context-free key that is the space bar, on a letter's printed cell, goes to the printed key too
+        SymbolPos.choice = SymbolKeys.LEARNED
+        for (p in all.filter { swappable(it.tap) && it.learned?.code == ' '.code && usable(it.printed) && it.printed!!.code != ' '.code })
+            assertSame(p.printed, d.vbSymbolPick(p.x, p.y, p.tap)!!.applied, "learned gave the space bar")
+    }
+
     /**
      * At a word end the key targets give the space bar a lot of area (a prior sure of a space), so that a tap on the printed m, n, b, v, c, x, z (and others) is a space. A long
      * press there must follow the SAME rule as every other key (the setting "Long-press symbols use"): "printed" opens the printed key's menu, "learned" the context-free key's,
@@ -210,7 +247,7 @@ class SymbolPosTest {
             SymbolPos.choice = choice
             for (p in spots) {
                 val pick = d.vbSymbolPick(p.x, p.y, p.tap)
-                val want = when (choice) { SymbolKeys.MOVING -> p.tap; SymbolKeys.LEARNED -> p.learned?.takeIf { usable(it) } ?: p.tap; SymbolKeys.PRINTED -> p.printed?.takeIf { usable(it) } ?: p.tap }
+                val want = redirected(p, when (choice) { SymbolKeys.MOVING -> p.tap; SymbolKeys.LEARNED -> p.learned?.takeIf { usable(it) } ?: p.tap; SymbolKeys.PRINTED -> p.printed?.takeIf { usable(it) } ?: p.tap })
                 if (choice == SymbolKeys.MOVING && !swappable(p.tap)) continue   // moving is the tap's key: no pick needed
                 assertSame(want, assertNotNull(pick, "$choice at (${p.x}, ${p.y}): a pick for tap ${p.tap.code}").applied, "$choice at (${p.x}, ${p.y}): tap ${p.tap.code}, learned ${p.learned?.code}, printed ${p.printed?.code}")
             }
@@ -218,7 +255,7 @@ class SymbolPosTest {
         SymbolPos.choice = SymbolKeys.PRINTED
         for (p in spaceOverLetter) assertSame(p.printed, d.vbSymbolPick(p.x, p.y, p.tap)!!.applied, "printed: a long press on the printed key opens its menu even where a tap is the space bar")
         SymbolPos.choice = SymbolKeys.MOVING
-        for (p in spaceOverLetter) assertTrue(d.vbSymbolPick(p.x, p.y, p.tap)?.applied?.let { it === p.tap } ?: true, "moving: the tap's key (the space bar)")
+        for (p in spaceOverLetter) assertSame(p.printed, d.vbSymbolPick(p.x, p.y, p.tap)!!.applied, "moving: the targets gave the space bar the printed key's cell: that key's long press")
         SymbolPos.choice = SymbolKeys.LEARNED
         val learnedDiffers = spaceOverLetter.count { swappable(it.learned) && it.learned !== it.tap }
         assertTrue(learnedDiffers > 0, "learned: the context-free key differs from the space bar at some of these points")
