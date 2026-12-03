@@ -465,7 +465,7 @@ object KeyPriors {
     fun buildFieldWith(geometry: KeyboardGeometry, touch: TouchModel, offsets: OffsetTable?, prior: KeyPrior?, params: TapFieldParams): TapField {
         val sg = TapField.sharedSigmas(touch)
         return TapField(geometry, candidatesOf(geometry), { code ->
-            if (offsets == null || !(Keys.isAlignable(code))) null else offsets[code]?.let { o -> doubleArrayOf(o.x.toDouble(), o.y.toDouble()) }
+            if (offsets == null || !(Keys.isAlignable(code) || code == Keys.COMMA || code == Keys.PERIOD)) null else offsets[code]?.let { o -> doubleArrayOf(o.x.toDouble(), o.y.toDouble()) }   // comma and period: their vertical offset (HitOffsets MARK_Y), zero without data
         }, sg[0], prior, params, sigmaYP = sg[1],
             spaceEdge = if (offsets == null) null else { code -> (offsets[code]?.let { o -> if (prior != null) o.spaceEdgeContext else o.spaceEdge } ?: 0f).toDouble() },
             slip = touch.slip, slipDirections = touch.slipDirections)
