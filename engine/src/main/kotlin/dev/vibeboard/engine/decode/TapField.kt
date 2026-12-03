@@ -675,12 +675,17 @@ class TapField(
         return if (pen > TapFieldParams.SOFT_MAX) -1.0 else pen
     }
 
-    /** the candidate comma or period whose printed cell (with the learned center's shift) holds ([x], [y]) and whose touch term is the higher if two do, else -1 (only with [TapFieldParams.barOffMarks]) */
+    /**
+     * the candidate comma or period whose printed cell (with the learned center's shift sideways) holds ([x], [y]) and whose touch term is the higher if two do, else -1 (only with [TapFieldParams.barOffMarks]).
+     * The cell has no lower end: it goes on down to the keyboard's edge (the bottom padding under the row belongs to the row's keys), and its upper end is the higher of the printed cell's and the
+     * shifted one's, so a mark learned low keeps the top of its printed cell. A cell that ended at the shifted cell's lower edge, or above the printed top, left the bar's natural border with the mark
+     * (a different place: the bar's own region reaches further toward the mark than its printed edge) to take over there, and the border jumped sideways by up to a third of a key (p3-borderjog).
+     */
     private fun markCellAt(x: Double, y: Double): Int {
         var best = -1; var bl = Double.NEGATIVE_INFINITY
         for (i in markIdx) {
             val cx = (x0[i] + x1[i]) / 2; val hw = keys[i].w / 2
-            if (x >= cx - hw && x <= cx + hw && y >= yc[i] - keys[i].h / 2 && y <= yc[i] + keys[i].h / 2) { val l = logTouchIdx(i, x, y); if (l > bl) { bl = l; best = i } }
+            if (x >= cx - hw && x <= cx + hw && y >= min(yc[i], keys[i].cy) - keys[i].h / 2) { val l = logTouchIdx(i, x, y); if (l > bl) { bl = l; best = i } }
         }
         return best
     }
