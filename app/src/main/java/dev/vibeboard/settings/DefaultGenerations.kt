@@ -107,6 +107,11 @@ object DefaultGenerations {
             // A CORRECTION: an install that never set the slider follows the new default; an install that stored a value keeps it. Not a change of the key decision or of the touch term.
             Change(dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_SWIPE_VIBRATION, dev.vibeboard.typing.VbTypingSettings.OLD_SPACE_SWIPE_VIBRATION, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_SWIPE_VIBRATION, correction = true),
         )),
+        Generation(12, "2026-12-03", listOf(
+            // "Split run-together words" (vb_eager_split, docs section "Run-together words"): a new setting, on by default; "old" is the behavior of before (off: two common words typed with no space were split only on the evidence of the
+            // omitted-space prior 0.001). A CORRECTION: an install that never set the switch follows the new default (it is meant for every install); an install that stored a value keeps it.
+            Change(dev.vibeboard.typing.VbTypingSettings.PREF_EAGER_SPLIT, false, dev.vibeboard.typing.VbTypingSettings.DEFAULT_EAGER_SPLIT, correction = true),
+        )),
     )
 
     val CURRENT: Int get() = GENERATIONS.last().id

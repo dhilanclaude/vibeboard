@@ -106,6 +106,8 @@ object DecoderShadow : DecoderHook {
     val lexiconSize: Int get() = lex?.lexicon?.size ?: 0
     /** the decoder's lexicon (the dictionaries' words; null: not built), read only, any thread; the personal store judges new strings against it (SlipEvidence) */
     @JvmStatic fun mainLexicon(): Lexicon? = lex?.lexicon
+    /** whether [w] (lower case) is a word of the main lexicon (false while it is not built) */
+    @JvmStatic fun isLexiconWord(w: String): Boolean = (lex?.lexicon?.indexOf(w) ?: -1) >= 0
 
     /**
      * The next-word starters need the n-gram asset, which is otherwise requested by the first typed word or at the field start AFTER the lexicon exists: the very first field after the
@@ -579,9 +581,11 @@ object DecoderShadow : DecoderHook {
             // the same extras as the live decode (a learned-correction candidate, the Backspace readings), so that the live output is among the ranked readings logged below
             val ex = note?.extras ?: LiveDecoder.DecodeExtras.NONE
             d.params.bkspLive = LiveDecoder.bkspLetter
+            d.params.splitCommonMargin = if (LiveDecoder.eagerSplit && asset != null) dev.vibeboard.engine.decode.LiveParams.EAGER_SPLIT_MARGIN else null
             val r = d.decode(c.xs, c.ys, context, if (knownUser) UserWords.lpOf(ls.lexicon, uc.knownF) else null, typed.lowercase(), extra = ex.pair, bksp = ex.bksp)
             val ms = (System.nanoTime() - t0) / 1e6f
             Timing.record("decoder_shadow", ms, c.xs.size)
+            RunTogether.suspectBin(r, ls.lexicon, asset != null)?.let { dev.vibeboard.collect.VbCollect.countOnly(RunTogether.C_SUSPECT + it) }   // numbers only: a kept non-word that reads as two common words
             if (dev.vibeboard.inspect.DecisionInspector.on && !c.live) dev.vibeboard.inspect.DecisionInspector.noteShadow(typed, r, c.xs, c.ys, context,
                 LiveState(ls.lexicon, ls.chars, touch, asset, status), uc.words, d.params, c.answer as? CascadeLive.Ticket, note?.stockWord?.takeIf { note.stockAuto == 1 })
             val picked = r.ranked.filter { !it.isLiteral }.take(TOP_WORDS) + r.ranked.filter { it.isLiteral }.take(1)

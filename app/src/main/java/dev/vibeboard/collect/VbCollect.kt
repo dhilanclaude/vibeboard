@@ -229,6 +229,7 @@ object VbCollect {
         dev.vibeboard.shadow.StrayJoin.enabled = p.getBoolean(dev.vibeboard.shadow.StrayJoin.PREF, dev.vibeboard.shadow.StrayJoin.DEFAULT)
         dev.vibeboard.shadow.LiveDecoder.spellingChannel = p.getBoolean(dev.vibeboard.shadow.LiveDecoder.PREF_SPELLING_CHANNEL, dev.vibeboard.shadow.LiveDecoder.DEFAULT_SPELLING_CHANNEL)
         dev.vibeboard.shadow.LiveDecoder.bkspLetter = p.getBoolean(dev.vibeboard.shadow.LiveDecoder.PREF_BKSP_LETTER, dev.vibeboard.shadow.LiveDecoder.DEFAULT_BKSP_LETTER)
+        dev.vibeboard.shadow.LiveDecoder.eagerSplit = p.getBoolean(dev.vibeboard.shadow.LiveDecoder.PREF_EAGER_SPLIT, dev.vibeboard.shadow.LiveDecoder.DEFAULT_EAGER_SPLIT)
         dev.vibeboard.inspect.DecisionInspector.apply(p.getBoolean(dev.vibeboard.inspect.DecisionInspector.PREF, dev.vibeboard.inspect.DecisionInspector.DEFAULT))
         dev.vibeboard.typing.VbComplete.on = p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_COMPLETIONS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_COMPLETIONS)
         dev.vibeboard.shadow.SpaceRepair.decoderOn = p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_DECODER_CORRECTS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_DECODER_CORRECTS)
