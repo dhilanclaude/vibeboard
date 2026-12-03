@@ -47,6 +47,11 @@ object LiveParams {
     const val EAGER_SPLIT_MARGIN = -8.0
     const val EAGER_SPLIT_MIN_LP = -11.2
     const val EAGER_SPLIT_MIX_RELIEF = (UNKNOWN_MARGIN_NGRAM - EAGER_SPLIT_MARGIN) / ALPHA
+    /**
+     * The second, large vocabulary of the rule (SplitVocab, assets/bigvocab-en.bin; docs section "A second, large dictionary for the run-together rule"): a joined string it knows is not split
+     * unless every word of the reading has a unigram log probability of at least EAGER_BLOCK_EXEMPT_LP (about the 250 most frequent words: "canbe", "doyou", "isthe" are mistakes, "upvote" is a word).
+     */
+    const val EAGER_BLOCK_EXEMPT_LP = -8.5
     /** the prior that a Backspace tap inside a word was aimed at a missed letter (DecoderParams.pBkspLetter; acts only when its reading is live) */
     const val P_BKSP_LETTER = 0.9
 
@@ -61,5 +66,6 @@ object LiveParams {
             shortUnknownBonus = SHORT_UNKNOWN_BONUS, shortUnknownMaxLen = SHORT_UNKNOWN_MAX_LEN, unknownMargin = if (ngram) UNKNOWN_MARGIN_NGRAM else null,
             shortMargins = SHORT_MARGINS.copyOf(), chatLetterBonus = CHAT_LETTER_BONUS, pOmitHyphen = P_OMIT_HYPHEN, pStraySpace = P_STRAY_SPACE, pBkspLetter = pBkspLetter, bkspLive = bkspLive,
             joinMargin = JOIN_MARGIN, pDoubleSpace = P_DOUBLE_SPACE, endMargin = END_MARGIN,
-            splitCommonMargin = if (eagerSplit && ngram) EAGER_SPLIT_MARGIN else null, splitCommonMinLp = EAGER_SPLIT_MIN_LP)
+            splitCommonMargin = if (eagerSplit && ngram) EAGER_SPLIT_MARGIN else null, splitCommonMinLp = EAGER_SPLIT_MIN_LP,
+            splitBlock = if (eagerSplit && ngram) SplitVocab::contains else null, splitBlockExemptLp = EAGER_BLOCK_EXEMPT_LP)
 }

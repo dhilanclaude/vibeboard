@@ -1,0 +1,13 @@
+bigvocab-en.bin: a set of about 230,000 lower-case English words (no text, no counts, no sentences), stored as a Bloom filter (9.6 bits per word; 1 % of strings that are not in it are taken
+for members). It is derived from three public sources, all licensed Creative Commons Attribution-ShareAlike 4.0 (https://creativecommons.org/licenses/by-sa/4.0/):
+
+1. The text of the English Wikipedia (https://en.wikipedia.org), the words that occur at least 10 times in three partitions of the article dump of 7 November 2026. Wikipedia text is
+   available under CC BY-SA 4.0 (and the GFDL). Attribution: Wikipedia contributors.
+2. The titles of the English Wikipedia articles (https://dumps.wikimedia.org/enwiki/, enwiki-latest-all-titles-in-ns0, December 2026), single words of the letters a to z.
+3. The entry titles of the English Wiktionary (https://en.wiktionary.org, enwiktionary-latest-all-titles-in-ns0, December 2026), single words of the letters a to z.
+   Attribution: Wiktionary contributors.
+
+Only the words that are a joined pair of two common words (two letters or more each: "upvote", "dataframe", "bitcoin", "doordash") are kept, because those are the only strings the
+run-together rule of the word decoder can ask about; the set is the one thing the rule needs: "is this joined string a word somewhere?". The asset is built by engine-eval/tools/bigvocab-list.py
+and EvalMain bloom (see docs/engine-decoder.md, section 153). It is used only by the word decoder (vb_decoder_corrects) with "Split run-together words" (vb_eager_split), for English.
+The word set is a list of facts about the vocabulary of English; the sources are named here as the licenses ask.

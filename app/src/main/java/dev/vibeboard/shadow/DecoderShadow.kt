@@ -58,6 +58,8 @@ object DecoderShadow : DecoderHook {
     /** candidates logged per token: this many decoder words (not the literal) plus the literal */
     const val TOP_WORDS = 5
     const val NGRAM_ASSET = "ngram-en.bin"
+    /** the second, large vocabulary of the run-together rule (assets/bigvocab-en.bin, a dev.vibeboard.engine.decode.BloomSet; docs section "A second, large dictionary for the run-together rule") */
+    const val BIGVOCAB_ASSET = "bigvocab-en.bin"
 
     @Volatile @JvmField var enabled = DEFAULT
     /** the experimental switch vb_decoder_corrects: the live decision needs the lexicon and the touch model too */
@@ -265,7 +267,10 @@ object DecoderShadow : DecoderHook {
 
     /** The bundled background n-gram (assets/ngram-en.bin), only for the live decision and only for English; a missing or damaged file leaves the unigram model and says why. */
     private fun loadNgram(ctx: Context, ls: LexState, locale: Locale) {
-        if (locale.language != "en") { ls.ngramStatus = NgramStatus.NOT_ENGLISH; return }
+        if (locale.language != "en") { ls.ngramStatus = NgramStatus.NOT_ENGLISH; dev.vibeboard.engine.decode.SplitVocab.set = null; return }
+        // the second vocabulary of the run-together rule: a missing or damaged file leaves the rule as it is without it (numbers only: a timing stage)
+        try { dev.vibeboard.engine.decode.SplitVocab.set = ctx.assets.open(BIGVOCAB_ASSET).use { dev.vibeboard.engine.decode.BloomSet.read(it) } }
+        catch (_: Throwable) { dev.vibeboard.engine.decode.SplitVocab.set = null; Timing.record("decoder_bigvocab_missing", 0f, 1) }
         val t0 = System.nanoTime()
         try {
             ls.asset = ctx.assets.open(NGRAM_ASSET).use { NgramAsset.read(it) }

@@ -130,7 +130,8 @@ object LiveDecoder {
     /** 39: run-together words (setting vb_eager_split "Split run-together words", on by default): a typed string that is no word and no word of the user's, read as two or more common words (unigram log probability >= LiveParams.EAGER_SPLIT_MIN_LP), needs LiveParams.EAGER_SPLIT_MARGIN decoder nats instead of the 2.0 of an unknown string, and the cascade's mixture takes LiveParams.EAGER_SPLIT_MIX_RELIEF touch nats off its margin for such a reading (docs section "Run-together words") */
     /** 38: the key decision only: comma and period take the vertical part of their learned landing point as the center of their touch term (HitOffsets.MARK_Y; docs section "Learned vertical positions for comma and period"); nothing without learned taps */
     /** 40: a typed string that is a word the user imported (Import words) is kept as typed whatever the other readings are: never corrected away, never split (Decoder.holdWord; CascadeLive does not ask the model about it; docs section "Import words"); nothing for any other word */
-    const val RULE_VERSION = 40
+    /** 41: with "Split run-together words" on, a typed string that is no word and no word of the user's, whose letters are a joined string of a second, large vocabulary (assets/bigvocab-en.bin: compounds, brands, jargon such as upvote or dataframe), is not split by any margin unless every word of the reading is very common (LiveParams.EAGER_BLOCK_EXEMPT_LP); the cascade honors it (docs section "A second, large dictionary for the run-together rule") */
+    const val RULE_VERSION = 41
     /**
      * The first rule version whose word features (the decoder's touch and language-model terms of each reading against the typed string) are those of today:
      * the learner of the decision weights keeps statistics gathered under any version from here to [RULE_VERSION] (dev.vibeboard.collect.VbLearner.sameWordBasis).
