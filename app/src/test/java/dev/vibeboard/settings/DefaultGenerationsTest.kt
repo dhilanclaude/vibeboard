@@ -242,7 +242,7 @@ class DefaultGenerationsTest {
             val plan = DefaultGenerations.plan(stored, false, 1_000, 900_000)
             assertEquals(Kind.MARKED, plan.kind)
             assertFalse(key in plan.writes, "marker $seen: the old default 'on' must not be written for the tail")
-            assertEquals(12, plan.marker)
+            assertEquals(13, plan.marker)
             assertEquals(false, effective(applied(stored, plan.writes), key, DefaultGenerations.newTable()), "marker $seen: off after the update")
         }
         // an install that stored a value keeps it, both ways (a person turned it on; or turned it off by hand)
@@ -263,7 +263,7 @@ class DefaultGenerationsTest {
         DefaultsMigration.apply(prefs, DefaultGenerations.plan(prefs.all, false, 1, 900_000))
         assertFalse(prefs.contains(key))
         assertFalse(prefs.getBoolean(key, KeyPriors.DEFAULT_TOUCH_TAIL))
-        assertEquals(12, prefs.getInt(DefaultGenerations.MARKER, -1))
+        assertEquals(13, prefs.getInt(DefaultGenerations.MARKER, -1))
         prefs.edit().clear().putInt(DefaultGenerations.MARKER, 3).putBoolean(key, true).commit()
         DefaultsMigration.apply(prefs, DefaultGenerations.plan(prefs.all, false, 1, 900_000))
         assertTrue(prefs.getBoolean(key, KeyPriors.DEFAULT_TOUCH_TAIL))

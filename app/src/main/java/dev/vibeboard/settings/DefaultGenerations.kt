@@ -91,7 +91,7 @@ object DefaultGenerations {
         Generation(8, "2026-12-02", listOf(
             // "Wait for the model" (vb_llm_wait_ms, ms, a slider on the Language model screen; docs section 144): the commit at Space waits up to 60 ms for the model's answer, always the whole budget. It was a hidden 40 ms that the adaptive wait often cut short or skipped; now the wait is always the whole budget. A new setting, so "old" is the budget of before (40).
             // A CORRECTION: an install that never set the slider follows the new default at once; an install that stored a value keeps it. Not a change of the key decision or of the touch term.
-            Change(dev.vibeboard.typing.VbTypingSettings.PREF_LLM_WAIT_MS, dev.vibeboard.typing.VbTypingSettings.OLD_LLM_WAIT_MS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LLM_WAIT_MS, correction = true),
+            Change(dev.vibeboard.typing.VbTypingSettings.PREF_LLM_WAIT_MS, dev.vibeboard.typing.VbTypingSettings.OLD_LLM_WAIT_MS, dev.vibeboard.typing.VbTypingSettings.OLD2_LLM_WAIT_MS, correction = true),   // 60: generation 13 moves it on to the current default
         )),
         Generation(9, "2026-12-02", listOf(
             // "Suggest emojis" (HeliBoard's suggest_emojis; docs section 146): the strip may give an emoji the third slot, and the emoji dictionary is added to the normal suggestions. It was on; the default is now OFF so that nobody's typing changes with this build.
