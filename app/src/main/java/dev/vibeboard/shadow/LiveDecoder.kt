@@ -404,6 +404,37 @@ object LiveDecoder {
             return emptyList()
         }
     }
+    /**
+     * Middle completion (setting vb_complete_space, [dev.vibeboard.typing.VbComplete.middleOn]): the word that should take the middle slot of the strip, cased like [typed], or null.
+     * The unified list (near words, the typed string when it is a word, completions: [dev.vibeboard.engine.decode.Decoder.completions] with no minimum of extra letters) is
+     * judged by [dev.vibeboard.engine.decode.MiddleCompletion.pick]. The n-gram alone scores the words (no model table), as in the replay that chose the margin. Same taps,
+     * state, decoder and lock as [complete]; touches nothing of the decision's state. Suggestion thread; never throws.
+     */
+    fun middleComplete(typed: String, context: List<String>, user: UserDict?): String? {
+        val lower = typed.lowercase()
+        if (lower.length < COMPLETE_MIN || lower.length > COMPLETE_MAX || !lower.all { it in 'a'..'z' }) return null
+        try {
+            val taps = VbCollect.composingTapsWhy(typed).first ?: return null
+            if (taps.size != lower.length) return null
+            val g = taps[0].geometry
+            if (taps.any { it.geometry.profile != g.profile }) return null
+            val st = DecoderShadow.liveState(g) ?: return null
+            val xs = DoubleArray(taps.size) { taps[it].x.toDouble() }; val ys = DoubleArray(taps.size) { taps[it].y.toDouble() }
+            val uc = userContext(st.lexicon, typed, user)
+            val found = synchronized(lock) {
+                val d = decoderFor(st)
+                val mass = decoderMass ?: return@synchronized emptyList()
+                d.userWords = uc.words
+                d.completions(xs, ys, if (st.asset != null) context else emptyList(), mass, null,
+                    dev.vibeboard.engine.decode.CompletionParams(results = MIDDLE_ASKED, modelWeight = 0.0, minExtra = 0))
+            }
+            val pick = dev.vibeboard.engine.decode.MiddleCompletion.pick(found, lower) ?: return null
+            return CaseUtil.apply(typed, pick.word)
+        } catch (_: Throwable) {
+            return null
+        }
+    }
+    private const val MIDDLE_ASKED = 10
     private const val COMPLETE_MIN = 2
     private const val COMPLETE_MAX = 24
 

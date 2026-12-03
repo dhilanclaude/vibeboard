@@ -5881,3 +5881,25 @@ Free: the same within 0.02. With no vertical lean (L) nothing changes, as it sho
 **Guards.** `MarkYTest` (app, 4 tests): only the vertical part, shrunk by n / (n + 8), no group, no horizontal part, nothing for the keys beside them; clamped to half the smaller side; no data, or `markY` false: printed; erased: printed; the field built from a table moves the touch above the comma to the comma and leaves the letters' centers and a table without rows for the marks as before. `MarkLearnedYTest` (engine, 3 tests): the offset decides a touch just above the mark's cell as the mark's, a zero offset is the field without offsets at every point of a grid, the middle of every key keeps its key.
 
 **Not verified.** No phone and no run of the rule on a device (the acceptance steps of the changed paths decide that); the marks' real vertical scatter is bounded (S, L), not measured on the public data (it has no taps on them); the learner is shown only at its steady state (the offset is the true mean of where the thumbs land; the taps it sees are those the decision gave the mark, so it can only converge from the printed side and stops where the decision stops giving the mark more); one layout family.
+
+## 150. Middle completion: Space accepts the likely completion (branch p3-midcomplete; setting `vb_complete_space`, OFF by default; no rule version change; no new stored data)
+**What.** With the setting on, when a completion of the word being typed is far likelier than the typed string (as a word) and every other candidate, it takes the MIDDLE slot of the strip (what
+Space inserts), the typed string moves to the left slot, and Space accepts the completion like an autocorrection: Backspace right after undoes it when "Backspace reverts autocorrect" is on, and with it
+off the completed word stays, as after any autocorrection. The existing right-slot completions (`vb_completions`) are independent: the word in the middle is not repeated on the right.
+
+**Rule** (`MiddleCompletion.pick`, engine): the list is `Decoder.completions` with no minimum of extra letters (the typed string when it is a word, near words of the same length, longer completions;
+score = log probability of the taps and the word together, n-gram alone, no model table). The best word that begins with the typed string and has at least `MIN_EXTRA` (2) more letters wins the
+middle only if its score is at least `MARGIN` (5.0 nats) above every other entry. A typed prefix that is itself a likely word therefore keeps the slot (its own score is in the list). Never while a
+correction is pending (the decoder's or the keyboard's: `vbWillAutoCorrect`), in handles, numbers, resumed words, a cursor inside a word, batch (swipe) input, incognito, or with auto-correction off.
+The words are cased like the typed string (`CaseUtil.apply`). `LiveDecoder.middleComplete` runs the search on the suggestion thread with the same taps, state and lock as `complete`.
+
+**What it touches.** `Suggest.getSuggestedWords` (one block, before the right-slot completions; off: nothing is computed and `VbComplete.noteMiddle(null)` is the only call), `VbComplete.middleOn` /
+`isMiddle` (the correction tracker classes a Space-accepted middle completion as a completion, not as an automatic correction: nothing is learned from it as a correction, and the learned-corrections
+store is not touched), the settings row (Text correction, after "Show completions while typing"; strings `vb_complete_space*`), `VbSettingDefaults`. No new counters, no export field, no new stored data.
+
+**Evidence** (simulated typists on public text, 34,823 words, `EvalMain run ... mdump`, `MidDump.kt`; the n-gram alone scores the words): margin 5, 2 extra letters: 379 letters saved per 1,000 words,
+0.78 wrong completions per 1,000 words (a wrong one: the finished word replaced by a longer one on Space); margin 4: 479 / 1.26; margin 3: 586 / 2.15; margin 6: 288 / 0.37. A typing log cannot be replayed for
+this: it holds scores of the finished word, not the text or the prefixes. Not verified: real typists, the model table, the device.
+
+**Tests.** `MiddleCompletionTest` (engine, the rule on hand-made lists), `MiddleCompleteSuggestTest` (app, real Suggest and InputLogic: off = unchanged, Space accepts, the typed-prefix-is-a-word case, a pending
+correction, Backspace undo with reverting on and off).

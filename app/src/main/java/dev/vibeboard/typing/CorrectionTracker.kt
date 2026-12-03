@@ -80,6 +80,7 @@ class CorrectionTracker(private val sink: (Outcome) -> Unit, private val now: ()
         val origin = when {
             same -> Origin.TYPED
             pick -> if (CorrectionRules.isCompletion(typed, committed)) Origin.COMPLETION else Origin.PICK
+            dev.vibeboard.typing.VbComplete.isMiddle(typed, committed) -> Origin.COMPLETION   // Space accepted the middle completion (vb_complete_space): not a correction
             else -> Origin.AUTO
         }
         val restored = if (pick && same && wouldCorrectTo != null && CorrectionRules.norm(wouldCorrectTo) != CorrectionRules.norm(typed)) wouldCorrectTo else null

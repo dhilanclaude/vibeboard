@@ -83,5 +83,22 @@ object VbComplete {
     @JvmStatic fun isPlaced(typed: String, picked: String): Boolean =
         typed.length >= 2 && picked.length > typed.length && synchronized(placed) { picked.lowercase() in placed }
 
-    fun resetForTest() { synchronized(placed) { placed.clear() }; shownFor.clear(); lastTyped = ""; on = false }
+    /**
+     * Middle completion (setting vb_complete_space, off by default): the switch, copied from the preferences when they are read (VbCollect.readConfig), and the word
+     * that took the middle slot in the latest strip (lower case; null: none). Space commits the middle word like an autocorrection; the correction tracker asks
+     * [isMiddle] so that such a word is treated as a completion (nothing is learned from it as a correction).
+     */
+    @Volatile @JvmField var middleOn = false
+    @Volatile private var middleWord: String? = null
+
+    /** the latest strip's middle completion ([word]) or none (null) */
+    fun noteMiddle(word: String?) { middleWord = word?.lowercase() }
+
+    /** whether [committed] is the middle completion of the latest strip for the typed string [typed] */
+    @JvmStatic fun isMiddle(typed: String, committed: String): Boolean {
+        val m = middleWord ?: return false
+        return middleOn && committed.lowercase() == m && committed.length > typed.length && committed.startsWith(typed, ignoreCase = true)
+    }
+
+    fun resetForTest() { synchronized(placed) { placed.clear() }; shownFor.clear(); lastTyped = ""; on = false; middleOn = false; middleWord = null }
 }
