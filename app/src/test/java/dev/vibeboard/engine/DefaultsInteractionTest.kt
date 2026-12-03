@@ -254,6 +254,7 @@ class DefaultsInteractionTest {
 
         /** registry constants of those sections that are not factors of the decision at rest */
         val NOT_FACTORS: Map<String, String> = mapOf(
+            "PRUNE_EPS" to "the margin of the skip in TapField.decide: a skipped candidate could not have been the best, so no decision depends on it (OneFieldTest compares with the definition)",
             "ShadowTouch.MIN_LETTER_TAPS" to "when the fitted touch model replaces the fresh one: learning, not a fresh install",
             "ShadowTouch.TAIL_WEIGHT" to "the decoder's touch model: TapFieldParams.TOUCH_TAIL_WEIGHT (a factor)",
             "ShadowTouch.TAIL_SCALE" to "the decoder's touch model: TapFieldParams.TOUCH_TAIL_SCALE (a factor)",
