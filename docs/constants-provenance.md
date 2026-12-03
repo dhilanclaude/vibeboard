@@ -113,6 +113,9 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | LiveParams.JOIN_MARGIN | 4.0 | simulation | public typists (How We Type per-typist simulation, 40 training / 20 held-out typists), section "The constants against public typists"; earlier 5 (section "Stray spaces") |
 | LiveParams.P_DOUBLE_SPACE | 0.0005 | assumption | generic round value (double-space period) |
 | LiveParams.END_MARGIN | 4.0 | simulation | rule 21 |
+| LiveParams.EAGER_SPLIT_MARGIN | -8.0 | simulation | public typists (How We Type per-typist simulation, 60 typists), section "Run-together words"; the gain saturates below about -4, -8 also lets a split whose language-model gain is only 4 nats ("ran over") win |
+| LiveParams.EAGER_SPLIT_MIN_LP | -11.2 | simulation | the same: the unigram log probability of a "common" word; -9.5 left out "ate" (-11.08), -11.5 adds only 0.04 false splits per 1,000 words more than -11.2 |
+| LiveParams.EAGER_SPLIT_MIX_RELIEF | 6.25 | derived | (UNKNOWN_MARGIN_NGRAM - EAGER_SPLIT_MARGIN) / ALPHA: the same relief in the mixture's touch nats |
 | LiveParams.P_BKSP_LETTER | 0.9 | assumption | round value (section "A Backspace tap read as a missed letter") |
 
 ## KeyPriors.kt (key decisions: context weights, caps, preferences)

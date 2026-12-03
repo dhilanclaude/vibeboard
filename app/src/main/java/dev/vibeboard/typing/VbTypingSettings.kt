@@ -263,6 +263,8 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val DEFAULT_SPELLING_CHANNEL = dev.vibeboard.shadow.LiveDecoder.DEFAULT_SPELLING_CHANNEL
         const val PREF_BKSP_LETTER = dev.vibeboard.shadow.LiveDecoder.PREF_BKSP_LETTER
         const val DEFAULT_BKSP_LETTER = dev.vibeboard.shadow.LiveDecoder.DEFAULT_BKSP_LETTER
+        const val PREF_EAGER_SPLIT = dev.vibeboard.shadow.LiveDecoder.PREF_EAGER_SPLIT
+        const val DEFAULT_EAGER_SPLIT = dev.vibeboard.shadow.LiveDecoder.DEFAULT_EAGER_SPLIT
         const val PREF_DECODER_CASCADE = "vb_decoder_cascade"
         const val DEFAULT_DECODER_CASCADE = true
         /** every-word asking of the model (p2-llmfast): the cascade asks about every word of 3 or more letters, live and in shadow (CascadeLive.askEveryWord) */

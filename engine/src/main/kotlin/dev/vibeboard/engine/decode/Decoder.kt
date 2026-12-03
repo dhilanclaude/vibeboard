@@ -120,6 +120,16 @@ class DecoderParams(
      */
     var shortMargins: DoubleArray = DoubleArray(0),
     /**
+     * Run-together words (setting "Split run-together words", docs/engine-decoder.md section "Run-together words"): a typed string that is neither a lexicon word nor one of the
+     * user's words, read as several words that are ALL common (each with a unigram log probability of at least [splitCommonMinLp]: "justate" as "just ate"), needs
+     * this margin instead of the class margin (a negative value: such a reading may win while scoring below the typed string, which pays the unknown-word mass and
+     * the omitted-space prior of ln [pOmitSpace]); only a reading whose letters are exactly the typed letters (a pure missed space: no letter dropped, added or replaced, apostrophes
+     * aside) counts, so that "areonthe" is not turned into "aren't he". The reading is flagged [Hypothesis.commonSplit] so that the cascade's mixture can relax its own margin the same
+     * way. null: off, the class margin as before.
+     */
+    var splitCommonMargin: Double? = null,
+    var splitCommonMinLp: Double = -9.5,
+    /**
      * nats added to the language-model score of a literal that is one of [PhoneLexicon.CHAT_LETTERS] ("u" for you, "k" for ok), on top of
      * [shortUnknownBonus]: these letters are typed as words in chat far more often than other single letters, and "u" and "k" sit next to "i"
      * (section "Short words"). They are not lexicon words, so nothing is ever corrected to them. 0: off.
@@ -206,6 +216,8 @@ class Hypothesis(val text: String, val touchLogLik: Double, val lmLogProb: Doubl
                  val bounds: String = "",
                  /** a reading in which a Backspace tap inside the word was a letter ([BkspTap], [DecoderParams.pBkspLetter]): the letter it deleted is restored */
                  val bksp: Boolean = false) {
+    /** a reading of several common words of a typed string that is no word ([DecoderParams.splitCommonMargin]); set by the decoder after the ranking */
+    var commonSplit: Boolean = false
     companion object {
         const val BOUNDARY_TAP = 't'
         const val BOUNDARY_OMIT = 'o'
@@ -1068,11 +1080,12 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         hyps.sortByDescending { it.score }
         val unknown = literalLp == null && lex.indexOf(literal) < 0
         // decision: one rule for every reading, one word or several
+        if (p.splitCommonMargin != null && unknown) for (h in hyps) h.commonSplit = h.words > 1 && !h.isLiteral && normAp(h.text.replace(" ", "")) == literal && h.text.split(' ').all { w -> val j = lex.indexOf(w); j >= 0 && lex.lp[j] >= p.splitCommonMinLp }
         fun decideOut(hs: List<Hypothesis>): String {
             val lit = hs.first { it.isLiteral }
             val bestOther = hs.firstOrNull { !it.isLiteral && it.text != literal } ?: return literal
             val onlyApostrophes = normAp(bestOther.text) == normAp(literal)
-            val need = (if (onlyApostrophes) p.apostropheMargin else if (bestOther.words > 1 && p.splitMargin != null) p.splitMargin!!
+            val need = (if (onlyApostrophes) p.apostropheMargin else if (bestOther.commonSplit) p.splitCommonMargin!! else if (bestOther.words > 1 && p.splitMargin != null) p.splitMargin!!
                 else if (unknown) (p.unknownMargin ?: p.margin) else p.margin) + (if (onlyApostrophes) 0.0 else p.shortMarginFor(literal))
             return if (bestOther.score - lit.score > need) bestOther.text else literal
         }

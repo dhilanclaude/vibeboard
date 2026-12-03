@@ -129,6 +129,7 @@ fun correctionItems(context: Context): List<Any> {
         VbTypingSettings.PREF_FIX_DIGIT_SLIPS,
         VbTypingSettings.PREF_REPAIR_MISSING_SPACES,
         VbTypingSettings.PREF_REPAIR_STRAY_SPACES,
+        VbTypingSettings.PREF_EAGER_SPLIT,
         VbTypingSettings.PREF_BEST_IN_MIDDLE,
         R.string.vb_tc_cat_learning,
         VbTypingSettings.PREF_LEARNED_CORRECTIONS,
@@ -495,6 +496,11 @@ fun createCorrectionSettings(context: Context) = listOf(
         R.string.vb_repair_stray_spaces, R.string.vb_repair_stray_spaces_summary
     ) {
         SwitchPreference(it, VbTypingSettings.DEFAULT_REPAIR_STRAY_SPACES)
+    },
+    Setting(context, VbTypingSettings.PREF_EAGER_SPLIT,
+        R.string.vb_eager_split, R.string.vb_eager_split_summary
+    ) {
+        dev.vibeboard.settings.DependentSwitchPreference(it, VbTypingSettings.DEFAULT_EAGER_SPLIT, { p -> dev.vibeboard.settings.decoderCorrectsOn(p) })
     },
     Setting(context, VbTypingSettings.PREF_SPELLING_CHANNEL,
         R.string.vb_spelling_channel, R.string.vb_spelling_channel_summary
