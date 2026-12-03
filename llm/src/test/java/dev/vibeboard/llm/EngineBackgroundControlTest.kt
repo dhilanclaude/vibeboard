@@ -58,6 +58,22 @@ class EngineBackgroundControlTest {
         assertEquals((0 until 10).map { "chunk $it" } + "chain done", order.filter { it != "decision" }, "the chain itself runs in order")
     }
 
+    @Test fun aBackgroundChainStillFinishesWhileDecisionsKeepArriving() {
+        // the model is slow and a decision is always waiting (typing without a pause on a slow phone): the chain must still get its turns, or no prediction index is ever built
+        val e = engine(FakeBackend(stepDelayMs = 8))
+        val chainDone = CountDownLatch(1)
+        val chunks = 10
+        fun step(i: Int) {
+            if (i >= chunks) { chainDone.countDown(); return }
+            e.exclusive({ Thread.sleep(10); i }, background = true) { step(i + 1) }
+        }
+        step(0)
+        val stop = java.util.concurrent.atomic.AtomicBoolean(false)
+        val feeder = Thread { var n = 0; while (!stop.get()) { e.score(ScoreRequest("d${n++} ", listOf("x")), Purpose.DECISION) { }; Thread.sleep(2) } }
+        feeder.start()
+        try { assertTrue(chainDone.await(8, TimeUnit.SECONDS), "the background chain finishes although decisions keep arriving") } finally { stop.set(true); feeder.join(2000) }
+    }
+
     @Test fun theWorkStateNamesWhatTheWorkerIsDoing() {
         val e = engine(FakeBackend(stepDelayMs = 1))
         assertEquals("idle", e.workState())
