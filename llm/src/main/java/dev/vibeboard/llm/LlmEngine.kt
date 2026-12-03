@@ -188,7 +188,9 @@ class LlmEngine(
     private val wake = lock.newCondition()
     private val controls = ArrayDeque<Runnable>()
     /** control tasks that wait behind the decision, context and prediction jobs ([exclusive] with background = true): a long chain of them (the prediction index build) never holds a decision back for more than one task */
-    private val backgroundControls = ArrayDeque<Runnable>()
+    private val backgroundControls = ArrayDeque<Pair<Long, Runnable>>()   // (queued at [System.nanoTime], task)
+    /** a background control task that has waited this long goes before the decision, context and prediction jobs, whatever arrives: without it a busy worker (a slow model, typing without a pause) never builds the index and no prediction is ever served */
+    private val backgroundMaxWaitNs = 100_000_000L
     /** the jobs waiting, one queue per [Purpose] (index = purpose; see there for how many each keeps) */
     private val waiting = Array(Purpose.COUNT) { ArrayDeque<Job>() }
     /** the purpose of the running job, -1 when none runs or the running task is a control task */
@@ -542,7 +544,7 @@ class LlmEngine(
         if (!background) control { run.run() }
         else lock.withLock {
             // nothing is aborted for it: a running decision, context or prediction job finishes first, and every such job that waits goes before it
-            backgroundControls.add(run)
+            backgroundControls.add(System.nanoTime() to run)
             wake.signalAll()
         }
     }
@@ -669,9 +671,11 @@ class LlmEngine(
                     if (stopped) return@withLock
                     task = controls.poll()
                     if (task != null) { running = true; break }
+                    val bgHead = backgroundControls.peekFirst()
+                    if (bgHead != null && System.nanoTime() - bgHead.first >= backgroundMaxWaitNs) { task = backgroundControls.pollFirst().second; running = true; break }
                     val urgent = nextWaiting(Purpose.PREDICT)   // decisions, contexts and predictions go before a background control task, the log-only jobs after it
                     if (urgent != null) { job = urgent; running = true; runningPurpose = urgent.purpose; runningTable = urgent.table; runningRef = urgent; break }
-                    task = backgroundControls.poll()
+                    task = backgroundControls.poll()?.second
                     if (task != null) { running = true; break }
                     val next = nextWaiting()
                     if (next != null) { job = next; running = true; runningPurpose = next.purpose; runningTable = next.table; runningRef = next; break }
