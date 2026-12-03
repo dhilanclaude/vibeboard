@@ -65,9 +65,35 @@ object SymbolPos {
      * What a long press that began with a touch at ([x], [y]) (keyboard coordinates) on tap key [tap] decides: [applied] the key whose symbol it uses (the tap's key for
      * [SymbolKeys.MOVING]), and the keys both rules give, for the counters.
      */
-    class Pick(@JvmField val choice: SymbolKeys, @JvmField val applied: Key, @JvmField val learned: Key?, @JvmField val printed: Key?, @JvmField val spaceRedirect: Boolean = false) {
-        /** the long press takes its key from this pick: a choice other than moving, or a long press the space bar's targets took over from a printed key ([spaceRedirect]) */
-        fun decides(): Boolean = choice != SymbolKeys.MOVING || spaceRedirect
+    class Pick(@JvmField val choice: SymbolKeys, @JvmField val applied: Key, @JvmField val learned: Key?, @JvmField val printed: Key?, @JvmField val spaceRedirect: Boolean = false,
+               @JvmField val keyRedirect: Boolean = false) {
+        /** the long press takes its key from this pick: a choice other than moving, or a long press taken over from a key without a long-press action ([spaceRedirect], [keyRedirect]) */
+        fun decides(): Boolean = choice != SymbolKeys.MOVING || spaceRedirect || keyRedirect
+    }
+
+    /** whether a long press on [key] does something: it has popup keys, or it is the space bar with its long press set to the picker */
+    @JvmStatic fun hasAction(key: Key): Boolean =
+        key.popupKeys != null || (key.code == Constants.CODE_SPACE && try { helium314.keyboard.latin.settings.Settings.getValues().mVbTyping.spaceLongPressPicker } catch (_: Throwable) { false })
+
+    /**
+     * The general rule (the owner's, after the space bar case): the key of the map in use ([map]: the key at a point) with a long-press action that is closest to ([x], [y]),
+     * found by looking at rings of growing radius around the point (the closest point of that map's own regions, up to one and a half key heights), null if there is none.
+     * With 24 directions per ring, the first key found on the smallest ring wins.
+     */
+    @JvmStatic fun nearestWithAction(x: Int, y: Int, width: Int, height: Int, keyHeight: Int, map: (Int, Int) -> Key?): Key? {
+        val step = maxOf(2, keyHeight / 16); val max = keyHeight * 3 / 2
+        var r = step
+        while (r <= max) {
+            for (i in 0 until 24) {
+                val a = i * Math.PI / 12
+                val px = x + Math.round(r * Math.cos(a)).toInt(); val py = y + Math.round(r * Math.sin(a)).toInt()
+                if (px < 0 || py < 0 || px >= width || py >= height) continue
+                val k = map(px, py)
+                if (k != null && hasAction(k)) return k
+            }
+            r += step
+        }
+        return null
     }
 
     /**
@@ -75,6 +101,13 @@ object SymbolPos {
      * bar's own long press (nothing or the picker) is for the touches inside its own printed cell. [key] is the key the rule gave, [printed] the printed key at the spot.
      */
     @JvmStatic fun spaceRedirects(key: Key, printed: Key?): Boolean = key.code == Constants.CODE_SPACE && printed != null && printed.code != Constants.CODE_SPACE
+
+    /** the key map of the choice [c]: moving = the live tap decision, learned = the context-free decision, printed = the printed cells */
+    private fun mapOf(c: SymbolKeys, keyboard: Keyboard, hit: KeyHit?): (Int, Int) -> Key? = when (c) {
+        SymbolKeys.LEARNED -> { val zero = KeyPriors.zeroFor(keyboard); val f: (Int, Int) -> Key? = { px, py -> KeyDetector.vbDecideAt(keyboard, hit, null, zero, px, py, null) }; f }
+        SymbolKeys.PRINTED -> { val f: (Int, Int) -> Key? = { px, py -> KeyDetector.stockKeyAt(keyboard, px, py) }; f }
+        else -> { val snap = KeyPriors.usable(keyboard); val f: (Int, Int) -> Key? = { px, py -> KeyDetector.vbDecideAt(keyboard, hit, snap, px, py, null) }; f }
+    }
 
     /** null: not in play (the choice is moving and no shadow wanted, the keyboard is not the main alphabet keyboard, the tap key cannot change hands) */
     @JvmStatic fun pick(keyboard: Keyboard, hit: KeyHit?, x: Int, y: Int, tap: Key): Pick? = try {
@@ -85,14 +118,19 @@ object SymbolPos {
             val c = effective()
             val byRule = when (c) { SymbolKeys.LEARNED -> learned ?: tap; SymbolKeys.PRINTED -> printed ?: tap; else -> tap }
             val redirect = spaceRedirects(byRule, printed)
-            Pick(c, if (redirect) printed!! else byRule, learned, printed, redirect)
+            // the general rule: a press that began on a key with a long-press action, whose spot the map in use gives to a key with none, goes to the closest key of that map with one
+            val start = KeyDetector.stockKeyAt(keyboard, x, y)
+            val near = if (redirect || start == null || !hasAction(start) || hasAction(byRule)) null
+                else nearestWithAction(x, y, keyboard.mOccupiedWidth, keyboard.mOccupiedHeight, maxOf(keyboard.mMostCommonKeyHeight, 1),
+                    mapOf(c, keyboard, hit))
+            Pick(c, if (redirect) printed!! else near ?: byRule, learned, printed, redirect, near != null)
         }
     } catch (_: Throwable) { null }
 
     /** one long press was decided: the counters (numbers only): by the choice in effect, and while it is moving, in shadow what each rule would have changed */
     @JvmStatic fun count(p: Pick, tap: Key) {
         if (!swappable(tap) && p.applied === tap && !(p.choice == SymbolKeys.MOVING && (p.learned != null && p.learned !== tap || p.printed != null && p.printed !== tap))) return   // a key outside the swappable ones whose long press this rule left alone: not a long press of this setting
-        android.util.Log.d("VbSymbolPos", "long press: choice=${p.choice.pref} tap=${tap.code.toChar()} applied=${p.applied.code.toChar()} learned=${p.learned?.code?.toChar()} printed=${p.printed?.code?.toChar()} space_redirect=${p.spaceRedirect}")
+        android.util.Log.d("VbSymbolPos", "long press: choice=${p.choice.pref} tap=${tap.code.toChar()} applied=${p.applied.code.toChar()} learned=${p.learned?.code?.toChar()} printed=${p.printed?.code?.toChar()} space_redirect=${p.spaceRedirect} key_redirect=${p.keyRedirect}")
         VbTouch.counted(Counter.SYMBOL_LP_TOTAL + p.choice.pref)
         if (p.choice == SymbolKeys.MOVING) {
             if (p.learned != null && p.learned !== tap) VbTouch.counted(Counter.SYMBOL_LP_SHADOW + "learned")
