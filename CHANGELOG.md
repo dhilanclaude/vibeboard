@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Unreleased (after 0.3.2-rc6)
+
+- **Fix: a long press that began on a key with a long-press menu never lands on a key without one.** Where the key map ("Long-press symbols use": moving, learned or printed) gives part of a letter's printed cell to a key that does nothing on a long press (a digit without a menu, the space bar set to "nothing"), the long press now goes to the closest key of that same map that has a menu. A key whose map key has a menu keeps it, and a press that began on a key without a menu is unchanged. The earlier space bar case (a long press on another key's printed cell opens that printed key's menu) stays as a special case that goes first.
+
 ## 0.3.2-rc6 (2026-12-03, pre-release)
 
 Everything that changed since 0.3.2-rc5, the last published build. Development builds (`0.3.2-devN`) in between were not published.
