@@ -113,7 +113,7 @@ class SymbolPosTest {
                 if (choice == SymbolKeys.MOVING && !swappable(p.tap)) continue
                 val pick = assertNotNull(d.vbSymbolPick(p.x, p.y, p.tap))
                 val want = redirected(p, when (choice) { SymbolKeys.MOVING -> p.tap; SymbolKeys.LEARNED -> p.learned?.takeIf { usable(it) } ?: p.tap; SymbolKeys.PRINTED -> p.printed?.takeIf { usable(it) } ?: p.tap })
-                assertSame(want, pick.applied, "$choice at (${p.x}, ${p.y}): ${p.tap.code.toChar()} tapped")
+                sameOrGeneral(want, pick, "$choice at (${p.x}, ${p.y}): ${p.tap.code.toChar()} tapped")
                 if (choice == SymbolKeys.MOVING) {
                     if (p.learned != null && swappable(p.learned) && p.learned !== p.tap) contextVsStatic++
                     if (p.learned != null && p.printed != null && swappable(p.learned) && swappable(p.printed) && p.learned !== p.printed) staticVsPrinted++
@@ -137,7 +137,7 @@ class SymbolPosTest {
         // the tap key may differ with the new context; the pick for the same tap key and point is the same
         var differ = 0
         val s = spots()
-        for (i in s.indices) if (swappable(s[i].tap) && d.vbSymbolPick(s[i].x, s[i].y, s[i].tap)!!.applied !== (s[i].learned?.takeIf { swappable(it) } ?: s[i].tap)) differ++
+        for (i in s.indices) if (swappable(s[i].tap)) { val k = d.vbSymbolPick(s[i].x, s[i].y, s[i].tap)!!; if (!k.keyRedirect && k.applied !== (s[i].learned?.takeIf { swappable(it) } ?: s[i].tap)) differ++ }
         assertEquals(0, differ)
         assertTrue(b.isNotEmpty())
     }
@@ -192,6 +192,55 @@ class SymbolPosTest {
     private fun usable(k: Key?) = k != null && (swappable(k) || k.code == ' '.code || k.popupKeys != null)
 
     /** the space bar's long press on another key's printed cell is that key's long press (everything else as the rule gave it) */
+    /** the key the rule gave, unless the general rule moved the press to a key with a long-press action (then: a key with an action, where the rule's key had none) */
+    private fun sameOrGeneral(want: Key?, pick: SymbolPos.Pick, msg: String) {
+        if (pick.keyRedirect) { assertTrue(SymbolPos.hasAction(pick.applied) && !(want != null && SymbolPos.hasAction(want)), "$msg: general rule: ${pick.applied.code} for ${want?.code}") }
+        else assertSame(want, pick.applied, msg)
+    }
+
+    private fun hasAction(k: Key) = SymbolPos.hasAction(k)
+
+    @Test fun theGeneralRuleDigitWithoutPopupGoesToTheNearestLetterAndOtherCasesStay() {
+        setUp()
+        val d = KeyDetector().also { it.setKeyboard(kb, 0f, 0f) }
+        val all = spots()
+        val digits = all.filter { it.tap.code in '0'.code..'9'.code }
+        println("GENERALRULE digit taps: ${digits.size}; digit keys without popups: ${digits.map { it.tap }.distinct().count { !hasAction(it) }}")
+        for (choice in SymbolKeys.entries) {
+            SymbolPos.choice = choice
+            for (p in all) {
+                val start = p.printed ?: continue
+                val k = d.vbSymbolPick(p.x, p.y, p.tap) ?: continue
+                if (k.spaceRedirect) continue
+                val byRule = when (choice) { SymbolKeys.MOVING -> p.tap; SymbolKeys.LEARNED -> p.learned?.takeIf { usable(it) } ?: p.tap; SymbolKeys.PRINTED -> p.printed?.takeIf { usable(it) } ?: p.tap }
+                val moved = hasAction(start) && !hasAction(byRule) && k.keyRedirect
+                if (k.keyRedirect) assertTrue(hasAction(start) && !hasAction(byRule) && hasAction(k.applied), "$choice: redirect only from a key with no action, for a press that began on a key with one")
+                // a press that began on a key without an action, or whose key has one: unchanged
+                if (!hasAction(start) || hasAction(byRule)) { assertFalse(k.keyRedirect); assertSame(byRule, k.applied, "$choice at (${p.x}, ${p.y}): unchanged") }
+                if (moved) assertTrue(k.applied.code != byRule.code)
+            }
+        }
+        // a digit without a popup, tapped where a letter with popups was printed: the nearest key with an action
+        SymbolPos.choice = SymbolKeys.MOVING
+        val over = all.filter { it.tap.code in '0'.code..'9'.code && !hasAction(it.tap) && it.printed != null && hasAction(it.printed) }
+        println("GENERALRULE spots where a digit without popup took a letter's printed cell: ${over.size}")
+        for (p in over) { val k = assertNotNull(d.vbSymbolPick(p.x, p.y, p.tap)); assertTrue(k.keyRedirect && hasAction(k.applied) && k.applied.code !in '0'.code..'9'.code, "at (${p.x}, ${p.y})") }
+        // a key with an action that the map gives is respected
+        val kept = all.filter { it.tap.popupKeys != null && it.printed != null && it.printed.code != it.tap.code && hasAction(it.printed) }
+        assertTrue(kept.isNotEmpty())
+        for (p in kept) { val k = assertNotNull(d.vbSymbolPick(p.x, p.y, p.tap)); assertSame(p.tap, k.applied, "a map key with an action is respected"); assertFalse(k.keyRedirect) }
+        // a press that began on a digit (printed cell) without an action: unchanged
+        val fromDigit = all.filter { it.printed != null && it.printed.code in '0'.code..'9'.code && !hasAction(it.printed) && !hasAction(it.tap) }
+        for (p in fromDigit) { val k = d.vbSymbolPick(p.x, p.y, p.tap); if (k != null) { assertFalse(k.keyRedirect); assertSame(p.tap, k.applied) } }
+        // the search itself: nearest with an action on the printed map from a point in a digit cell without a popup
+        val digitKey = kb.getKey('5'.code)
+        if (digitKey != null && !hasAction(digitKey)) {
+            val got = SymbolPos.nearestWithAction(digitKey.x + digitKey.width / 2, digitKey.y + digitKey.height / 2, kb.mOccupiedWidth, kb.mOccupiedHeight, kb.mMostCommonKeyHeight) { px, py -> KeyDetector.stockKeyAt(kb, px, py) }
+            val g = assertNotNull(got); assertTrue(hasAction(g))
+            assertTrue(Math.abs(g.y - digitKey.y) <= 2 * kb.mMostCommonKeyHeight, "the nearest key is next to the digit")
+        }
+    }
+
     private fun redirected(p: Spot, byRule: Key): Key = if (byRule.code == ' '.code && p.printed != null && usable(p.printed) && p.printed.code != ' '.code) p.printed else byRule
 
     @Test fun aLongPressTheSpaceBarsTargetsTookOnAnotherKeysPrintedCellIsThatKeysLongPress() {
@@ -210,17 +259,17 @@ class SymbolPosTest {
                 val k = assertNotNull(d.vbSymbolPick(p.x, p.y, p.tap))
                 // learned keeps the context-free key where that is a key of its own (not the space bar); moving and printed end on the printed key
                 val want = if (choice == SymbolKeys.LEARNED) p.learned?.takeIf { usable(it) && it.code != ' '.code } ?: p.printed else p.printed
-                assertSame(want, k.applied, "$choice at (${p.x}, ${p.y})")
+                sameOrGeneral(want, k, "$choice at (${p.x}, ${p.y})")
                 if (choice == SymbolKeys.MOVING) assertTrue(k.spaceRedirect && k.decides())
             }
             for (p in inside) { val k = assertNotNull(d.vbSymbolPick(p.x, p.y, p.tap)); 
                 val want = when (choice) { SymbolKeys.MOVING -> p.tap; SymbolKeys.LEARNED -> p.learned?.takeIf { usable(it) } ?: p.tap; SymbolKeys.PRINTED -> p.printed!! }
-                assertSame(want, k.applied, "$choice: inside the space bar's own cell the rule's key as before"); assertFalse(k.spaceRedirect)
+                sameOrGeneral(want, k, "$choice: inside the space bar's own cell the rule's key as before"); assertFalse(k.spaceRedirect)
             }
         }
         // every other tap key keeps what the choice gave: no redirect, and under moving the pick does not decide
         SymbolPos.choice = SymbolKeys.MOVING
-        for (p in all.filter { swappable(it.tap) }) { val k = assertNotNull(d.vbSymbolPick(p.x, p.y, p.tap)); assertSame(p.tap, k.applied); assertFalse(k.spaceRedirect || k.decides()) }
+        for (p in all.filter { swappable(it.tap) }) { val k = assertNotNull(d.vbSymbolPick(p.x, p.y, p.tap)); sameOrGeneral(p.tap, k, "moving"); assertFalse(k.spaceRedirect); assertEquals(k.keyRedirect, k.decides()) }
         // learned: a context-free key that is the space bar, on a letter's printed cell, goes to the printed key too
         SymbolPos.choice = SymbolKeys.LEARNED
         for (p in all.filter { swappable(it.tap) && it.learned?.code == ' '.code && usable(it.printed) && it.printed!!.code != ' '.code })
@@ -249,7 +298,7 @@ class SymbolPosTest {
                 val pick = d.vbSymbolPick(p.x, p.y, p.tap)
                 val want = redirected(p, when (choice) { SymbolKeys.MOVING -> p.tap; SymbolKeys.LEARNED -> p.learned?.takeIf { usable(it) } ?: p.tap; SymbolKeys.PRINTED -> p.printed?.takeIf { usable(it) } ?: p.tap })
                 if (choice == SymbolKeys.MOVING && !swappable(p.tap)) continue   // moving is the tap's key: no pick needed
-                assertSame(want, assertNotNull(pick, "$choice at (${p.x}, ${p.y}): a pick for tap ${p.tap.code}").applied, "$choice at (${p.x}, ${p.y}): tap ${p.tap.code}, learned ${p.learned?.code}, printed ${p.printed?.code}")
+                sameOrGeneral(want, assertNotNull(pick, "$choice at (${p.x}, ${p.y}): a pick for tap ${p.tap.code}"), "$choice at (${p.x}, ${p.y}): tap ${p.tap.code}, learned ${p.learned?.code}, printed ${p.printed?.code}")
             }
         }
         SymbolPos.choice = SymbolKeys.PRINTED
