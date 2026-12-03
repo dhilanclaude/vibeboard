@@ -54,6 +54,8 @@ Other things the code does with your words, in memory only: the decoder reads yo
 contacts permission that HeliBoard already asks for) contact names, to know which words are yours. A short-term word memory keeps the
 suggestions of recent words until the field changes or the keyboard closes. Neither is written to the statistics.
 
+The battery account (processor time per stage of the keyboard's own work, per hundred words, numbers only) gained four stages: drawing the keyboard, tracing the key shapes, joining stray spaces and building the word-prediction index. They are counters of microseconds and calls; they hold no text and are shared only if you share your numbers.
+
 Three later additions store nothing new that holds words. **Long-press symbols use** (Settings > Typing accuracy) adds three counters (long presses per
 choice in effect, how many the choice moved to another key, how many a second choice would have moved), numbers only. The **one combined ranking of
 the next word** (your own words, the language model and the dictionary are ranked together for the suggestion strip) is computed in memory; it adds

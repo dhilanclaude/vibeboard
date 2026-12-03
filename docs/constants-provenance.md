@@ -54,6 +54,7 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | TapFieldParams.TOUCH_TAIL_WEIGHT | 0.04 | public | How We Type letter taps (4 % x 4 against 4 % x 3, x 5, x 8: section 102) |
 | TapFieldParams.TOUCH_TAIL_SCALE | 4.0 | public | as TOUCH_TAIL_WEIGHT |
 | TapFieldParams.MAX_TAIL_WEIGHT | 0.2 | assumption | bound of the option |
+| PRUNE_EPS | 1e-6 | design | the margin (nats) a candidate's upper bound must lie below the best score before the candidate is skipped in `TapField.decide`: far above floating-point error in the sums (about 1e-12), far below any difference between scores that decides a key; it changes no decision (OneFieldTest compares with the definition) |
 | TapFieldParams.MAX_SLIP | 0.015 | geometry | the largest slip share that keeps every key's center against the widest gap of Free (section "Slips") |
 | TapField.KEEP | Int.MIN_VALUE | design | sentinel: a function key keeps the touch |
 | TapField.TOPOLOGIES | 4 | assumption | cache size: the neighbor topologies and slip-neighbor lists kept (one per reach and layout in use; the comparison of key-target modes builds every mode in turn) |

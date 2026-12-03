@@ -51,6 +51,24 @@ class CpuTest {
         assertEquals(Cpu.MEASURE, Cpu.Stage.METER.group)   // the account counts its own cost as measuring only
     }
 
+    /** the four stages of 2026-12-03: key shape pictures, drawing (main thread by begin/end, the render thread's CPU added with no call), stray join, index build */
+    @Test fun theFourStagesOfTheKeyShapesDrawingStrayJoinAndIndexBuildCountAndFlush() {
+        val names = listOf("key_viz", "draw", "stray_join", "index_build")
+        for (n in names) assertTrue(Cpu.Stage.values().any { it.key == n }, n)
+        assertEquals(Cpu.PREDICTIONS, Cpu.Stage.INDEX_BUILD.group)
+        assertEquals(Cpu.NEEDED, Cpu.Stage.KEY_VIZ.group)
+        val st = StatsStore()
+        spend(Cpu.Stage.KEY_VIZ, 3_000_000); spend(Cpu.Stage.DRAW, 1_000_000); spend(Cpu.Stage.STRAY_JOIN, 2_000_000); spend(Cpu.Stage.INDEX_BUILD, 5_000_000)
+        Cpu.add(Cpu.Stage.DRAW, 4_000_000, 0)   // the render thread's share: no call
+        Cpu.flushInto(st, week, quiet = false)
+        assertEquals(3_000, st.counterTotal("cpu.q0.key_viz.us"))
+        assertEquals(5_000, st.counterTotal("cpu.q0.draw.us"))
+        assertEquals(1, st.counterTotal("cpu.q0.draw.n"), "only the main thread's draw is a call")
+        assertEquals(2_000, st.counterTotal("cpu.q0.stray_join.us"))
+        assertEquals(5_000, st.counterTotal("cpu.q0.index_build.us"))
+        for (n in names) assertTrue(ShareAllowlist.counterAllowed("cpu.q0.$n.us") && ShareAllowlist.counterAllowed("cpu.q1.$n.n"), n)
+    }
+
     @Test fun flushAddsOnlyTheNewPartAndFiles_underTheQuietState() {
         val st = StatsStore()
         spend(Cpu.Stage.DECODE_LIVE, 4_000_000)

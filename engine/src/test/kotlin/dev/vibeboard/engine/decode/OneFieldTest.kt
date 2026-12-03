@@ -65,6 +65,29 @@ class OneFieldTest {
         println("ONEFIELD brute: $n points, $moved decided away from the printed key, 0 differences")
     }
 
+    /**
+     * The decision skips a candidate whose upper bound cannot beat the best score so far (battery account): with the tail and the slip share on, the cases where the bound is loosest,
+     * it must still equal the definition at every point.
+     */
+    @Test fun theBoundSkipDoesNotChangeTheDecisionWithTailAndSlip() {
+        val rnd = Random(77)
+        var n = 0; var moved = 0
+        for (f in 0 until 160) {
+            val mode = if (f % 2 == 0) TapMode.PROTECTED else TapMode.FREE
+            val tail = f % 4 < 2; val slip = if (f % 3 == 0) 0.0 else 0.04 + 0.1 * rnd.nextDouble()
+            val tf = TapField(geo, cands, randomOffsets(rnd, 0.15), 0.15 + 0.2 * rnd.nextDouble(), if (f % 5 == 0) null else randomPrior(rnd), TapFieldParams.of(mode, listOf(0.3, 0.5, 1.0)[f % 3], tail)!!,
+                sigmaYP = 0.15 + 0.2 * rnd.nextDouble(), spaceEdge = randomEdges(rnd), slip = slip)
+            repeat(1500) {
+                val x = -20 + rnd.nextDouble() * (geo.widthPx + 40); val y = top - 20 + rnd.nextDouble() * (bottom - top + 40)
+                val p = printed(x, y).code
+                val a = tf.decide(x, y, p); val b = tf.decideBrute(x, y, p)
+                assertEquals(b, a, "tail $tail slip $slip at $x,$y printed $p")
+                n++; if (a != p) moved++
+            }
+        }
+        println("ONEFIELD bound: $n points with tail and slip, $moved decided away from the printed key, 0 differences")
+    }
+
     /** the earlier function, written out: one isotropic width, no edge term */
     private fun decideOld(tf: TapField, s: Double, x: Double, y: Double, printed: Int): Int {
         val inv = 1.0 / (2 * s * s * geo.pitch * geo.pitch)

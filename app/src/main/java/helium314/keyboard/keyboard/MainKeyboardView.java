@@ -594,7 +594,9 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
     @Override
     protected void onDraw(@NonNull final Canvas canvas) {
         final long vbDraw0 = System.nanoTime(); // vibeboard: time of one draw of the keyboard view (timing keyboard_draw, histogram only)
+        final long vbCpuDraw = dev.vibeboard.collect.Cpu.begin(); // vibeboard: battery account, stage draw (main thread; the render thread's CPU is added at the flush)
         super.onDraw(canvas);
+        dev.vibeboard.collect.Cpu.end(dev.vibeboard.collect.Cpu.Stage.DRAW, vbCpuDraw);
         dev.vibeboard.collect.Timing.recordHist("keyboard_draw", (System.nanoTime() - vbDraw0) / 1e6f, 1);
         final long vbCpu0 = dev.vibeboard.collect.Cpu.begin();
         VbOverlay.draw(canvas, getKeyboard(), getPaddingLeft(), getPaddingTop());
