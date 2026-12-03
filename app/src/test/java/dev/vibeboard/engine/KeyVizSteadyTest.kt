@@ -127,7 +127,7 @@ class KeyVizSteadyTest {
             KeyViz.changed(); frame("shift $press: changed")
             val before = KeyViz.pictureForTest()
             for (retry in 0..4) {   // more than the retries of one state: the last one is given up on
-                n = 0; AcroWord.update("hello", CapsMode.OFF); KeyViz.fieldChanged()   // each try starts from the unpressed state (and a request that is not "the same as the last") and is flipped in the middle of its trace
+                n = 0; AcroWord.update("hello", CapsMode.OFF); KeyViz.fieldChanged(); KeyViz.cacheClear()   // (no cached picture: the trace must run and be mixed)   // each try starts from the unpressed state (and a request that is not "the same as the last") and is flipped in the middle of its trace
                 val sp = snapshot(peaked('n'.code)); KeyPriors.publishForTest(sp)   // the field change made the earlier snapshot stale: one for the state as it is
                 KeyViz.runForTest(view, kb, sp, w, h); frame("shift $press: render $retry")
                 shadowOf(Looper.getMainLooper()).idle(); frame("shift $press: published $retry")
@@ -160,7 +160,7 @@ class KeyVizSteadyTest {
         KeyViz.traceTap = Runnable { if (++n == 300) AcroWord.update("LLM", CapsMode.OFF) }
         val g0 = KeyViz.mixedGaveUp.get()
         for (i in 0..5) {
-            n = 0; AcroWord.update("hello", CapsMode.OFF); KeyViz.fieldChanged()   // a Shift press lands in the middle of the trace
+            n = 0; AcroWord.update("hello", CapsMode.OFF); KeyViz.fieldChanged(); KeyViz.cacheClear()   // a Shift press lands in the middle of the trace
             KeyViz.runForTest(view, kb, s, w, h); shadowOf(Looper.getMainLooper()).idle()
         }
         KeyViz.traceTap = null
