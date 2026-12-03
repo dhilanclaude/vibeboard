@@ -118,6 +118,8 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
 
         val allFunctionalKeys = LayoutParser.parseLayout(LayoutType.FUNCTIONAL, params, context)
         adjustBottomFunctionalRowAndBaseKeys(allFunctionalKeys, baseKeys)
+        // vibeboard: "Function keys": what the person made of Shift, Backspace, ?123, emoji, language, comma, period, space and Enter on the letter pages (dev.vibeboard.layout.FnKeys; nothing happens while none is stored)
+        dev.vibeboard.layout.FnKeys.apply(params, allFunctionalKeys)
 
         if (allFunctionalKeys.none { it.singleOrNull()?.isKeyPlaceholder() == true })
             // add a placeholder so splitAt does what we really want
