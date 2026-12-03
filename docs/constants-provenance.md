@@ -93,6 +93,7 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | OffsetBuilder.SIZE_TOLERANCE_PX | 3f | geometry | pixel tolerance of a stored layout |
 | OffsetBuilder.SCALAR_TOLERANCE_PX | 0.5f | geometry | pixel tolerance of a stored layout |
 | OffsetBuilder.HALF_LIFE_WEEKS | 1.0 | assumption | how fast older weeks fade; no public data follows one person over weeks |
+| OffsetBuilder.MARK_Y | true | measured | comma and period learn the vertical part of their landing point (the same shrinkage as a letter's key level, no group, never the horizontal part); on the public typists' real space taps as the marks' vertical landing: wrong marks -15.5 [7.6] to -17.0 [8.2] per 1,000 mark taps, letters at most +0.25 [0.16], space bar +0.02 [0.04], digits +0.05 [0.11]; with the marks' vertical landing at the bottom row's own, no change (docs section "Learned vertical positions for comma and period") |
 
 ## LiveParams.kt (the live decision's options)
 

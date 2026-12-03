@@ -13,6 +13,7 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased (after 0.3.2-rc4)
 
+- **Comma and period learn how high your thumb lands.** Thumbs land on these two keys a little above their middle, so the letter above them took touches meant for them. The keyboard now learns that height from the taps it has already seen on the two keys (the same numbers it kept before; nothing new is stored) and decides the touches between these keys and the letters above accordingly. On typists whose thumbs land high in the bottom row, about 15 fewer wrong commas and periods per 1,000 taps on them; letters, digits and the space bar are not worse. Only the height is learned, not the sideways position (that one cost the space bar its taps). No setting: with nothing learned yet, and after "Erase", the keys keep their printed centers. Backspace and Shift were studied too: a learned center and width for them did not change how often they are pressed by accident, so they stay as they are.
 - **Long-press menus: special keys, hints on comma and period, hint settings on that screen, the Enter key.** "Add entry" has a button "Add special key..." that lists the
   functional keys the popup syntax supports (settings, clipboard, emoji, voice, undo, redo, copy, paste, select all, cursor keys, one-handed mode, language switch, tab, ...),
   each with its icon and name, and adds the one you tap exactly as the built-in menus have it. Fix: a hint chosen for the comma or the period key was not drawn (the layout
