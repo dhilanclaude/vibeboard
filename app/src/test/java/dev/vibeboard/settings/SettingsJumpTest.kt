@@ -40,7 +40,7 @@ import kotlin.test.assertTrue
  * emulator sweep, scripts/acceptance/tools/jumpsweep.py); VB_JUMP_STATES limits the states (comma separated names).
  */
 @RunWith(RobolectricTestRunner::class)
-class SettingsJumpTest {
+abstract class SettingsJumpTest(private val only: String?) {
     @get:Rule val rule = createComposeRule()
     private val context: Context = RuntimeEnvironment.getApplication()
     private var generation by mutableIntStateOf(0)
@@ -109,7 +109,7 @@ class SettingsJumpTest {
         rule.setContent { MaterialTheme { key(generation) { SettingsNavHost(onClickBack = {}) } } }
         val screenOfEntry = VbScreen.values().associateBy { it.entryKey }
         val states = listOf<Pair<String, Boolean?>>("asInstalled" to null, "allOn" to true, "allOff" to false)
-            .filter { System.getenv("VB_JUMP_STATES")?.split(",")?.contains(it.first) ?: true }
+            .filter { (only == null || it.first == only) && (System.getenv("VB_JUMP_STATES")?.split(",")?.contains(it.first) ?: true) }
         val results = container.filter("").map { Triple(it.key, it.title, container.routeOf(it.key)) }
         val outcome = HashMap<String, MutableList<String>>()
         val onScreen = HashMap<String, HashMap<String, Set<String>>>() // state -> route -> texts shown
@@ -147,3 +147,14 @@ class SettingsJumpTest {
         assertTrue(bad.isEmpty(), "jumps that do not land on their row: ${bad.size}\n" + bad.joinToString("\n"))
     }
 }
+
+// One class per state of the stored switches (the test above runs the states it is given): the three run in parallel test JVMs, 3.8 minutes each instead of 10.6 in a row.
+// (VB_JUMP_STATES still limits the states inside a class.) A new state belongs in the list in the test body AND gets its class here.
+@RunWith(RobolectricTestRunner::class)
+class SettingsJumpAsInstalledTest : SettingsJumpTest("asInstalled")
+
+@RunWith(RobolectricTestRunner::class)
+class SettingsJumpAllOnTest : SettingsJumpTest("allOn")
+
+@RunWith(RobolectricTestRunner::class)
+class SettingsJumpAllOffTest : SettingsJumpTest("allOff")
