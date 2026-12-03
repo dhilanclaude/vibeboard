@@ -702,6 +702,7 @@ object LiveDecoder {
         val lm: LanguageModel = PersonalLm(base, { w -> uni.lp(w) }, lexicon) { dev.vibeboard.personal.VbPersonal.modelForUse() }
         return Decoder(lexicon, touch.model, lm,
             LiveParams.decoderParams(ngram = asset != null, moves = touch.moves, channel = channelNow(), bkspLive = bkspLetter, eagerSplit = eagerSplit))
+            .also { it.holdWord = { w -> dev.vibeboard.personal.VbPersonal.isImported(w) } } // vibeboard: a word the user imported is never split
     }
 
     /** What the user's dictionaries say about [typed] for a decision: the small trie of their words (null: none or not ready) and the stored frequency of [typed] if the phone lexicon does not have it (-1: unknown). */

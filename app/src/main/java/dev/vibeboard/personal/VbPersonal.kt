@@ -38,7 +38,7 @@ class PersonalPayload(val model: PersonalModel) : StorePayload {
     override fun clear() { model.clear() }
     override fun encode(): ByteArray = model.encode(withBuckets = true)
     override fun mergeOlder(bytes: ByteArray): Boolean = model.mergeOlder(bytes)
-    override fun encodeForTransport(): ByteArray = model.encode(withBuckets = false)
+    override fun encodeForTransport(): ByteArray = model.encode(withBuckets = false, forTransport = true) // the words the user imported stay out of every backup
 }
 
 /**
@@ -486,6 +486,55 @@ object VbPersonal {
             rewrite(r)
             done(before <= 0.0)
         }
+    }
+
+    // ---- Import words (data screen): a one-time import of the user's own words (contacts, a file, a typed list); private, see PersonalModel.importWord
+
+    /** the store can take an import now: its switch is on and its file was read (or is known to be absent) */
+    @JvmStatic fun importReady(): Boolean = loaded && enabled()
+
+    /** Whether [word] (folded or not) is a word the user imported: the decoder never splits it. */
+    @JvmStatic fun isImported(word: String): Boolean = try { loaded && enabled() && model.isImported(PersonalFilter.fold(word)) } catch (_: Throwable) { false }
+
+    /** For the import preview (a background thread): the decoder's dictionary or the store already knows [word] (folded). */
+    @JvmStatic fun knownForImport(word: String): Boolean {
+        val f = PersonalFilter.fold(word)
+        if ((dev.vibeboard.shadow.DecoderShadow.mainLexicon()?.indexOf(f) ?: -1) >= 0) return true
+        return loaded && model.userF(f) >= 1
+    }
+
+    /**
+     * Imports [words] (already checked by [ImportWords]): known at once, private (kept out of the backup copy and file and out of every number). [done] runs on the store's
+     * thread with how many new words were made, or -1 if the store cannot take them (switched off or not readable).
+     */
+    @JvmStatic fun importWords(words: Collection<String>, done: (Int) -> Unit) {
+        val r = rt
+        if (r == null || !enabled()) { done(-1); return }
+        run {
+            if (!loaded) load(r)
+            if (!loaded) { done(-1); return@run }
+            var n = 0
+            for (w in words) if (model.importWord(PersonalFilter.fold(w), nowHour())) n++
+            wordBecameKnown()
+            rewrite(r)
+            done(n)
+        }
+    }
+
+    /** The words the user imported, sorted (a background thread); nothing while the switch is off or the file is not read. Shown on this device only. */
+    @JvmStatic fun listImported(): List<String> = if (loaded && enabled()) model.importedWords() else emptyList()
+
+    /** Removes imported words (each goes with everything the store holds about it). */
+    @JvmStatic fun removeImported(words: Collection<String>) {
+        val r = rt ?: return
+        val fs = words.map { PersonalFilter.fold(it) }
+        run { if (model.removeImported(fs) > 0) rewrite(r) }
+    }
+
+    /** Removes every imported word at once. */
+    @JvmStatic fun removeAllImported() {
+        val r = rt ?: return
+        run { if (model.removeImported(model.importedWords()) > 0) rewrite(r) }
     }
 
     // ---- the one-time clean-up (data screen): words the store learned that the rule for slips would not have learned

@@ -105,7 +105,7 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
         val u = t.uses[s]
         val fresh = nUses(u) == 0
         t.cnt[s] += amt; t.day[s] = day
-        t.uses[s] = pack(min(nUses(u) + 1, MAX_USES), min(nSusp(u) + (if (suspect) 1 else 0), 63), nFix(u), vouched(u))
+        t.uses[s] = pack(min(nUses(u) + 1, MAX_USES), min(nSusp(u) + (if (suspect) 1 else 0), 63), nFix(u), vouched(u), imported(u))
         return fresh
     }
 
@@ -240,13 +240,13 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
     private fun isKnownUses(u: Int): Boolean { val n = nUses(u); val p = params; val sus = min(nSusp(u), n); return vouched(u) || (n >= KNOWN_USES && p.slipDivisor * (n - sus) + sus >= p.slipDivisor * KNOWN_USES && nFix(u) <= n * p.fixShare) }
 
     /** One word entry of the store, for the data screen, the counters and the one-time clean-up (never exported with its text). */
-    class WordInfo(val uses: Int, val suspect: Int, val fixes: Int, val vouched: Boolean, val known: Boolean, val f: Int)
+    class WordInfo(val uses: Int, val suspect: Int, val fixes: Int, val vouched: Boolean, val known: Boolean, val f: Int, val imported: Boolean = false)
 
     /** Every word entry (not handles) with its evidence; a background thread (waits for a write to finish). */
-    fun forEachEntry(sink: (String, WordInfo) -> Unit) {
+    fun forEachEntry(includeImported: Boolean = false, sink: (String, WordInfo) -> Unit) {
         val list = readBlocking {
             val sc = scale()
-            ArrayList<Pair<String, WordInfo>>(nWords).also { l -> for ((w, id) in ids) { if (isHandle(w)) continue; val sl = t.find(wordKey(id)); if (sl >= 0) { val u = t.uses[sl]; l.add(w to WordInfo(nUses(u), nSusp(u), nFix(u), vouched(u), isKnownUses(u), fOf(t.cnt[sl] / sc))) } } }
+            ArrayList<Pair<String, WordInfo>>(nWords).also { l -> for ((w, id) in ids) { if (isHandle(w)) continue; val sl = t.find(wordKey(id)); if (sl >= 0) { val u = t.uses[sl]; if (imported(u) && !includeImported) continue; l.add(w to WordInfo(nUses(u), nSusp(u), nFix(u), vouched(u), isKnownUses(u), fOf(t.cnt[sl] / sc), imported(u))) } } }
         }
         for ((w, i) in list) sink(w, i)
     }
@@ -328,7 +328,7 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
         val s = t.find(wordKey(id))
         if (s < 0 || vouched(t.uses[s])) return@write false
         val was = knownSlot(s)
-        t.uses[s] = pack(max(nUses(t.uses[s]), KNOWN_USES), 0, 0, true)   // the user vouched for it: restore, "add to my words", "keep" in the clean-up
+        t.uses[s] = pack(max(nUses(t.uses[s]), KNOWN_USES), 0, 0, true, imported(t.uses[s]))   // the user vouched for it: restore, "add to my words", "keep" in the clean-up
         changes++
         !was
     }
@@ -342,7 +342,7 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
         val s = t.find(wordKey(id))
         if (s < 0 || vouched(t.uses[s])) return@write false
         val was = knownSlot(s)
-        t.uses[s] = pack(nUses(t.uses[s]), nSusp(t.uses[s]), min(nFix(t.uses[s]) + 1, 15), false)
+        t.uses[s] = pack(nUses(t.uses[s]), nSusp(t.uses[s]), min(nFix(t.uses[s]) + 1, 15), false, imported(t.uses[s]))
         changes++
         was && !knownSlot(s)
     }
@@ -436,7 +436,7 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
             for ((key, d) in b) {
                 val s = t.find(key)
                 if (s < 0) continue
-                t.cnt[s] -= d[0]; t.uses[s] = pack(max(0, nUses(t.uses[s]) - d[1].toInt()), nSusp(t.uses[s]), nFix(t.uses[s]), vouched(t.uses[s]))
+                t.cnt[s] -= d[0]; t.uses[s] = pack(max(0, nUses(t.uses[s]) - d[1].toInt()), nSusp(t.uses[s]), nFix(t.uses[s]), vouched(t.uses[s]), imported(t.uses[s]))
                 if (nUses(t.uses[s]) <= 0 || t.cnt[s] <= 1e-12) t.remove(key)
             }
         }
@@ -473,6 +473,44 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
         any
     }
 
+    // ---- Import words (a one-time import of the user's own words: contacts, a file, a typed list)
+
+    /**
+     * Imports [w] (folded): a word the user vouches for, known at once, with the count of one use, flagged as imported (bit 31 of its uses). No hourly bucket is
+     * written (so "forget the last hour" leaves it), no pair or triple. A word the store already holds (typed by the user) is only vouched for and keeps its
+     * history and its flag state: what the user typed stays what the user typed. True if a new entry was made.
+     */
+    fun importWord(w: String, hour: Long): Boolean = write {
+        val a = idOf(w, true) ?: return@write false
+        val s0 = t.find(wordKey(a))
+        if (s0 >= 0) { if (!vouched(t.uses[s0])) { t.uses[s0] = pack(max(nUses(t.uses[s0]), KNOWN_USES), 0, 0, true, imported(t.uses[s0])); changes++ }; return@write false }
+        val amt = scale()
+        val s = t.getOrAdd(wordKey(a))
+        t.cnt[s] = amt; t.day[s] = (hour / 24).toInt(); t.uses[s] = pack(KNOWN_USES, 0, 0, true, true)
+        if (!isHandle(w)) { nWords++; total += amt }
+        changes++
+        true
+    }
+
+    /** Whether [w] (folded) is a word the user imported (and has not removed). Never blocks: false while a write is in progress. */
+    fun isImported(w: String): Boolean = read { ids[w]?.let { id -> val s = t.find(wordKey(id)); s >= 0 && imported(t.uses[s]) } ?: false } ?: false
+
+    /** Every imported word (folded), sorted; a background thread. */
+    fun importedWords(): List<String> {
+        val l = ArrayList<String>()
+        readBlocking { for ((w, id) in ids) { if (isHandle(w)) continue; val s = t.find(wordKey(id)); if (s >= 0 && imported(t.uses[s])) l.add(w) } }
+        l.sort()
+        return l
+    }
+
+    /** Removes the imported words among [ws] (folded); returns how many went. A word that is not imported (typed by the user) stays. */
+    fun removeImported(ws: Collection<String>): Int = write {
+        var n = 0
+        for (w in ws) { val id = ids[w] ?: continue; val s = t.find(wordKey(id)); if (s >= 0 && imported(t.uses[s])) { t.remove(wordKey(id)); n++ } }
+        if (n > 0) { cleanUp(); changes++ }
+        n
+    }
+
     /** Removes [w] (folded) with every pair and triple that contains it. */
     fun removeWord(w: String): Boolean = write {
         val id = ids[w] ?: return@write false
@@ -502,7 +540,7 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
             if (tagOf(key) >= TAG_BCTX) continue   // context slots of the start entries: rebuilt by recompute
             val sl = t.find(key)
             val eff = t.cnt[sl] / s
-            val drop = if (tagOf(key) == 0) eff < p.minWord else eff < p.minNgram || (t.uses[sl] <= 1 && t.day[sl] < today - p.oneOffDays)
+            val drop = if (tagOf(key) == 0) eff < p.minWord && !imported(t.uses[sl]) else eff < p.minNgram || (t.uses[sl] <= 1 && t.day[sl] < today - p.oneOffDays)
             if (drop) { t.remove(key); removed++ }
         }
         rebase()
@@ -560,20 +598,30 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
      * The store as bytes: magic, version, flags; the words (UTF, effective count, last day, uses); the pairs and triples (dense word indexes, count, day,
      * uses); with [withBuckets] the hourly delta buckets (hour, then unordered (entry, amount, uses)). The backup copy and file are made without buckets.
      */
-    fun encode(withBuckets: Boolean): ByteArray = readBlocking {
+    fun encode(withBuckets: Boolean, forTransport: Boolean = false): ByteArray = readBlocking {
         val s = scale()
         val dense = HashMap<Int, Int>()
         val bo = ByteArrayOutputStream(64 * 1024)
         DataOutputStream(GZIPOutputStream(bo)).use { o ->
             // version 2 adds the start entries after the triples; a store without any is written as version 1 (readable by older builds)
-            val starts = t.keyList().filter { tagOf(it) == TAG_START || tagOf(it) == TAG_START2 }
-            val flagged = t.keyList().any { tagOf(it) == 0 && (t.uses[t.find(it)] ushr 20) != 0 }   // version 3: a word entry has slip evidence or fixes in the high bits of its uses
+            // forTransport (the backup copy and file): the words the user imported are left out, with everything that refers to them
+            val skip = HashSet<Int>()
+            if (forTransport) for (k in t.keyList()) if (tagOf(k) == 0 && imported(t.uses[t.find(k)])) skip.add(idA(k))
+            fun kept(k: Long): Boolean = skip.isEmpty() || when (tagOf(k)) {
+                0 -> idA(k) !in skip
+                1 -> idA(k) !in skip && idB(k) !in skip
+                2 -> idA(k) !in skip && idB(k) !in skip && idC(k) !in skip
+                TAG_START -> idC(k) !in skip
+                else -> idB(k) !in skip && idC(k) !in skip
+            }
+            val starts = t.keyList().filter { (tagOf(it) == TAG_START || tagOf(it) == TAG_START2) && kept(it) }
+            val flagged = t.keyList().any { tagOf(it) == 0 && kept(it) && (t.uses[t.find(it)] ushr 20) != 0 }   // version 3: a word entry has slip evidence or fixes in the high bits of its uses
             o.writeInt(MAGIC); o.writeByte(if (flagged) 3 else if (starts.isEmpty()) 1 else 2); o.writeByte(if (withBuckets) 1 else 0)
-            val wordKeys = t.keyList().filter { tagOf(it) == 0 }
+            val wordKeys = t.keyList().filter { tagOf(it) == 0 && kept(it) }
             o.writeInt(wordKeys.size)
             for (key in wordKeys) { val id = idA(key); val sl = t.find(key); dense[id] = dense.size; o.writeUTF(words[id]!!); o.writeFloat((t.cnt[sl] / s).toFloat()); o.writeInt(t.day[sl]); varint(o, t.uses[sl]) }
             for (tag in 1..2) {
-                val ks = t.keyList().filter { tagOf(it) == tag }
+                val ks = t.keyList().filter { tagOf(it) == tag && kept(it) }
                 o.writeInt(ks.size)
                 for (key in ks) { val sl = t.find(key); writeKey(o, key, dense); o.writeFloat((t.cnt[sl] / s).toFloat()); o.writeInt(t.day[sl]); varint(o, t.uses[sl]) }
             }
@@ -659,8 +707,8 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
                 val sl = t.getOrAdd(key)
                 t.cnt[sl] += c * s; t.uses[sl] = mergeUses(t.uses[sl], uses); t.day[sl] = max(t.day[sl], day)
             }
-            for ((j, v) in p.wv.withIndex()) if (map[j] >= 0) put(wordKey(map[j]), v.first, v.second, max(1, v.third))
-            for ((k, v) in p.ngrams) keyOf(k)?.let { put(it, v.first, v.second, max(1, v.third)) }
+            for ((j, v) in p.wv.withIndex()) if (map[j] >= 0) put(wordKey(map[j]), v.first, v.second, loadedUses(v.third))
+            for ((k, v) in p.ngrams) keyOf(k)?.let { put(it, v.first, v.second, loadedUses(v.third)) }
             for ((h, list) in p.buckets) for ((k, d) in list) keyOf(k)?.let { key ->
                 val b = buckets.getOrPut(h) { HashMap() }.getOrPut(key) { DoubleArray(2) }; b[0] += d.first * s; b[1] += d.second.toDouble()
             }
@@ -680,8 +728,12 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
         internal fun nSusp(u: Int) = (u ushr 20) and 0x3F
         internal fun nFix(u: Int) = (u ushr 26) and 0xF
         internal fun vouched(u: Int) = (u ushr 30) and 1 == 1
-        internal fun pack(n: Int, susp: Int, fix: Int, vouched: Boolean = false): Int = (n and USES_MASK) or (min(susp, 63) shl 20) or (min(fix, 15) shl 26) or (if (vouched) 1 shl 30 else 0)
-        internal fun mergeUses(a: Int, b: Int): Int = pack(min(nUses(a) + nUses(b), MAX_USES), nSusp(a) + nSusp(b), nFix(a) + nFix(b), vouched(a) || vouched(b))
+        internal fun pack(n: Int, susp: Int, fix: Int, vouched: Boolean = false, imported: Boolean = false): Int = (n and USES_MASK) or (min(susp, 63) shl 20) or (min(fix, 15) shl 26) or (if (vouched) 1 shl 30 else 0) or (if (imported) 1 shl 31 else 0)
+        /** bit 31: the word was imported by the user (Import words); it is private: never in the backup copy or file, never in the numbers */
+        internal fun imported(u: Int) = (u ushr 31) and 1 == 1
+        /** a stored uses value as read back: at least one use, flags kept (a flagged value is negative when bit 31 is set) */
+        internal fun loadedUses(x: Int): Int = if (x < 0) x else max(1, x)
+        internal fun mergeUses(a: Int, b: Int): Int = pack(min(nUses(a) + nUses(b), MAX_USES), nSusp(a) + nSusp(b), nFix(a) + nFix(b), vouched(a) || vouched(b), imported(a) || imported(b))
         /** the key of a handle in the store: "@" + the handle (see [forEachHandle]) */
         const val HANDLE_PREFIX = "@"
         /** the key prefix of a hashtag or channel name (a token that starts with "#"): its own class, like a handle */
@@ -718,7 +770,8 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
         private fun idB(k: Long): Int = if (tagOf(k) == 1) (k and ID_MASK).toInt() else ((k ushr ID_BITS) and ID_MASK).toInt()
         private fun idC(k: Long): Int = (k and ID_MASK).toInt()
 
-        private fun varint(o: DataOutputStream, v0: Int) { var v = v0; while (v >= 0x80) { o.writeByte((v and 0x7f) or 0x80); v = v ushr 7 }; o.writeByte(v) }
+        /** a value with bit 31 set (an imported word's uses) is negative and is written as five bytes */
+        private fun varint(o: DataOutputStream, v0: Int) { var v = v0; while (v < 0 || v >= 0x80) { o.writeByte((v and 0x7f) or 0x80); v = v ushr 7 }; o.writeByte(v) }
         private fun readVarint(i: DataInputStream): Int { var r = 0; var sh = 0; while (true) { val b = i.readUnsignedByte(); r = r or ((b and 0x7f) shl sh); if (b < 0x80) return r; sh += 7; require(sh < 32) } }
     }
 }
