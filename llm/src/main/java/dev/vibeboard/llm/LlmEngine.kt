@@ -65,6 +65,8 @@ class LlmEngine(
     private val nowMs: () -> Long = System::currentTimeMillis,
     /** the worker thread's name ([ThreadCpu.NAME], or [ThreadCpu.NAME2] for the comparison model): its compute threads inherit it, which is how the CPU of each model is told apart */
     private val threadName: String = ThreadCpu.NAME,
+    /** tests: the clock the background-task wait is measured on (nanoseconds); a test that moves it by hand needs no real waiting */
+    private val nanoClock: () -> Long = System::nanoTime,
 ) {
     data class Settings(
         val contextTokens: Int = 512,
@@ -544,7 +546,7 @@ class LlmEngine(
         if (!background) control { run.run() }
         else lock.withLock {
             // nothing is aborted for it: a running decision, context or prediction job finishes first, and every such job that waits goes before it
-            backgroundControls.add(System.nanoTime() to run)
+            backgroundControls.add(nanoClock() to run)
             wake.signalAll()
         }
     }
@@ -672,7 +674,7 @@ class LlmEngine(
                     task = controls.poll()
                     if (task != null) { running = true; break }
                     val bgHead = backgroundControls.peekFirst()
-                    if (bgHead != null && System.nanoTime() - bgHead.first >= backgroundMaxWaitNs) { task = backgroundControls.pollFirst().second; running = true; break }
+                    if (bgHead != null && nanoClock() - bgHead.first >= backgroundMaxWaitNs) { task = backgroundControls.pollFirst().second; running = true; break }
                     val urgent = nextWaiting(Purpose.PREDICT)   // decisions, contexts and predictions go before a background control task, the log-only jobs after it
                     if (urgent != null) { job = urgent; running = true; runningPurpose = urgent.purpose; runningTable = urgent.table; runningRef = urgent; break }
                     task = backgroundControls.poll()?.second
