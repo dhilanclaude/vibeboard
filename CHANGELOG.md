@@ -13,6 +13,7 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased (after 0.3.2-rc5)
 
+- **Setting "Comma and period learn your aim"** (Settings > Typing accuracy, beside "Comma and period can grow when likely"; on by default). Turns the height learning of the next entry on or off. Off: the two keys keep their printed centers, as before; what was learned is kept (not deleted) and is used again when you turn it back on.
 - **Fix: the paste suggestion's close button is never cut off.** With "Keep the paste suggestion until used or dismissed" on and a crowded suggestion strip (two suggestions and pinned toolbar keys), the suggestion shrank so far that its close button was cut off and it could not be dismissed. The close button now stays whole wherever the suggestion sits; the text gives way first, then the clipboard icon, down to the close button alone. It works the same with a large font and in right-to-left languages. When the clipboard suggestion is the only one, it still takes the whole bar.
 
 - **Fix: a long press on a key's printed cell that the key targets gave to the space bar is that key's long press.** Where the moving (or learned) key targets give the space bar part of another key's printed cell, a long press there did nothing with the space bar's long press set to "nothing". It now opens the printed key's long-press menu. Long presses inside the space bar's own printed cell are unchanged, and "Long-press symbols use" (moving, learned, printed) works as before for every other key.
