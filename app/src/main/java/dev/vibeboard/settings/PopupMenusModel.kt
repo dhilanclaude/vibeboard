@@ -4,6 +4,7 @@ package dev.vibeboard.settings
 import android.content.Context
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
+import dev.vibeboard.layout.FnKeys
 import dev.vibeboard.layout.KeyOverrides
 import dev.vibeboard.layout.PopupEdits
 import helium314.keyboard.keyboard.Key
@@ -23,6 +24,28 @@ import helium314.keyboard.latin.utils.SubtypeSettings
  * the Greek switch) is in them.
  */
 object PopupMenusModel {
+    /** the id of a tile of a function key that has no menu here: "fn:" and the function key's id */
+    const val FN_PREFIX = "fn:"
+
+    /** the function key [key] is on the STOCK letter keyboard (by the code it sends), null for any other key */
+    fun fnId(key: Key): String? {
+        if (key.isSpacer) return null
+        return FnKeys.IDS.firstOrNull { FnKeys.defaultCode(it) == key.code }
+    }
+
+    /** what the tile of a function key reads (the letter keys read their label) */
+    fun fnGlyph(id: String): String = when (id) {
+        "shift" -> "⇧"
+        "delete" -> "⌫"
+        "symbol_alpha" -> "?123"
+        "comma" -> ","
+        "language_switch" -> "🌐"
+        "emoji" -> "☺"
+        "space" -> "␣"
+        "period" -> "."
+        else -> "⏎"
+    }
+
     /** a key of the picture: [defaults] and [current] are popup specs (the text of an entry is [PopupEdits.shown]) */
     class MenuKey(
         /** the key's name in the picture and in "Key layout": the letter the layout FILE has on it (so a key keeps its name when its letter is changed), or its label for the other keys */
@@ -35,7 +58,11 @@ object PopupMenusModel {
         val hintIcon: String? = null,
         /** what the tile of the picture reads: [label], or the sign of the Enter key */
         val shown: String = label,
+        /** the function key this is ([FnKeys.IDS]: shift, delete, symbol_alpha, comma, language_switch, emoji, space, period, action), null for a letter or digit key */
+        val fn: String? = null,
     ) {
+        /** a tile of a function key that has no long-press menu of its own to edit here (Shift, Backspace, the symbols key, language, emoji, space) */
+        val fnOnly: Boolean get() = fn != null && id.startsWith(FN_PREFIX)
         /** the code point of the letter this key has in the layout file, null for a key that is not a letter key */
         val originalLetter: Int? get() = id.takeIf { it.codePointCount(0, it.length) == 1 && Character.isLetter(it.codePointAt(0)) }?.codePointAt(0)
         /** the code point of the letter the key shows now */
@@ -91,10 +118,19 @@ object PopupMenusModel {
         val keys = ArrayList<MenuKey>()
         for ((i, p) in plain.withIndex()) {
             val l = live.getOrNull(i) ?: continue
-            val label = keyId(p) ?: continue
+            val label = keyId(p)
+            val fn = fnId(p)
+            if (label == null) {
+                // a function key without a menu here (Shift, Backspace, ?123, language, emoji, space): a tile for its "Function keys" page only
+                if (fn == null || !seen.add(FN_PREFIX + fn)) continue
+                keys.add(MenuKey(FN_PREFIX + fn, FN_PREFIX + fn, p.x, p.y, p.width, p.height, emptyList(), emptyList(), null, null, null, fnGlyph(fn), fn))
+                continue
+            }
             val id = original.getOrNull(i)?.let { keyId(it) } ?: label
-            if (keyId(l) != label || !seen.add(id)) continue
-            keys.add(MenuKey(id, label, p.x, p.y, p.width, p.height, p.popupKeys.specs(), l.popupKeys.specs(), l.hintLabel, p.hintLabel, hintIconOf(l), if (label == PopupEdits.ENTER) "⏎" else label))
+            // the live keyboard has the same key here, except that a function key made into another one (Function keys) is the stock key's slot: the menu of the stock key stays editable
+            if ((keyId(l) != label && fn == null) || !seen.add(id)) continue
+            val liveMenu = if (keyId(l) == label) l.popupKeys.specs() else p.popupKeys.specs()
+            keys.add(MenuKey(id, label, p.x, p.y, p.width, p.height, p.popupKeys.specs(), liveMenu, l.hintLabel, p.hintLabel, hintIconOf(l), if (label == PopupEdits.ENTER) "⏎" else label, fn))
         }
         return keys.groupBy { it.y }.toSortedMap().values.map { row -> row.sortedBy { it.x } }
     }
@@ -138,6 +174,28 @@ object PopupMenusModel {
         KeyboardLayoutSet.onKeyboardThemeChanged()
         helium314.keyboard.keyboard.KeyboardSwitcher.getInstance().reloadKeyboard()
     }
+
+    // ---- "Function keys" ---------------------------------------------------------------------------------------------------------------------------------------
+
+    /** the function key edits as stored (nothing stored: none) */
+    fun readFn(ctx: Context): FnKeys.Store = FnKeys.parse(ctx.prefs().getString(FnKeys.PREF, null))
+
+    /** stores [store] (nothing to store: the preference is removed), tells the keyboard and drops the keyboards that were made before */
+    fun saveFn(ctx: Context, store: FnKeys.Store) {
+        val raw = FnKeys.render(store)
+        val e = ctx.prefs().edit()
+        if (raw == null) e.remove(FnKeys.PREF) else e.putString(FnKeys.PREF, raw)
+        e.apply()
+        FnKeys.publish(raw)
+        KeyboardLayoutSet.onKeyboardThemeChanged()
+        helium314.keyboard.keyboard.KeyboardSwitcher.getInstance().reloadKeyboard()
+    }
+
+    /** the function keys that the letter keyboard of [layout] has (their ids) */
+    fun presentFn(layout: MenuLayout): List<String> = layout.rows.flatten().mapNotNull { it.fn }.distinct()
+
+    /** what [store] would take away from [layout]'s letter keyboard that it has now (empty: allowed); see [FnKeys.introduced] */
+    fun fnRefusal(layout: MenuLayout, store: FnKeys.Store): Set<FnKeys.Need> = FnKeys.introduced(presentFn(layout), store)
 
     /** what every letter key of [layout] shows now: the letter of the layout file -> the letter shown (the identity for a key that is not changed) */
     fun shownLetters(layout: MenuLayout): Map<Int, Int> =

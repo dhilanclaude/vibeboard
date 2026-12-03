@@ -53,13 +53,17 @@ object VbLayout {
         if (params.mId.subtype.layouts[LayoutType.FUNCTIONAL] != FUNCTIONAL) return
         val values = Settings.getValues()
         when {
-            data.label == KeyLabel.ACTION -> key.mWidth = enterWidth(values?.mVbEnterWidth ?: Defaults.PREF_VB_ENTER_WIDTH)
-            data.code == KeyCode.SYMBOL_ALPHA || data.label == KeyLabel.SYMBOL_ALPHA ->
-                key.mWidth = symbolsWidth(values?.mVbSymbolsWidth ?: Defaults.PREF_VB_SYMBOLS_WIDTH)
-            data.label == KeyLabel.COMMA || data.groupId == KeyData.GROUP_COMMA ->
-                key.mWidth = commaWidth(values?.mVbCommaWidth ?: Defaults.PREF_VB_COMMA_WIDTH)
+            isEnterSlot(data) -> key.mWidth = enterWidth(values?.mVbEnterWidth ?: Defaults.PREF_VB_ENTER_WIDTH)
+            isSymbolsSlot(data) -> key.mWidth = symbolsWidth(values?.mVbSymbolsWidth ?: Defaults.PREF_VB_SYMBOLS_WIDTH)
+            isCommaSlot(data) -> key.mWidth = commaWidth(values?.mVbCommaWidth ?: Defaults.PREF_VB_COMMA_WIDTH)
         }
     }
+
+    // the three keys whose width is a setting, by the SLOT they stand in: a key that "Function keys" made (FnKeys.slotOf) keeps the width of its slot whatever label or action it got,
+    // any other key is recognized by its own label as before
+    private fun isEnterSlot(d: KeyData): Boolean = FnKeys.slotOf(d)?.let { it == "action" } ?: (d.label == KeyLabel.ACTION)
+    private fun isSymbolsSlot(d: KeyData): Boolean = FnKeys.slotOf(d)?.let { it == "symbol_alpha" } ?: (d.code == KeyCode.SYMBOL_ALPHA || d.label == KeyLabel.SYMBOL_ALPHA)
+    private fun isCommaSlot(d: KeyData): Boolean = FnKeys.slotOf(d)?.let { it == "comma" } ?: (d.label == KeyLabel.COMMA || d.groupId == KeyData.GROUP_COMMA)
 
     /**
      * Keeps the space bar usable: if the bottom row [keys] (all functional keys, the space bar has width -1) would leave the space bar less than
@@ -73,8 +77,7 @@ object VbLayout {
         val others = keys.filter { it.second.mWidth != -1f }.sumOf { it.second.mWidth.toDouble() }.toFloat()
         val excess = MIN_SPACE - (1f - others)
         if (excess <= 0f) return
-        val adjustable = keys.filter { (d, _) -> d.label == KeyLabel.ACTION || d.code == KeyCode.SYMBOL_ALPHA || d.label == KeyLabel.SYMBOL_ALPHA
-            || d.label == KeyLabel.COMMA || d.groupId == KeyData.GROUP_COMMA }.map { it.second }
+        val adjustable = keys.filter { (d, _) -> isEnterSlot(d) || isSymbolsSlot(d) || isCommaSlot(d) }.map { it.second }
         val sum = adjustable.sumOf { it.mWidth.toDouble() }.toFloat()
         if (sum <= 0f) return
         val factor = (sum - excess) / sum

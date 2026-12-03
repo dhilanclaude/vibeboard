@@ -77,7 +77,9 @@ class KeyboardLayoutSet internal constructor(private val mContext: Context, priv
             builder.build()
         }
         // [original]: the letters as the layout file has them (no "Key layout" changes): the screen names every key by that letter
-        val m = if (original) { { dev.vibeboard.layout.KeyOverrides.withoutOverrides(make) } } else make
+        // the function keys as the layout file has them too (no "Function keys" changes) for the stock keyboards: the screen names the function keys by what they are by default
+        val stock = if (original || plain) { { dev.vibeboard.layout.FnKeys.withoutEdits(make) } } else make
+        val m = if (original) { { dev.vibeboard.layout.KeyOverrides.withoutOverrides(stock) } } else stock
         return if (plain) dev.vibeboard.layout.PopupEdits.withPlain(m) else m()
     }
 
@@ -247,7 +249,7 @@ class KeyboardLayoutSet internal constructor(private val mContext: Context, priv
         // such a setting flips, whoever flipped it (its switch, a restored backup, the settings search): a keyboard built before must not be handed out after
         private var vbCacheStamp = -1
         private fun vbSyncCache() {
-            val stamp = dev.vibeboard.layout.SelfPopup.cacheStamp() + 2 * dev.vibeboard.layout.PopupEdits.stamp() + 3 * dev.vibeboard.layout.KeyOverrides.stamp() // the own-letter switch, the long-press menus and the changed letters
+            val stamp = dev.vibeboard.layout.SelfPopup.cacheStamp() + 2 * dev.vibeboard.layout.PopupEdits.stamp() + 3 * dev.vibeboard.layout.KeyOverrides.stamp() + 4 * dev.vibeboard.layout.FnKeys.stamp() // the own-letter switch, the long-press menus, the changed letters and function keys
             if (stamp != vbCacheStamp) { vbCacheStamp = stamp; clearKeyboardCache() }
         }
 

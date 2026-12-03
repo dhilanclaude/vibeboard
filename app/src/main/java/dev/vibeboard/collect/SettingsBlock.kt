@@ -66,7 +66,7 @@ object SettingsBlock {
         var count = 0
         sb.append("{\"version\":").append(VERSION).append(",\"entries\":[")
         for (key in (known.keys + all.keys).toSortedSet()) {
-            if (key == dev.vibeboard.layout.PopupEdits.PREF || key == dev.vibeboard.layout.KeyOverrides.PREF) continue // the long-press menus the person made: never part of an export, not even as a name in `omitted` or a count in `unlisted`
+            if (key == dev.vibeboard.layout.PopupEdits.PREF || key == dev.vibeboard.layout.KeyOverrides.PREF || key == dev.vibeboard.layout.FnKeys.PREF) continue // the long-press menus, letters and function keys the person made: never part of an export, not even as a name in `omitted` or a count in `unlisted`
             val listable = key in known || key.startsWith("vb_")
             val stored = all[key].let { if (it is String && known[key] is Boolean && (it == "true" || it == "false")) it == "true" else it } // a switch kept as text
                 .let { if (key == dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_START_MS && it is String) dev.vibeboard.typing.VbTypingSettings.swipeStartFromStored(it) else it } // the allowance: a number (ms) stored as text
