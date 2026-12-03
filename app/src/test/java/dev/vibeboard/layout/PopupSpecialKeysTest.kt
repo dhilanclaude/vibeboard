@@ -3,6 +3,7 @@ package dev.vibeboard.layout
 
 import android.content.Context
 import helium314.keyboard.keyboard.internal.KeySpecParser
+import helium314.keyboard.keyboard.internal.KeyboardIconsSet
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode
 import helium314.keyboard.latin.utils.ToolbarKey
 import helium314.keyboard.latin.utils.getCodeForToolbarKey
@@ -55,6 +56,33 @@ class PopupSpecialKeysTest {
         assertEquals(0x200C, KeySpecParser.getCode(byId.getValue("zwnj").spec)) // types the zero-width non-joiner
         assertEquals("zwnj_key", KeySpecParser.getIconName(byId.getValue("zwnj").spec))
         assertEquals("ESC", KeySpecParser.getLabel(byId.getValue("escape").spec)) // a text key, shown by its label
+    }
+
+    @Test fun thePageSwitchesEnterAndSpaceAreOffered() {
+        val byId = SpecialKeys.all().associateBy { it.id }
+        assertEquals(KeyCode.SYMBOL, KeySpecParser.getCode(byId.getValue("symbols").spec))
+        assertEquals(KeyCode.ALPHA, KeySpecParser.getCode(byId.getValue("letters").spec))
+        assertEquals("?123", KeySpecParser.getLabel(byId.getValue("symbols").spec))
+        assertEquals("abc", KeySpecParser.getLabel(byId.getValue("letters").spec))
+        assertEquals(10, KeySpecParser.getCode(byId.getValue("enter").spec))
+        assertEquals(KeyboardIconsSet.NAME_ENTER_KEY, KeySpecParser.getIconName(byId.getValue("enter").spec))
+        assertEquals(32, KeySpecParser.getCode(byId.getValue("space").spec))
+        assertEquals(KeyboardIconsSet.NAME_SPACE_KEY_FOR_NUMBER_LAYOUT, KeySpecParser.getIconName(byId.getValue("space").spec))
+    }
+
+    @Test fun theKeysThatCannotWorkInAMenuAreListedWithAReasonAndNotOffered() {
+        val un = SpecialKeys.unavailable()
+        assertEquals(setOf("shift", "caps_lock", "symbol_alpha", "clear_clipboard", "close_history"), un.map { it.id }.toSet())
+        for (u in un) {
+            assertTrue(u.name(ctx).isNotBlank(), "name of ${u.id}")
+            assertTrue(ctx.getString(u.reason).length > 20, "reason of ${u.id}")
+        }
+        // none of them is also offered: not by id, not by the code a spec would carry, and the press-only ones are the three modifier codes
+        val offered = SpecialKeys.all()
+        assertTrue(offered.none { o -> un.any { it.id == o.id } })
+        val codes = offered.map { KeySpecParser.getCode(it.spec) }.toSet()
+        for (c in listOf(KeyCode.SHIFT, KeyCode.CAPS_LOCK, KeyCode.SYMBOL_ALPHA)) assertFalse(c in codes, "code $c is not offered")
+        assertTrue(offered.mapNotNull { it.toolbar }.none { it == ToolbarKey.CLEAR_CLIPBOARD || it == ToolbarKey.CLOSE_HISTORY })
     }
 
     @Test fun theListHasNoDuplicatesAndEveryEntryHasAName() {

@@ -15,6 +15,11 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 - **Comma and period learn how high your thumb lands.** Thumbs land on these two keys a little above their middle, so the letter above them took touches meant for them. The keyboard now learns that height from the taps it has already seen on the two keys (the same numbers it kept before; nothing new is stored) and decides the touches between these keys and the letters above accordingly. On typists whose thumbs land high in the bottom row, about 15 fewer wrong commas and periods per 1,000 taps on them; letters, digits and the space bar are not worse. Only the height is learned, not the sideways position (that one cost the space bar its taps). No setting: with nothing learned yet, and after "Erase", the keys keep their printed centers. Backspace and Shift were studied too: a learned center and width for them did not change how often they are pressed by accident, so they stay as they are.
 
+- **Long-press menus: more special keys, and the list says which ones cannot work.** "Add special key..." now also offers the Symbols page (?123), the Letters page (abc), Enter and Space,
+  next to Emoji, Backspace, Language switch, the clipboard, the cursor pad, the number pad and the others it had. Each was tried on a device as the only entry of a menu on a letter key. Shift,
+  Caps lock and the ?123/abc switch key cannot work from a menu (they act while the key is held and when it is let go, and a menu entry gets one tap), so the dialog lists them, grayed, under
+  "Cannot be a menu entry" with the reason, together with the two keys that only exist on the clipboard view. No setting changed and no default changed.
+
 ## 0.3.2-rc5 (2026-12-03, pre-release)
 
 Everything that changed since 0.3.2-rc4, the last published build. Development builds (`0.3.2-devN`) in between were not published.

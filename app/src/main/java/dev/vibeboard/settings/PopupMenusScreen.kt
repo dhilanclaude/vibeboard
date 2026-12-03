@@ -289,6 +289,7 @@ fun PopupMenusScreen(onClickBack: () -> Unit) {
 private fun SpecialKeyDialog(menu: List<String>, tint: Color, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     val ctx = LocalContext.current
     val specials = remember { SpecialKeys.all() }
+    val unavailable = remember { SpecialKeys.unavailable() }
     ThreeButtonAlertDialog(
         onDismissRequest = onDismiss,
         cancelButtonText = stringResource(R.string.dialog_close),
@@ -311,6 +312,19 @@ private fun SpecialKeyDialog(menu: List<String>, tint: Color, onDismiss: () -> U
                             else Text(s.label ?: "", Modifier.widthIn(min = 28.dp), color = if (have) tint.copy(alpha = 0.38f) else tint, fontSize = 12.sp)
                             Spacer(Modifier.size(12.dp))
                             Text(if (have) stringResource(R.string.vb_popups_special_have, name) else name, color = if (have) tint.copy(alpha = 0.38f) else tint)
+                        }
+                    }
+                    // the keys that cannot work from a menu are listed with the reason, grayed and not tappable (p3-specialall)
+                    item {
+                        Text(stringResource(R.string.vb_popups_special_unavailable_title), Modifier.padding(top = 12.dp, bottom = 2.dp), color = tint, style = MaterialTheme.typography.titleSmall)
+                    }
+                    items(unavailable) { u ->
+                        val name = u.name(ctx)
+                        val reason = stringResource(u.reason)
+                        val desc = stringResource(R.string.vb_popups_special_unavailable_row, name, reason)
+                        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).semantics { contentDescription = desc }) {
+                            Text(name, color = tint.copy(alpha = 0.5f))
+                            Text(reason, color = tint.copy(alpha = 0.5f), style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }

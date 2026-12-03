@@ -1799,6 +1799,18 @@ New dictionary:
     <string name="vb_special_meta">Meta</string>
     <string name="vb_special_timestamp">Time stamp</string>
     <string name="vb_special_zwnj">Zero-width non-joiner</string>
+    <string name="vb_special_symbols">Symbols page (?123)</string>
+    <string name="vb_special_letters">Letters page (abc)</string>
+    <string name="vb_special_enter">Enter</string>
+    <string name="vb_special_space">Space</string>
+    <string name="vb_special_shift">Shift</string>
+    <string name="vb_special_caps_lock">Caps lock</string>
+    <string name="vb_special_symbol_alpha">The ?123 / abc switch key</string>
+    <string name="vb_popups_special_unavailable_title">Cannot be a menu entry</string>
+    <string name="vb_popups_special_unavailable_row">%1$s: not available. %2$s</string>
+    <string name="vb_special_no_press">It acts while the key is held down and when it is let go, and a menu entry only gets the one tap on release. Use the key on the keyboard.</string>
+    <string name="vb_special_no_symbol_alpha">It switches by press and slide. Add Symbols page and Letters page instead: they are one tap each.</string>
+    <string name="vb_special_no_clipboard_view">It only works on the clipboard view, not from the menu of a letter.</string>
     <!-- Your typing: the read-only screen of numbers the keyboard already keeps (Your data and privacy) -->
     <string name="vb_stats_title">Your typing</string>
     <string name="vb_stats_row">Your typing</string>
