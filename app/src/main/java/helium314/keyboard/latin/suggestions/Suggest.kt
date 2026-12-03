@@ -338,20 +338,39 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         // vibeboard: a learned correction that is not applied is shown prominently (Space still inserts what it would have inserted)
         if (learnedPair != null && learnedPairAuto == null) LearnedCorrections.offer(suggestionsList, learnedPair.word, vbWillAutoCorrect)
         if (keepLowercase && vb.learnedCapitals && !vbHandle) VbTyping.showLearnedForms(suggestionsList, typedWordString) // vibeboard: never for a handle
+        // vibeboard: middle completion (vb_complete_space, off by default): when a completion of the typed string leads the typed string (as a word) and every other candidate by the
+        // margin of dev.vibeboard.engine.decode.MiddleCompletion, it takes the middle slot like an autocorrection and Space accepts it (Backspace right after undoes it as for any
+        // autocorrection). Never while a correction is pending. Off: nothing is computed and nothing differs.
+        var vbMiddle: String? = null
+        if (vb.completeSpace && !vbWillAutoCorrect && typedWordString.length >= 2 && isCorrectionEnabled && !resultsArePredictions && !isNumber && !wordComposer.isResumed
+            && !wordComposer.isCursorFrontOrMiddleOfComposingWord && !wordComposer.isBatchMode && !vbHandle && !Settings.getValues().mIncognitoModeEnabled
+            && dev.vibeboard.collect.VbCollect.machinery()) {
+            try {
+                vbMiddle = LiveDecoder.middleComplete(typedWordString, LiveDecoder.contextFrom(ngramContext.extractPrevWordsContextArray()),
+                    FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive))
+                if (vbMiddle != null) {
+                    val typedWordAsSuggestion = typedWordFirstOccurrenceWordInfo ?: SuggestedWordInfo(capitalizedTypedWord, "", 0,
+                        SuggestedWordInfo.KIND_TYPED, Dictionary.DICTIONARY_USER_TYPED, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
+                    VbTyping.putAutoCorrection(suggestionsList, VbDecoderStrip.correction(vbMiddle), typedWordAsSuggestion)
+                }
+            } catch (_: Throwable) { vbMiddle = null }
+        }
+        dev.vibeboard.typing.VbComplete.noteMiddle(vbMiddle)
+        val vbCorrectionNow = vbWillAutoCorrect || vbMiddle != null
         // vibeboard: completions (vb_completions): the words the user is heading for go into indexes 2 and 3 only; the center, the decision and what Space commits are as without them
-        if (vb.completions && typedWordString.length >= 2 && !resultsArePredictions && !isNumber && !wordComposer.isResumed && !wordComposer.isCursorFrontOrMiddleOfComposingWord
+        if (vb.completions &&typedWordString.length >= 2 && !resultsArePredictions && !isNumber && !wordComposer.isResumed && !wordComposer.isCursorFrontOrMiddleOfComposingWord
             && !wordComposer.isBatchMode && !vbHandle && !Settings.getValues().mIncognitoModeEnabled && dev.vibeboard.collect.VbCollect.machinery()) {
             try {
                 val completed = LiveDecoder.complete(typedWordString, LiveDecoder.contextFrom(ngramContext.extractPrevWordsContextArray()),
                     FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive), dev.vibeboard.typing.VbComplete.ASKED, 0)
-                dev.vibeboard.typing.VbComplete.offer(suggestionsList, typedWordString, completed, vbWillAutoCorrect, decoderDecision?.guarded() ?: emptySet())
+                dev.vibeboard.typing.VbComplete.offer(suggestionsList, typedWordString, completed, vbCorrectionNow, decoderDecision?.guarded() ?: emptySet())
             } catch (_: Throwable) {}
         }
         // vibeboard: the shift state sets the case of every entry, whatever source added it; it does not choose the entries (VbTyping.applyShiftCase)
         if (!vbHandle) VbTyping.applyShiftCase(suggestionsList, capsMode, mDictionaryFacilitator.mainLocale, if (resultsArePredictions) 0 else 1, emails)
         return SuggestedWords(suggestionsList, suggestionResults.rawSuggestions, typedWordInfo,
             isTypedWordValid,
-            vbWillAutoCorrect,
+            vbCorrectionNow,
             false, inputStyle, sequenceNumber)
     }
 

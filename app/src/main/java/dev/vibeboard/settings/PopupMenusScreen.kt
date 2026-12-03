@@ -47,6 +47,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
+import dev.vibeboard.layout.FnKeys
 import dev.vibeboard.layout.KeyOverrides
 import dev.vibeboard.layout.PopupEdits
 import dev.vibeboard.layout.SpecialKeys
@@ -126,9 +127,14 @@ fun PopupMenusScreen(onClickBack: () -> Unit) {
     var pendingLetter by remember { mutableStateOf<KeyOverrides.Change?>(null) }
     var pickSpecial by remember { mutableStateOf(false) }
     var resetAll by remember { mutableStateOf(false) }
+    var fnAction by remember { mutableStateOf(false) }
+    var fnText by remember { mutableStateOf(false) }
+    var fnIcon by remember { mutableStateOf(false) }
+    var fnRefused by remember { mutableStateOf<Set<FnKeys.Need>?>(null) }
     val layouts = remember(version) { PopupMenusModel.layouts(ctx) }
     val store = remember(version) { PopupMenusModel.readStore(ctx) }
     val overrides = remember(version) { PopupMenusModel.readOverrides(ctx) }
+    val fnStore = remember(version) { PopupMenusModel.readFn(ctx) }
 
     SearchSettingsScreen(onClickBack = onClickBack, title = stringResource(R.string.vb_popups_title), settings = emptyList()) {
         Scaffold(contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)) { innerPadding ->
@@ -152,7 +158,7 @@ fun PopupMenusScreen(onClickBack: () -> Unit) {
                     Text(stringResource(R.string.vb_popups_layout_single, layout.name, layout.languages), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleSmall)
                 }
                 Text(stringResource(R.string.vb_popups_layout_note), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
-                KeyPicture(layout, store, selected) { selected = it }
+                KeyPicture(layout, store, fnStore, selected) { selected = it }
                 val key = layout.rows.flatten().firstOrNull { it.id == selected }
                 val tint = MaterialTheme.colorScheme.onSurface
                 if (key == null) {
@@ -164,6 +170,55 @@ fun PopupMenusScreen(onClickBack: () -> Unit) {
                         PopupMenusModel.save(ctx, PopupMenusModel.withMenu(store, layout.name, key, wanted))
                         version++
                     }
+                    // "Function keys": what Shift, Backspace, ?123, language, emoji, comma, period, space and Enter DO and SHOW (never leaves the keyboard without symbols, Enter, Backspace or a space bar)
+                    val fn = key.fn
+                    if (fn != null) {
+                        val fnEdit = fnStore.edit(fn)
+                        fun saveFn(e: FnKeys.Edit?) {
+                            val next = FnKeys.with(fnStore, fn, e)
+                            val need = PopupMenusModel.fnRefusal(layout, next)
+                            if (need.isNotEmpty()) fnRefused = need else { PopupMenusModel.saveFn(ctx, next); version++ }
+                        }
+                        val fnName = fnName(ctx, fn)
+                        Text(stringResource(R.string.vb_fn_title, fnName), Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.vb_fn_action_line, fnEdit?.action?.let { fnActionName(ctx, it) } ?: stringResource(R.string.vb_fn_action_default)), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            when {
+                                fnEdit?.text != null -> stringResource(R.string.vb_fn_label_text, fnEdit.text)
+                                fnEdit?.icon != null -> stringResource(R.string.vb_fn_label_icon, fnEdit.icon.removeSuffix("_key").replace('_', ' '))
+                                else -> stringResource(R.string.vb_fn_label_default)
+                            }, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyMedium)
+                        FlowRow(Modifier.padding(horizontal = 8.dp)) {
+                            TextButton(onClick = { fnAction = true }) { Text(stringResource(R.string.vb_fn_change_action)) }
+                            TextButton(enabled = fnEdit?.action != null, onClick = { saveFn(fnEdit?.copy(action = null)) }) { Text(stringResource(R.string.vb_fn_reset_action)) }
+                            TextButton(onClick = { fnText = true }) { Text(stringResource(R.string.vb_fn_text)) }
+                            TextButton(onClick = { fnIcon = true }) { Text(stringResource(R.string.vb_fn_icon)) }
+                            TextButton(enabled = fnEdit?.text != null || fnEdit?.icon != null, onClick = { saveFn(fnEdit?.copy(text = null, icon = null)) }) { Text(stringResource(R.string.vb_fn_reset_label)) }
+                        }
+                        Text(stringResource(R.string.vb_fn_note), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
+                        if (fnAction) FnActionDialog(fn, fnEdit?.action, tint, onDismiss = { fnAction = false }) { a -> saveFn((fnEdit ?: FnKeys.Edit()).copy(action = a)) }
+                        if (fnText) TextInputDialog(
+                            onDismissRequest = { fnText = false },
+                            onConfirmed = { text -> saveFn((fnEdit ?: FnKeys.Edit()).copy(text = text, icon = null)) },
+                            title = { Text(stringResource(R.string.vb_fn_text_dialog_title, fnName)) },
+                            description = { Text(stringResource(R.string.vb_fn_text_dialog_desc)) },
+                            textInputLabel = { Text(stringResource(R.string.vb_fn_text_dialog_hint)) },
+                            checkTextValid = { FnKeys.validText(it) },
+                        )
+                        if (fnIcon) FnIconDialog(fnName, tint, onDismiss = { fnIcon = false }) { name -> saveFn((fnEdit ?: FnKeys.Edit()).copy(icon = name, text = null)) }
+                        fnRefused?.let { need ->
+                            val what = need.joinToString(", ") { ctx.getString(fnNeedName(it)) }
+                            ThreeButtonAlertDialog(
+                                onDismissRequest = { fnRefused = null },
+                                cancelButtonText = stringResource(R.string.dialog_close),
+                                confirmButtonText = null,
+                                onConfirmed = { },
+                                title = { Text(stringResource(R.string.vb_fn_refuse_title)) },
+                                content = { Text(stringResource(R.string.vb_fn_refuse_text, what)) },
+                            )
+                        }
+                    }
+                    if (!key.fnOnly) {
                     // "Key layout": the letter of a letter key (label and output change together; what was learned about the key's place stays with the place)
                     val original = key.originalLetter
                     if (original != null) {
@@ -248,6 +303,7 @@ fun PopupMenusScreen(onClickBack: () -> Unit) {
                         checkTextValid = { PopupEdits.valid(it) && PopupEdits.literal(it) !in menu },
                     )
                     if (pickSpecial) SpecialKeyDialog(menu, tint, onDismiss = { pickSpecial = false }) { spec -> change(menu + spec) }
+                    } // !key.fnOnly
                 }
                 pendingLetter?.let { ch ->
                     val gone = ch.removed?.let { String(Character.toChars(it)) } ?: ""
@@ -258,8 +314,11 @@ fun PopupMenusScreen(onClickBack: () -> Unit) {
                         content = { Text(stringResource(R.string.vb_keyl_warn_text, gone)) },
                     )
                 }
-                TextButton(enabled = store.layouts.containsKey(layout.name) || overrides.layouts.containsKey(layout.name), onClick = { resetAll = true }, modifier = Modifier.padding(horizontal = 8.dp)) {
-                    Text(stringResource(R.string.vb_popups_reset_all))
+                FlowRow(Modifier.padding(horizontal = 8.dp)) {
+                    TextButton(enabled = store.layouts.containsKey(layout.name) || overrides.layouts.containsKey(layout.name), onClick = { resetAll = true }) {
+                        Text(stringResource(R.string.vb_popups_reset_all))
+                    }
+                    TextButton(enabled = !fnStore.isEmpty(), onClick = { PopupMenusModel.saveFn(ctx, FnKeys.EMPTY); version++ }) { Text(stringResource(R.string.vb_fn_reset_all)) }
                 }
                 if (resetAll) ConfirmationDialog(
                     onDismissRequest = { resetAll = false },
@@ -295,6 +354,7 @@ private fun PopupHintSection(ctx: android.content.Context) {
 private fun SpecialKeyDialog(menu: List<String>, tint: Color, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     val ctx = LocalContext.current
     val specials = remember { SpecialKeys.all() }
+    val unavailable = remember { SpecialKeys.unavailable() }
     ThreeButtonAlertDialog(
         onDismissRequest = onDismiss,
         cancelButtonText = stringResource(R.string.dialog_close),
@@ -319,15 +379,135 @@ private fun SpecialKeyDialog(menu: List<String>, tint: Color, onDismiss: () -> U
                             Text(if (have) stringResource(R.string.vb_popups_special_have, name) else name, color = if (have) tint.copy(alpha = 0.38f) else tint)
                         }
                     }
+                    // the keys that cannot work from a menu are listed with the reason, grayed and not tappable (p3-specialall)
+                    item {
+                        Text(stringResource(R.string.vb_popups_special_unavailable_title), Modifier.padding(top = 12.dp, bottom = 2.dp), color = tint, style = MaterialTheme.typography.titleSmall)
+                    }
+                    items(unavailable) { u ->
+                        val name = u.name(ctx)
+                        val reason = stringResource(u.reason)
+                        val desc = stringResource(R.string.vb_popups_special_unavailable_row, name, reason)
+                        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).semantics { contentDescription = desc }) {
+                            Text(name, color = tint.copy(alpha = 0.5f))
+                            Text(reason, color = tint.copy(alpha = 0.5f), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                 }
             }
         },
     )
 }
 
-/** the layout as rows of keys, each as wide as on the keyboard; a tap picks the key; a key whose menu was changed has the accent color */
+/** the name of a function key ([FnKeys.IDS]) */
+private fun fnName(ctx: android.content.Context, id: String): String = ctx.getString(when (id) {
+    "shift" -> R.string.vb_fn_name_shift
+    "delete" -> R.string.vb_fn_name_delete
+    "symbol_alpha" -> R.string.vb_fn_name_symbol_alpha
+    "comma" -> R.string.vb_fn_name_comma
+    "language_switch" -> R.string.vb_fn_name_language_switch
+    "emoji" -> R.string.vb_fn_name_emoji
+    "space" -> R.string.vb_fn_name_space
+    "period" -> R.string.vb_fn_name_period
+    else -> R.string.vb_fn_name_action
+})
+
+/** what the person reads for an action: the name of a function key, or of the special key */
+private fun fnActionName(ctx: android.content.Context, action: String): String = if (FnKeys.isFunctionAction(action)) fnName(ctx, action) else entryName(ctx, action)
+
+private fun fnNeedName(need: FnKeys.Need): Int = when (need) {
+    FnKeys.Need.SYMBOLS -> R.string.vb_fn_need_symbols
+    FnKeys.Need.ENTER -> R.string.vb_fn_need_enter
+    FnKeys.Need.BACKSPACE -> R.string.vb_fn_need_backspace
+    FnKeys.Need.SPACE -> R.string.vb_fn_need_space
+}
+
+/** the icon of a function key in the list, null when it reads as text */
+private fun fnIconOf(id: String): String? = when (id) {
+    "shift" -> "shift_key"
+    "delete" -> "delete_key"
+    "language_switch" -> "language_switch_key"
+    "space" -> "space_key_for_number_layout"
+    "action" -> "enter_key"
+    else -> null
+}
+
+/**
+ * "Change action...": what a function key does. First the function keys (the one picked does what that key does, with its own behavior: Backspace repeats, Shift follows the shift state),
+ * then the special keys of "Add special key..." (the ones that are a function key's own are not listed twice). A tap on the key's own entry is the default.
+ */
 @Composable
-private fun KeyPicture(layout: PopupMenusModel.MenuLayout, store: PopupEdits.Store, selected: String?, onPick: (String) -> Unit) {
+private fun FnActionDialog(self: String, current: String?, tint: Color, onDismiss: () -> Unit, onPick: (String?) -> Unit) {
+    val ctx = LocalContext.current
+    val functionCodes = remember { FnKeys.IDS.mapNotNull { FnKeys.defaultCode(it) }.toSet() }
+    val specials = remember { SpecialKeys.all().filter { s -> (FnKeys.codeOf(s.spec) ?: 0) !in functionCodes } }
+    ThreeButtonAlertDialog(
+        onDismissRequest = onDismiss,
+        cancelButtonText = stringResource(R.string.dialog_close),
+        confirmButtonText = null,
+        onConfirmed = { },
+        title = { Text(stringResource(R.string.vb_fn_action_dialog_title, fnName(ctx, self))) },
+        content = {
+            LazyColumn {
+                item { Text(stringResource(R.string.vb_fn_action_functions), Modifier.padding(bottom = 2.dp), color = tint, style = MaterialTheme.typography.titleSmall) }
+                items(FnKeys.IDS) { id ->
+                    val name = fnName(ctx, id)
+                    val on = (current ?: self) == id
+                    val desc = stringResource(R.string.vb_fn_action_button, name)
+                    Row(Modifier.fillMaxWidth().clickable { onDismiss(); onPick(if (id == self) null else id) }.padding(vertical = 6.dp).semantics { contentDescription = desc }, verticalAlignment = Alignment.CenterVertically) {
+                        val icon = fnIconOf(id)
+                        if (icon != null) TinyIcon(icon, 28.dp, tint) else Text(PopupMenusModel.fnGlyph(id), Modifier.widthIn(min = 28.dp), color = tint, fontSize = 14.sp)
+                        Spacer(Modifier.size(12.dp))
+                        Text(if (on) "✓ $name" else name, color = tint, fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.Bold else null)
+                    }
+                }
+                item { Text(stringResource(R.string.vb_fn_action_specials), Modifier.padding(top = 10.dp, bottom = 2.dp), color = tint, style = MaterialTheme.typography.titleSmall) }
+                items(specials) { s ->
+                    val name = s.name(ctx)
+                    val on = current == s.spec
+                    val desc = stringResource(R.string.vb_fn_action_button, name)
+                    Row(Modifier.fillMaxWidth().clickable { onDismiss(); onPick(s.spec) }.padding(vertical = 6.dp).semantics { contentDescription = desc }, verticalAlignment = Alignment.CenterVertically) {
+                        if (s.icon != null) TinyIcon(s.icon, 28.dp, tint) else Text(s.label ?: "", Modifier.widthIn(min = 28.dp), color = tint, fontSize = 12.sp)
+                        Spacer(Modifier.size(12.dp))
+                        Text(if (on) "✓ $name" else name, color = tint, fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.Bold else null)
+                    }
+                }
+            }
+        },
+    )
+}
+
+/** "Icon...": the icons of the keyboard that a function key can show */
+@Composable
+private fun FnIconDialog(keyName: String, tint: Color, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    val icons = remember {
+        (listOf("shift_key", "delete_key", "enter_key", "space_key_for_number_layout", "tab_key", "language_switch_key", "search_key", "zwnj_key") +
+            SpecialKeys.all().mapNotNull { it.icon }).map { it.lowercase() }.distinct().filter { KeyboardIconsSet.instance.iconIds[it] != null }
+    }
+    ThreeButtonAlertDialog(
+        onDismissRequest = onDismiss,
+        cancelButtonText = stringResource(R.string.dialog_close),
+        confirmButtonText = null,
+        onConfirmed = { },
+        title = { Text(stringResource(R.string.vb_fn_icon_dialog_title, keyName)) },
+        content = {
+            LazyColumn {
+                items(icons) { name ->
+                    val shown = name.removeSuffix("_key").replace('_', ' ')
+                    val desc = stringResource(R.string.vb_fn_icon_button, shown)
+                    Row(Modifier.fillMaxWidth().clickable { onDismiss(); onPick(name) }.padding(vertical = 6.dp).semantics { contentDescription = desc }, verticalAlignment = Alignment.CenterVertically) {
+                        TinyIcon(name, 28.dp, tint)
+                        Spacer(Modifier.size(12.dp))
+                        Text(shown, color = tint)
+                    }
+                }
+            }
+        },
+    )
+}
+
+/** the layout as rows of keys, each as wide as on the keyboard; a tap picks the key; a key whose menu or function was changed has the accent color */
+@Composable
+private fun KeyPicture(layout: PopupMenusModel.MenuLayout, store: PopupEdits.Store, fnStore: FnKeys.Store, selected: String?, onPick: (String) -> Unit) {
     val total = layout.width.toFloat()
     val hintsOn = PopupMenusModel.hintsOn()
     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp)) {
@@ -337,7 +517,7 @@ private fun KeyPicture(layout: PopupMenusModel.MenuLayout, store: PopupEdits.Sto
                 for (k in row) {
                     val gap = k.x - cursor
                     if (gap > 1f) Spacer(Modifier.weight(gap))
-                    val edited = store.edit(layout.name, k.label) != null
+                    val edited = store.edit(layout.name, k.label) != null || (k.fn != null && fnStore.edit(k.fn) != null)
                     val bg = when {
                         k.id == selected -> MaterialTheme.colorScheme.primary
                         edited -> MaterialTheme.colorScheme.tertiaryContainer
@@ -345,7 +525,8 @@ private fun KeyPicture(layout: PopupMenusModel.MenuLayout, store: PopupEdits.Sto
                     }
                     val fg = if (k.id == selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                     val shownHint = (k.hint ?: k.hintIcon?.removeSuffix("_key")?.replace('_', ' '))?.takeIf { hintsOn }
-                    val desc = if (shownHint == null) stringResource(R.string.vb_popups_key_button, k.label) else stringResource(R.string.vb_popups_key_button_hint, k.label, shownHint)
+                    val desc = if (k.fnOnly) stringResource(R.string.vb_fn_key_button, fnName(LocalContext.current, k.fn ?: ""))
+                        else if (shownHint == null) stringResource(R.string.vb_popups_key_button, k.label) else stringResource(R.string.vb_popups_key_button_hint, k.label, shownHint)
                     Box(
                         Modifier.weight(k.w.toFloat()).padding(1.5.dp).height(48.dp)
                             .background(bg, RoundedCornerShape(6.dp))

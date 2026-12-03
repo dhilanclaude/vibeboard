@@ -27,6 +27,7 @@ object VbSettingDefaults {
         "vb_collect_tuning" to dev.vibeboard.collect.CollectPrefs.DEF_TUNING,
         "vb_collect_warnings" to dev.vibeboard.collect.CollectPrefs.DEF_WARNINGS,
         "vb_compare_modes" to dev.vibeboard.collect.ModesShadow.DEFAULT,
+        "vb_complete_space" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_COMPLETE_SPACE,
         "vb_completions" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_COMPLETIONS,
         "vb_correct_in_overridden_fields" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_CORRECT_IN_OVERRIDDEN,
         "vb_correction_log" to dev.vibeboard.collect.CorrLog.DEFAULT,

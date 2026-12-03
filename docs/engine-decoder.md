@@ -5895,3 +5895,25 @@ Free: the same within 0.02. With no vertical lean (L) nothing changes, as it sho
 **Counters (numbers only; ShareAllowlist, docs/vibeboard-collect-schema.md, PRIVACY.md).** `spacemiss.hand_glued`: a Space typed inside a word that is composing with the cursor in its middle (a word re-opened by a tap or Backspace), both parts main-dictionary words of at least two letters, the whole not one. `spacemiss.glued_suspect.d0_3` / `.d3_6` / `.d6_12`: a committed token that is not a dictionary word, kept as typed by the decoder, whose best two-word reading has two common words and was that many decoder nats short of the unknown-string margin 2.0 (an upper bound: names and brands are counted too). The denominator is the labeled words total. They measure the missed spaces that were never tapped, which `words.missed_space` (taps that landed on a letter) and `spacefix.decoder_split.omit` (only the repaired ones) cannot.
 
 **Tests.** `EagerSplitTest` (engine: "justate" -> "just ate", "ranover" -> "ran over", "gotup" -> "got up" split with the setting and kept without it; a lexicon word, a user word, halves that are not common and a split with other edits stay; the mixture's relief); `RunTogetherTest` (app: the two counters' definitions); the defaults tests (generation 12, KNOWN_SETTINGS, NOT_DECISION_SETTINGS, VbDefaultsTest). Bench and at-rest guard: the change does not touch the touch term, the key decision or any key constant (AtRestGuardTest, DefaultsInteractionTest unchanged in substance).
+
+## 151. Middle completion: Space accepts the likely completion (branch p3-midcomplete; setting `vb_complete_space`, OFF by default; no rule version change; no new stored data)
+**What.** With the setting on, when a completion of the word being typed is far likelier than the typed string (as a word) and every other candidate, it takes the MIDDLE slot of the strip (what
+Space inserts), the typed string moves to the left slot, and Space accepts the completion like an autocorrection: Backspace right after undoes it when "Backspace reverts autocorrect" is on, and with it
+off the completed word stays, as after any autocorrection. The existing right-slot completions (`vb_completions`) are independent: the word in the middle is not repeated on the right.
+
+**Rule** (`MiddleCompletion.pick`, engine): the list is `Decoder.completions` with no minimum of extra letters (the typed string when it is a word, near words of the same length, longer completions;
+score = log probability of the taps and the word together, n-gram alone, no model table). The best word that begins with the typed string and has at least `MIN_EXTRA` (2) more letters wins the
+middle only if its score is at least `MARGIN` (5.0 nats) above every other entry. A typed prefix that is itself a likely word therefore keeps the slot (its own score is in the list). Never while a
+correction is pending (the decoder's or the keyboard's: `vbWillAutoCorrect`), in handles, numbers, resumed words, a cursor inside a word, batch (swipe) input, incognito, or with auto-correction off.
+The words are cased like the typed string (`CaseUtil.apply`). `LiveDecoder.middleComplete` runs the search on the suggestion thread with the same taps, state and lock as `complete`.
+
+**What it touches.** `Suggest.getSuggestedWords` (one block, before the right-slot completions; off: nothing is computed and `VbComplete.noteMiddle(null)` is the only call), `VbComplete.middleOn` /
+`isMiddle` (the correction tracker classes a Space-accepted middle completion as a completion, not as an automatic correction: nothing is learned from it as a correction, and the learned-corrections
+store is not touched), the settings row (Text correction, after "Show completions while typing"; strings `vb_complete_space*`), `VbSettingDefaults`. No new counters, no export field, no new stored data.
+
+**Evidence** (simulated typists on public text, 34,823 words, `EvalMain run ... mdump`, `MidDump.kt`; the n-gram alone scores the words): margin 5, 2 extra letters: 379 letters saved per 1,000 words,
+0.78 wrong completions per 1,000 words (a wrong one: the finished word replaced by a longer one on Space); margin 4: 479 / 1.26; margin 3: 586 / 2.15; margin 6: 288 / 0.37. A typing log cannot be replayed for
+this: it holds scores of the finished word, not the text or the prefixes. Not verified: real typists, the model table, the device.
+
+**Tests.** `MiddleCompletionTest` (engine, the rule on hand-made lists), `MiddleCompleteSuggestTest` (app, real Suggest and InputLogic: off = unchanged, Space accepts, the typed-prefix-is-a-word case, a pending
+correction, Backspace undo with reverting on and off).

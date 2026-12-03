@@ -269,6 +269,16 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
                 val cd = CompleteDump(d1, lex, chars, geometry, o["table"] != "0", cp, pw)
                 EvalSystem(label) { t, ctx -> cd.run(t, ctx) }
             }
+            "mdump" -> {   // middle completion (MidDump.kt): per tap the best completion of the printed string and its lead over the other words, n-gram alone
+                val p = decParams(o)
+                val tm = touchModel(o["touch"] ?: "personal", (o["tscale"] ?: "1.0").toDouble())
+                val d1 = Decoder(lex, tm, lm(o["lm"] ?: "ngram"), p)
+                val cp = CompletionParams(results = (o["results"] ?: "10").toInt(), pool = (o["pool"] ?: "40").toInt(), lmWeight = (o["lmw"] ?: "1.0").toDouble(),
+                    modelWeight = 0.0, dropNats = (o["drop"] ?: "14").toDouble(), minExtra = 0)
+                val pw = java.io.PrintWriter(java.io.FileWriter("${o["out"] ?: error("mdump: out=PREFIX")}-$seed.tsv"), true)
+                val md = MidDump(d1, lex, chars, geometry, cp, pw)
+                EvalSystem(label) { t, ctx -> md.run(t, ctx) }
+            }
             "sdump" -> {   // short words (ShortDump.kt): the feature dump with typed and intended lengths, the intended string's class and the short-unknown bonus
                 val p = decParams(o)
                 val tm = touchModel(o["touch"] ?: "personal", (o["tscale"] ?: "1.0").toDouble())
