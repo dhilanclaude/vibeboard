@@ -1829,6 +1829,7 @@ New dictionary:
     <string name="vb_fn_note">The key keeps its place, its width and its look. The keyboard always keeps a way to the symbols page, an Enter key, a Backspace key and a space bar: a change that would take one away is not made. A text or an icon on Shift does not follow the Shift state. This applies to the letter pages of every layout.</string>
     <string name="vb_fn_action_dialog_title">What should %1$s do?</string>
     <string name="vb_fn_action_functions">Function keys</string>
+    <string name="vb_fn_action_specials">Special keys</string>
     <string name="vb_fn_action_button">Do %1$s</string>
     <string name="vb_fn_text_dialog_title">Text for %1$s</string>
     <string name="vb_fn_text_dialog_desc">One to six characters, no spaces. The key shows this instead of its icon or label.</string>

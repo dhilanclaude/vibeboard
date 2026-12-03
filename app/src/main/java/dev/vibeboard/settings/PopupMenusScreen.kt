@@ -454,7 +454,7 @@ private fun FnActionDialog(self: String, current: String?, tint: Color, onDismis
                         Text(if (on) "✓ $name" else name, color = tint, fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.Bold else null)
                     }
                 }
-                item { Text(stringResource(R.string.vb_popups_special_title), Modifier.padding(top = 10.dp, bottom = 2.dp), color = tint, style = MaterialTheme.typography.titleSmall) }
+                item { Text(stringResource(R.string.vb_fn_action_specials), Modifier.padding(top = 10.dp, bottom = 2.dp), color = tint, style = MaterialTheme.typography.titleSmall) }
                 items(specials) { s ->
                     val name = s.name(ctx)
                     val on = current == s.spec
