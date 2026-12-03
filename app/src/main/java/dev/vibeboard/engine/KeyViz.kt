@@ -296,7 +296,10 @@ object KeyViz {
     /** a field started, ended or got its class: nothing computed so far belongs to the field that follows (main thread) */
     @JvmStatic fun fieldChanged() {
         fieldGen++
-        picture = null; pending.set(null); last = null; heldFor = -1L
+        // double buffering: the picture on screen STAYS (stamped for the new field, so that it is still drawn) until the next one is complete and swaps in; it is never cleared here, a cleared
+        // picture was a frame without lines. Whether it may be drawn is still decided by [mayShow] (a field is open and has the machinery) at every draw.
+        picture?.gen = fieldGen
+        pending.set(null); last = null; heldFor = -1L
     }
 
     /** whether a field is open: from its class being known ([fieldOpened]) to its end, the hiding of the keyboard or the start of the next one ([fieldClosed]); between fields nothing is drawn, whatever class the last field had */
@@ -838,7 +841,9 @@ object KeyViz {
             val d = detector ?: return
             val kb = d.keyboard ?: return
             askedFor = kb
-            if (!KeyPriors.applicable(kb) || !fieldOpen || !machineryOrUrl() || (!enabled && !wantedOrUrl())) { if (picture != null) { picture = null; v.invalidate() }; if (KeyPriors.applicable(kb)) askedFor = null; return }   // (key shapes: only with the key targets on; asked again at the next draw)
+            // between two fields (not open) the picture is only not drawn ([mayShow]), it is not cleared: the next field's first picture swaps it in
+            if (!fieldOpen && KeyPriors.applicable(kb) && machineryOrUrl() && (enabled || wantedOrUrl())) return
+            if (!KeyPriors.applicable(kb) || !fieldOpen || !machineryOrUrl() || (!enabled && !wantedOrUrl())) { if (picture != null) { picture = null; v.invalidate() }; if (KeyPriors.applicable(kb)) askedFor = null; return }   // the feature is off here (key shapes: only with the key targets on; asked again at the next draw)
             val sig = try { VbTouch.geometryFor(kb)?.profile?.signature } catch (_: Throwable) { null }
             if (v.width <= 0 || v.height <= 0) return
             android.util.Log.d("VbKeyViz", "request: hold ${KeyPriors.pauseState}, expected ${KeyPriors.wanted() && !KeyPriors.paused}, ${SystemClock.uptimeMillis() - eventAt} ms after the event")
@@ -904,11 +909,10 @@ object KeyViz {
                 if (++mixedRetries <= MAX_MIXED_RETRIES) { try { main.post(requestRunnable) } catch (_: Throwable) {}; return }
                 mixedRetries = 0; mixedGaveUp.incrementAndGet()
                 try { VbTouch.counted(dev.vibeboard.collect.Counter.KEYVIZ_GAVE_UP) } catch (_: Throwable) {}
-                main.post { if (active() && picture != null) { picture = null; r.view.get()?.invalidate() } }   // never a picture of two functions: nothing until the next state
-                return
+                return   // a picture of two functions is never shown; the last valid one stays on screen (it was a blank frame until dev69) until the next state makes a new one
             }
             if (fastPic != null) mixedRetries = 0
-            if (fastPic == null && r.shapesOnly) { main.post { if (active() && picture != null) { picture = null; r.view.get()?.invalidate() } }; return }   // the shapes never fall back to the slow picture
+            if (fastPic == null && r.shapesOnly) return   // the shapes never fall back to the slow picture; the last valid picture stays
             val pic = fastPic ?: render(r.keyboard, r.cx, r.cy, r.hit, snap, r.inEffect, r.expected, r.w, r.h, eventAt = r.eventAt)
             pic.gen = r.gen
             if (litRegions && fastPic != null && pic.borders == null)   // the lit key's region (a read-only drawing aid: the decision function is only asked, as for the lines)
@@ -990,12 +994,33 @@ object KeyViz {
             }
             if ((p == null || p.keyboard !== kb) && askedFor !== kb) request()
             // the last picture stays until a new one is ready, also on another keyboard object with the same keys (Shift); never on other keys
-            if (p == null || p.w != view.width || p.h != view.height) return
-            if (p.keyboard !== kb && fingerprint(p.keyboard) != fingerprint(kb)) return
-            if (p.borders != null) return            // the keys' own backgrounds (KeyBorders), drawn by the keyboard view under the labels
+            if (drawable(p, kb, view.width, view.height) == null || p == null) return
+            if (p.borders != null) return           // the keys' own backgrounds (KeyBorders), drawn by the keyboard view under the labels
             if (!enabled && !shapes) return           // a picture made only for the lit key's region: no lines
             drawPicture(canvas, p, view)
         } catch (_: Throwable) {}
+    }
+
+    /** [p] if it fits the keyboard [kb] and size now (the same keys, also another keyboard object such as Shift's), else null */
+    internal fun drawable(p: Picture?, kb: Keyboard, w: Int, h: Int): Picture? {
+        if (p == null || p.w != w || p.h != h) return null
+        if (p.keyboard !== kb && fingerprint(p.keyboard) != fingerprint(kb)) return null
+        return p
+    }
+
+    /** tests: the picture a draw pass would put on screen now for [kb] at size [w] x [h] (null: a frame without lines) */
+    internal fun frameForTest(kb: Keyboard, w: Int, h: Int): Picture? {
+        if (!active()) return null
+        val p = drawable(picture, kb, w, h) ?: return null
+        if (!mayShow(p.gen, machineryOrUrl()) || (p.shapesOnly && !wantedOrUrl())) return null
+        return p
+    }
+    internal fun publishForTest(p: Picture) { p.gen = fieldGen; picture = p }
+    internal fun pictureForTest(): Picture? = picture
+    /** tests: one request run on the calling thread, as the render thread would, for a view that is [w] x [h] */
+    internal fun runForTest(view: View, kb: Keyboard, snap: KeyPriors.Snapshot?, w: Int, h: Int) {
+        pending.set(Req(WeakReference(view), kb, snap?.signature, 0, 0, HitGuard.keyHitFor(kb), snap?.stateId ?: KeyPriors.currentState(), true, false, w, h, !enabled, 0L, fieldGen, null, null, 0, 0))
+        runPending()
     }
 
     /** the shapes to draw for [keyboard] on [view] now (main thread, from the keyboard view's draw pass): the picture's, if it is made for this keyboard, size, theme and field; else null */
