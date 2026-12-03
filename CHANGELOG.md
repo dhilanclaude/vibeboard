@@ -14,6 +14,7 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 ## Unreleased (after 0.3.2-rc6)
 
 - **Fix: a long press that began on a key with a long-press menu never lands on a key without one.** Where the key map ("Long-press symbols use": moving, learned or printed) gives part of a letter's printed cell to a key that does nothing on a long press (a digit without a menu, the space bar set to "nothing"), the long press now goes to the closest key of that same map that has a menu. A key whose map key has a menu keeps it, and a press that began on a key without a menu is unchanged. The earlier space bar case (a long press on another key's printed cell opens that printed key's menu) stays as a special case that goes first.
+- **New: "Hide dictionary words" in the list of what the keyboard has learned.** Under Your data and privacy > What the keyboard has learned, the Words (and typing history) lists have a checkbox. Ticked, the list shows only the words the keyboard's main dictionary does not know (checked the way the decoder checks, ignoring capitals): typos it may have learned, odd spellings, names and slang, so you can spot the ones you do not want and forget them. Off by default; the choice is remembered. Imported words are still left out of this list. Nothing new is stored beyond that one checkbox.
 
 ## 0.3.2-rc6 (2026-12-03, pre-release)
 

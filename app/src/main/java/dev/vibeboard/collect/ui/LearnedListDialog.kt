@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package dev.vibeboard.collect.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material3.Checkbox
+import androidx.core.content.edit
+import dev.vibeboard.shadow.DecoderShadow
+import helium314.keyboard.latin.utils.prefs
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -47,7 +52,14 @@ fun LearnedListDialog(onClose: () -> Unit) {
     var gone by remember { mutableStateOf(setOf<LearnedItem>()) }
     var query by remember { mutableStateOf("") }
     var kind by remember { mutableStateOf(LearnedKind.WORDS) }
-    val items = loaded?.filter { it !in gone }
+    val prefs = ctx.prefs()
+    var hideKnown by remember { mutableStateOf(prefs.getBoolean(LearnedEntries.HIDE_KNOWN_PREF, false)) }
+    // the dictionary check runs once per click, off the main thread, on the list already in memory (no disk access per row)
+    val judged by produceState<List<LearnedItem>?>(null, loaded, hideKnown) {
+        val l = loaded
+        value = if (l == null || !hideKnown) l else withContext(Dispatchers.Default) { LearnedEntries.withoutDictionaryWords(l) { DecoderShadow.isLexiconWord(it) } }
+    }
+    val items = judged?.filter { it !in gone }
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.vb_learned_list_title)) },
@@ -60,6 +72,13 @@ fun LearnedListDialog(onClose: () -> Unit) {
                 val counts = LearnedEntries.counts(items, query)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (k in LearnedKind.values()) FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text("${kindName(k)} ${counts[k] ?: 0}") })
+                }
+                if (LearnedEntries.isWordKind(kind)) {
+                    Row(Modifier.fillMaxWidth().clickable { hideKnown = !hideKnown; prefs.edit { putBoolean(LearnedEntries.HIDE_KNOWN_PREF, hideKnown) } }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = hideKnown, onCheckedChange = null)
+                        Text(stringResource(R.string.vb_learned_hide_known), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium)
+                    }
+                    if (hideKnown) Text(stringResource(if (DecoderShadow.lexiconSize > 0) R.string.vb_learned_hide_known_hint else R.string.vb_learned_hide_known_nolex), style = MaterialTheme.typography.bodySmall)
                 }
                 val shown = LearnedEntries.filter(items, kind, query)
                 Column(Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState()).padding(top = 6.dp)) {
