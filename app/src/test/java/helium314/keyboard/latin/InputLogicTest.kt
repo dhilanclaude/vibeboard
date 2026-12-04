@@ -804,6 +804,7 @@ class InputLogicTest {
             putBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_DIGITS_IN_WORDS, false) // vibeboard
             putBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_FIX_DIGIT_SLIPS, false) // vibeboard
             putBoolean(Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, true) // vibeboard: HeliBoard default
+            putBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_TYPING, false) // vibeboard: these tests describe HeliBoard's own glide path (swipe typing is on by default for fresh installs)
         }
 
         setText("") // (re)sets selection and composing word
