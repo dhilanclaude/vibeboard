@@ -20,7 +20,7 @@ class BloomSet private constructor(private val bits: ByteArray, private val nbit
     val sizeBytes: Int get() = HEADER + bits.size
 
     fun contains(word: String): Boolean {
-        val h1 = hash(word)
+        val h1 = hash(word.lowercase())   // as build() does: String.lowercase() is not the char-wise lowercase (final sigma, dotted I)
         val h2 = mix(h1) or 1L
         for (i in 0 until k) {
             val b = Math.floorMod(h1 + i * h2, nbits)
@@ -74,6 +74,7 @@ class BloomSet private constructor(private val bits: ByteArray, private val nbit
             require(d.readByte().toInt() == 1) { "unknown format" }
             val k = d.readByte().toInt(); d.readShort()
             val nbits = d.readInt().toLong(); val count = d.readInt()
+            require(nbits >= 64 && nbits % 8 == 0L && k in 1..32 && nbits / 8 <= Int.MAX_VALUE) { "damaged word set" }   // a zero bit count would divide by zero in contains()
             val bits = ByteArray((nbits / 8).toInt()); d.readFully(bits)
             return BloomSet(bits, nbits, k, count)
         }

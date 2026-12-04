@@ -482,7 +482,7 @@ object DecoderShadow : DecoderHook {
         val kg = usableGeometry(g) ?: return null
         val sig = g.profile.signature
         requestTouchModel(g)
-        val entry = touchModels[sig] ?: Entry(kg, ShadowTouch.default(kg, SystemClock.uptimeMillis())).also { touchModels.putIfAbsent(sig, it) }.let { touchModels[sig]!! }
+        val entry = touchModels[sig] ?: Entry(kg, ShadowTouch.default(kg, SystemClock.uptimeMillis())).let { fresh -> touchModels.putIfAbsent(sig, fresh) ?: fresh }   // not re-read: forgetTouchModels() may clear the map in between
         return LiveState(ls.lexicon, ls.chars, entry.touch ?: return null, ls.asset, ls.ngramStatus, ls.compounds)
     }
     /** the printed-center touch models the key-target shadow uses while a geometry has none of its own (kept, so its decoder is not rebuilt for every word) */
