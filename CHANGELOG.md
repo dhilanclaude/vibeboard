@@ -13,6 +13,7 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased (since 0.3.2-rc7)
 
+- **Fixed: the key-shape picture is no longer dropped at random, and "Show in settings" cannot be lost.** The check that a traced picture of the key shapes is right also looked at the empty strip along the keyboard's edge, where nothing is drawn, so a correct picture failed it often and the last picture stayed on screen. A tap on "Show in settings" (or on a row that opens a screen) used to be a 50 ms signal that a busy phone could miss; it now waits until the screen has taken it.
 - **New: "Your changes" at the top of the settings list.** A read-only list of every setting that is not at its default now, including a value an update kept from an
   earlier version. Each row shows the setting, the screen it is on, your value and the default in words; a tap on the row shows the setting on its screen, and "Revert"
   puts that one setting back to its default after a confirmation ("Revert all" does it for the whole list, with a stronger one). A reverted setting follows the recommended

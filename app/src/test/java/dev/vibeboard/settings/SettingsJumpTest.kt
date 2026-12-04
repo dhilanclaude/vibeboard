@@ -75,21 +75,11 @@ abstract class SettingsJumpTest(private val only: String?) {
         generation++
         rule.waitForIdle()
         val main = texts()
-        // SettingsDestination.navigateTo hands the target to the navigation host as a 50 ms pulse (a timer on a real-time thread resets it): on a machine so busy that the host
-        // does not compose within those 50 ms the request is lost and no screen opens, whatever the row is (seen once at load average 23 as "NOT A JUMP TARGET" for a row that
-        // is on its screen). That is not what this test is about, so a request after which the main screen is still showing is made once more; a screen that opened without
-        // lighting the row is a failure at once.
-        // (the limit is measured BEFORE the request: the calibration computes on this thread, which is the one that composes the navigation host, and a request made before it
-        // would have to survive its 50 ms)
+        // (the limit is measured before the request, only because the calibration is work on this thread, which composes the navigation host; the request itself waits for the
+        // host until it takes it, see SettingsNavRequestTest, so a busy machine can no longer lose it)
         val lim = limit()
-        for (attempt in 1..2) {
-            SettingsDestination.navigateTo(route, title)
-            val ok = tryJump(title, main, lim)
-            if (ok || texts() != main) return ok
-            println("JUMP RETRY $route / $title: the navigation request was lost (the main screen is still showing)")
-            lit.clear()
-        }
-        return false
+        SettingsDestination.navigateTo(route, title)
+        return tryJump(title, main, lim)
     }
 
     private fun tryJump(title: String?, main: Set<String>, lim: Long): Boolean {
