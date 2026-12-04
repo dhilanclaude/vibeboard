@@ -31,6 +31,8 @@ object StrayJoin {
     const val C_RESTORED = "strayspace.restored"
     const val C_NOT_READY = "strayspace.not_ready"
     const val C_BLOCKED = "strayspace.blocked"
+    /** a decode on the main thread found the decoder's lock held by the worker: the join attempt was dropped instead of waiting */
+    const val C_BUSY_DROPPED = "strayspace.busy_dropped"
     /** a second Space right after a token's Space: checked with a result, the token's Space tap made its last letter, that restored from the strip */
     const val C_END_CHECKED = "strayspace.end_checked"
     const val C_END_JOINED = "strayspace.end_joined"
@@ -169,7 +171,7 @@ object StrayJoin {
             if (!active() || textBefore == null) return null
             var r = ready
             if (r == null || r.stateId != state.get() || r.typed.isNotEmpty()) {
-                // not there yet (the second Space came fast, or the decoder was busy): decoded here, once, on the main thread (a few ms; this Space waits for it)
+                // not there yet (the second Space came fast, or the decoder was busy): decoded here, once, on the main thread (a few ms; if the decoder is busy the attempt is dropped, [C_BUSY_DROPPED])
                 val q = lastEndRequest
                 if (expected != "" || q == null || q.stateId != state.get()) return null
                 VbCollect.countOnly(C_END_INLINE)

@@ -24,6 +24,8 @@ import dev.vibeboard.engine.decode.KeyPrior
 import dev.vibeboard.engine.decode.KeyPriorParams
 import dev.vibeboard.engine.decode.SubtreeMass
 import dev.vibeboard.engine.personal.PersonalLm
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 /**
  * What the word decoder decided for the composing token: [keep] the typed string, or replace it by [word] (one word, or two with a space when it
@@ -193,7 +195,7 @@ object LiveDecoder {
     const val CHAT_LETTER_BONUS = LiveParams.CHAT_LETTER_BONUS
     private const val ALTERNATIVES = 2
 
-    private val lock = Any()
+    private val lock = ReentrantLock()
     private var decoder: Decoder? = null
     private var decoderLex: Lexicon? = null
     private var decoderTouch: ShadowTouchModel? = null
@@ -275,7 +277,7 @@ object LiveDecoder {
     fun clearNote() { shadowNote = null }
 
     /** A field started or ended: what is held about its last word (the typed string, its taps, the cached decode) is dropped, so nothing of a private field outlives it; the decoder itself stays. */
-    fun fieldChanged() { synchronized(lock) { cached = null }; last = null; lastTapsRef = null; shadowNote = null; dev.vibeboard.strip.EmojiWeights.forget(); dev.vibeboard.inspect.DecisionInspector.fieldChanged() }
+    fun fieldChanged() { lock.withLock { cached = null }; last = null; lastTapsRef = null; shadowNote = null; dev.vibeboard.strip.EmojiWeights.forget(); dev.vibeboard.inspect.DecisionInspector.fieldChanged() }
     fun shadowNoteFor(typed: String): ShadowNote? = shadowNote?.takeIf { it.typed == typed }
 
     /** The decoder would keep [typed], but the keyboard's own explicit replacement stands: the decoder did not decide this one. */
@@ -334,7 +336,7 @@ object LiveDecoder {
             val userKnown = knownF >= 1
             // qualifying Backspace taps inside the word (a missed letter?): read live with the setting on, in shadow (counted only) with it off
             val bk = extrasFor(typed, pair).bksp
-            val r = synchronized(lock) {
+            val r = lock.withLock {
                 val d = decoderFor(st)
                 d.params.bkspLive = bkspLetter
                 d.params.splitCommonMargin = if (eagerSplit && st.asset != null) LiveParams.EAGER_SPLIT_MARGIN else null
@@ -367,7 +369,7 @@ object LiveDecoder {
             val inspect = dev.vibeboard.inspect.DecisionInspector.on
             val editTexts = (if (inspect) r.ranked.filter { !it.isLiteral && it.words == 1 && !it.bksp }.map { it.text }.take(6) else emptyList()).let { l ->
                 if (output != r.literal && !output.contains(' ') && output !in l && r.ranked.none { it.text == output && it.bksp }) l + output else l }
-            val edits: Map<String, List<SpellEdit>> = if (editTexts.isEmpty()) emptyMap() else synchronized(lock) { val dd = decoderFor(st); editTexts.mapNotNull { t -> dd.editsOf(xs, ys, t)?.let { t to it } }.toMap() }
+            val edits: Map<String, List<SpellEdit>> = if (editTexts.isEmpty()) emptyMap() else lock.withLock { val dd = decoderFor(st); editTexts.mapNotNull { t -> dd.editsOf(xs, ys, t)?.let { t to it } }.toMap() }
             val spell = if (output == r.literal) null else edits[output]?.filter { it.spelling }?.takeIf { it.isNotEmpty() }?.joinToString("") { it.kind.toString() }
             last = Last(typed, LiveWhy.DECIDED, context, if (st.asset != null) 1 else 0, userKnown, output, cas.status, cas.ticket, cas.ticket?.change ?: -1,
                 if (output.contains(' ')) r.ranked.firstOrNull { it.text == output }?.bounds else null,
@@ -401,9 +403,9 @@ object LiveDecoder {
             val xs = DoubleArray(taps.size) { taps[it].x.toDouble() }; val ys = DoubleArray(taps.size) { taps[it].y.toDouble() }
             val uc = userContext(st.lexicon, typed, user)
             val t0 = System.nanoTime()
-            val found = synchronized(lock) {
+            val found = lock.withLock {
                 val d = decoderFor(st)
-                val mass = decoderMass ?: return@synchronized emptyList()
+                val mass = decoderMass ?: return@withLock emptyList()
                 d.userWords = uc.words
                 d.completions(xs, ys, if (st.asset != null) context else emptyList(), mass, dev.vibeboard.engine.ModelKeyPriors.tableFor(dev.vibeboard.engine.KeyPriors.slot()),
                     dev.vibeboard.engine.decode.CompletionParams(results = k, minExtra = minExtra))
@@ -433,9 +435,9 @@ object LiveDecoder {
             val st = DecoderShadow.liveState(g) ?: return null
             val xs = DoubleArray(taps.size) { taps[it].x.toDouble() }; val ys = DoubleArray(taps.size) { taps[it].y.toDouble() }
             val uc = userContext(st.lexicon, typed, user)
-            val found = synchronized(lock) {
+            val found = lock.withLock {
                 val d = decoderFor(st)
-                val mass = decoderMass ?: return@synchronized emptyList()
+                val mass = decoderMass ?: return@withLock emptyList()
                 d.userWords = uc.words
                 d.completions(xs, ys, if (st.asset != null) context else emptyList(), mass, null,
                     dev.vibeboard.engine.decode.CompletionParams(results = MIDDLE_ASKED, modelWeight = 0.0, minExtra = 0))
@@ -465,7 +467,7 @@ object LiveDecoder {
             val st = DecoderShadow.shadowState(g) ?: return   // read-only: asks for and stores no touch model (the shadow must not change what the live path would use)
             val xs = DoubleArray(taps.size) { taps[it].x.toDouble() }; val ys = DoubleArray(taps.size) { taps[it].y.toDouble() }
             val uc = userContext(st.lexicon, typed, user)
-            val r = synchronized(lock) {
+            val r = lock.withLock {
                 val d = decoderFor(st)
                 val t0 = System.nanoTime()
                 d.userWords = uc.words
@@ -489,7 +491,7 @@ object LiveDecoder {
         val ctx = if (st.asset != null) context else emptyList()
         val lit = typed.lowercase()
         dev.vibeboard.engine.KeyPriors.yieldTo(dev.vibeboard.engine.KeyPriors.YIELD_REPAIR_MS)   // the key prior of the next tap is due sooner than the repair (needed at the commit)
-        val r = synchronized(lock) {
+        val r = lock.withLock {
             val d = decoderFor(st)
             val c = cached
             if (c != null && !userKnown && c.decoder === d && sameTaps(c.taps, taps) && c.typed == lit && c.context == ctx && c.userWords === uc.words) c.result
@@ -511,8 +513,7 @@ object LiveDecoder {
         val ctx = if (st.asset != null) context else emptyList()
         dev.vibeboard.engine.KeyPriors.yieldTo(dev.vibeboard.engine.KeyPriors.YIELD_REPAIR_MS)
         // a decoder of its own (one instance per thread): the join never holds the live decision's lock, whose commit may be waiting
-        return synchronized(joinLock) {
-            val main = synchronized(lock) { decoderFor(st) }
+        return withJoinLocks(st) { main ->
             var d = joinDecoder
             if (d == null || joinDecoderOf !== main) { d = newDecoder(st.lexicon, st.chars, st.touch, st.asset); joinDecoder = d; joinDecoderOf = main }
             d.compounds = st.compounds
@@ -553,8 +554,7 @@ object LiveDecoder {
         val lit1 = String(CharArray(prev.taps.size) { Character.toLowerCase(prev.taps[it].code.toChar()) })
         val u1 = userContext(st.lexicon, lit1, shadowNote?.user)
         val ctx = if (st.asset != null) context else emptyList()
-        return synchronized(joinLock) {
-            val main = synchronized(lock) { decoderFor(st) }
+        return withJoinLocks(st) { main ->
             var d = joinDecoder
             if (d == null || joinDecoderOf !== main) { d = newDecoder(st.lexicon, st.chars, st.touch, st.asset); joinDecoder = d; joinDecoderOf = main }
             d.compounds = st.compounds
@@ -564,7 +564,19 @@ object LiveDecoder {
         }
     }
 
-    private val joinLock = Any()
+    private val joinLock = ReentrantLock()
+
+    /** tests set another answer; false where Android's Looper is not there */
+    @Volatile @JvmField var onMainThread: () -> Boolean = {
+        try { val l = android.os.Looper.myLooper(); l != null && l === android.os.Looper.getMainLooper() } catch (_: Throwable) { false }
+    }
+
+    /**
+     * Runs [body] with the join decoder's lock ([joinLock]) and, briefly, [lock] (for the live decoder) held, in that order. On the main thread a busy lock does not
+     * block the key: the join attempt is dropped (null, counted [StrayJoin.C_BUSY_DROPPED]). Other threads wait as before.
+     */
+    private fun <T> withJoinLocks(st: LiveState, body: (Decoder) -> T): T? =
+        MainSafeLocks.run(joinLock, lock, onMainThread(), { VbCollect.countOnly(StrayJoin.C_BUSY_DROPPED) }, { decoderFor(st) }, body)
     /** the decoder of [decodeJoin] and the live decoder it was made for (rebuilt with it) */
     private var joinDecoder: Decoder? = null
     private var joinDecoderOf: Decoder? = null
@@ -605,7 +617,7 @@ object LiveDecoder {
             val allKnown = st.compounds?.isKnown(whole) == true || (user?.frequency(typed) ?: -1) >= 1 || (user?.frequency(whole) ?: -1) >= 1 ||
                 Compounds.sidesKnown(lower) { s -> st.lexicon.indexOf(s) >= 0 || sideLp(s) != null }
             val ctx = if (st.asset != null) context else emptyList()
-            val r = synchronized(lock) {
+            val r = lock.withLock {
                 val d = decoderFor(st)
                 val t0 = System.nanoTime()
                 d.userWords = uc.words
@@ -673,7 +685,7 @@ object LiveDecoder {
         val user = shadowNote?.user
         priorPhase = PHASE_LOCK
         try {
-            synchronized(lock) {
+            lock.withLock {
                 if (decoderStale(st)) priorPhase = PHASE_REBUILD
                 val d = decoderFor(st)
                 priorPhase = PHASE_COMPUTE
@@ -755,5 +767,5 @@ object LiveDecoder {
         return UserContext(uw, knownF)
     }
 
-    fun reset() { synchronized(lock) { decoder = null; decoderLex = null; decoderTouch = null; cached = null; priorEpoch = null }; last = null; shadowNote = null }
+    fun reset() { lock.withLock { decoder = null; decoderLex = null; decoderTouch = null; cached = null; priorEpoch = null }; last = null; shadowNote = null }
 }
