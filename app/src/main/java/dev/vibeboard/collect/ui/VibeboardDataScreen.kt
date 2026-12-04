@@ -53,6 +53,17 @@ import kotlinx.coroutines.delay
 import dev.vibeboard.llm.LlmPrefs
 import dev.vibeboard.llm.rememberLiveImport
 
+/** what the screen shows of the live statistics and learners, read together */
+internal class DataPoll(
+    val swipeFit: Int, val capsCount: Int, val swipeLearners: List<dev.vibeboard.collect.VbLearner.SwipeSummary>, val learner: dev.vibeboard.collect.VbLearner.Summary,
+    val personalCounts: dev.vibeboard.personal.VbPersonal.Counts, val status: VbCollect.Status?,
+)
+
+internal fun readDataPoll() = DataPoll(
+    dev.vibeboard.swipe.SwipeTyping.personalSwipes, dev.vibeboard.typing.LearnedCapitals.learnedCount(), dev.vibeboard.collect.VbLearner.swipeSummaries(),
+    dev.vibeboard.collect.VbLearner.summary(), dev.vibeboard.personal.VbPersonal.counts(), VbCollect.status(),
+)
+
 /**
  * "Your data and privacy": what is measured for tuning, what is stored, what was learned from the user, and the ways to erase it.
  * (The key-target rows are on "Typing accuracy", the debug views and traces on "Developer".)
@@ -64,8 +75,6 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
     val inst = rememberLiveImport().installed   // the default of the model measurement switch: on once a model is imported
     remember { VbCollect.init(ctx) } // the settings can be opened before the keyboard has ever been shown
     remember { dev.vibeboard.typing.CapsStore.init(ctx) } // vibeboard: the learned capitals are read in the background
-    val swipeFit by pollWhileShown(dev.vibeboard.swipe.SwipeTyping.personalSwipes, 2000L) { dev.vibeboard.swipe.SwipeTyping.personalSwipes }
-    val capsCount by pollWhileShown(dev.vibeboard.typing.LearnedCapitals.learnedCount(), 2000L) { dev.vibeboard.typing.LearnedCapitals.learnedCount() }
     remember { dev.vibeboard.personal.VbPersonal.init(ctx) } // vibeboard: the personal store is read in the background
     var confirmPersonalForget by remember { mutableStateOf(false) }
     var showSlips by remember { mutableStateOf(false) }             // vibeboard: the one-time clean-up of learned words that look like slips (docs/engine-decoder.md, "Learning with doubt")
@@ -76,10 +85,14 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
     var askPersonalDelete by remember { mutableStateOf(false) }
     remember { dev.vibeboard.collect.VbLearner.init(ctx) } // vibeboard: the learned decision weights are read in the background
     var confirmLearnerReset by remember { mutableStateOf(false) }
-    val swipeLearners by pollWhileShown(dev.vibeboard.collect.VbLearner.swipeSummaries(), 2000L) { dev.vibeboard.collect.VbLearner.swipeSummaries() }
-    val learner by pollWhileShown(dev.vibeboard.collect.VbLearner.summary(), 2000L) { dev.vibeboard.collect.VbLearner.summary() }
-    val personalCounts by pollWhileShown(dev.vibeboard.personal.VbPersonal.counts(), 2000L) { dev.vibeboard.personal.VbPersonal.counts() }
-    val status by pollWhileShown(VbCollect.status(), 2000L) { VbCollect.status() }
+    // one poller for the six values that change together (one read on a background thread every 2 s; the first values are made once)
+    val polled by pollWhileShownLazy({ readDataPoll() }, 2000L) { readDataPoll() }
+    val swipeFit = polled.swipeFit
+    val capsCount = polled.capsCount
+    val swipeLearners = polled.swipeLearners
+    val learner = polled.learner
+    val personalCounts = polled.personalCounts
+    val status = polled.status
     val battery by pollWhileShown(emptyList<String>(), 5000L) { VbCollect.batteryLines() }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/gzip")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult

@@ -135,12 +135,12 @@ object YourChanges {
         return out
     }
 
-    /** the revert: removes the stored values of the rows (never set: see the decision above) in one commit, then the live configuration is read again; returns how many settings */
+    /** the revert: removes the stored values of the rows (never set: see the decision above) in one edit (apply: the in-memory values change at once, the disk write is not waited for on the main thread), then the live configuration is read again; returns how many settings */
     fun revert(context: Context, prefs: SharedPreferences, rows: List<Row>): Int {
         if (rows.isEmpty()) return 0
         val e = prefs.edit()
         for (r in rows) for (k in r.clear) e.remove(k)
-        e.commit()
+        e.apply()
         try { dev.vibeboard.collect.VbCollect.refreshConfig(context) } catch (_: Throwable) { }
         return rows.size
     }

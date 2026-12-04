@@ -143,7 +143,8 @@ object AutoSettings {
         val prefs = context.getSharedPreferences(context.packageName + "_preferences", Context.MODE_PRIVATE)
         refresh(prefs)
         if (!on) return
-        val w = Cpu.wordsNow(); val cpu = ThreadCpu.modelNanos()
+        val pr = probeFor(context) ?: return   // the measurements are read off the main thread; the first field of a process only asks for them
+        val w = Cpu.wordsNow(); val cpu = pr.cpuNs
         val dWords = if (lastWordsSeen < 0 || w < lastWordsSeen) 0L else w - lastWordsSeen
         val dCpu = if (lastCpuNs < 0 || cpu < lastCpuNs) 0L else cpu - lastCpuNs
         lastWordsSeen = w; lastCpuNs = cpu
@@ -152,7 +153,7 @@ object AutoSettings {
         if (tourActive) { val a = tour[tourArm]; a.words += dWords; a.cpuUs += dCpu / 1000 }
         changed = changed or checkMarkers(context, prefs)
         changed = changed or evaluateWait(prefs)
-        changed = changed or runTournament(context, prefs)
+        changed = changed or runTournament(context, prefs, pr.installed)
         changed = changed or evaluateTyping(prefs)
         if (changed || dirtyWords >= 25) { save(prefs); dirtyWords = 0 }
     }
@@ -220,7 +221,34 @@ object AutoSettings {
     /** tests: the counts the learned-weights check reads, instead of the learner's */
     @Volatile @JvmField internal var learnedCountsOverride: (() -> Pair<Long, Long>?)? = null
 
-    private fun learnedCounts(): Pair<Long, Long>? = learnedCountsOverride?.invoke() ?: try {
+    private fun learnedCounts(): Pair<Long, Long>? = learnedCountsOverride?.invoke() ?: probe?.learned
+
+    /** what the model's threads used, whether a model is installed, the learned-weights counts: read off the main thread, at most every [PROBE_TTL_MS] ([probeFor]) */
+    internal class Probe(val cpuNs: Long, val installed: Boolean, val learned: Pair<Long, Long>?)
+
+    const val PROBE_TTL_MS = 30_000L
+    @Volatile private var probe: Probe? = null
+    @Volatile private var probeRequestedAt = -1L
+    /** tests: the clock (ms), the place the reading runs, and the reading itself */
+    @Volatile internal var probeClockMs: () -> Long = { System.nanoTime() / 1_000_000L }
+    @Volatile internal var probeRunner: (Runnable) -> Unit = { r -> dev.vibeboard.collect.VbCollect.background(r) }
+    @Volatile internal var probeReader: (Context) -> Probe = { c ->
+        Probe(ThreadCpu.modelNanos(), try { LlmRuntime.modelInstalled(c) } catch (_: Throwable) { false }, readLearned())
+    }
+
+    /** the cached measurements (null until the first reading is in); a reading is asked for when the last request is [PROBE_TTL_MS] old. Never blocks: the /proc scan, the model files and the learner's lock are touched on the runner only. */
+    internal fun probeFor(context: Context): Probe? {
+        val now = probeClockMs()
+        val at = probeRequestedAt
+        if (at < 0 || now - at >= PROBE_TTL_MS) {
+            probeRequestedAt = now
+            val app = context.applicationContext ?: context
+            try { probeRunner(Runnable { try { probe = probeReader(app) } catch (_: Throwable) {} }) } catch (_: Throwable) {}
+        }
+        return probe
+    }
+
+    private fun readLearned(): Pair<Long, Long>? = try {
         if (dev.vibeboard.llm.MixWeights.isCustom()) null   // the person's own weights win over the learned ones; nothing to choose
         else {
             val key = dev.vibeboard.collect.VbLearner.keyOf(dev.vibeboard.llm.ModelProfiles.active)
@@ -315,8 +343,8 @@ object AutoSettings {
     }
 
     /** the thread arrangement: a crossover over typing sessions ([AutoRules.ARMS]), only while a model is installed and neither the preset nor the waiting flag is the person's */
-    private fun runTournament(context: Context, prefs: SharedPreferences): Boolean {
-        val eligible = !prefs.contains(K_PRESET) && !prefs.contains(K_SPIN) && try { LlmRuntime.modelInstalled(context) } catch (_: Throwable) { false }
+    private fun runTournament(context: Context, prefs: SharedPreferences, modelInstalled: Boolean): Boolean {
+        val eligible = !prefs.contains(K_PRESET) && !prefs.contains(K_SPIN) && modelInstalled
         if (!eligible) {
             if (tourActive) { tourActive = false; tourArm = 0; tourRound = 0; tour.forEach { it.clear() } }
             val st = states[C_ARM]
@@ -525,6 +553,7 @@ object AutoSettings {
         loaded = true; on = DEFAULT_ON; deviceHash = 0; modelMark = 0; totalWords = 0; lastEvalWords = -1
         for (c in 0 until NCHOOSERS) { states[c] = ChooserState(); evidence[c] = -1 }
         lag.fill(0); never = 0; asked = 0; inTime = 0; tourActive = false; tourRound = 0; tourArm = 0; tour.forEach { it.clear() }; log.clear()
+        probe = null; probeRequestedAt = -1L
         lastWordsSeen = -1; lastCpuNs = -1; slotWords = 0; slotAsked = 0; slotInTime = 0; dirtyWords = 0
         spellCur = 0; spellAlt = 0; spellSame = 0; spellCountedUnder = -1; learnedSeen = 0; lastBEval = -1; spellWantedFlag = false; fnCur = 0; fnAlt = 0; fnCountedUnder = -1; fnWantedFlag = false; dev.vibeboard.engine.FnKeys.shadowWanted = false
         LlmAuto.preset = -1; LlmAuto.wait = -1

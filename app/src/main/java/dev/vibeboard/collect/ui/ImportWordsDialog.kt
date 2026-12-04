@@ -111,7 +111,7 @@ fun ImportWordsDialog(onClose: () -> Unit) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             val t = withContext(Dispatchers.IO) { readPicked(app, uri) }
-            if (t == null) message = unreadable else toPreview(ImportWords.parse(t))
+            if (t == null) message = unreadable else toPreview(withContext(Dispatchers.Default) { ImportWords.parse(t) })
         }
     }
     fun contacts() {
@@ -194,7 +194,7 @@ fun ImportWordsDialog(onClose: () -> Unit) {
         confirmButton = {
             when (stage) {
                 Stage.SOURCES, Stage.DONE -> TextButton(onClick = onClose) { Text(stringResource(R.string.vb_import_close)) }
-                Stage.TYPED -> TextButton(onClick = { toPreview(ImportWords.parse(text)) }, enabled = text.isNotBlank()) { Text(stringResource(R.string.vb_import_preview)) }
+                Stage.TYPED -> TextButton(onClick = { scope.launch { toPreview(withContext(Dispatchers.Default) { ImportWords.parse(text) }) } }, enabled = text.isNotBlank()) { Text(stringResource(R.string.vb_import_preview)) }
                 Stage.PREVIEW -> TextButton(onClick = { doImport() }, enabled = ticked.isNotEmpty()) { Text(stringResource(R.string.vb_import_do, ticked.size)) }
                 Stage.LIST -> TextButton(onClick = onClose) { Text(stringResource(R.string.vb_import_close)) }
             }
