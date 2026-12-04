@@ -6004,3 +6004,5 @@ and are mistakes ("eachother", "everytime", "aswell") are still split because bo
 
 **Not done.** The Wikipedia text list uses 3 of 27 partitions (12 % of the text; more of it would approach the wordfreq list's effect); the exemption and the other constants are from the simulation, not from a device; the Bloom filter's 1 %
 false positives were not measured in the simulation (exact set); other languages have no second vocabulary.
+
+**Addendum to section 153 (branch p3-fastmodel4): the index build is an ordinary control task again.** The background class (`exclusive(background = true)`) and 1,000-word chunks made the cold prediction index build so slow behind a busy worker (a slow model, typing without a pause) that no prediction was served within the acceptance step's window; even with the 100 ms turn rule the build took many times longer than before. The index build is back to 8,000-word control tasks with absolute priority, as before this section; the background class stays in `LlmEngine` (tested) for tasks that can wait. Rebuilds of an unchanged lexicon are cheap since the first-token reuse (section 67), so only the cold build is long.
