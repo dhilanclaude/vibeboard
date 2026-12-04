@@ -69,6 +69,21 @@ object AutoRulesB {
         return if (wilsonUpper(alt, n) < KEEP_UPPER) inEffect else null
     }
 
+    // ---- a duel between the two states of a setting (phase C: the same rule for the comma and period model, the run-together split, the space repairs and the number row)
+
+    /**
+     * The state (1 on, 0 off) the labeled cases favor. [cur]: cases where the setting in effect matched what the person finally kept and the other state did not; [alt]: the other way round.
+     * The other state is proposed only when it wins clearly (the lower end of the Wilson interval of its share at least [lower]) over at least [min] cases; the state in effect is kept as a decision only when
+     * the other state is clearly worse (upper end under [KEEP_UPPER]); otherwise null (keep counting).
+     */
+    @JvmStatic fun proposeDuel(curOn: Boolean, cur: Long, alt: Long, min: Long, lower: Double): Int? {
+        val n = cur + alt
+        if (n < min) return null
+        val inEffect = if (curOn) 1 else 0
+        if (wilsonLower(alt, n) >= lower) return 1 - inEffect
+        return if (wilsonUpper(alt, n) < KEEP_UPPER) inEffect else null
+    }
+
     // ---- the spelling channel (vb_spelling_channel, off by default)
 
     /** words where the two settings of the channel decide differently and the final word matches one of them: fewer than this, no proposal */

@@ -67,23 +67,42 @@ object PunctShadow {
     const val OPEN = 0; const val UNDONE = 1; const val KEPT = 2; const val EXPIRED = 3
 
     /**
+     * Which side of a disagreement the person's own text backs ("Let the keyboard choose", dev.vibeboard.auto; numbers only): 1 the key that was committed (the setting in effect) stood for the window,
+     * 2 it was deleted at once and the key typed next is the other side's, 3 it was deleted and something else followed (neither), 0 nothing to count (a window that expired, or one still open).
+     * A kept key counts for the side that committed it: that leans toward the setting in effect, which is conservative.
+     */
+    @JvmStatic fun scoreOf(outcome: Int, next: Int, alt: Int): Int = when (outcome) { KEPT -> 1; UNDONE -> if (next >= 0 && next == alt) 2 else 3; else -> 0 }
+
+    /**
      * What happened to one committed key in the key presses after it. [verdict] is set by the evaluation (null until then): `agree`, a kind of [KINDS], or "" (nothing to count: an agreement on a letter).
      * The window counts the net text after the key ([depth]: characters typed since, less Backspaces that deleted them), so a Backspace undoes the key only when it deletes the key itself.
      */
     class Watch(val committed: Int, val downMs: Long, val live: Boolean, val ticket: Int, val store: StatsStore, val week: Int, val epoch: Int) {
         var depth = 0; var presses = 0
+        /** the key the other side decided for this touch (a [Keys] code; -1 not known) and the key typed after a deletion of the committed one (-1 none yet) */
+        @Volatile var alt = -1
+        @Volatile var next = -1
+        /** the committed key was deleted at once: the next key press (not counted in the window's own outcome, which is settled already) says which side was right */
+        @Volatile var awaitingNext = false
         @Volatile var outcome = OPEN
         @Volatile var verdict: String? = null
         var tallied = false
+        var scored = false
     }
 
     /** one key press of the person ([code] as [Keys], [downMs] its touch-down time) after [w]'s key: moves its window on (shift, symbols and other keys that type nothing are no key press of the window) */
     @JvmStatic fun advance(w: Watch, code: Int, downMs: Long) {
+        if (w.outcome == UNDONE && w.awaitingNext) {   // the key after the deletion decides which side was right
+            when (code) { Keys.SHIFT, Keys.SYMBOLS, Keys.OTHER -> return }
+            if (downMs - w.downMs <= EXPIRE_MS) w.next = code
+            w.awaitingNext = false
+            return
+        }
         if (w.outcome != OPEN) return
         if (downMs - w.downMs > EXPIRE_MS) { w.outcome = EXPIRED; return }
         when (code) {
             Keys.SHIFT, Keys.SYMBOLS, Keys.OTHER -> return
-            Keys.BACKSPACE -> { if (w.depth == 0) { w.outcome = UNDONE; return }; w.depth-- }
+            Keys.BACKSPACE -> { if (w.depth == 0) { w.outcome = UNDONE; w.awaitingNext = true; return }; w.depth-- }
             else -> w.depth++
         }
         w.presses++
@@ -114,6 +133,24 @@ object PunctShadow {
         }
     }
 
+    /**
+     * The two sides scored against the person's own text for a disagreement (numbers only): a kept key counts for the side that committed it; a key deleted at once counts for the other side if the key typed
+     * next is the other side's, else for neither. Counted once, when the verdict and the outcome (and for a deletion the next key) are in.
+     */
+    private fun scoreSettle(w: Watch) {
+        synchronized(w) {
+            val v = w.verdict
+            if (w.scored || v == null || v.isEmpty() || v == "agree" || w.outcome == OPEN || w.awaitingNext) return
+            if (w.outcome == UNDONE && w.next < 0 && w.awaitingNext) return
+            w.scored = true
+            val sc = scoreOf(w.outcome, w.next, w.alt)
+            if (sc == 0) return
+            val pre = PREFIX + (if (w.live) "on." else "off.")
+            count(w, pre + "score." + arrayOf("", "cur_right", "alt_right", "neither")[sc])
+            try { if (w.epoch == epoch && Keep.allowed(w.ticket)) dev.vibeboard.auto.AutoSettings.onDuel(dev.vibeboard.auto.AutoSettings.K_PUNCT, w.live, sc) } catch (_: Throwable) {}
+        }
+    }
+
     // ---- the touch
 
     /** a touch as the background thread needs it (copied on the main thread) */
@@ -137,9 +174,14 @@ object PunctShadow {
             val done = ArrayList<Watch>(0)
             synchronized(open) {
                 val it = open.iterator()
-                while (it.hasNext()) { val w = it.next(); advance(w, tap.code, tap.downMs); if (w.outcome != OPEN) { it.remove(); done.add(w) } }
+                while (it.hasNext()) {
+                    val w = it.next(); val was = w.awaitingNext
+                    advance(w, tap.code, tap.downMs)
+                    if (was && !w.awaitingNext) { it.remove(); done.add(w) }   // the key after a deletion came: its score
+                    else if (w.outcome != OPEN) { done.add(w); if (!w.awaitingNext) it.remove() }   // settled; one that awaits the key after a deletion stays in the list for it
+                }
             }
-            for (w in done) settle(w)
+            for (w in done) { settle(w); scoreSettle(w) }
             if (!KeyPriors.punctByTouch || !KeyPriors.enabled || KeyPriors.mode == TapMode.OFF || KeyPriors.oldRule || tap.fromFunction) return
             val code = tap.code
             val s = tap.priorSnap as? KeyPriors.Snapshot
@@ -195,11 +237,12 @@ object PunctShadow {
         // the key the shadow side decided: with the switch off the rule's, with it on the decision without it
         val rule = if (j.live) j.committed else other
         val base = if (j.live) other else j.committed
+        w.alt = other   // the key the other side decided: what the person types after deleting the committed one tells which side was right
         val kind = kindOf(rule, base)
         count(w, pre + "evaluated")
         if (kind == null) { count(w, pre + "agree"); w.verdict = if (isMarkOrSpace(j.committed)) "agree" else "" }
         else { count(w, pre + "dis"); count(w, "${pre}dis.$kind"); w.verdict = kind }
-        settle(w)
+        settle(w); scoreSettle(w)
     }
 
     /**

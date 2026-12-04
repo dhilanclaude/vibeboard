@@ -144,8 +144,10 @@ fun TypingAccuracyScreen(onClickBack: () -> Unit) {
                 // vibeboard: "Comma and period odds from the language model" (off by default; needs the comma and period by touch rule, docs section 134)
                 val punctTouchOn = prefs.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_PUNCT_TOUCH, dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_TOUCH)
                 SwitchPreference(stringResource(R.string.vb_punct_model_title), key = dev.vibeboard.engine.KeyPriors.PREF_PUNCT_MODEL, default = dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_MODEL,
+                    shown = dev.vibeboard.auto.AutoSettings.shownFlag(prefs, dev.vibeboard.engine.KeyPriors.PREF_PUNCT_MODEL, dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_MODEL),
                     description = (if (dev.vibeboard.llm.LlmRuntime.modelInstalled(ctx)) "" else stringResource(R.string.vb_no_model_note) + "\n") + stringResource(R.string.vb_punct_model_summary),
                     enabled = keyOn && punctTouchOn && dev.vibeboard.llm.LlmRuntime.modelInstalled(ctx)) { on -> dev.vibeboard.engine.KeyPriors.punctModel = on; dev.vibeboard.engine.KeyPriors.invalidate() }
+                dev.vibeboard.auto.AutoBackRow(dev.vibeboard.auto.AutoSettings.K_PUNCT)   // "Back to automatic" while the switch is the person's own
                 // vibeboard: "Comma and period can grow when likely" (on by default, a correction in generation 6; needs the comma and period by touch rule, docs section "Comma and period can grow when likely")
                 SwitchPreference(stringResource(R.string.vb_punct_context_lead_title), key = dev.vibeboard.engine.KeyPriors.PREF_PUNCT_CONTEXT_LEAD, default = dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_CONTEXT_LEAD,
                     description = stringResource(R.string.vb_punct_context_lead_summary), enabled = keyOn && punctTouchOn) { on -> dev.vibeboard.engine.KeyPriors.punctContextLead = on; dev.vibeboard.engine.KeyPriors.invalidate() }

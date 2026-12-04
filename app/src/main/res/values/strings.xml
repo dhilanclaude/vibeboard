@@ -2014,6 +2014,9 @@ New dictionary:
     <string name="vb_auto_spell_kept">On your own words the two settings do about equally well, so the standard stays.</string>
     <string name="vb_auto_spell_changed">Where the two settings differ, the one now in use matched what you finally wrote in %1$d of 100 words.</string>
     <string name="vb_auto_gamma_learned">learned %1$s</string>
+    <string name="vb_auto_duel_learning">Comparing both settings on your own typing (%1$d of %2$d cases where they differ). The standard is used until then.</string>
+    <string name="vb_auto_duel_kept">On your own typing the other setting is not better, so the standard stays.</string>
+    <string name="vb_auto_duel_changed">Where the two settings differ, the one now in use matched what you kept in %1$d of 100 cases.</string>
     <string name="vb_auto_fn_learning">Watching your presses on Shift, Backspace and the other function keys (%1$d of %2$d presses labeled so far; accidental ones are rare). The standard is used until then.</string>
     <string name="vb_auto_fn_kept">Your presses on the function keys do not show a clear advantage for the other setting, so the standard stays.</string>
     <string name="vb_auto_fn_changed">Where the two settings differ, the one now in use was right for %1$d of 100 labeled presses.</string>

@@ -195,7 +195,7 @@ class AutoSettingsTest {
         val exp = AutoSettings.exportJson(prefs)
         assertFalse(exp.contains("vb_touch_tail") || exp.contains("vb_key_targets"), "neither is in the auto export")
         // the only settings that may be automatic in phase A
-        assertEquals(setOf("vb_llm_wait_ms", "vb_llm_thread_preset", "vb_llm_threads_wait", "vb_shadow_sample_every", "vb_learned_weights", "vb_spelling_channel", "vb_function_key_targets"), AutoSettings.KEYS.toSet())
+        assertEquals(setOf("vb_llm_wait_ms", "vb_llm_thread_preset", "vb_llm_threads_wait", "vb_shadow_sample_every", "vb_learned_weights", "vb_spelling_channel", "vb_function_key_targets", "vb_punct_model"), AutoSettings.KEYS.toSet())
     }
 
     @Test fun aSettingSetByHandShowsTheValueTheySet() {
