@@ -1135,8 +1135,10 @@ public class Key implements Comparable<Key> {
             // the key's name in the edits: its label (a letter, a digit, comma, period), or "enter" for the action key (a key with an icon that has no label of its own)
             final String vbKeyId = dev.vibeboard.layout.PopupEdits.functionalId(code) != null ? dev.vibeboard.layout.PopupEdits.functionalId(code)
                     : (label != null && mIconName == null) ? label : null;
-            if (params.mId.getElement().isAlphabet() && vbKeyId != null) {
-                vbEdit = dev.vibeboard.layout.PopupEdits.editOf(params.mId.getSubtype().getMainLayoutName(), vbKeyId);
+            // the scope: the main layout on the letter pages, the symbols page and the shifted symbols page apart (PopupEdits.scopeOf); other pages are not editable
+            final String vbScope = vbKeyId == null ? null : dev.vibeboard.layout.PopupEdits.scopeOf(params.mId);
+            if (vbScope != null) {
+                vbEdit = dev.vibeboard.layout.PopupEdits.editOf(vbScope, vbKeyId);
                 if (vbEdit != null) vbEdited = dev.vibeboard.layout.PopupEdits.editedMenu(vbEdit, finalPopupKeys);
             }
             final boolean vbIsEdited = vbEdited != null;

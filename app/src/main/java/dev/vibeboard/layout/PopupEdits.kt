@@ -61,6 +61,17 @@ object PopupEdits {
     /** the name of the key with the spec code [code] when it is not named by its label ([ENTER] for the Enter key), else null */
     @JvmStatic fun functionalId(code: Int): String? = if (code == helium314.keyboard.latin.common.Constants.CODE_ENTER) ENTER else null
 
+    /**
+     * The scope the menu edits of a page are stored under: the main layout's name on the letter pages (as always), [KeyOverrides.PAGE_SYMBOLS] and [KeyOverrides.PAGE_MORE_SYMBOLS] on
+     * the symbols page and the shifted symbols page (the same for every language and symbols layout: the edits go by the key's label), null on every other page (not editable).
+     */
+    @JvmStatic fun scopeOf(id: helium314.keyboard.keyboard.KeyboardId): String? = when {
+        id.element.isAlphabet -> id.subtype.mainLayoutName
+        id.element == helium314.keyboard.keyboard.KeyboardElement.SYMBOLS -> KeyOverrides.PAGE_SYMBOLS
+        id.element == helium314.keyboard.keyboard.KeyboardElement.SYMBOLS_SHIFTED -> KeyOverrides.PAGE_MORE_SYMBOLS
+        else -> null
+    }
+
     /** layout name -> key label (or [ENTER]) -> edit */
     class Store(val layouts: Map<String, Map<String, Edit>>) {
         fun isEmpty() = layouts.isEmpty()

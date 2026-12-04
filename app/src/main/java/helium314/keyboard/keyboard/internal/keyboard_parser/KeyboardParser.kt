@@ -63,8 +63,13 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
         }
         val parsedKeys = LayoutParser.parseLayout(layoutType, params, context)
         // vibeboard: "Key layout": the letters the person changed on the main letter layout (dev.vibeboard.layout.KeyOverrides; the list is unchanged while none is)
-        val baseKeys = if (layoutType == LayoutType.MAIN && params.mId.element.isAlphabet)
-            dev.vibeboard.layout.KeyOverrides.apply(params.mId.subtype.mainLayoutName, parsedKeys) else parsedKeys
+        val baseKeys = when {
+            layoutType == LayoutType.MAIN && params.mId.element.isAlphabet -> dev.vibeboard.layout.KeyOverrides.apply(params.mId.subtype.mainLayoutName, parsedKeys)
+            // the symbols page and the shifted symbols page (their own scopes, for every language)
+            layoutType == LayoutType.SYMBOLS -> dev.vibeboard.layout.KeyOverrides.apply(dev.vibeboard.layout.KeyOverrides.PAGE_SYMBOLS, parsedKeys)
+            layoutType == LayoutType.MORE_SYMBOLS -> dev.vibeboard.layout.KeyOverrides.apply(dev.vibeboard.layout.KeyOverrides.PAGE_MORE_SYMBOLS, parsedKeys)
+            else -> parsedKeys
+        }
         val keysInRows = createRows(baseKeys)
         val heightRescale: Float
         if (params.mId.element.isBottomRow) {

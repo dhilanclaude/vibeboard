@@ -61,11 +61,32 @@ object KeyOverrides {
         try { return block() } finally { if (before == null) off.remove() else off.set(before) }
     }
 
-    /** [rows] (the parsed key list of the main layout) with the letters changed; the same list when nothing is changed for [layout] */
+    /** the scope of the symbols page and of the shifted symbols page: edits of their keys are stored under these names, apart from the layouts' (a layout name never has a colon) */
+    const val PAGE_SYMBOLS = "page:symbols"
+    const val PAGE_MORE_SYMBOLS = "page:more_symbols"
+
+    /** whether [scope] names a page other than the letters of a layout: its keys are not letters, any single character can be on them */
+    @JvmStatic fun isPage(scope: String?): Boolean = scope != null && scope.startsWith("page:")
+
+    /** whether [cp] can be the character of a key on a page: a printable character, not a space or a control character */
+    fun isPageChar(cp: Int): Boolean = cp > 32 && !Character.isISOControl(cp) && !Character.isWhitespace(cp) && Character.isDefined(cp) && Character.getType(cp) != Character.FORMAT.toInt()
+
+    /** [rows] (the parsed key list of the main layout, or of a page of [scope]) with the characters changed; the same list when nothing is changed for [layout] */
     @JvmStatic fun apply(layout: String?, rows: MutableList<MutableList<KeyData>>): MutableList<MutableList<KeyData>> {
         val m = mapFor(layout)
         if (m.isEmpty()) return rows
-        return rows.mapTo(ArrayList(rows.size)) { row -> row.mapTo(ArrayList(row.size)) { remap(it, m) } }
+        val page = isPage(layout)
+        return rows.mapTo(ArrayList(rows.size)) { row -> row.mapTo(ArrayList(row.size)) { if (page) remapChar(it, m) else remap(it, m) } }
+    }
+
+    /** a key of a page made as [m] says (the character it shows and types, label and code together); keys with a longer label, a label that is not a character of the map, or an explicit code of their own are left as they are */
+    fun remapChar(k: KeyData, m: Map<Int, Int>): KeyData {
+        val label = k.label
+        if (label.isEmpty() || label.codePointCount(0, label.length) != 1) return k
+        val cp = label.codePointAt(0)
+        val to = m[cp] ?: return k
+        if (k.code != KeyCode.UNSPECIFIED && k.code != cp) return k
+        return k.copy(newLabel = String(Character.toChars(to)), newCode = if (k.code == KeyCode.UNSPECIFIED) KeyCode.UNSPECIFIED else to)
     }
 
     /** a letter key made as [m] says; every other key as it is. The new letter replaces label and code together; an explicit code that is not the letter's own is left alone */
@@ -118,10 +139,12 @@ object KeyOverrides {
             val out = LinkedHashMap<String, Map<Int, Int>>()
             for ((layout, keys) in root["l"]?.jsonObject ?: return EMPTY) {
                 val m = LinkedHashMap<Int, Int>()
+                val page = isPage(layout)
                 for ((from, to) in keys.jsonObject) {
                     val f = from.takeIf { it.isNotEmpty() && it.codePointCount(0, it.length) == 1 }?.codePointAt(0) ?: continue
                     val t = to.jsonPrimitive.content.takeIf { it.isNotEmpty() && it.codePointCount(0, it.length) == 1 }?.codePointAt(0) ?: continue
-                    if (f != t && Character.isLetter(f) && Character.isLetter(t)) m[f] = t
+                    if (f == t) continue
+                    if (if (page) isPageChar(f) && isPageChar(t) else Character.isLetter(f) && Character.isLetter(t)) m[f] = t // letters on a layout, any printable character on a page
                 }
                 if (m.isNotEmpty() && m.values.toSet().size == m.size) out[layout] = m
             }

@@ -1960,6 +1960,17 @@ New dictionary:
     <string name="vb_keyl_dialog_title">Character for the key %1$s</string>
     <string name="vb_keyl_dialog_desc">One letter. It is what the key shows and types.</string>
     <string name="vb_keyl_dialog_hint">Letter</string>
+    <!-- Pages other than the letters (symbols page, shifted symbols page) on the Long-press menus screen -->
+    <string name="vb_pages_title">Page</string>
+    <string name="vb_pages_letters">Letters</string>
+    <string name="vb_pages_symbols">Symbols</string>
+    <string name="vb_pages_more_symbols">More symbols</string>
+    <string name="vb_pages_button">Page %1$s</string>
+    <string name="vb_pages_note">The keys of this page and their long-press menus, for every language. Its function keys (back to the letters, Enter, Backspace, space) are not changed here. The long-press symbols of the letter keys are separate: they are edited on the Letters page.</string>
+    <string name="vb_keyl_note_page">Any one character. If another key of this page has the character you choose, the two keys swap. Nothing is stored until you change a key.</string>
+    <string name="vb_keyl_dialog_desc_page">One character (no space). It is what the key shows and types.</string>
+    <string name="vb_pages_reset_all">Reset all keys of this page</string>
+    <string name="vb_pages_reset_all_confirm">Reset the characters and long-press menus of all keys of this page to their defaults?</string>
     <string name="vb_keyl_warn_title">Remove a letter?</string>
     <string name="vb_keyl_warn_text">The letter %1$s will no longer be on any key. You can still type it if you add it to the long-press menu of a key; words that need it are hard to type otherwise.</string>
     <!-- vibeboard: the known-phrase typing test (Developer > Testing) -->

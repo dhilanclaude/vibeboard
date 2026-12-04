@@ -63,14 +63,26 @@ object PopupMenusModel {
     ) {
         /** a tile of a function key that has no long-press menu of its own to edit here (Shift, Backspace, the symbols key, language, emoji, space) */
         val fnOnly: Boolean get() = fn != null && id.startsWith(FN_PREFIX)
-        /** the code point of the letter this key has in the layout file, null for a key that is not a letter key */
-        val originalLetter: Int? get() = id.takeIf { it.codePointCount(0, it.length) == 1 && Character.isLetter(it.codePointAt(0)) }?.codePointAt(0)
-        /** the code point of the letter the key shows now */
-        val letter: Int? get() = label.takeIf { it.codePointCount(0, it.length) == 1 && Character.isLetter(it.codePointAt(0)) }?.codePointAt(0)
+        /** set by [MenuLayout]: the key is on a page (symbols), where any printable character can be changed, not only letters */
+        var onPage: Boolean = false
+        /** a key of a page that comes from the functional row (comma, period, Enter) or from the number row: its character is not changed in this step (the menu is) */
+        var locked: Boolean = false
+        private fun editable(s: String): Int? = s.takeIf {
+            it.codePointCount(0, it.length) == 1 && (if (onPage) !locked && !Character.isDigit(it.codePointAt(0)) && KeyOverrides.isPageChar(it.codePointAt(0)) else Character.isLetter(it.codePointAt(0)))
+        }?.codePointAt(0)
+        /** the code point of the letter (on a page: the character) this key has in the layout file, null for a key whose character cannot be changed */
+        val originalLetter: Int? get() = editable(id)
+        /** the code point of the letter (character) the key shows now */
+        val letter: Int? get() = editable(label)
     }
 
-    /** the keys of one layout, in rows from top to bottom; [languages] are the enabled languages that use it */
-    class MenuLayout(val name: String, val languages: String, val rows: List<List<MenuKey>>, val width: Int)
+    /**
+     * the keys of one layout (or page), in rows from top to bottom; [languages] are the enabled languages that use it. [name] is the scope the edits are stored under: the layout's name,
+     * or [KeyOverrides.PAGE_SYMBOLS] / [KeyOverrides.PAGE_MORE_SYMBOLS] for a page ([page]: its title); [languages] is empty for a page.
+     */
+    class MenuLayout(val name: String, val languages: String, val rows: List<List<MenuKey>>, val width: Int, val page: Boolean = false) {
+        init { if (page) rows.forEach { r -> r.forEach { it.onPage = true } } }
+    }
 
     /** whether [key] is a key of the picture: a key that types its own text (a letter, a digit, comma, period), not a function key or a spacer */
     fun listed(key: Key): Boolean = keyId(key) != null
@@ -106,20 +118,34 @@ object PopupMenusModel {
         return out
     }
 
-    private fun rowsOf(ctx: Context, sv: helium314.keyboard.latin.settings.SettingsValues, subtype: RichInputMethodSubtype, width: Int, height: Int): List<List<MenuKey>> {
+    /** the pages other than the letters that can be edited, in the order of the page chooser: the symbols page and the shifted symbols page (of the first enabled language) */
+    fun pages(ctx: Context): List<MenuLayout> {
+        val sv = Settings.getValues() ?: return emptyList()
+        val subtype = try { SubtypeSettings.getEnabledSubtypes(true).map { RichInputMethodSubtype.get(it) }.firstOrNull() } catch (_: Throwable) { null } ?: return emptyList()
+        val width = ResourceUtils.getKeyboardWidth(ctx, sv)
+        val height = ResourceUtils.getKeyboardHeight(ctx.resources, sv)
+        val out = ArrayList<MenuLayout>()
+        for ((scope, element) in listOf(KeyOverrides.PAGE_SYMBOLS to KeyboardElement.SYMBOLS, KeyOverrides.PAGE_MORE_SYMBOLS to KeyboardElement.SYMBOLS_SHIFTED)) {
+            try { out.add(MenuLayout(scope, "", rowsOf(ctx, sv, subtype, width, height, element), width, page = true)) } catch (_: Throwable) { /* a page that cannot be built is not offered */ }
+        }
+        return out
+    }
+
+    private fun rowsOf(ctx: Context, sv: helium314.keyboard.latin.settings.SettingsValues, subtype: RichInputMethodSubtype, width: Int, height: Int, element: KeyboardElement = KeyboardElement.ALPHABET): List<List<MenuKey>> {
         val ei = EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT }
         val set = KeyboardLayoutSet.Builder(ctx, ei, sv).setKeyboardGeometry(width, height).setSubtype(subtype).build()
+        val onLetters = element == KeyboardElement.ALPHABET
         // three keyboards: the layout file's letters (the names of the keys), the letters as changed with the menus as HeliBoard makes them (the defaults an edit is applied to),
         // and the keyboard as it is
-        val original = set.getKeyboardUncached(KeyboardElement.ALPHABET, plain = false, original = true).sortedKeys
-        val plain = set.getKeyboardUncached(KeyboardElement.ALPHABET, true).sortedKeys
-        val live = set.getKeyboardUncached(KeyboardElement.ALPHABET, false).sortedKeys
+        val original = set.getKeyboardUncached(element, plain = false, original = true).sortedKeys
+        val plain = set.getKeyboardUncached(element, true).sortedKeys
+        val live = set.getKeyboardUncached(element, false).sortedKeys
         val seen = HashSet<String>()
         val keys = ArrayList<MenuKey>()
         for ((i, p) in plain.withIndex()) {
             val l = live.getOrNull(i) ?: continue
             val label = keyId(p)
-            val fn = fnId(p)
+            val fn = if (onLetters) fnId(p) else null // the function keys of the other pages are not changed yet
             if (label == null) {
                 // a function key without a menu here (Shift, Backspace, ?123, language, emoji, space): a tile for its "Function keys" page only
                 if (fn == null || !seen.add(FN_PREFIX + fn)) continue
@@ -130,7 +156,7 @@ object PopupMenusModel {
             // the live keyboard has the same key here, except that a function key made into another one (Function keys) is the stock key's slot: the menu of the stock key stays editable
             if ((keyId(l) != label && fn == null) || !seen.add(id)) continue
             val liveMenu = if (keyId(l) == label) l.popupKeys.specs() else p.popupKeys.specs()
-            keys.add(MenuKey(id, label, p.x, p.y, p.width, p.height, p.popupKeys.specs(), liveMenu, l.hintLabel, p.hintLabel, hintIconOf(l), if (label == PopupEdits.ENTER) "⏎" else label, fn))
+            keys.add(MenuKey(id, label, p.x, p.y, p.width, p.height, p.popupKeys.specs(), liveMenu, l.hintLabel, p.hintLabel, hintIconOf(l), if (label == PopupEdits.ENTER) "⏎" else label, fn).also { it.locked = !onLetters && fnId(p) != null })
         }
         return keys.groupBy { it.y }.toSortedMap().values.map { row -> row.sortedBy { it.x } }
     }
