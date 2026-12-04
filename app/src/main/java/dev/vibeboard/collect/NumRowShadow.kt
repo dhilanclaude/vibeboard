@@ -52,7 +52,7 @@ object NumRowShadow {
             val printed = if (tap.stockCode != Tap.NO_CODE) tap.stockCode else s.geometry.printedKey(x, y).code
             val live = KeyPriors.numberRowByTouch
             val acro = (tap.acroInfo and 4) != 0
-            val w = PunctShadow.Watch(tap.code, tap.downMs, live, Keep.ticket(), store, week, 0)
+            val w = PunctShadow.Watch(tap.code, tap.downMs, live, Keep.ticket(), store, week, epoch)
             synchronized(open) { if (open.size >= 8) open.removeAt(0); open.add(w) }
             val j = Job(s, VbPosture.decidingTable(s.signature, s.offsets), x, y, printed, tap.code, live, KeyPriors.fieldParams(KeyPriors.mode, KeyPriors.touchTail, acro), w)
             if (inlineForTest) { process(j); return }
@@ -98,7 +98,8 @@ object NumRowShadow {
             val sc = PunctShadow.scoreOf(w.outcome, w.next, w.alt)
             if (sc == 0) return
             count(w, PREFIX + (if (w.live) "on." else "off.") + "score." + arrayOf("", "cur_right", "alt_right", "neither")[sc])
-            try { dev.vibeboard.auto.AutoSettings.onDuel(dev.vibeboard.auto.AutoSettings.K_NUMROW, w.live, sc) } catch (_: Throwable) {}
+            // the chooser's tally only from a case that began outside a private field and that no erase or private field has overtaken since (as the comma and period shadow does)
+            try { if (w.epoch == epoch && Keep.allowed(w.ticket)) dev.vibeboard.auto.AutoSettings.onDuel(dev.vibeboard.auto.AutoSettings.K_NUMROW, w.live, sc) } catch (_: Throwable) {}
         }
     }
 
