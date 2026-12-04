@@ -879,7 +879,7 @@ private class DictionaryGroup(
                     if (blacklistFile.isDirectory) blacklistFile.delete()
                     dev.vibeboard.collect.AtomicFiles.appendLine(blacklistFile, word) // vibeboard: atomic (a kill in the middle of an append left half a word)
                 } catch (e: IOException) {
-                    Log.e(TAG, "Exception while trying to add word \"$word\" to blacklist ${blacklistFile.name}", e)
+                    Log.e(TAG, "Exception while trying to add a word (length ${word.length}) to blacklist ${blacklistFile.name}", e)
                 }
             }
         }
@@ -893,7 +893,7 @@ private class DictionaryGroup(
                     val newLines = blacklistFile.readLines().filterNot { it == word }
                     dev.vibeboard.collect.AtomicFiles.writeText(blacklistFile, newLines.joinToString("\n"))
                 } catch (e: IOException) {
-                    Log.e(TAG, "Exception while trying to remove word \"$word\" to blacklist ${blacklistFile.name}", e)
+                    Log.e(TAG, "Exception while trying to remove a word (length ${word.length}) from blacklist ${blacklistFile.name}", e)
                 }
             }
         }

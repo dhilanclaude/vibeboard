@@ -222,7 +222,7 @@ class LlmEngine(
     /** Called on the thread of [setModel] when the model is replaced, removed or set for the first time; quick, never blocks. */
     fun interface ModelListener { fun onModelChanged(generation: Int) }
     @Volatile var modelListener: ModelListener? = null
-    private var loaded = false
+    @Volatile private var loaded = false
     private var backendReady = false
     private var blockedUntil = 0L
     private var markerChecked = false
