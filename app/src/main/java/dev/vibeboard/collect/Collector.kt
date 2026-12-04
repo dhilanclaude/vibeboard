@@ -242,6 +242,7 @@ class Collector(
             store.addTapObservation(tap, w)
             nearEdge.onTap(tap, w)
             priorWatch.onTap(tap, w)
+            NumRowShadow.onTap(tap, store, w)   // "Let the keyboard choose": the number row decided the other way too, only while the chooser looks
             PunctShadow.onTap(tap, store, w)   // shadow counters of the comma and period odds (numbers only; docs section 135): a few comparisons here, the rest on its own thread
         }
         inbox = tap

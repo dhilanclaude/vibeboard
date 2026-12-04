@@ -201,7 +201,7 @@ object VbCollect {
         dev.vibeboard.engine.ContextWeight.load(p)   // "Custom context weight" (key targets; off by default)
         VbLearner.learnGamma = p.getBoolean(VbLearner.PREF_LEARN_GAMMA, VbLearner.DEFAULT_LEARN_GAMMA)   // "Learn the context weight from my typing" (on by default since generation 1)
         dev.vibeboard.engine.KeyPriors.touchTail = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_TOUCH_TAIL, dev.vibeboard.engine.KeyPriors.DEFAULT_TOUCH_TAIL)   // "Touch term with a tail" (off by default; a correction in generation 4)
-        dev.vibeboard.engine.KeyPriors.numberRowByTouch = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_NUMBER_ROW_TOUCH, dev.vibeboard.engine.KeyPriors.DEFAULT_NUMBER_ROW_TOUCH)   // comparison aids (Developer; on by default)
+        dev.vibeboard.engine.KeyPriors.numberRowByTouch = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_NUMBER_ROW_TOUCH, dev.vibeboard.auto.AutoSettings.valueFor(p, dev.vibeboard.engine.KeyPriors.PREF_NUMBER_ROW_TOUCH)?.let { it == 1 } ?: dev.vibeboard.engine.KeyPriors.DEFAULT_NUMBER_ROW_TOUCH)   // comparison aids (Developer; on by default)
         dev.vibeboard.engine.KeyPriors.punctByTouch = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_PUNCT_TOUCH, dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_TOUCH)   // comparison aid
         dev.vibeboard.engine.KeyPriors.punctContextLead = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_PUNCT_CONTEXT_LEAD, dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_CONTEXT_LEAD)   // "Comma and period can grow when likely" (on by default; a correction in generation 6)
         dev.vibeboard.engine.KeyPriors.markLearn = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_MARK_LEARN, dev.vibeboard.engine.KeyPriors.DEFAULT_MARK_LEARN)   // "Comma and period learn your aim" (on by default; no defaults generation: new with rule version 38)
@@ -679,6 +679,7 @@ object VbCollect {
         try { dev.vibeboard.shadow.SpaceRepair.forget(); dev.vibeboard.shadow.StrayJoin.forget() } catch (_: Throwable) {} // vibeboard: and the missing-space repair's decode and memory
         try { VbPosture.forget() } catch (_: Throwable) {} // vibeboard: the posture detector's learned sums, centers and a calibration round in progress
         try { ModesShadow.forget() } catch (_: Throwable) {} // vibeboard: the taps waiting for the comparison of key-target modes
+        try { NumRowShadow.forget() } catch (_: Throwable) {}
         try { PunctShadow.forget() } catch (_: Throwable) {} // vibeboard: the windows and touches waiting for the shadow counters of the comma and period odds
         // first drop what is waiting in memory (it would otherwise be counted after the erase), then erase the data and the file
         r.main.post {

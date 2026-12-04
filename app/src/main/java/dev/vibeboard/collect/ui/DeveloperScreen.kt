@@ -161,9 +161,11 @@ fun DeveloperScreen(onClickBack: () -> Unit) {
                 // vibeboard: two comparison aids for the number-row fix of 0.3.1-rc4 (both on by default = the shipped rule; they act at once and may be removed later; docs/engine-decoder.md section 123)
                 androidx.compose.runtime.key(gTick) {
                     SwitchPreference(stringResource(R.string.vb_number_row_touch_title), key = dev.vibeboard.engine.KeyPriors.PREF_NUMBER_ROW_TOUCH,
-                        default = dev.vibeboard.engine.KeyPriors.DEFAULT_NUMBER_ROW_TOUCH, description = stringResource(R.string.vb_number_row_touch_summary)) { on ->
+                        default = dev.vibeboard.engine.KeyPriors.DEFAULT_NUMBER_ROW_TOUCH, description = stringResource(R.string.vb_number_row_touch_summary),
+                        shown = dev.vibeboard.auto.AutoSettings.shownFlag(ctx.prefs(), dev.vibeboard.engine.KeyPriors.PREF_NUMBER_ROW_TOUCH, dev.vibeboard.engine.KeyPriors.DEFAULT_NUMBER_ROW_TOUCH)) { on ->
                         dev.vibeboard.engine.KeyPriors.numberRowByTouch = on; dev.vibeboard.engine.KeyPriors.invalidate(); gammaTick++
                     }
+                    dev.vibeboard.auto.AutoBackRow(dev.vibeboard.auto.AutoSettings.K_NUMROW)   // "Back to automatic" while the switch is the person's own
                     SwitchPreference(stringResource(R.string.vb_punct_touch_title), key = dev.vibeboard.engine.KeyPriors.PREF_PUNCT_TOUCH,
                         default = dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_TOUCH, description = stringResource(R.string.vb_punct_touch_summary)) { on ->
                         dev.vibeboard.engine.KeyPriors.punctByTouch = on; dev.vibeboard.engine.KeyPriors.invalidate(); gammaTick++
