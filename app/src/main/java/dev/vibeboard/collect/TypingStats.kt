@@ -120,8 +120,8 @@ object TypingStats {
             total.fixes += wk.fixes; total.backspaces += wk.backspaces; total.acFired += wk.acFired; total.acUndone += wk.acUndone
             total.picks += wk.picks; total.fastTaps += wk.fastTaps; total.intervalTaps += wk.intervalTaps
         }
-        // weeks with nothing at all are not listed; the newest MAX_WEEKS are kept, oldest first
-        val weeks = byWeek.values.filter { it.words > 0 || it.taps > 0 || it.chars > 0 || it.intervalTaps > 0 }.takeLast(MAX_WEEKS)
+        // the older bucket (week 0) is in the total but is no week of the list; weeks with nothing at all are not listed; the newest MAX_WEEKS are kept, oldest first
+        val weeks = byWeek.values.filter { it.week != StatsStore.OLDER_WEEK && (it.words > 0 || it.taps > 0 || it.chars > 0 || it.intervalTaps > 0) }.takeLast(MAX_WEEKS)
         return Result(weeks, total, ranked.take(TOP_KEYS), enough)
     }
 

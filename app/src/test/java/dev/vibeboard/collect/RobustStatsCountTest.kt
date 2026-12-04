@@ -63,24 +63,94 @@ class RobustStatsCountTest {
         assertEquals(202652, StatsStore.weeksBefore(202652, 0))
     }
 
-    @Test fun oldCounterWeeksAreDroppedAndTheRetainedExportIsUnchanged() {
-        val kept = listOf(202621, 202630, 202647)
-        val pruned = StatsStore(); val plain = StatsStore()
-        pruned.count(202001, "old", 9); pruned.count(202620, "old", 4) // 202620 is 27 weeks before 202647
-        pruned.count(0, "zero", 1); plain.count(0, "zero", 1)
-        for (w in kept) for (st in listOf(pruned, plain)) { st.count(w, "words.exact", 5L + w % 7); st.count(w, "chars_typed", 100) }
-        assertEquals(0L, pruned.counter(202001, "old")); assertEquals(0L, pruned.counter(202620, "old"))
-        for (w in kept) assertEquals(plain.counter(w, "chars_typed"), pruned.counter(w, "chars_typed"))
-        assertEquals(1L, pruned.counter(0, "zero"))
-        assertEquals(counterRows(plain), counterRows(pruned))
-        assertEquals(plain.counterTotal("chars_typed"), pruned.counterTotal("chars_typed"))
+    private fun isoWeeks(n: Int): List<Int> { // n consecutive weeks ending at 202647 (the year change is crossed on the way)
+        val out = ArrayList<Int>(); var w = 202647
+        repeat(n) { out.add(0, w); w = StatsStore.weeksBefore(w, 1) }
+        return out
     }
 
-    @Test fun loadedOldWeeksAreDroppedAtTheNextCountOfANewerWeek() {
+    private fun exportedSums(stats: StatsStore): Map<String, Long> {
+        val rows = Json.parseToJsonElement(counterRows(stats)).jsonArray
+        val m = HashMap<String, Long>()
+        for (r in rows) { val a = r.jsonArray; val name = a[1].toString().trim('"'); m[name] = (m[name] ?: 0L) + a[2].toString().toLong() }
+        return m
+    }
+
+    private fun fill(s: StatsStore, weeks: List<Int>) {
+        for ((i, w) in weeks.withIndex()) { s.count(w, "chars_typed", 100L + i); s.count(w, "words.exact", 3L + i % 5); if (i % 2 == 0) s.count(w, "rare", 7) }
+    }
+
+    @Test fun fortyWeeksFoldIntoTheOlderBucketAndEveryLifetimeTotalStaysExact() {
+        val weeks = isoWeeks(40)
+        val folded = StatsStore(); val plain = StatsStore()
+        fill(folded, weeks)
+        for ((i, w) in weeks.withIndex()) { plain.counters[CounterKey(w, "chars_typed")] = 100L + i; plain.counters[CounterKey(w, "words.exact")] = 3L + i % 5; if (i % 2 == 0) plain.counters[CounterKey(w, "rare")] = 7L }
+        for (name in listOf("chars_typed", "words.exact", "rare")) assertEquals(plain.counterTotal(name), folded.counterTotal(name), name)
+        assertEquals(plain.counterSums(""), folded.counterSums(""))
+        val old = weeks.filter { it < StatsStore.weeksBefore(202647, StatsStore.COUNTER_WEEKS) }
+        assertTrue(old.isNotEmpty())
+        for (w in old) assertEquals(0L, folded.counter(w, "chars_typed"))
+        assertEquals(old.indices.sumOf { 100L + it }, folded.counter(StatsStore.OLDER_WEEK, "chars_typed"))
+        for (w in weeks - old.toSet()) assertEquals(plain.counter(w, "chars_typed"), folded.counter(w, "chars_typed"))
+        assertTrue(folded.counterCopy().size <= 3 * (StatsStore.COUNTER_WEEKS + 2))
+        assertEquals(exportedSums(plain), exportedSums(folded))
+        assertEquals(plain.counterSumWhere { it.name.startsWith("words.") }, folded.counterSumWhere { it.name.startsWith("words.") })
+    }
+
+    @Test fun windowedTotalsOfTheLastTwelveWeeksAreUnchangedAndTheOlderBucketIsNoWeekOfTheList() {
+        val weeks = isoWeeks(40)
+        val folded = StatsStore(); val plain = StatsStore()
+        fill(folded, weeks)
+        for ((i, w) in weeks.withIndex()) plain.counters[CounterKey(w, "chars_typed")] = 100L + i
+        val a = TypingStats.compute(plain); val b = TypingStats.compute(folded)
+        assertEquals(TypingStats.MAX_WEEKS, b.weeks.size)
+        assertEquals(a.weeks.map { it.week to it.chars }, b.weeks.map { it.week to it.chars })
+        assertTrue(b.weeks.none { it.week == StatsStore.OLDER_WEEK })
+        assertEquals(a.total.chars, b.total.chars)
+        // with fewer weeks than the window the older bucket still is not listed as a week
+        val few = StatsStore(); few.count(StatsStore.OLDER_WEEK, "chars_typed", 50); few.count(202647, "chars_typed", 5)
+        val f = TypingStats.compute(few)
+        assertEquals(listOf(202647), f.weeks.map { it.week }); assertEquals(55L, f.total.chars)
+    }
+
+    @Test fun foldingTwiceChangesNothing() {
+        val s = StatsStore(); fill(s, isoWeeks(40))
+        val before = s.counterCopy(); val c0 = s.changes
+        s.foldCounters(); s.foldCounters(); s.count(202647, "chars_typed", 0)
+        assertEquals(before, s.counterCopy())
+        assertEquals(c0 + 1, s.changes) // only the count above
+    }
+
+    @Test fun loadOfAnOldFileFoldsItsOldWeeks() {
+        val src = StatsStore()
+        src.counters[CounterKey(202001, "a")] = 5L; src.counters[CounterKey(202002, "a")] = 6L; src.counters[CounterKey(202640, "a")] = 7L; src.counters[CounterKey(202647, "a")] = 8L
+        src.counters[CounterKey(0, "a")] = 100L
+        val text = CollectCodec.toText(CollectData(src, TimingLog { 20779L }, TuningLog { 20779L }), mapOf("app_version" to "0.1.0"))
+        val loaded = CollectCodec.fromText(text) { 20779L }.stats
+        assertEquals(111L, loaded.counter(StatsStore.OLDER_WEEK, "a")); assertEquals(0L, loaded.counter(202001, "a"))
+        assertEquals(7L, loaded.counter(202640, "a")); assertEquals(8L, loaded.counter(202647, "a")); assertEquals(126L, loaded.counterTotal("a"))
+    }
+
+    @Test fun mergeOfTwoStoresAddsTheirOlderBuckets() {
+        val a = StatsStore(); val b = StatsStore()
+        fill(a, isoWeeks(40)); fill(b, isoWeeks(40))
+        val one = a.counter(StatsStore.OLDER_WEEK, "chars_typed"); assertTrue(one > 0)
+        val total = a.counterTotal("chars_typed") + b.counterTotal("chars_typed")
+        a.merge(b)
+        assertEquals(2 * one, a.counter(StatsStore.OLDER_WEEK, "chars_typed"))
+        assertEquals(total, a.counterTotal("chars_typed"))
+        // an older store with weeks the newer one has already folded
+        val c = StatsStore(); c.counters[CounterKey(202001, "chars_typed")] = 9L
+        a.merge(c)
+        assertEquals(2 * one + 9, a.counter(StatsStore.OLDER_WEEK, "chars_typed")); assertEquals(0L, a.counter(202001, "chars_typed"))
+        assertEquals(total + 9, a.counterTotal("chars_typed"))
+    }
+
+    @Test fun loadedOldWeeksAreFoldedAtTheNextCountOfANewerWeek() {
         val s = StatsStore()
-        s.counters[CounterKey(202001, "a")] = 5L; s.counters[CounterKey(202640, "a")] = 6L // as a load puts them
+        s.counters[CounterKey(202001, "a")] = 5L; s.counters[CounterKey(202640, "a")] = 6L // as a direct put
         s.count(202647, "a")
-        assertEquals(0L, s.counter(202001, "a")); assertEquals(6L, s.counter(202640, "a")); assertEquals(1L, s.counter(202647, "a"))
-        val c0 = s.changes; s.count(202647, "a"); assertTrue(s.changes > c0)
+        assertEquals(0L, s.counter(202001, "a")); assertEquals(5L, s.counter(StatsStore.OLDER_WEEK, "a")); assertEquals(6L, s.counter(202640, "a")); assertEquals(1L, s.counter(202647, "a"))
+        assertEquals(12L, s.counterTotal("a"))
     }
 }
