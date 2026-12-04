@@ -71,9 +71,13 @@ object SymbolPos {
         fun decides(): Boolean = choice != SymbolKeys.MOVING || spaceRedirect || keyRedirect
     }
 
+    /** whether a popup list would show something: at least one entry with a label, an output text, an icon or a code (a list of empty entries opens no panel) */
+    @JvmStatic fun hasShownPopup(specs: Array<helium314.keyboard.keyboard.internal.PopupKeySpec>?): Boolean =
+        specs != null && specs.any { !it.mLabel.isNullOrEmpty() || !it.mOutputText.isNullOrEmpty() || !it.mIconName.isNullOrEmpty() || it.mCode > 0 }
+
     /** whether a long press on [key] does something: it has popup keys, or it is the space bar with its long press set to the picker */
     @JvmStatic fun hasAction(key: Key): Boolean =
-        key.popupKeys != null || (key.code == Constants.CODE_SPACE && try { helium314.keyboard.latin.settings.Settings.getValues().mVbTyping.spaceLongPressPicker } catch (_: Throwable) { false })
+        hasShownPopup(key.popupKeys) || (key.code == Constants.CODE_SPACE && try { helium314.keyboard.latin.settings.Settings.getValues().mVbTyping.spaceLongPressPicker } catch (_: Throwable) { false })
 
     /**
      * The general rule (the owner's, after the space bar case): the key of the map in use ([map]: the key at a point) with a long-press action that is closest to ([x], [y]),
@@ -120,7 +124,11 @@ object SymbolPos {
             val redirect = spaceRedirects(byRule, printed)
             // the general rule: a press that began on a key with a long-press action, whose spot the map in use gives to a key with none, goes to the closest key of that map with one
             val start = KeyDetector.stockKeyAt(keyboard, x, y)
-            val near = if (redirect || start == null || !hasAction(start) || hasAction(byRule)) null
+            // the key the press was decided as at touch-down (the lit key) counts as the key it began on: when it has a menu and the map in use gave a key without one, the long press stays on it
+            val near = if (redirect || hasAction(byRule)) null
+                else if (start?.code == Constants.CODE_SPACE) null   // inside the space bar's own printed cell nothing changes
+                else if (hasAction(tap)) tap
+                else if (start == null || !hasAction(start)) null
                 else nearestWithAction(x, y, keyboard.mOccupiedWidth, keyboard.mOccupiedHeight, maxOf(keyboard.mMostCommonKeyHeight, 1),
                     mapOf(c, keyboard, hit))
             Pick(c, if (redirect) printed!! else near ?: byRule, learned, printed, redirect, near != null)
