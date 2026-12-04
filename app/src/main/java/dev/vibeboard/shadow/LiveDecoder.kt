@@ -435,6 +435,8 @@ object LiveDecoder {
             val st = DecoderShadow.liveState(g) ?: return null
             val xs = DoubleArray(taps.size) { taps[it].x.toDouble() }; val ys = DoubleArray(taps.size) { taps[it].y.toDouble() }
             val uc = userContext(st.lexicon, typed, user)
+            // a typed string that is a word (main lexicon, or the user's dictionaries: personal store, imported words) is never replaced by a completion on Space
+            if (st.lexicon.indexOf(lower) >= 0 || uc.knownF >= 1) return null
             val found = lock.withLock {
                 val d = decoderFor(st)
                 val mass = decoderMass ?: return@withLock emptyList()
