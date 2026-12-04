@@ -499,11 +499,11 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
                 else { pot[k] = s.score[k] + segLp[g] + beta * lx.maxLp[s.node[k]]; if (pot[k] > bestPotS) bestPotS = pot[k] }
             }
             if (nOne == n0) {
-                if (n0 > p.beam) { val sorted = pot.copyOf(); sorted.sort(); thr0 = sorted[n0 - p.beam] }
+                if (n0 > p.beam) thr0 = Select.kthSmallest(pot.copyOf(), n0, n0 - p.beam)
             } else {
-                if (nOne > p.beam) { val a = DoubleArray(nOne); var q = 0; for (k in 0 until n0) if (s.g[k] == 0) a[q++] = pot[k]; a.sort(); thr0 = a[nOne - p.beam] }
+                if (nOne > p.beam) { val a = DoubleArray(nOne); var q = 0; for (k in 0 until n0) if (s.g[k] == 0) a[q++] = pot[k]; thr0 = Select.kthSmallest(a, nOne, nOne - p.beam) }
                 val nS = n0 - nOne
-                if (nS > p.segBeam) { val a = DoubleArray(nS); var q = 0; for (k in 0 until n0) if (s.g[k] != 0) a[q++] = pot[k]; a.sort(); thrS = a[nS - p.segBeam] }
+                if (nS > p.segBeam) { val a = DoubleArray(nS); var q = 0; for (k in 0 until n0) if (s.g[k] != 0) a[q++] = pot[k]; thrS = Select.kthSmallest(a, nS, nS - p.segBeam) }
             }
             omitThr0 = bestPot0 - 14.0; omitThrS = bestPotS - 14.0
             // a multi-word state far below the best one-word state cannot win (its words would need [DecoderParams.segPrune] nats from the n-gram): out of the beam
@@ -660,10 +660,15 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
     /** Top candidates of the last search of [lx]: by touch + unigram, plus the best few by touch alone (word index in [lx], touch log-likelihood). */
     private fun shortlist(lx: Lexicon, k1: Int, k2: Int): List<Pair<Int, Double>> {
         if (candN == 0) return emptyList()
-        val idx = (0 until candN).toList()
-        val a = idx.sortedByDescending { candLl[it] + lx.lp[candWords[it]] }.take(k1)
-        val b = idx.sortedByDescending { candLl[it] }.take(k2)
-        return (a + b).distinct().map { Pair(candWords[it], candLl[it]) }
+        // the first k of a stable sort by key, best first (what sortedByDescending(...).take(k) gave), without sorting every candidate
+        val byBoth = DoubleArray(candN) { candLl[it] + lx.lp[candWords[it]] }
+        val a = Select.topIndices(byBoth, candN, k1)
+        val b = Select.topIndices(candLl, candN, k2)
+        val out = ArrayList<Pair<Int, Double>>(a.size + b.size)
+        val seen = HashSet<Int>()
+        for (i in a) if (seen.add(i)) out += Pair(candWords[i], candLl[i])
+        for (i in b) if (seen.add(i)) out += Pair(candWords[i], candLl[i])
+        return out
     }
 
     /**
@@ -1340,6 +1345,14 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         return WordEval(ws.joinToString(" "), ws.size, al?.first, why, al?.second ?: "", lmS, lmB, ws.all { lex.indexOf(it) >= 0 }, userWords)
     }
     /**
+     * The decode of the first token of a stray-space pair as [decodeJoin] and [decodeLetterEnd] take it (one word, no fragment term). The first token does not
+     * change while the word after it is typed, so a caller that knows nothing it depends on changed (the user words, the personal store, this decoder) may
+     * decode it once and hand the result back as `first` to every call for the same token: the same answers, a search less per call.
+     */
+    fun decodeToken(xs1: DoubleArray, ys1: DoubleArray, context: List<String>, literalLp1: Double?, lit1: String?): DecodeResult =
+        decode(xs1, ys1, context, literalLp1, lit1, oneWord = true, fragment = false)
+
+    /**
      * Stray spaces (docs/engine-decoder.md, section "Stray spaces"): the two tokens before the cursor, [xs1]/[ys1] (committed as [committed1]) and
      * [xs2]/[ys2] (decided as [decided2]), separated by one tap that registered as Space at ([sx], [sy]). The same score as every decision (language model
      * + alpha x touch) compares their best reading as two words (each token decoded on its own, one word, without the fragment term: its best few
@@ -1350,13 +1363,13 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
      */
     fun decodeJoin(xs1: DoubleArray, ys1: DoubleArray, lit1: String?, committed1: String, sx: Double, sy: Double,
                    xs2: DoubleArray, ys2: DoubleArray, lit2: String?, decided2: String, context: List<String>,
-                   literalLp1: Double? = null, literalLp2: Double? = null): JoinResult? {
+                   literalLp1: Double? = null, literalLp2: Double? = null, first: DecodeResult? = null): JoinResult? {
         val p = params
         val m1 = xs1.size; val m2 = xs2.size; val m = m1 + 1 + m2
         if (p.pStraySpace <= 0.0 || m1 == 0 || m2 == 0 || m > maxTouches || spaceIdx < 0) return null
         val c1 = committed1.lowercase(); val d2 = decided2.lowercase()
         // the reading as two words
-        val r1 = decode(xs1, ys1, context, literalLp1, lit1, oneWord = true, fragment = false)
+        val r1 = first ?: decodeToken(xs1, ys1, context, literalLp1, lit1)
         val r2 = decode(xs2, ys2, context + c1, literalLp2, lit2, oneWord = true, fragment = false)
         fun pick(r: DecodeResult, keep: String): List<Hypothesis> {
             val one = r.ranked.filter { it.words == 1 }
@@ -1419,12 +1432,12 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
      * the lead passes [DecoderParams.endMargin]. Null when off or the taps are too many.
      */
     fun decodeLetterEnd(xs1: DoubleArray, ys1: DoubleArray, lit1: String?, committed1: String, sx: Double, sy: Double, context: List<String>,
-                        literalLp1: Double? = null): JoinResult? {
+                        literalLp1: Double? = null, first: DecodeResult? = null): JoinResult? {
         val p = params
         val m1 = xs1.size; val m = m1 + 1
         if (p.pStraySpace <= 0.0 || m1 == 0 || m > maxTouches || spaceIdx < 0) return null
         val c1 = committed1.lowercase()
-        val r1 = decode(xs1, ys1, context, literalLp1, lit1, oneWord = true, fragment = false)
+        val r1 = first ?: decodeToken(xs1, ys1, context, literalLp1, lit1)
         val one = r1.ranked.filter { it.words == 1 }
         val a = (one.take(3) + one.filter { it.isLiteral || it.text == c1 }).distinct()
         val spaceTerm = p.alpha * touch.logDensity(32, sx, sy) + ln(p.pDoubleSpace)

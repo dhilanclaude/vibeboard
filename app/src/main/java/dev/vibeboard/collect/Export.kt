@@ -105,15 +105,62 @@ object CollectCodec {
         BufferedWriter(OutputStreamWriter(GZIPOutputStream(out, 16 * 1024), Charsets.UTF_8), 16 * 1024).use { write(data, meta, it, settings, typingTest) }
     }
 
-    fun write(data: CollectData, meta: Map<String, String>, out: Writer, settings: String? = null, typingTest: String? = null) {
+    /**
+     * The same document as [toGzip] (the same text), as a stream of gzip members in which the long lists are pieces whose compression is kept in [cache] between saves
+     * (see [PieceCache]): for the stored file, which is rewritten at every save. [fromGzip] reads it like any other.
+     */
+    fun toGzipCached(data: CollectData, cache: PieceCache): ByteArray {
+        val o = ByteArrayOutputStream(64 * 1024)
+        val mw = MemberWriter(o)
+        try { write(data, emptyMap(), mw, null, null, Pieces(mw, cache)); mw.close() } catch (e: Throwable) { cache.abandonRound(); throw e }
+        cache.endRound()
+        return o.toByteArray()
+    }
+
+    fun write(data: CollectData, meta: Map<String, String>, out: Writer, settings: String? = null, typingTest: String? = null, pieces: Pieces? = null) {
         val stats = data.stats.snapshot()
         val stages = synchronized(data.timing) { data.timing.stages.entries.sortedBy { it.key }.map { it.key to it.value.copy() } }
         val timingRing = data.timing.ring.toList()
         val tuningEvents = data.tuning.ring.toList()
-        Enc(out).document(stats, stages, timingRing, tuningEvents, meta, settings, typingTest)
+        Enc(out, pieces).document(stats, stages, timingRing, tuningEvents, meta, settings, typingTest)
     }
 
-    private class Enc(val w: Writer) {
+    private class SbWriter(val sb: StringBuilder) : Writer() {
+        override fun write(cbuf: CharArray, off: Int, len: Int) { sb.append(cbuf, off, len) }
+        override fun write(str: String, off: Int, len: Int) { sb.append(str, off, off + len) }
+        override fun write(c: Int) { sb.append(c.toChar()) }
+        override fun flush() {}
+        override fun close() {}
+    }
+
+    private class Enc(var w: Writer, private val pieces: Pieces? = null) {
+        /**
+         * [list] of [items] that, with [pieces], goes out in pieces ([PieceCache]): a piece ends after a row when it has at least [minRows] rows and the hash of the row text has its low bits [mask] clear
+         * (or after 8 times [minRows]). The text is the same as [list] gives.
+         */
+        fun <T> rows(items: List<T>, minRows: Int, mask: Int, each: (T) -> Unit) {
+            val p = pieces
+            if (p == null) { list(items, each); return }
+            val main = w
+            main.write("[")
+            val chunk = StringBuilder(1 shl 15); val cw = SbWriter(chunk)
+            var n = 0; var idx = 0
+            try {
+                w = cw
+                for (x in items) {
+                    if (n > 0 || idx > 0) chunk.append(',')
+                    val start = chunk.length
+                    each(x)
+                    var h = 17; for (k in start until chunk.length) h = h * 31 + chunk[k].code
+                    h = (h * -1640531535); h = h xor (h ushr 16)
+                    n++
+                    if (n >= minRows * 8 || (n >= minRows && (h and mask) == 0)) { p.emit(chunk); chunk.setLength(0); n = 0; idx++ }
+                }
+            } finally { w = main }
+            if (n > 0) p.emit(chunk)
+            main.write("]")
+        }
+
         fun raw(s: String) = w.write(s)
         fun str(v: String) {
             w.write("\"")
@@ -126,8 +173,9 @@ object CollectCodec {
             w.write("\"")
         }
         fun name(n: String) { str(n); w.write(":") }
-        fun i(v: Int) = w.write(v.toString())
-        fun l(v: Long) = w.write(v.toString())
+        // numbers go straight into a StringBuilder when the piece is being written to one (no String made for each: the same digits)
+        fun i(v: Int) { val s = w; if (s is SbWriter) s.sb.append(v) else s.write(v.toString()) }
+        fun l(v: Long) { val s = w; if (s is SbWriter) s.sb.append(v) else s.write(v.toString()) }
         fun b(v: Boolean) = w.write(if (v) "1" else "0")
         /** JSON has no NaN or infinity (a log-probability of -inf is possible): those become null */
         fun d(v: Double) = w.write(if (v.isFinite()) v.toString() else "null")
@@ -140,7 +188,11 @@ object CollectCodec {
             w.write("]")
         }
         /** a row of integers */
-        fun ints(vararg v: Int) { w.write("["); for (k in v.indices) { if (k > 0) w.write(","); w.write(v[k].toString()) }; w.write("]") }
+        fun ints(vararg v: Int) {
+            val s = w
+            if (s is SbWriter) { val sb = s.sb; sb.append('['); for (k in v.indices) { if (k > 0) sb.append(','); sb.append(v[k]) }; sb.append(']'); return }
+            w.write("["); for (k in v.indices) { if (k > 0) w.write(","); w.write(v[k].toString()) }; w.write("]")
+        }
 
         fun document(s: StatsStore, stages: List<Pair<String, StageStats>>, timingRing: List<TimingEvent>, tuningEvents: List<TuningEvent>, meta: Map<String, String>, settings: String? = null, typingTest: String? = null) {
             val keyCodes = sortedSetOf<Int>()
@@ -214,14 +266,14 @@ object CollectCodec {
                 raw(","); name("bins"); list(h.asList()) { l(it) }; raw("}")
             }
             raw(","); name("sample"); raw("{"); name("seen"); l(s.sampleSeen); raw(","); name("fields"); strs(SAMPLE_FIELDS)
-            raw(","); name("rows"); list(s.sample) { t ->
+            raw(","); name("rows"); rows(s.sample, 48, 63) { t ->
                 ints(t.profile, t.tier, t.target, t.pressed, t.dx100, t.dy100, t.ctx, t.intervalPrevMs, t.intervalSameMs, t.durationMs,
                     t.prevSameKey, t.prevSameDx100, t.prevSameDy100, t.prevKey, t.major100, t.minor100, t.orientation100,
                     if (t.swapped) 1 else 0, t.pos, t.lenClass, *t.ext.v)
             }
             raw("}")
             raw(","); name("sample_space"); raw("{"); name("seen"); l(s.sampleSpaceSeen); raw(","); name("fields"); strs(SAMPLE_FIELDS)
-            raw(","); name("rows"); list(s.sampleSpace) { t ->
+            raw(","); name("rows"); rows(s.sampleSpace, 48, 63) { t ->
                 ints(t.profile, t.tier, t.target, t.pressed, t.dx100, t.dy100, t.ctx, t.intervalPrevMs, t.intervalSameMs, t.durationMs,
                     t.prevSameKey, t.prevSameDx100, t.prevSameDy100, t.prevKey, t.major100, t.minor100, t.orientation100,
                     if (t.swapped) 1 else 0, t.pos, t.lenClass, *t.ext.v)
@@ -246,7 +298,7 @@ object CollectCodec {
 
             raw(","); name("tuning"); raw("{"); name("fields"); strs(TUNING_FIELDS); raw(","); name("candidate_fields"); strs(CANDIDATE_FIELDS)
             raw(","); name("decoder_fields"); strs(DECODER_FIELDS); raw(","); name("decoder_candidate_fields"); strs(DECODER_CANDIDATE_FIELDS)
-            raw(","); name("events"); list(tuningEvents) { e ->
+            raw(","); name("events"); rows(tuningEvents, 24, 31) { e ->
                 val o = e.outcome
                 raw("["); l(e.day); raw(","); i(e.fieldClass); raw(","); i(e.typedLength); raw(","); i(o.chosenIndex); raw(","); i(o.commitKind)
                 raw(","); b(o.autocorrected); raw(","); b(o.undone); raw(","); b(o.fixedLater)
@@ -306,7 +358,7 @@ object CollectCodec {
             }
             raw("}")
             raw(","); name("ring_fields"); strs(listOf("day", "stage", "ms", "n"))
-            raw(","); name("ring"); list(timingRing) { raw("["); l(it.day); raw(","); str(it.stage); raw(","); f(it.ms); raw(","); i(it.n); raw("]") }
+            raw(","); name("ring"); rows(timingRing, 48, 63) { raw("["); l(it.day); raw(","); str(it.stage); raw(","); f(it.ms); raw(","); i(it.n); raw("]") }
             raw("}")
             // schema 30: the battery account (docs/engine-decoder.md, "Battery"): thread CPU time in microseconds, summed over the weeks, one row for the time the quiet switch was off (quiet 0)
             // and one for the time it was on (quiet 1); the counters cpu.q0.* and cpu.q1.* hold the same per week. "quiet_now": the switch is on at this export (a window in which it was on has no shadow data)
