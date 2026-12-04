@@ -862,6 +862,7 @@ The finished text is checked once more against the same rules (`ShareExport.veri
   | `health.load_refused` | the load guard gave up on the model: two unfinished loads and the one automatic retry did not return either | until the user retries |
   | `health.load_backoff` | a start had to wait before loading the model because the last load did not finish | |
   | `health.load_no_memory` | the memory rule refused a load (not enough free memory) | once per episode, not at every retry |
+  | `health.store_bad` | an encrypted store file could not be read (bad header, or it decrypted but did not parse) and was set aside so that saving goes on | per file set aside |
 
   Records from before the counters existed are not counted (the first start only sets the mark). With the switch off nothing is counted and nothing waits in the file.
 * `settings`: the entries of the settings block whose values are switches (0 or 1), numbers up to 1,000,000 in size (a time stamp or an id is larger and stays out) and choices that are in `SettingsBlock.CHOICES`; `omitted` (the keys of text settings) and `unlisted` are not shared.

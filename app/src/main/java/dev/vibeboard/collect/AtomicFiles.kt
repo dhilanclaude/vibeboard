@@ -26,6 +26,19 @@ object AtomicFiles {
         }
     }
 
+    /** like [write], with the content read from [input] (not closed) */
+    @JvmStatic fun writeFrom(file: File, input: java.io.InputStream) {
+        val tmp = tmpOf(file)
+        try {
+            file.parentFile?.mkdirs()
+            FileOutputStream(tmp).use { input.copyTo(it); it.fd.sync() }
+            if (!tmp.renameTo(file)) throw IOException("could not replace ${file.name}")
+        } catch (e: IOException) {
+            try { tmp.delete() } catch (_: Exception) {}
+            throw e
+        }
+    }
+
     @JvmStatic fun writeText(file: File, text: String) = write(file, text.toByteArray(Charsets.UTF_8))
 
     /** adds [line] and a newline to the text of [file] (a missing newline at the end, from an older cut-off write, is completed first) */

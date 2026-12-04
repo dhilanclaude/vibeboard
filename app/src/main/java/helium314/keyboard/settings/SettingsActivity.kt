@@ -69,6 +69,11 @@ open class SettingsActivity : ComponentActivity(), SharedPreferences.OnSharedPre
     private val crashReportFiles = MutableStateFlow<List<File>>(emptyList())
     private var paused = true
 
+    override fun onDestroy() {
+        releaseContainer(this) // the static container must not keep this activity alive
+        super.onDestroy()
+    }
+
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -236,7 +241,13 @@ open class SettingsActivity : ComponentActivity(), SharedPreferences.OnSharedPre
         // public write so compose previews can show the screens
         // having it in a companion object is not ideal as it will stay in memory even after settings are closed
         // but it's small enough to not care
-        lateinit var settingsContainer: SettingsContainer
+        @Volatile private var container: SettingsContainer? = null
+        var settingsContainer: SettingsContainer
+            get() = container ?: throw UninitializedPropertyAccessException("lateinit property settingsContainer has not been initialized")
+            set(value) { container = value }
+
+        /** drops the container if it was built from [owner] (a destroyed activity); one built from another context stays */
+        fun releaseContainer(owner: Context) { val c = container; if (c != null && c.builtFrom === owner) container = null }
 
         var forceNight: Boolean? = null
         var forceTheme: String? = null

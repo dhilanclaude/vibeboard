@@ -47,13 +47,47 @@ object KeyTargetShadow : KeyTargetHook {
             KeyTargetTally.count(job, static, KeyTargetTally.MODE_ON)
             KeyTargetTally.countPositions(job, static)   // schema 48: by tap position and key group (kpos.*)
             // the third rule, the model-mixed prior: decided after the word on the decoder's thread from the snapshot each touch used
-            if (ModelKeyPriors.shadowWanted()) DecoderShadow.executor.execute { dev.vibeboard.collect.Cpu.measure(dev.vibeboard.collect.Cpu.Stage.KEY_SHADOW) { modelShadow(job, static) } }
+            if (ModelKeyPriors.shadowWanted()) post(Runnable { dev.vibeboard.collect.Cpu.measure(dev.vibeboard.collect.Cpu.Stage.KEY_SHADOW) { modelShadow(job, static) } })
             // the modes of "Key targets" side by side on these taps (each touch kept its snapshot)
-            if (dev.vibeboard.collect.VbCollect.collecting()) DecoderShadow.executor.execute { dev.vibeboard.collect.Cpu.measure(dev.vibeboard.collect.Cpu.Stage.KEY_SHADOW) { modeShadow(job, static) } }
+            if (dev.vibeboard.collect.VbCollect.collecting()) post(Runnable { dev.vibeboard.collect.Cpu.measure(dev.vibeboard.collect.Cpu.Stage.KEY_SHADOW) { modeShadow(job, static) } })
             return
         }
         if (KeyPriors.enabled || !DecoderShadow.enabled) return
-        DecoderShadow.executor.execute { dev.vibeboard.collect.Cpu.measure(dev.vibeboard.collect.Cpu.Stage.KEY_SHADOW) { compute(job) } }
+        post(Runnable { dev.vibeboard.collect.Cpu.measure(dev.vibeboard.collect.Cpu.Stage.KEY_SHADOW) { compute(job) } })
+    }
+
+    // ---- the queue of this shadow's jobs: bounded (each job holds a word's taps and prior snapshots; a stalled decoder thread must not let them pile up)
+    const val QUEUE_MAX = 64
+    const val C_QUEUE_DROPPED = "keytarget.queue_dropped"
+    /** tests: jobs dropped because the queue was full */
+    @Volatile @JvmField var queueDropped = 0L
+    private val queue = java.util.ArrayDeque<Runnable>()
+    /** runners handed to the shared decoder executor and not yet started (at most [QUEUE_MAX]: at least as many as jobs queued) */
+    private val posted = java.util.concurrent.atomic.AtomicInteger()
+
+    /** tests: jobs waiting */
+    internal fun queued(): Int = synchronized(queue) { queue.size }
+
+    /**
+     * Queues [job] for the decoder thread, which is shared with other jobs (they are not bounded here): with [QUEUE_MAX] jobs already waiting the OLDEST one is dropped
+     * and counted. The executor only gets a runner that takes the oldest job waiting when it comes to run.
+     */
+    internal fun post(job: Runnable) {
+        var dropped = false
+        synchronized(queue) {
+            if (queue.size >= QUEUE_MAX) { queue.pollFirst(); dropped = true }
+            queue.addLast(job)
+        }
+        if (dropped) { queueDropped++; try { dev.vibeboard.collect.VbCollect.countOnly(C_QUEUE_DROPPED) } catch (_: Throwable) {} }
+        if (posted.get() < QUEUE_MAX) {
+            posted.incrementAndGet()
+            DecoderShadow.executor.execute { posted.decrementAndGet(); runOne() }
+        }
+    }
+
+    private fun runOne() {
+        val job = synchronized(queue) { queue.pollFirst() } ?: return
+        try { job.run() } catch (_: Throwable) {}
     }
 
     // ---- decoder thread only

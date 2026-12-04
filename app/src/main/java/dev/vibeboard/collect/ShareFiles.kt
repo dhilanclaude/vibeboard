@@ -35,7 +35,7 @@ object ShareId {
     @JvmStatic @Synchronized fun reset(ctx: Context): String {
         val b = ByteArray(8); SecureRandom().nextBytes(b)
         val id = b.joinToString("") { "%02x".format(it.toInt() and 0xff) }
-        try { val f = file(ctx); f.parentFile?.mkdirs(); f.writeText(id) } catch (_: Throwable) {}
+        try { AtomicFiles.writeText(file(ctx), id) } catch (_: Throwable) {}
         return id
     }
 

@@ -31,13 +31,23 @@ object ImportWords {
     }
 
     private fun isSeparator(c: Char) = c.isWhitespace() || c == ',' || c == ';' || c == '、' || c == '，' || c == ' '
-    private fun isLetterLike(c: Char) = Character.isLetter(c) || Character.getType(c) == Character.NON_SPACING_MARK.toInt() || Character.getType(c) == Character.COMBINING_SPACING_MARK.toInt()
+    /** by code point, so a letter outside the Basic Multilingual Plane (a surrogate pair: mathematical letters, Deseret, ...) is one letter */
+    private fun isLetterLike(c: Int) = Character.isLetter(c) || Character.getType(c) == Character.NON_SPACING_MARK.toInt() || Character.getType(c) == Character.COMBINING_SPACING_MARK.toInt()
+    private fun countLetters(s: String): Int { var n = 0; var i = 0; while (i < s.length) { val cp = s.codePointAt(i); if (isLetterLike(cp)) n++; i += Character.charCount(cp) }; return n }
+    private fun onlyLettersAndJoiners(s: String): Boolean { var i = 0; while (i < s.length) { val cp = s.codePointAt(i); if (!isLetterLike(cp) && (cp > 0xFFFF || !isJoiner(cp.toChar()))) return false; i += Character.charCount(cp) }; return true }
+    /** the longest start of [text] of at most [max] chars that does not end inside a surrogate pair */
+    internal fun safePrefix(text: String, max: Int): String {
+        if (text.length <= max) return text
+        var end = max
+        if (end > 0 && Character.isHighSurrogate(text[end - 1]) && Character.isLowSurrogate(text[end])) end--
+        return text.substring(0, end)
+    }
     private fun isJoiner(c: Char) = c == '\'' || c == '’' || c == '-' || c == '‐' || c == '‑'
 
     fun parse(text: String): Parsed {
         val seen = LinkedHashSet<String>()
         var notWords = 0; var tooShort = 0; var tooLong = 0; var dup = 0; var cut = false
-        val src = if (text.length > MAX_CHARS) text.substring(0, MAX_CHARS) else text
+        val src = safePrefix(text, MAX_CHARS)
         var i = 0
         val n = src.length
         while (i < n) {
@@ -48,14 +58,14 @@ object ImportWords {
             i = j
             // marks around the word go: everything before the first and after the last letter
             var a = 0; var b = piece.length
-            while (a < b && !isLetterLike(piece[a]) && !piece[a].isDigit()) a++
-            while (b > a && !isLetterLike(piece[b - 1]) && !piece[b - 1].isDigit()) b--
+            while (a < b) { val cp = piece.codePointAt(a); if (isLetterLike(cp) || Character.isDigit(cp)) break; a += Character.charCount(cp) }
+            while (b > a) { val cp = piece.codePointBefore(b); if (isLetterLike(cp) || Character.isDigit(cp)) break; b -= Character.charCount(cp) }
             if (a >= b) continue          // marks only (a dash, a bullet, "...") are not a word and not counted; digits are kept here, so a number or "abc123" is skipped and counted below
             val core = piece.substring(a, b)
-            if (!core.all { isLetterLike(it) || isJoiner(it) }) { notWords++; continue }
+            if (!onlyLettersAndJoiners(core)) { notWords++; continue }
             if ((1 until core.length).any { isJoiner(core[it]) && isJoiner(core[it - 1]) }) { notWords++; continue }   // "a--b", "it''s"
             val w = PersonalFilter.fold(core).replace('‐', '-').replace('‑', '-')
-            val letters = w.count { isLetterLike(it) }
+            val letters = countLetters(w)
             if (letters < MIN_LENGTH) { tooShort++; continue }
             if (w.length > MAX_LENGTH) { tooLong++; continue }
             if (w in seen) { dup++; continue }

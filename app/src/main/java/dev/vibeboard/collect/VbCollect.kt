@@ -111,6 +111,8 @@ object VbCollect {
             val ps = context.prefs()
             ps.registerOnSharedPreferenceChangeListener(incognitoListener)   // held by this object: the preferences keep only a weak reference
             readConfig(r, context.prefs())
+            SecureStore.onBadFile = { try { r.executor.execute { HealthLog.note(r.app, "store_bad") } } catch (_: Throwable) {} }   // a store file set aside (SecureStore.quarantine): a number only
+            try { r.executor.execute { TempSweep.sweepStores(r.app) } } catch (_: Throwable) {}   // stale temporary files of interrupted saves
             dev.vibeboard.llm.LlmEngine.healthSink = { name -> HealthLog.note(r.app, name) }   // the model's load guard: numbers only (HealthLog)
             r.main.postDelayed({ scheduleLoad(r); dev.vibeboard.shadow.DecoderShadow.start(r.app) }, 4000) // not on the way to the first frame
         } catch (_: Throwable) { rt = null }
@@ -610,7 +612,7 @@ object VbCollect {
         val r = rt ?: return null
         val s = r.data.stats
         val labelled = synchronized(s) { s.cells.values.sumOf { it.n + it.far }.toLong() }
-        val words = synchronized(s) { s.counters.entries.filter { it.key.name.startsWith("words.") && it.key.name != Counter.MISSED_SPACE && it.key.name != Counter.SPACE_FOR_LETTER }.sumOf { it.value } } // the two space counters count taps, not words
+        val words = s.counterSumWhere { it.name.startsWith("words.") && it.name != Counter.MISSED_SPACE && it.name != Counter.SPACE_FOR_LETTER } // the two space counters count taps, not words
         val st = r.storeIfCreated()
         return Status(st?.state ?: SecureStore.State.NOT_LOADED, st?.keyLostFile != null, st?.fileBytes ?: 0L, s.counterTotal(Counter.CHARS), labelled, words,
             r.data.tuning.ring.size(), r.data.timing.ring.size(), s.sample.size, s.profiles.size,

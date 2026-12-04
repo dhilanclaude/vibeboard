@@ -106,13 +106,13 @@ object FnKeys {
     /** the counters were read (off the main thread): the numbers in effect from here on */
     @JvmStatic fun load(sums: Map<String, Long>) { rates = Rates.of(sums) }
 
-    private val watch = FnWatch({ name, by -> VbCollect.countOnly((if (on) PREFIX else SHADOW_PREFIX) + name, by) }, { SystemClock.uptimeMillis() },
+    private val watch = FnWatch({ name, by -> VbCollect.countOnly(name, by) }, { SystemClock.uptimeMillis() },
         { android.view.ViewConfiguration.getDoubleTapTimeout().toLong() }, onOutcome = { p, what -> outcomeSeen(p, what) })
 
     /** what the labels say about the setting in effect and the other one, for "Let the keyboard choose" (numbers only) */
     private fun outcomeSeen(p: FnWatch.Press, what: String) {
         try {
-            if (on) {
+            if (p.prefix == PREFIX) {   // the setting as it was when the press started
                 if (p.taken != FnWatch.NONE) when (what) {
                     TAKEN_KEPT -> dev.vibeboard.auto.AutoSettings.onFnPress(true, 1)   // the letter taken from the function key stayed: the setting was right
                     TAKEN_BACK -> dev.vibeboard.auto.AutoSettings.onFnPress(true, 2)   // it was deleted at once and the function key pressed: the other setting was right
@@ -169,7 +169,7 @@ object FnKeys {
         val near = HashSet<Int>()
         for (c in s.field(KeyPriors.mode).codes) if (!dev.vibeboard.collect.Keys.isDigit(c) && PriorRule.near(s.geometry, c, x.toDouble(), y.toDouble(), KeyPriors.REACH)) near.add(c)
         watch.down(FnWatch.Press(k, start, 1.0 / (1.0 + exp(-odds[0])), near, if (out === stock) FnWatch.NONE else VbTouch.mapKey(out.code),
-            would = if (shadow && would != TapField.KEEP) would else FnWatch.NONE))
+            would = if (shadow && would != TapField.KEEP) would else FnWatch.NONE, prefix = if (shadow) SHADOW_PREFIX else PREFIX))
     }
 
     /** a code is about to be handled ([before]: the code point before the cursor, read only for a Backspace that is being watched) */
@@ -198,7 +198,8 @@ object FnKeys {
  */
 class FnWatch(private val count: (String, Long) -> Unit, private val now: () -> Long, private val doubleTapMs: () -> Long, private val onOutcome: ((Press, String) -> Unit)? = null) {
     /** [expected]: the slip's probability without the learned correction; [near]: the mapped codes of the keys within reach of the touch; [taken]: the key it went to, or [NONE] */
-    class Press(val kind: Kind, val start: Boolean, val expected: Double, val near: Set<Int>, val taken: Int, val would: Int = NONE) {
+    class Press(val kind: Kind, val start: Boolean, val expected: Double, val near: Set<Int>, val taken: Int, val would: Int = NONE,
+                /** the counter prefix in force when the press STARTED (the setting may change before its outcome is known); "" in tests */ val prefix: String = "") {
         internal var deleted = NONE
         internal var at = 0L
         /** 0: its own code is still to come; 1: it came; 2: it was undone, the next key decides */
@@ -277,8 +278,8 @@ class FnWatch(private val count: (String, Long) -> Unit, private val now: () -> 
 
     private fun outcome(p: Press, what: String) {
         try { onOutcome?.invoke(p, what) } catch (_: Throwable) {}
-        count("${p.kind.id}.${FnKeys.bin(p.start)}.$what", 1)
-        if (what != UNKNOWN && what != TAKEN_LOST) Math.round(p.expected * 1000).let { if (it > 0) count("${p.kind.id}.${FnKeys.EXPECTED}", it) }
+        count("${p.prefix}${p.kind.id}.${FnKeys.bin(p.start)}.$what", 1)
+        if (what != UNKNOWN && what != TAKEN_LOST) Math.round(p.expected * 1000).let { if (it > 0) count("${p.prefix}${p.kind.id}.${FnKeys.EXPECTED}", it) }
     }
 
     companion object {

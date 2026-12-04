@@ -57,11 +57,15 @@ object LexiconCache {
     fun write(file: File, key: String, entries: List<Pair<String, Int>>) {
         file.parentFile?.mkdirs()
         val tmp = File(file.path + ".tmp")
-        DataOutputStream(tmp.outputStream().buffered()).use { o ->
-            o.writeInt(MAGIC); o.writeInt(VERSION); o.writeUTF(key); o.writeInt(entries.size)
-            for ((w, f) in entries) { o.writeUTF(w); o.writeByte(f) }
+        try {
+            DataOutputStream(tmp.outputStream().buffered()).use { o ->
+                o.writeInt(MAGIC); o.writeInt(VERSION); o.writeUTF(key); o.writeInt(entries.size)
+                for ((w, f) in entries) { o.writeUTF(w); o.writeByte(f) }
+            }
+            if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
+        } finally {
+            try { tmp.delete() } catch (_: Exception) {}   // nothing is left when the write threw; after the rename there is nothing to delete
         }
-        if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
     }
 
     fun read(file: File, key: String): List<Pair<String, Int>>? {
