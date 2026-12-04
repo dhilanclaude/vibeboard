@@ -14,7 +14,7 @@ import dev.vibeboard.llm.ThreadCpu
 /**
  * "Let the keyboard choose" (docs/engine-decoder.md, "Automatic settings"): which technical settings the keyboard picks for this phone, from this phone's own measurements.
  *
- * THE UPGRADE RULE (owner's, 2026-12-04): the switch is on by default, for new installs and existing ones alike, BUT a setting the person already set by hand stays manual. A stored
+ * THE UPGRADE RULE (a project decision, 2026-12-04): the switch is on by default, for new installs and existing ones alike, BUT a setting the person already set by hand stays manual. A stored
  * preference IS the person's choice ([AutoRules.isManual]); only a setting with no stored value can be automatic. The automatic value is never written to that preference: it lives in
  * this object's own numbers ([STATE_PREF]), and the setting's reader asks [valueFor] only when nothing is stored. So a manual change takes the setting out of automatic by itself (it
  * writes the preference), and "back to automatic" is removing the stored value ([backToAutomatic]).
@@ -70,7 +70,7 @@ object AutoSettings {
     val KEYS = listOf(K_WAIT, K_PRESET, K_SPIN, K_SAMPLE, K_LEARN, K_SPELL, K_FN) + DUELS.filter { it.active }.map { it.key }
 
     /**
-     * Settings that are NEVER automatic, whatever a later phase adds (owner's decisions, 2026-12-04): the key target mode, and the touch tail (it stays at its default, off, and is in no comparison window and has no
+     * Settings that are NEVER automatic, whatever a later phase adds (project decisions, 2026-12-04): the key target mode, and the touch tail (it stays at its default, off, and is in no comparison window and has no
      * "Automatic" label). A test keeps [KEYS] and every chooser away from them.
      */
     val NEVER_AUTOMATIC: Set<String> = setOf("vb_key_targets", "vb_touch_tail")
@@ -126,7 +126,7 @@ object AutoSettings {
 
     /** the automatic value of [key] for a reader whose [prefs] hold no value for it; null: use the default (switch off, nothing decided, or the person's own value stored) */
     @JvmStatic @Synchronized fun valueFor(prefs: SharedPreferences, key: String): Int? {
-        if (!on || prefs.contains(key)) return null
+        if (!on || !enabled(prefs) || prefs.contains(key)) return null   // (the stored switch too: before the first field of a process `on` still holds its default)
         ensureLoaded(prefs)
         return when (key) {
             K_WAIT -> states[C_WAIT].takeIf { it.phase == AutoRules.DECIDED }?.value
@@ -448,6 +448,8 @@ object AutoSettings {
             applyEngineArm(context, prefs, AutoRules.ARMS[0])
             return true
         }
+        // after a restart of the process the persisted tournament goes on, but the arrangement in effect is the standard one: put the arm being measured in effect, or its numbers would be the standard's
+        AutoRules.ARMS[tourArm].let { arm -> if (LlmAuto.preset != arm.preset || LlmAuto.wait != (if (arm.wait) 1 else 0)) applyEngineArm(context, prefs, arm) }
         // safety: an arm that makes the model late is dropped at once
         val a = tour[tourArm]
         var advance = slotWords >= AutoRules.ARM_WORDS
@@ -483,7 +485,8 @@ object AutoSettings {
     private fun applyArm(prefs: SharedPreferences) {
         if (tourActive) return
         val st = states[C_ARM]
-        if (on && st.phase == AutoRules.DECIDED) {
+        // the decided arrangement acts only while neither the preset nor the waiting flag is the person's (the same rule as the tournament's)
+        if (on && st.phase == AutoRules.DECIDED && !prefs.contains(K_PRESET) && !prefs.contains(K_SPIN)) {
             val id = st.value; LlmAuto.preset = id / 2; LlmAuto.wait = id % 2
         } else { LlmAuto.preset = -1; LlmAuto.wait = -1 }
     }
@@ -526,8 +529,9 @@ object AutoSettings {
         valueFor(prefs, K_SPELL)?.let { e.putBoolean(K_SPELL, it == 1) }
         valueFor(prefs, K_FN)?.let { e.putBoolean(K_FN, it == 1) }
         for (d in DUELS) if (d.active) valueFor(prefs, d.key)?.let { e.putBoolean(d.key, it == 1) }
-        if (LlmAuto.preset >= 0 && !prefs.contains(K_PRESET)) e.putInt(K_PRESET, LlmAuto.preset)
-        if (LlmAuto.wait >= 0 && !prefs.contains(K_SPIN)) e.putBoolean(K_SPIN, LlmAuto.wait == 1)
+        // (not while a tournament runs: then LlmAuto holds the arm being tried, which the keyboard did not choose)
+        if (!tourActive && LlmAuto.preset >= 0 && !prefs.contains(K_PRESET)) e.putInt(K_PRESET, LlmAuto.preset)
+        if (!tourActive && LlmAuto.wait >= 0 && !prefs.contains(K_SPIN)) e.putBoolean(K_SPIN, LlmAuto.wait == 1)
         e.apply()
     }
 
@@ -540,21 +544,27 @@ object AutoSettings {
         ensureLoaded(prefs)
         fun mode(k: String) = if (!enabled(prefs)) 2 else if (prefs.contains(k)) 1 else 0
         val arm = states[C_ARM]
-        val armId = if (arm.phase == AutoRules.DECIDED) arm.value else AutoRules.ARMS[0].id
-        // a setting the person set shows the value they set (the value in effect), an automatic one the value the keyboard chose
-        val wait = if (prefs.contains(K_WAIT)) dev.vibeboard.typing.VbTypingSettings.llmWaitMs(prefs) else states[C_WAIT].effective(dev.vibeboard.typing.VbTypingSettings.DEFAULT_LLM_WAIT_MS)
-        val preset = if (prefs.contains(K_PRESET)) LlmPrefs.threadPreset(prefs) else armId / 2
-        val spin = if (prefs.contains(K_SPIN)) (if (LlmPrefs.wait(prefs)) 1 else 0) else armId % 2
-        val sample = (if (prefs.contains(K_SAMPLE)) try { prefs.getString(K_SAMPLE, null)?.toIntOrNull() } catch (_: Throwable) { null } else null) ?: states[C_SAMPLE].effective(AutoRules.SAMPLE_DEFAULT)
+        // the value IN EFFECT of an automatic setting: with the switch off the default (nothing the keyboard chose acts), else the decided one
+        val auto = enabled(prefs)
+        fun eff(c: Int, base: Int) = if (auto) states[c].effective(base) else base
+        val std = AutoRules.ARMS[0]
+        // the thread arrangement acts through [LlmAuto] (the arm being tried while a tournament runs, the decided one otherwise, the standard one when a partner setting is the person's)
+        val armPreset = if (auto && LlmAuto.preset >= 0) LlmAuto.preset else std.preset
+        val armSpin = if (auto && LlmAuto.wait >= 0) LlmAuto.wait else (if (std.wait) 1 else 0)
+        // a setting the person set shows the value they set (the value in effect), an automatic one the value in effect
+        val wait = if (prefs.contains(K_WAIT)) dev.vibeboard.typing.VbTypingSettings.llmWaitMs(prefs) else eff(C_WAIT, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LLM_WAIT_MS)
+        val preset = if (prefs.contains(K_PRESET)) LlmPrefs.threadPreset(prefs) else armPreset
+        val spin = if (prefs.contains(K_SPIN)) (if (LlmPrefs.wait(prefs)) 1 else 0) else armSpin
+        val sample = (if (prefs.contains(K_SAMPLE)) try { prefs.getString(K_SAMPLE, null)?.toIntOrNull() } catch (_: Throwable) { null } else null) ?: eff(C_SAMPLE, AutoRules.SAMPLE_DEFAULT)
         return listOf(
             RowInfo(K_WAIT, mode(K_WAIT), wait, states[C_WAIT].phase, states[C_WAIT].changes, evidence[C_WAIT], states[C_WAIT].sinceWords),
             RowInfo(K_PRESET, mode(K_PRESET), preset, arm.phase, arm.changes, evidence[C_ARM], arm.sinceWords),
             RowInfo(K_SPIN, mode(K_SPIN), spin, arm.phase, arm.changes, evidence[C_ARM], arm.sinceWords),
             RowInfo(K_SAMPLE, mode(K_SAMPLE), sample, states[C_SAMPLE].phase, states[C_SAMPLE].changes, evidence[C_SAMPLE], states[C_SAMPLE].sinceWords),
-            RowInfo(K_LEARN, mode(K_LEARN), if (prefs.contains(K_LEARN)) (if (prefs.getBoolean(K_LEARN, false)) 1 else 0) else states[C_LEARN].effective(0), states[C_LEARN].phase, states[C_LEARN].changes, evidence[C_LEARN], states[C_LEARN].sinceWords),
-            *DUELS.filter { it.active }.map { d -> RowInfo(d.key, mode(d.key), if (prefs.contains(d.key)) (if (prefs.getBoolean(d.key, d.default)) 1 else 0) else states[d.c].effective(if (d.default) 1 else 0), states[d.c].phase, states[d.c].changes, evidence[d.c], states[d.c].sinceWords) }.toTypedArray(),
-            RowInfo(K_FN, mode(K_FN), if (prefs.contains(K_FN)) (if (prefs.getBoolean(K_FN, false)) 1 else 0) else states[C_FN].effective(if (dev.vibeboard.engine.FnKeys.DEFAULT) 1 else 0), states[C_FN].phase, states[C_FN].changes, evidence[C_FN], states[C_FN].sinceWords),
-            RowInfo(K_SPELL, mode(K_SPELL), if (prefs.contains(K_SPELL)) (if (prefs.getBoolean(K_SPELL, false)) 1 else 0) else states[C_SPELL].effective(if (dev.vibeboard.shadow.LiveDecoder.DEFAULT_SPELLING_CHANNEL) 1 else 0), states[C_SPELL].phase, states[C_SPELL].changes, evidence[C_SPELL], states[C_SPELL].sinceWords),
+            RowInfo(K_LEARN, mode(K_LEARN), if (prefs.contains(K_LEARN)) (if (prefs.getBoolean(K_LEARN, false)) 1 else 0) else eff(C_LEARN, 0), states[C_LEARN].phase, states[C_LEARN].changes, evidence[C_LEARN], states[C_LEARN].sinceWords),
+            *DUELS.filter { it.active }.map { d -> RowInfo(d.key, mode(d.key), if (prefs.contains(d.key)) (if (prefs.getBoolean(d.key, d.default)) 1 else 0) else eff(d.c, if (d.default) 1 else 0), states[d.c].phase, states[d.c].changes, evidence[d.c], states[d.c].sinceWords) }.toTypedArray(),
+            RowInfo(K_FN, mode(K_FN), if (prefs.contains(K_FN)) (if (prefs.getBoolean(K_FN, false)) 1 else 0) else eff(C_FN, if (dev.vibeboard.engine.FnKeys.DEFAULT) 1 else 0), states[C_FN].phase, states[C_FN].changes, evidence[C_FN], states[C_FN].sinceWords),
+            RowInfo(K_SPELL, mode(K_SPELL), if (prefs.contains(K_SPELL)) (if (prefs.getBoolean(K_SPELL, false)) 1 else 0) else eff(C_SPELL, if (dev.vibeboard.shadow.LiveDecoder.DEFAULT_SPELLING_CHANNEL) 1 else 0), states[C_SPELL].phase, states[C_SPELL].changes, evidence[C_SPELL], states[C_SPELL].sinceWords),
         )
     }
 
@@ -598,8 +608,45 @@ object AutoSettings {
         lastPrefs = prefs
         if (loaded) return
         loaded = true
-        try { decode(prefs.getString(STATE_PREF, null)) } catch (_: Throwable) { /* unreadable: start again from the defaults */ }
+        try { decode(prefs.getString(STATE_PREF, null)) } catch (_: Throwable) { clearState(); deviceHash = 0L; modelMark = 0L; totalWords = 0L; lastEvalWords = -1L /* unreadable: start again from the defaults, not from half of a list */ }
+        on = enabled(prefs)   // the stored switch counts from the first read of a process, not only from its first field
+        applyArm(prefs)       // a decided arrangement acts (and shows) before the first field of this process
     }
+
+    /** every number derived from typing and every decision back to the start (the device and model marks, the switch and the word clock stay) */
+    private fun clearState() {
+        for (c in 0 until NCHOOSERS) { states[c] = ChooserState(); evidence[c] = -1L }
+        lag.fill(0); never = 0; asked = 0; inTime = 0; tourActive = false; tourRound = 0; tourArm = 0; tour.forEach { it.clear() }; log.clear()
+        slotWords = 0; slotAsked = 0; slotInTime = 0
+        spellCur = 0; spellAlt = 0; spellSame = 0; spellCountedUnder = -1; learnedSeen = 0; learnedEvents = 0; fnCur = 0; fnAlt = 0; fnCountedUnder = -1
+        for (d in DUELS) { d.cur = 0; d.alt = 0; d.under = -1 }
+    }
+
+    /**
+     * "Erase collected data": what the choosers counted comes from the person's typing, so it goes too: the tallies, the decisions (every automatic setting is back at its default and learns again),
+     * the log and the stored list. Values the person set by hand are not touched.
+     */
+    @JvmStatic @Synchronized fun forgetAll(context: Context) {
+        val prefs = context.getSharedPreferences(context.packageName + "_preferences", Context.MODE_PRIVATE)
+        loaded = true; lastPrefs = prefs
+        clearState(); totalWords = 0; lastEvalWords = -1; lastBEval = -1; dirtyWords = 0
+        LlmAuto.preset = -1; LlmAuto.wait = -1
+        prefs.edit().remove(STATE_PREF).apply()
+        applyEngine(context, prefs)
+    }
+
+    /** the preferences were replaced by a restored backup: read the stored list again (the one in memory is the old one and would overwrite it at the next save) */
+    @JvmStatic @Synchronized fun reloadAfterRestore(context: Context) {
+        val prefs = context.getSharedPreferences(context.packageName + "_preferences", Context.MODE_PRIVATE)
+        clearState(); totalWords = 0; lastEvalWords = -1; lastBEval = -1; dirtyWords = 0; deviceHash = 0L; modelMark = 0L
+        LlmAuto.preset = -1; LlmAuto.wait = -1
+        loaded = false
+        refresh(prefs)
+        applyEngine(context, prefs)
+    }
+
+    /** a stored value of a controlled setting was removed somewhere else (Revert in "Your changes"): the thread arrangement follows at once */
+    @JvmStatic @Synchronized fun manualRemoved(context: Context, prefs: SharedPreferences) { applyArm(prefs); applyEngine(context, prefs) }
 
     @Synchronized fun save(prefs: SharedPreferences) { try { prefs.edit().putString(STATE_PREF, encode()).apply() } catch (_: Throwable) {} }
 
@@ -630,7 +677,7 @@ object AutoSettings {
         deviceHash = nx(); modelMark = nx(); totalWords = nx(); lastEvalWords = nx()
         for (c in 0 until NBASE) states[c] = ChooserState(nx().toInt(), nx().toInt(), nx(), nx().toInt(), nx(), nx().toInt(), nx().toInt(), nx().toInt()).also { evidence[c] = nx() }
         for (k in lag.indices) lag[k] = nx().toInt(); never = nx().toInt(); asked = nx().toInt(); inTime = nx().toInt()
-        tourActive = nx() == 1L; tourRound = nx().toInt(); tourArm = nx().toInt()
+        tourActive = nx() == 1L; tourRound = nx().toInt().coerceIn(0, AutoRules.ARM_ROUNDS - 1); tourArm = nx().toInt().coerceIn(0, AutoRules.ARMS.size - 1)
         for (a in tour) { a.words = nx(); a.asked = nx().toInt(); a.inTime = nx().toInt(); a.cpuUs = nx(); a.bad = nx() == 1L; for (k in a.hist.indices) a.hist[k] = nx().toInt() }
         val ln = nx().toInt(); log.clear(); for (k in 0 until ln.coerceAtMost(LOG_MAX)) log.add(LongArray(5) { nx() })
         if (i + 9 * (C_PUNCT - NBASE) + 4 + 3 <= v.size) {

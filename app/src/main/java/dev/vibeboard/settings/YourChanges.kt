@@ -142,6 +142,8 @@ object YourChanges {
         for (r in rows) for (k in r.clear) e.remove(k)
         e.apply()
         try { dev.vibeboard.collect.VbCollect.refreshConfig(context) } catch (_: Throwable) { }
+        // a setting that goes back to automatic acts as such at once (the thread arrangement included), exactly as "Back to automatic" does
+        try { if (rows.any { r -> r.clear.any { it in dev.vibeboard.auto.AutoSettings.KEYS } }) dev.vibeboard.auto.AutoSettings.manualRemoved(context, prefs) } catch (_: Throwable) { }
         return rows.size
     }
 
