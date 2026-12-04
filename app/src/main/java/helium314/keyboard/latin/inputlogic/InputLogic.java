@@ -652,16 +652,15 @@ public final class InputLogic {
         return dev.vibeboard.typing.AutoSpace.Companion.isSwapMark(codePoint) || (codePoint == Constants.CODE_DOUBLE_QUOTE && vbQuoteCloses());
     }
 
-    // vibeboard: the character before the spaces ([rest] = the text length without them) closes something: ) ] } and the curly closing quotes, a straight double quote that
-    // closed a pair (an even number of them in the paragraph), a straight apostrophe that follows a letter or digit. An opening bracket or quote does not.
+    // vibeboard: the character before the spaces ([rest] = the text length without them) is one after which the live path adds an automatic space: the same set it uses, a mark of
+    // AutoSpace.isSwapMark (. , ; : ! ? ) ] }) or a double quote that closes (an even number of them in the paragraph), and that mark follows a word or another such mark, as there.
+    // An opening bracket or quote, a mark at the start of the field or after a space does not.
     private boolean vbClosingMarkBefore(final CharSequence before, final int rest) {
         final int c = Character.codePointBefore(before, rest);
-        switch (c) {
-            case ')': case ']': case '}': case '”': case '’': return true;
-            case '\'': return rest >= 2 && Character.isLetterOrDigit(before.charAt(rest - 2));
-            case '"': return !vbQuoteCloses() && rest >= 2 && !Character.isWhitespace(before.charAt(rest - 2));
-            default: return false;
-        }
+        final boolean mark = dev.vibeboard.typing.AutoSpace.Companion.isSwapMark(c) || (c == Constants.CODE_DOUBLE_QUOTE && !vbQuoteCloses());
+        if (!mark || rest < 2) return false;
+        final int prev = Character.codePointBefore(before, rest - 1);
+        return Character.isLetterOrDigit(prev) || dev.vibeboard.typing.AutoSpace.Companion.isSwapMark(prev) || prev == Constants.CODE_DOUBLE_QUOTE;
     }
 
     // vibeboard: what is in front of the cursor: 1 = a word character and exactly one space ("word |"), 2 = exactly two spaces after a

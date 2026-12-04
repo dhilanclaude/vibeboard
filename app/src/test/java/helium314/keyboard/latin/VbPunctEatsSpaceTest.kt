@@ -64,45 +64,51 @@ class VbPunctEatsSpaceTest : VbInputHarness() {
         assertEquals("say \"hi\" ", after("say \"hi ", "\"")) // a closing one pulls back
         assertEquals("say \"hi\" ", after("say \"hi", "\""))
     }
-    /** re-entry (the text is there, no state of the keyboard): a closing bracket or quote and one space take a mark like a word and one space do */
-    @Test fun `a mark after a closing bracket or quote and one space pulls back like after a word`() {
+    /** every character after which the live path adds an automatic space (AutoSpace's own set, not a copy): . , ; : ! ? ) ] } and a double quote that closes a pair */
+    private val autoSpaceChars = listOf(".", ",", ";", ":", "!", "?", ")", "]", "}", "\"")
+    private val swapMarks = listOf(".", ",", ";", ":", "!", "?", ")", "]", "}")
+
+    @Test fun `typing straight through and coming back give the same text for every automatic-space character and every mark`() {
+        for (c in autoSpaceChars) for (m in swapMarks) {
+            val word = if (c == "\"") "\"xy" else "xy"
+            setText("")
+            type("$word$c$m")
+            val live = text
+            val back = after("$word$c ", m)
+            assertEquals(live, back, "after '$c' the mark '$m': typed through '$live', after coming back '$back'")
+        }
+    }
+
+    @Test fun `the characters of the re-entry rule are the ones AutoSpace gives its own swap`() {
+        for (c in autoSpaceChars.filter { it != "\"" }) assertEquals(true, dev.vibeboard.typing.AutoSpace.isSwapMark(c[0].code), c)
+        for (c in listOf("(", "[", "{", "<", "-", "'")) assertEquals(false, dev.vibeboard.typing.AutoSpace.isSwapMark(c[0].code), c)
+    }
+
+    @Test fun `a mark after a bracket, a quote or a mark and one space pulls back like after a word`() {
         assertEquals("word, ", after("word ", ","))
         assertEquals("word), ", after("word) ", ","))
         assertEquals("(see it), ", after("(see it) ", ","))
         assertEquals("a [b], ", after("a [b] ", ","))
         assertEquals("a {b}. ", after("a {b} ", "."))
         assertEquals("say \"hi\", ", after("say \"hi\" ", ","))
-        assertEquals("the dogs', ", after("the dogs' ", ","))
-        assertEquals("say \u201Chi\u201D, ", after("say \u201Chi\u201D ", ","))
-        assertEquals("it\u2019s the dogs\u2019, ", after("it\u2019s the dogs\u2019 ", ","))
+        assertEquals("yes!, ", after("yes! ", ","))
+        assertEquals("ok;. ", after("ok; ", "."))
+        assertEquals("a., ", after("a. ", ","))
         listOf(",", ".", "!", "?", ":", ";").forEach { assertEquals("word)$it ", after("word) ", it), it) }
-    }
-
-    @Test fun `live, the mark after the automatic space of a closing bracket and after re-entry give the same text`() {
-        // live: the closing bracket gets its automatic space, the mark replaces it; re-entry: the same text is there and the cursor comes back
-        listOf("(see it)", "a b]").forEach {
-            setText("")
-            type("$it,")
-            val live = text
-            assertEquals("$it, ", live, it)
-            assertEquals(live, after("$it ", ","), it)
-        }
-        setText("")
-        type("word ,")
-        assertEquals(after("word ", ","), text)
     }
 
     @Test fun `an opening bracket or quote and a space are left alone, and the start of the field`() {
         assertEquals("( ,", after("( ", ","))
         assertEquals("a ( ,", after("a ( ", ","))
         assertEquals("say \" ,", after("say \" ", ","))
-        assertEquals("say \u201C ,", after("say \u201C ", ","))
+        assertEquals("say “ ,", after("say “ ", ","))
         assertEquals("a [ ,", after("a [ ", ","))
-        assertEquals("word)  ,".replace("  ,", " ,"), after("word)  ", ",")) // two spaces: one, then the mark, as after a word
+        assertEquals(") ,", after(") ", ","))   // nothing before the mark: no word, as live
+        assertEquals("a ) ,", after("a ) ", ","))   // a mark that follows a space follows no word
+        assertEquals("word) ,", after("word)  ", ",")) // two spaces: one, then the mark, as after a word
         assertEquals("word)   ,", after("word)   ", ",")) // three are left alone
         assertEquals("a ' ,", after("a ' ", ","))
     }
-
 
     @Test fun `exactly two spaces become one with the mark behind it and no automatic space`() {
         listOf(",", ".", "!", "?", ":", ";", ")").forEach { assertEquals("word $it", after("word  ", it), it) }
@@ -113,8 +119,9 @@ class VbPunctEatsSpaceTest : VbInputHarness() {
     @Test fun `not at the start of a line or field, after a mark or an emoji`() {
         assertEquals("a\n ,", after("a\n ", ","))
         assertEquals(" ,", after(" ", ","))
-        assertEquals("a. .", after("a. ", "."))
-        assertEquals("a, ,", after("a, ", ","))
+        assertEquals("a.. ", after("a. ", "."))   // after a mark that got an automatic space, as typed straight through
+        assertEquals("a,, ", after("a, ", ","))
+        assertEquals(". ,", after(". ", ","))   // a mark that follows no word
         assertEquals("a 😀 ,", after("a 😀 ", ","))
     }
 
