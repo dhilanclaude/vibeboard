@@ -67,7 +67,8 @@ object CollectCodec {
     /** 49: sampled taps gain kt_acro (0 an ordinary word; otherwise the kind of acronym-like word, 1 caps lock, 2 capitals typed with Shift, 3 the start of a learned all-capitals word, plus 4 when the reduced context weight decided the key and 8 when the other rule would have decided another key; -1 rows of earlier documents); counters acro.* (setting "Trust taps more in acronyms", vb_acronym_trust; docs/vibeboard-collect-schema.md, docs/engine-decoder.md section 125) */
     /** 50: touch.swipe_log gains c<n>_user_lm_100 (at the end of a row) and outcome 6; its rows and the swipe_fit sums wait for two more words, and a corrected swipe is added for the word it was meant for */
     /** 51: touch.posture rows may carry posture 4 and 5: the part of the right-thumb and left-thumb sums that came from taps whose side was unknown (same fields, numbers only); older stores are split when read (docs/engine-decoder.md section 138) */
-    const val SCHEMA = 51
+    /** 52: the fix element (31st of the decoder row) grows from 13 to 25 numbers: the decision record (the final word's score gaps to the best candidate and to the typed string, the typed string's dictionary bits, the unigram frequency-rank bands of the final and typed words, the time band from commit to the closing of the record, the final word's touch and n-gram scores) and the tap ledger's four numbers (lost touches in the word's window, at its position, on its letter, why); counters ledger.* (docs/vibeboard-collect-schema.md, docs/engine-decoder.md section 160) */
+    const val SCHEMA = 52
 
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
@@ -273,7 +274,7 @@ object CollectCodec {
                     raw(","); i(dec.shortKind)
                     raw(","); i(dec.build); raw(","); l(dec.modelMarker)
                     raw(","); dec.dual.let { dl -> if (dl == null) raw("null") else { raw("["); i(dl.status); raw(","); i(dl.liveIndex); raw(","); i(dl.cmpIndex); raw(","); f(dl.liveOver); raw(","); f(dl.cmpOver); raw(","); i(dl.liveInTime); raw(","); i(dl.cmpInTime); raw(","); f(dl.liveMs); raw(","); f(dl.cmpMs); raw(","); i(dl.matched); raw(","); i(dl.how); raw("]") } }
-                    raw(","); dec.fix.let { fl -> if (fl == null) raw("null") else { raw("["); i(fl.how); raw(","); i(fl.rank); raw(","); f(fl.lead); raw(","); i(fl.cls); raw(","); i(fl.corrCls); raw(","); i(fl.dict); raw(","); i(fl.len); raw(","); i(fl.typedStatus); raw(","); i(fl.typedUses); raw(","); i(fl.typedFixes); raw(","); i(fl.asked); raw(","); i(fl.inTime); raw(","); i(fl.posture); raw("]") } }
+                    raw(","); dec.fix.let { fl -> if (fl == null) raw("null") else { raw("["); i(fl.how); raw(","); i(fl.rank); raw(","); f(fl.lead); raw(","); i(fl.cls); raw(","); i(fl.corrCls); raw(","); i(fl.dict); raw(","); i(fl.len); raw(","); i(fl.typedStatus); raw(","); i(fl.typedUses); raw(","); i(fl.typedFixes); raw(","); i(fl.asked); raw(","); i(fl.inTime); raw(","); i(fl.posture); raw(","); f(fl.gapTop); raw(","); f(fl.gapTyped); raw(","); i(fl.typedDict); raw(","); i(fl.finalBand); raw(","); i(fl.typedBand); raw(","); i(fl.timeBand); raw(","); f(fl.finalTouch); raw(","); f(fl.finalLm); raw(","); i(fl.lostIn); raw(","); i(fl.lostPos); raw(","); i(fl.lostLetter); raw(","); i(fl.lostReason); raw("]") } }
                     raw("]")
                 }
                 raw(","); list(e.ctx) { c ->
@@ -703,9 +704,16 @@ object CollectCodec {
                                         dualLog = dl
                                     }
                                     30 -> if (!p.isNull()) {
-                                        val v = IntArray(FixLog.SIZE); var lead: Float? = null
-                                        p.array { m -> when (m) { 2 -> lead = if (p.isNull()) null else p.float(); in 0 until FixLog.SIZE -> v[m] = p.int(); else -> p.skip() } }
-                                        fixLog = FixLog(v[0], v[1], lead, v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11], v[12])
+                                        val v = IntArray(FixLog.SIZE) { -1 }; var lead: Float? = null; var gapTop: Float? = null; var gapTyped: Float? = null; var fTouch: Float? = null; var fLm: Float? = null
+                                        p.array { m -> when (m) {
+                                            2 -> lead = if (p.isNull()) null else p.float()
+                                            13 -> gapTop = if (p.isNull()) null else p.float()
+                                            14 -> gapTyped = if (p.isNull()) null else p.float()
+                                            19 -> fTouch = if (p.isNull()) null else p.float()
+                                            20 -> fLm = if (p.isNull()) null else p.float()
+                                            in 0 until FixLog.SIZE -> v[m] = p.int()
+                                            else -> p.skip() } }
+                                        fixLog = FixLog(v[0], v[1], lead, v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11], v[12], gapTop, gapTyped, v[15], v[16], v[17], v[18], fTouch, fLm, v[21], v[22], v[23], v[24])
                                     }
                                     else -> p.skip()
                                 }
