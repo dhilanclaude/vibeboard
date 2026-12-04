@@ -12,31 +12,43 @@ import helium314.keyboard.latin.utils.prefs
 import java.io.File
 
 /**
- * What an Android backup (Google backup, phone-to-phone transfer) carries, in the two positions of the one switch "Include learned data in Android backup"
- * ([LearnedBackup.PREF], on by default). A static backup-rule file cannot follow a switch, so the files are chosen here, at backup time.
+ * What an Android backup (Google backup, phone-to-phone transfer) carries. Design: a static XML backup rule cannot follow the switch "Include learned data in Android
+ * backup" ([LearnedBackup.PREF], on by default), so the two XML files (`vb_backup_rules.xml` for older Android, `vb_data_extraction_rules.xml` for Android 12 and up, cloud
+ * backup and device transfer; a test keeps them equal) name only what is excluded in both positions, and this agent, which Android calls for every backup and transfer, reads
+ * the switch at backup time: on, it lets the framework apply the XML rules; off, it hands the framework only the files [select] picks. The learned words in
+ * the `.vbt` files of `vb_backup/` need no extra step: [BackupTransport] writes them only while the switch is on and deletes them when it goes off, and the list below drops them too.
  *
- * Never, in either position (as the XML rules said before): the encrypted stores in `vibeboard/` (their keys stay on the phone; the learned data goes as the plain
- * copy in `vb_backup/`, see [BackupTransport]), the imported language model in `llm/` (hundreds of MB: import it again on the new phone) and `gesture_data/`.
+ * Never, in either position: the encrypted stores in `vibeboard/` (their keys stay on the phone; the learned data goes as the plain copy in `vb_backup/`, see
+ * [BackupTransport]), the imported language model in `llm/` (hundreds of MB: import it again on the new phone), `gesture_data/`, and the clipboard history: its database
+ * `heliboard.db` with its journal, `-wal` and `-shm` files, and the clip files in `clipboard/` (the clipboard settings are ordinary preferences and stay).
  *
- * On: everything else, as before (the settings, the inherited typing history, the clipboard, custom layouts), and the plain copy of the learned data in `vb_backup/`.
- * Off: the settings only: no typing history (`UserHistoryDictionary*`), no user dictionaries, no clipboard (its database and files), and no `vb_backup/` (which is
- * also deleted from the phone while the switch is off, see [BackupTransport]).
+ * On: everything else (the settings, custom layouts, and the learned data below).
+ * Off: the settings, layouts and other non-learned files only. Learned data is the typing history (`UserHistoryDictionary*`), the user dictionary (`user.dict`), the
+ * dictionaries made from contacts, apps and the system user dictionary (`contacts*`, `userunigram*`, `apps*`), the blacklisted suggestions (`blacklists/`), and
+ * `vb_backup/`.
  */
 object BackupPolicy {
-    private val never = listOf("vibeboard/", "llm/", "gesture_data/")
+    private val never = listOf(
+        Regex("(vibeboard|llm|gesture_data)(/.*)?"),
+        Regex("clipboard(/.*)?"),
+        Regex("heliboard\\.db.*"),   // the clipboard database (helium314.keyboard.latin.database.Database.NAME) and its -journal, -wal and -shm files
+    )
 
-    /** what only the position "on" carries: typing history, user dictionaries, clipboard, the learned copy */
+    /** what only the position "on" carries: the learned data */
     private val learned = listOf(
         Regex("vb_backup/.*"),
         Regex("UserHistoryDictionary.*"),
         Regex("dicts/[^/]*/[^/]*user\\.dict"),
-        Regex("clipboard/.*"),
-        Regex("heliboard\\.db.*"),   // the clipboard database (helium314.keyboard.latin.database.Database.NAME and its journal files)
+        Regex("(contacts|userunigram|apps)\\..*"),   // ExpandableBinaryDictionary folders of the other learned dictionaries (their dictName is NAME.locale)
+        Regex("blacklists/.*"),
     )
+
+    /** the position of the switch: [read] failing (storage not readable) means the default */
+    fun switchOn(read: () -> Boolean): Boolean = try { read() } catch (_: Throwable) { LearnedBackup.DEFAULT }
 
     /** whether the file at [relPath] (relative to files/, databases/ or shared_prefs/, with "/" as separator) goes into the backup */
     fun included(relPath: String, includeLearned: Boolean): Boolean {
-        if (never.any { relPath.startsWith(it) }) return false
+        if (never.any { it.matches(relPath) }) return false
         if (!includeLearned && learned.any { it.matches(relPath) }) return false
         return true
     }
@@ -64,7 +76,7 @@ class VbBackupAgent : BackupAgent() {
     override fun onRestore(data: BackupDataInput?, appVersionCode: Int, newState: ParcelFileDescriptor?) {}
 
     override fun onFullBackup(data: FullBackupDataOutput) {
-        val includeLearned = try { prefs().getBoolean(LearnedBackup.PREF, LearnedBackup.DEFAULT) } catch (_: Throwable) { LearnedBackup.DEFAULT }
+        val includeLearned = BackupPolicy.switchOn { prefs().getBoolean(LearnedBackup.PREF, LearnedBackup.DEFAULT) }
         if (includeLearned) { super.onFullBackup(data); return }
         for (f in BackupPolicy.select(roots(), false)) try { fullBackupFile(f, data) } catch (_: Throwable) {}
     }
