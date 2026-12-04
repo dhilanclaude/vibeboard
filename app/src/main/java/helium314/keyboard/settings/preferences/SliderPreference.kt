@@ -25,6 +25,7 @@ fun <T: Number> SliderPreference(
     key: String,
     description: @Composable (T) -> String,
     default: T,
+    shown: T? = null, // vibeboard: the value in effect while nothing is stored (an automatic setting); [default] stays the literal default (reset removes the stored value)
     range: ClosedFloatingPointRange<Float>,
     stepSize: Int? = null,
     enabled: Boolean = true, // vibeboard: false grays the row and ignores clicks
@@ -37,7 +38,7 @@ fun <T: Number> SliderPreference(
     if ((b?.value ?: 0) < 0)
         Log.v("irrelevant", "stupid way to trigger recomposition on preference change")
     val initialValue = if (default is Int || default is Float)
-        getPrefOfType(prefs, key, default)
+        getPrefOfType(prefs, key, shown ?: default)
     else throw IllegalArgumentException("only float and int are supported")
 
     var showDialog by rememberSaveable { mutableStateOf(false) }

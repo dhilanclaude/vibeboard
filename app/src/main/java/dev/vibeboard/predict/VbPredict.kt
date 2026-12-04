@@ -268,7 +268,7 @@ object VbPredict {
     @JvmStatic @JvmOverloads fun shadowDraw(p: SharedPreferences?, random: (Int) -> Int = { java.util.concurrent.ThreadLocalRandom.current().nextInt(it) }): Boolean {
         val on = try { p?.getBoolean(PREF_PREVMSG_SHADOW, DEFAULT_PREVMSG_SHADOW) ?: DEFAULT_PREVMSG_SHADOW } catch (_: ClassCastException) { false }
         if (!on) return false
-        val every = (p?.getString(dev.vibeboard.glue.LlmGlueCore.PREF_SHADOW_SAMPLE_EVERY, null)?.toIntOrNull() ?: dev.vibeboard.glue.LlmGlueCore.DEFAULT_SHADOW_SAMPLE_EVERY).coerceIn(1, dev.vibeboard.glue.LlmGlueCore.MAX_SAMPLE_EVERY)
+        val every = (p?.getString(dev.vibeboard.glue.LlmGlueCore.PREF_SHADOW_SAMPLE_EVERY, null)?.toIntOrNull() ?: p?.let { dev.vibeboard.auto.AutoSettings.valueFor(it, dev.vibeboard.glue.LlmGlueCore.PREF_SHADOW_SAMPLE_EVERY) } ?: dev.vibeboard.glue.LlmGlueCore.DEFAULT_SHADOW_SAMPLE_EVERY).coerceIn(1, dev.vibeboard.glue.LlmGlueCore.MAX_SAMPLE_EVERY)
         return every <= 1 || random(every) == 0
     }
 

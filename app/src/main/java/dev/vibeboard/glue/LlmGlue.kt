@@ -556,7 +556,7 @@ object LlmGlue {
             prefetcher = { c -> engine().prefetch(c) { info -> if (info != null) core.markWarm() } },
             busy = { engine().let { it.busyMs to it.busyTokens } },
             busyBy = { engine().let { it.busyMsByPurpose() to it.busyTokensByPurpose() } },
-            sampleEvery = { (try { prefs?.getString(LlmGlueCore.PREF_SHADOW_SAMPLE_EVERY, null)?.toIntOrNull() } catch (_: Throwable) { null }) ?: LlmGlueCore.DEFAULT_SHADOW_SAMPLE_EVERY },
+            sampleEvery = { (try { prefs?.let { p -> p.getString(LlmGlueCore.PREF_SHADOW_SAMPLE_EVERY, null)?.toIntOrNull() ?: dev.vibeboard.auto.AutoSettings.valueFor(p, LlmGlueCore.PREF_SHADOW_SAMPLE_EVERY) } } catch (_: Throwable) { null }) ?: LlmGlueCore.DEFAULT_SHADOW_SAMPLE_EVERY },
             lowScorer = { c, w, done -> lowScore(c, w, done) })
     }
 

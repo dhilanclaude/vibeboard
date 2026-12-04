@@ -6,6 +6,16 @@ import android.content.Context
 import android.content.SharedPreferences
 import java.io.File
 
+/**
+ * The thread arrangement the keyboard chose for this phone ("Let the keyboard choose", dev.vibeboard.auto): -1 none. It acts only where the person has stored no value of the
+ * setting ([LlmPrefs.threadPreset], [LlmPrefs.wait]): a stored value is the person's own choice and always wins.
+ */
+object LlmAuto {
+    @Volatile @JvmField var preset: Int = -1
+    /** 1 threads sleep between jobs, 0 they spin first, -1 none */
+    @Volatile @JvmField var wait: Int = -1
+}
+
 /** Preference keys of the language model layer. Defaults: shadow on once a model is imported, rerank off. */
 object LlmPrefs {
     const val SHADOW = "vb_llm_shadow"
@@ -53,8 +63,8 @@ object LlmPrefs {
     fun predictionsEnabled(prefs: SharedPreferences) = prefs.getBoolean(PREDICTIONS, true)
     fun compareEnabled(prefs: SharedPreferences) = prefs.getBoolean(COMPARE, false)
     fun strategy(prefs: SharedPreferences) = prefs.getInt(STRATEGY, LlmStrategy.DEFAULT).coerceIn(0, LlmStrategy.COUNT - 1)
-    fun threadPreset(prefs: SharedPreferences) = prefs.getInt(THREAD_PRESET, 0).coerceIn(0, ThreadSetup.PRESETS.size - 1)
-    fun wait(prefs: SharedPreferences) = prefs.getBoolean(WAIT, true)
+    fun threadPreset(prefs: SharedPreferences) = prefs.getInt(THREAD_PRESET, if (LlmAuto.preset >= 0) LlmAuto.preset else 0).coerceIn(0, ThreadSetup.PRESETS.size - 1)
+    fun wait(prefs: SharedPreferences) = prefs.getBoolean(WAIT, if (LlmAuto.wait >= 0) LlmAuto.wait == 1 else true)
     /** the preset chosen, with the waiting setting applied */
     fun threadSetup(prefs: SharedPreferences): ThreadSetup = ThreadSetup.PRESETS[threadPreset(prefs)].withWait(wait(prefs))
     /** what the thread count row shows: 0 = automatic, else the number (1 to 4; an older build allowed up to 6) */

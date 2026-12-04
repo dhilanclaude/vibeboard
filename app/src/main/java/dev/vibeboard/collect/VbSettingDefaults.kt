@@ -17,6 +17,7 @@ object VbSettingDefaults {
         "vb_autospace_skip_single_letter" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_AUTOSPACE_SKIP_SINGLE_LETTER,
         "vb_backspace_on_press" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_BACKSPACE_ON_PRESS,
         "vb_backup_learned" to dev.vibeboard.collect.LearnedBackup.DEFAULT,
+        "vb_auto_settings" to dev.vibeboard.auto.AutoSettings.DEFAULT_ON,
         "vb_best_in_middle" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_BEST_IN_MIDDLE,
         "vb_cascade_threshold" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_CASCADE_THRESHOLD,
         "vb_cascade_wait_ms" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_CASCADE_WAIT_MS,

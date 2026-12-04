@@ -67,7 +67,8 @@ object CollectCodec {
     /** 49: sampled taps gain kt_acro (0 an ordinary word; otherwise the kind of acronym-like word, 1 caps lock, 2 capitals typed with Shift, 3 the start of a learned all-capitals word, plus 4 when the reduced context weight decided the key and 8 when the other rule would have decided another key; -1 rows of earlier documents); counters acro.* (setting "Trust taps more in acronyms", vb_acronym_trust; docs/vibeboard-collect-schema.md, docs/engine-decoder.md section 125) */
     /** 50: touch.swipe_log gains c<n>_user_lm_100 (at the end of a row) and outcome 6; its rows and the swipe_fit sums wait for two more words, and a corrected swipe is added for the word it was meant for */
     /** 51: touch.posture rows may carry posture 4 and 5: the part of the right-thumb and left-thumb sums that came from taps whose side was unknown (same fields, numbers only); older stores are split when read (docs/engine-decoder.md section 138) */
-    const val SCHEMA = 51
+    /** 52: the top-level member auto ("Let the keyboard choose": per controlled setting its mode (0 automatic, 1 set by the person, 2 switch off), phase, value, since_words, changes, evidence; the change log; the thread crossover's position; numbers only, docs/vibeboard-collect-schema.md) */
+    const val SCHEMA = 52
 
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
@@ -329,6 +330,7 @@ object CollectCodec {
             raw("}")
             // schema 44: the settings in effect (SettingsBlock): switches, numbers and choices; the keys of text settings only, in "omitted"
             if (settings != null) { raw(","); name("settings"); raw(settings) }
+            try { dev.vibeboard.auto.AutoSettings.exportJsonOrNull()?.let { raw(","); name("auto"); raw(it) } } catch (_: Throwable) {}
             raw("}")
             w.flush()
         }

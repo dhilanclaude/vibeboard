@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Unreleased (next pre-release)
+
+- **New: "Let the keyboard choose" (Settings > Let the keyboard choose; also a step in the setup).** Speed and correction settings are hard to understand, so the keyboard can pick them for your phone from its own measurements, and tells you what it chose: each setting it controls reads "Automatic (currently X)" with one plain line of why. On by default, and setup asks ("Yes" is preselected). **A setting you already set by hand stays yours:** only a setting you never changed can be automatic, and changing one yourself takes it out of automatic ("Back to automatic" returns it). First version: the model wait, how the model's threads run (the standard, the phone's fast cores only, or spinning, compared on your own typing: a change needs a clear win in answer time without more battery), and how often the model measures in the background; the scoring method, model threads and idle unloading are labeled too. A change is made only when a text box opens, never while you type, after the same result twice, and then rests for 2,000 words; every change is listed under "What changed". Stores one list of numbers (under 1 KB); the export gets an `auto` member (schema 52). The key target mode is never automatic.
+
 ## 0.3.2-rc7 (2026-12-03, pre-release)
 
 Everything that changed since 0.3.2-rc6, the last published build. Development builds (`0.3.2-devN`) in between were not published.
