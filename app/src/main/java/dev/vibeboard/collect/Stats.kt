@@ -93,6 +93,10 @@ object Counter {
     const val KEYVIZ_MIXED = "keyviz.mixed_field"
     /** the same, and the picture was still mixed after the retries: nothing was drawn until the next state */
     const val KEYVIZ_GAVE_UP = "keyviz.gave_up"
+    /** key-shape pictures (lines or key borders) the fast trace finished: made or not (numbers only; the denominator of [KEYVIZ_NOT_MADE]) */
+    const val KEYVIZ_PICTURES = "keyviz.pictures"
+    /** of those, the ones that were not made: the trace hit a limit or failed its self-check, or the decision changed under it (the last valid picture stays on screen) */
+    const val KEYVIZ_NOT_MADE = "keyviz.not_made"
     /** taps labeled as aimed at the space bar although they landed on a letter key (the space was missed) */
     const val MISSED_SPACE = "words.missed_space"
     /** taps on the space bar labeled as aimed at the letter the final word has there */

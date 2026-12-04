@@ -112,18 +112,23 @@ class RegionBorders(val w: Int, val h: Int, val lines: List<Line>, val junctions
 
         /**
          * A cheap self-check of a result: [count] random segments (60 to 110 px) whose two ends the function decides differently, for a pair [draw] wants,
-         * (kept 3 px from the edge of the view: one-pixel strips of "no key" there are not drawn) must pass within 2 px of some line of [b] (it crosses at least one wanted border). Returns how many do not (0: nothing found missing). About 2
+         * (kept [edge] px from the edge of the view: the strips of "no key" between the view's edge and the first key are not traced, they are the keyboard's margin, and with the old 3 px
+         * a segment that ended in a 4 to 5 px strip expected a border that is not drawn there: about a third to a half of the samples failed a correct trace) must pass within 2 px of some line of [b] (it crosses at least one wanted border). Returns how many do not (0: nothing found missing). About 2
          * calls of [decide] per segment; it finds a missing or misplaced border, not a few px of error.
          */
-        fun verify(b: RegionBorders, count: Int, seed: Long, draw: (Int, Int) -> Boolean, decide: Decision): Int {
+        fun verify(b: RegionBorders, count: Int, seed: Long, draw: (Int, Int) -> Boolean, decide: Decision): Int = verifyInside(b, count, seed, draw, decide, 3)
+
+        /** [verify] with the sample's ends kept [edge] px from the view's edge */
+        fun verifyInside(b: RegionBorders, count: Int, seed: Long, draw: (Int, Int) -> Boolean, decide: Decision, edge: Int): Int {
             val rnd = java.util.Random(seed)
             var bad = 0
             val w = b.w; val h = b.h
             if (w < 2 || h < 2) return 0
+            val e = minOf(edge, maxOf(1, minOf(w, h) / 4))
             for (i in 0 until count) {
-                val x0 = 3 + rnd.nextInt(maxOf(1, w - 6)); val y0 = 3 + rnd.nextInt(maxOf(1, h - 6))
+                val x0 = e + rnd.nextInt(maxOf(1, w - 2 * e)); val y0 = e + rnd.nextInt(maxOf(1, h - 2 * e))
                 val ang = rnd.nextDouble() * 2 * Math.PI; val len = 60.0 + 50.0 * rnd.nextDouble()
-                val x1 = (x0 + len * Math.cos(ang)).toInt().coerceIn(3, maxOf(3, w - 4)); val y1 = (y0 + len * Math.sin(ang)).toInt().coerceIn(3, maxOf(3, h - 4))
+                val x1 = (x0 + len * Math.cos(ang)).toInt().coerceIn(e, maxOf(e, w - e - 1)); val y1 = (y0 + len * Math.sin(ang)).toInt().coerceIn(e, maxOf(e, h - e - 1))
                 val la = decide.at(x0, y0); val lb = decide.at(x1, y1)
                 if (la == lb || !draw(la, lb)) continue
                 var crossed = false

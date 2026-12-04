@@ -5,6 +5,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -33,11 +35,7 @@ import helium314.keyboard.settings.screens.SecondaryLayoutScreen
 import helium314.keyboard.settings.screens.SubtypeScreen
 import helium314.keyboard.settings.screens.TextCorrectionScreen
 import helium314.keyboard.settings.screens.ToolbarScreen
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsNavHost(
@@ -46,7 +44,7 @@ fun SettingsNavHost(
 ) {
     val navController = rememberNavController()
     val dir = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
-    val target = SettingsDestination.navTarget.collectAsState()
+    val request = SettingsDestination.navRequest.collectAsState().value
 
     // duration does not change when system setting changes, but that's rare enough to not care
     val duration = (250 * getTransitionAnimationScale(LocalContext.current)).toInt()
@@ -168,8 +166,13 @@ fun SettingsNavHost(
             SubtypeScreen(initialSubtype = it.arguments?.getString("subtype")!!.toSettingsSubtype(), onClickBack = ::goBack)
         }
     }
-    if (target.value != SettingsDestination.Settings/* && target.value != navController.currentBackStackEntry?.destination?.route*/)
-        navController.navigate(route = target.value) { launchSingleTop = true } // vibeboard: a search result on the screen it opens must not stack a second copy
+    // vibeboard: a request waits here until this host has navigated; launchSingleTop: a search result on the screen it opens must not stack a second copy
+    LaunchedEffect(request) {
+        val r = request ?: return@LaunchedEffect
+        navController.navigate(route = r.route) { launchSingleTop = true }
+        SettingsDestination.consumed(r)
+    }
+    DisposableEffect(Unit) { onDispose { SettingsDestination.clearPending() } }
 }
 
 object SettingsDestination {
@@ -202,18 +205,20 @@ object SettingsDestination {
     const val Subtype = "subtype/"
     const val Layouts = "layouts"
     const val Dictionaries = "dictionaries"
-    val navTarget = MutableStateFlow(Settings)
+    // vibeboard: the request to open a screen waits until the navigation host has taken it (it used to be a 50 ms pulse that a timer reset: a host that did not compose within those
+    // 50 ms, as on a stalled main thread, never saw it). Every request is a new object, so the same screen asked for twice is two requests.
+    class NavRequest(val route: String)
+    val navRequest = MutableStateFlow<NavRequest?>(null)
 
-    private val navScope = CoroutineScope(Dispatchers.Default)
     /** [jumpTo]: the title of a row to scroll to and highlight on the screen that opens ("show in settings", see [SettingsJump]) */
     fun navigateTo(target: String, jumpTo: String? = null) {
         SettingsJump.request(jumpTo) // vibeboard
-        if (navTarget.value == target) {
-            // triggers recompose twice, but that's ok as it's a rare event
-            navTarget.value = Settings
-            navScope.launch { delay(10); navTarget.value = target }
-        } else
-            navTarget.value = target
-        navScope.launch { delay(50); navTarget.value = Settings }
+        navRequest.value = NavRequest(target)
     }
+
+    /** the host took [request] (a newer request that came in meanwhile stays) */
+    fun consumed(request: NavRequest) { navRequest.compareAndSet(request, null) }
+
+    /** the host left the screen: nothing that is still waiting may fire the next time settings open (the jump to a row included) */
+    fun clearPending() { navRequest.value = null; SettingsJump.request(null) }
 }
