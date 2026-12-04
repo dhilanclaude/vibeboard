@@ -273,4 +273,112 @@ class TypingTestTest {
         assertTrue(TypingTestPhrases.order(5, 20) != TypingTestPhrases.order(6, 20))
         assertEquals(20, TypingTestPhrases.order(5, 20).toSet().size)
     }
+
+    // ---- what stood at commit, and how things were fixed by hand
+
+    private fun word(t: TypingTestTracker, w: String, commit: String = "$w ") { for (i in 1..w.length) t.onSetComposing(w.substring(0, i)); t.onCommit(commit) }
+
+    @Test fun aTypoFixedRightAfterTheCommitIsWrongAtCommitAndFixedInline() {
+        val target = "the cat sat"
+        val t = tr(target)
+        word(t, "teh")                                   // committed as typed: the keyboard left it
+        t.onKeyBackspace()                               // the person backspaces into it (the space goes)
+        t.onSetComposingRegion(0, 3); t.onSetComposing("te"); t.onSetComposing("the"); t.onCommit("the ")   // and types it again
+        word(t, "cat"); for (c in listOf("s", "sa", "sat")) t.onSetComposing(c)
+        t.finish()
+        assertEquals("teh cat sat", t.committedText())
+        val e = TypingTestScore.errors(target, t.committedText())
+        assertEquals(1, e.msd); assertEquals(1, e.trans); assertEquals(1, TypingTestScore.wordsWrong(target, t.committedText()))
+        assertEquals(0, TypingTestScore.errors(target, "the cat sat").msd)
+        assertEquals(0, t.cursorMoves); assertEquals(0, t.cursorWords)
+        assertEquals(2, t.backspaces); assertEquals(2, t.bksTypo); assertEquals(0, t.bksRevert); assertEquals(0, t.bksWord)
+    }
+
+    @Test fun aTypoFixedLaterWithTheCursorMovedBackCountsTheMoveAndTheWord() {
+        val target = "the cat sat"
+        val t = tr(target)
+        word(t, "teh"); word(t, "cat"); for (c in listOf("s", "sa", "sat")) t.onSetComposing(c)
+        t.onCursor(3, 11, 0)                             // the cursor goes back into the first word
+        t.onKeyBackspace(); t.onCommit("e")              // edits there
+        t.onCursor(11, 11, 2)                            // and returns to the end
+        t.finish()
+        assertEquals("teh cat sat", t.committedText())   // the edit while the cursor was back is not what stood at commit
+        assertEquals(1, t.cursorMoves); assertEquals(1, t.cursorWords)
+    }
+
+    @Test fun aRevertedKeyboardCorrectionIsRightAtCommitAndCountedAsARevertBackspace() {
+        val t = tr("the cat sat")
+        t.onSetComposing("t"); t.onSetComposing("te"); t.onSetComposing("teh")
+        t.onCommit("the ")                               // the keyboard corrects it
+        t.onKeyBackspace()                               // the person undoes it at once
+        t.onSetComposing("teh"); t.onCommit("teh ")      // the word comes back as typed
+        word(t, "cat"); t.onSetComposing("sat")
+        t.finish()
+        assertEquals("the cat sat", t.committedText())   // what the keyboard committed stands
+        assertEquals(1, t.corrections); assertEquals(1, t.fixed)
+        assertEquals(1, t.bksRevert); assertEquals(0, t.bksTypo); assertEquals(1, t.backspaces)
+        assertEquals("teh cat sat", "teh cat sat")
+    }
+
+    @Test fun aWholeWordDeletedIsOneWordDelete() {
+        val t = tr("the cat sat")
+        word(t, "the"); word(t, "cat")
+        t.onDelete(4, "cat "); t.onBatchEnd()
+        assertEquals(1, t.bksWord); assertEquals(0, t.bksTypo); assertEquals(1, t.backspaces)
+        val u = tr("the cat sat")
+        u.onSetComposing("cats"); u.onSetComposing("")   // the whole composing word deleted in one step
+        assertEquals(1, u.bksWord)
+    }
+
+    @Test fun theRunPutsTheCommitColumnsInTheRowAndTheHandFixesInTheSession() {
+        var t = 0L
+        val r = run(now = { t })
+        val words = r.target.split(" ")
+        val tr = r.tracker()
+        word(tr, words[0] + "x")                         // wrong at commit
+        tr.onKeyBackspace(); tr.onKeyBackspace(); tr.onSetComposingRegion(0, 1); tr.onCommit(words[0] + " ")   // fixed at once, by hand
+        for (w in words.drop(1)) word(tr, w, if (w == words.last()) w else "$w ")
+        r.next(r.target)
+        r.end()
+        val row = r.result(null).rows[0]
+        fun col(n: String) = row[TypingTestStore.PHRASE_FIELDS.indexOf(n)]
+        assertEquals(1, col("c_words_wrong")); assertTrue(col("c_msd") >= 1)
+        assertEquals(0, col("words_wrong")); assertEquals(0, col("msd"))
+        assertEquals(1, col("hand_fixed")); assertEquals(1, col("fixed_inline")); assertEquals(0, col("fixed_cursor")); assertEquals(0, col("broke_later"))
+        assertEquals(2, col("bksp_typo")); assertEquals(col("backspaces"), col("bksp_revert") + col("bksp_typo") + col("bksp_word"))
+        val s = r.result(null).session
+        fun sc(n: String) = s[TypingTestStore.SESSION_FIELDS.indexOf(n)]
+        assertEquals(1, sc("c_words_wrong")); assertEquals(1, sc("hand_fixed")); assertTrue(sc("c_cer1000") > 0)
+        assertEquals(TypingTestStore.S_C_CER, TypingTestStore.SESSION_FIELDS.indexOf("c_cer1000"))
+        assertEquals(TypingTestStore.S_C, TypingTestStore.SESSION_FIELDS.indexOf("c_msd"))
+        assertEquals(TypingTestStore.P_NEW, TypingTestStore.PHRASE_FIELDS.indexOf("c_msd"))
+    }
+
+    @Test fun aSessionWithNoCallOnTheInputConnectionKnowsNothingAboutCommit() {
+        var t = 0L
+        val r = run(now = { t })
+        r.next("zzz zzz")                                // text put in without the keyboard: commit-time is read as the final text
+        val row = r.result(null).rows[0]
+        assertEquals(row[TypingTestStore.PHRASE_FIELDS.indexOf("msd")], row[TypingTestStore.PHRASE_FIELDS.indexOf("c_msd")])
+        assertEquals(0, row[TypingTestStore.PHRASE_FIELDS.indexOf("hand_fixed")])
+    }
+
+    @Test fun aMemberOfVersionOneStillParsesAndTheNewColumnsReadMinusOne() {
+        val old = "{\"version\":1,\"set\":1,\"session_fields\":" + TypingTestStore.SESSION_FIELDS_V1.joinToString(",", "[", "]") { "\"$it\"" } +
+            ",\"sessions\":[[" + TypingTestStore.SESSION_FIELDS_V1.indices.joinToString(",") { (it + 1).toString() } + "]],\"phrase_fields\":" +
+            TypingTestStore.PHRASE_FIELDS_V1.joinToString(",", "[", "]") { "\"$it\"" } + ",\"phrases\":[[" + TypingTestStore.PHRASE_FIELDS_V1.indices.joinToString(",") { "7" } + "]]}"
+        val d = TypingTestStore.fromJson(old)!!
+        assertEquals(1, d.sessions.size); assertEquals(1, d.phrases.size)
+        assertEquals(TypingTestStore.SESSION_FIELDS.size, d.sessions[0].size)
+        assertEquals(1, d.sessions[0][0]); assertEquals(35, d.sessions[0][TypingTestStore.S_CER]); assertEquals(-1, d.sessions[0][TypingTestStore.S_C])
+        assertEquals(7, d.phrases[0][5]); assertEquals(-1, d.phrases[0][TypingTestStore.P_NEW])
+        // the share export accepts a version-1 member and writes it in the current version
+        val m = CollectCodec.Pull(java.io.StringReader(old)).any() as Map<*, *>
+        assertEquals(0, TypingTestShare.violations(m))
+        val shared = TypingTestShare.build(m)!!
+        assertTrue(shared.startsWith("{\"version\":2,"))
+        assertEquals(d.sessions[0].toList(), TypingTestStore.fromJson(shared)!!.sessions[0].toList())
+        // a version this code does not know is refused
+        assertNull(TypingTestShare.build(CollectCodec.Pull(java.io.StringReader(old.replace("\"version\":1", "\"version\":9"))).any()))
+    }
 }

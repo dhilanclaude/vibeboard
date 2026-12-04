@@ -22,6 +22,13 @@ class TypingTestRun(
         val wordsWrong: Int get() = session[S_WORDS_WRONG]
         val corrections: Int get() = session[S_CORR]
         val backspaces: Int get() = session[S_BKSP]
+        val commitCer1000: Int get() = session[TypingTestStore.S_C_CER]
+        val commitWordsWrong: Int get() = session[TypingTestStore.S_C + 1]
+        val handFixed: Int get() = session[TypingTestStore.S_C + 9]
+        val fixedViaCursor: Int get() = session[TypingTestStore.S_C + 11]
+        val bksRevert: Int get() = session[TypingTestStore.S_C + 15]
+        val bksTypo: Int get() = session[TypingTestStore.S_C + 16]
+        val bksWord: Int get() = session[TypingTestStore.S_C + 17]
         /** change against the last session, in tenths of a word per minute and in thousandths; null when there was none (or it had no scored phrase) */
         val wpmChange10: Int? get() = previous?.takeIf { it[12] > 0 }?.let { wpm10 - it[TypingTestStore.S_WPM] }
         val cerChange1000: Int? get() = previous?.takeIf { it[12] > 0 }?.let { cer1000 - it[TypingTestStore.S_CER] }
@@ -72,8 +79,25 @@ class TypingTestRun(
         val ms = t.activeMs
         rows.add(intArrayOf(number, index, order[index], len, fin, e.msd, TypingTestScore.words(target).size, TypingTestScore.wordsWrong(target, typed),
             e.sub, e.omit, e.ins, e.trans, e.missedSpace, e.extraSpace, e.caseDiff, t.corrections, t.fixed, t.broke, t.other, t.reverts, t.backspaces,
-            ms.toInt().coerceAtLeast(0), TypingTestScore.wpm10(fin, ms), 0))
+            ms.toInt().coerceAtLeast(0), TypingTestScore.wpm10(fin, ms), 0) + commitColumns(t, typed))
         advance()
+    }
+
+    /**
+     * The columns that say what stood when each word was committed and how it was fixed by hand ([TypingTestStore.NEW_PHRASE]): the errors of the committed text
+     * against the target by the same classes as the final text, the target words that were wrong at commit and right at the end (split by whether the cursor
+     * had been moved back into earlier text), the ones that were right at commit and wrong at the end, the cursor moves and the words edited there, and the backspace classes.
+     */
+    private fun commitColumns(t: TypingTestTracker, typed: String): IntArray {
+        t.finish()
+        val at = if (t.events == 0) typed else t.committedText()   // no call on the input connection (text put in another way): nothing is known about commit
+        val ce = TypingTestScore.errors(target, at)
+        val atHit = TypingTestScore.matchedWords(target, at); val endHit = TypingTestScore.matchedWords(target, typed)
+        var fixed = 0; var broke = 0
+        for (i in atHit.indices) { if (endHit[i] && !atHit[i]) fixed++; if (atHit[i] && !endHit[i]) broke++ }
+        val viaCursor = minOf(fixed, t.cursorWords)
+        return intArrayOf(ce.msd, TypingTestScore.wordsWrong(target, at), ce.sub, ce.omit, ce.ins, ce.trans, ce.missedSpace, ce.extraSpace, ce.caseDiff,
+            fixed, fixed - viaCursor, viaCursor, broke, t.cursorMoves, t.cursorWords, t.bksRevert, t.bksTypo, t.bksWord)
     }
 
     fun skip() {
@@ -98,12 +122,16 @@ class TypingTestRun(
         val scored = rows.filter { it[23] == 0 }
         val sum = IntArray(19) { c -> scored.sumOf { it[3 + c] } }
         val s = IntArray(TypingTestStore.SESSION_FIELDS.size)
+        val nc = TypingTestStore.NEW_PHRASE.size
+        val csum = IntArray(nc) { c -> scored.sumOf { it[TypingTestStore.P_NEW + c] } }
         s[0] = number; s[1] = meta.week; s[2] = meta.build; s[3] = meta.model; s[4] = meta.mode; s[5] = meta.arm; s[6] = meta.fp; s[7] = meta.changed
         s[8] = TypingTestPhrases.SET_ID; s[9] = limitPhrases; s[10] = limitMinutes; s[11] = if (ended < 0) ENDED_USER else ended
         s[12] = scored.size; s[13] = skipped
         for (c in 0 until 19) s[TypingTestStore.S_SUMS + c] = sum[c]
         s[TypingTestStore.S_WPM] = TypingTestScore.wpm10(sum[1] - scored.size + 1, sum[18].toLong().coerceAtLeast(0))
         s[TypingTestStore.S_CER] = TypingTestScore.cer1000(sum[2], sum[0], sum[1])
+        for (c in 0 until nc) s[TypingTestStore.S_C + c] = csum[c]
+        s[TypingTestStore.S_C_CER] = TypingTestScore.cer1000(csum[0], sum[0], sum[0])
         return Result(s, rows.toList(), previous)
     }
 }
