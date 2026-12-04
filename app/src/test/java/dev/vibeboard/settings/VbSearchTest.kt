@@ -99,7 +99,7 @@ class VbSearchTest {
         for (screen in VbScreen.values()) {
             val text = screenSource(graph.getValue(screen.route))
             val rows = rowTitles.flatMap { re -> re.findAll(text).map { it.groupValues[1] }.toList() }.toSet()
-            assertTrue(rows.isNotEmpty() || screen == VbScreen.CORRECTION_LOG || screen == VbScreen.STATS || screen == VbScreen.SWIPE || screen == VbScreen.SHARE || screen == VbScreen.POPUPS, "no rows found on $screen (did the screen's source change?)")
+            assertTrue(rows.isNotEmpty() || screen == VbScreen.CORRECTION_LOG || screen == VbScreen.STATS || screen == VbScreen.SWIPE || screen == VbScreen.SHARE || screen == VbScreen.POPUPS || screen == VbScreen.CHANGES, "no rows found on $screen (did the screen's source change?)")
             val searchable = VbSearch.entries.filter { it.screen == screen }.map { resName(it.title) }.toSet()
             assertTrue((rows - searchable).isEmpty(), "rows of $screen without a search entry (VbSearch.entries): ${rows - searchable}")
             // and no entry for something the screen does not show (a stale entry would open a screen without the setting)

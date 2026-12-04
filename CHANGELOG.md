@@ -11,6 +11,13 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Unreleased (since 0.3.2-rc7)
+
+- **New: "Your changes" at the top of the settings list.** A read-only list of every setting that is not at its default now, including a value an update kept from an
+  earlier version. Each row shows the setting, the screen it is on, your value and the default in words; a tap on the row shows the setting on its screen, and "Revert"
+  puts that one setting back to its default after a confirmation ("Revert all" does it for the whole list, with a stronger one). A reverted setting follows the recommended
+  default again, now and in later versions (as "Use the recommended defaults" does). Settings of the Developer screen, counters and what the keyboard learned are not listed.
+  The screen is found by the settings search ("changes", "revert", "default"). Nothing was moved or renamed.
 ## Unreleased (after 0.3.2-rc7)
 
 - **Two sets of numbers that show where a missing letter went, and what a fixed word looked like to the keyboard.** Nothing you see changes. (1) A tap ledger counts what every touch on the keyboard ended as: a letter, a function key, or nothing, and for nothing why (a second finger or a very quick repeat tap treated as noise, a long press that ended without choosing, the swipe guard, a lift over no key, a cancelled touch), kept apart from swipes, which are no loss. When you later fix a word by inserting one letter, it also says whether a touch had been lost near that position and time, so it can be told whether missing letters are lost taps or missed ones. (2) The record kept about a word you fixed by hand now also holds the score gaps of the final word, the dictionary status of what you typed, how common the words are (a rank band, never the word), the time since the word was committed and the final word's own scores, so that a later fix can be tested against a different rule without new data. All numbers only, no letters or words; they appear in "Export logs" (export format 52) and in the share list of counter names; the size of an export grows by about 40 bytes per hand-fixed word plus about 40 counters.
