@@ -41,9 +41,32 @@ object AutoSettings {
     const val K_SPELL = "vb_spelling_channel"
     /** "Key targets over function keys": the switch only; the choice of which function keys (all or narrow) stays the person's */
     const val K_FN = "vb_function_key_targets"
+    /** phase C: settings compared in shadow with the same rule ([Duel]); only the ones built so far are active */
+    const val K_PUNCT = "vb_punct_model"
+    const val K_SPLIT = "vb_eager_split"
+    const val K_REPAIR = "vb_repair_missing_spaces"
+    const val K_STRAY = "vb_repair_stray_spaces"
+    const val K_NUMROW = "vb_number_row_by_touch"
     /** label only: the context weight learns by itself (dev.vibeboard.engine.learn.GammaEstimator); nothing is chosen here */
     const val K_GAMMA = "vb_learn_gamma"
-    val KEYS = listOf(K_WAIT, K_PRESET, K_SPIN, K_SAMPLE, K_LEARN, K_SPELL, K_FN)
+    /**
+     * One setting decided by a duel: the two states are compared on the person's own typing (the shadow decides each case with the other state while the real one acts) and scored against what they finally kept.
+     * [c] its chooser, [log] its index in the log (chooser + 1), [min] the labeled cases needed, [lower] the lower bound a switch needs; [active] false until its measure is built (nothing is counted or chosen).
+     */
+    class Duel(val key: String, val c: Int, val default: Boolean, val min: Long, val lower: Double, val active: Boolean, val curOn: () -> Boolean) {
+        val log: Int get() = c + 1
+        var cur = 0L; var alt = 0L; var under = -1
+        @Volatile var wanted = false
+    }
+    private val DUELS = listOf(
+        Duel(K_PUNCT, C_PUNCT, dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_MODEL, 60L, 0.6, true) { dev.vibeboard.engine.KeyPriors.punctModel },
+        Duel(K_SPLIT, C_SPLIT, dev.vibeboard.shadow.LiveDecoder.DEFAULT_EAGER_SPLIT, 60L, 0.6, false) { dev.vibeboard.shadow.LiveDecoder.eagerSplit },
+        Duel(K_REPAIR, C_REPAIR, dev.vibeboard.shadow.SpaceRepair.DEFAULT, 60L, 0.6, false) { dev.vibeboard.shadow.SpaceRepair.DEFAULT },
+        Duel(K_STRAY, C_STRAY, dev.vibeboard.shadow.StrayJoin.DEFAULT, 60L, 0.6, false) { dev.vibeboard.shadow.StrayJoin.DEFAULT },
+        Duel(K_NUMROW, C_NUMROW, dev.vibeboard.engine.KeyPriors.DEFAULT_NUMBER_ROW_TOUCH, 60L, 0.6, false) { dev.vibeboard.engine.KeyPriors.numberRowByTouch },
+    )
+    private fun duelOf(key: String): Duel? = DUELS.firstOrNull { it.key == key && it.active }
+    val KEYS = listOf(K_WAIT, K_PRESET, K_SPIN, K_SAMPLE, K_LEARN, K_SPELL, K_FN) + DUELS.filter { it.active }.map { it.key }
 
     /**
      * Settings that are NEVER automatic, whatever a later phase adds (owner's decisions, 2026-12-04): the key target mode, and the touch tail (it stays at its default, off, and is in no comparison window and has no
@@ -57,8 +80,13 @@ object AutoSettings {
     const val C_LEARN = 3
     const val C_SPELL = 4
     const val C_FN = 5
-    private const val NBASE = 3          // the choosers of phase A: their numbers come first in the stored list; phase B's follow at its end
-    private const val NCHOOSERS = 6
+    const val C_PUNCT = 6
+    const val C_SPLIT = 7
+    const val C_REPAIR = 8
+    const val C_STRAY = 9
+    const val C_NUMROW = 10
+        private const val NBASE = 3          // the choosers of phase A: their numbers come first in the stored list; phase B's follow at its end
+    private const val NCHOOSERS = 11
     private const val NLAG = 8           // AutoRules.LAG_BOUNDS.size + 1
     private val NANS = AutoRules.ANS_BOUNDS.size + 1
 
@@ -105,7 +133,7 @@ object AutoSettings {
             K_LEARN -> states[C_LEARN].takeIf { it.phase == AutoRules.DECIDED }?.value
             K_SPELL -> states[C_SPELL].takeIf { it.phase == AutoRules.DECIDED }?.value
             K_FN -> states[C_FN].takeIf { it.phase == AutoRules.DECIDED }?.value
-            else -> null   // the preset and the waiting flag are read through [LlmAuto] by the llm layer
+            else -> duelOf(key)?.let { d -> states[d.c].takeIf { it.phase == AutoRules.DECIDED }?.value }   // (the preset and the waiting flag are read through [LlmAuto] by the llm layer)
         }
     }
 
@@ -308,6 +336,8 @@ object AutoSettings {
             }
             spellWantedFlag = on && states[C_SPELL].phase == AutoRules.LEARNING
         }
+        // phase C: the duels (comma and period model, split, space repairs, number row)
+        for (d in DUELS) if (d.active) ch = evaluateDuel(prefs, d) or ch
         // function-key targets: labeled presses (an accidental function-key press the other setting would have given to a neighbor; a neighbor's letter taken from a function key that was kept or taken back)
         if (!prefs.contains(K_FN)) {
             val curOn = dev.vibeboard.engine.FnKeys.on
@@ -331,6 +361,42 @@ object AutoSettings {
     }
 
     private const val SPELL_RETEST_WORDS = 40_000L
+
+    private fun evaluateDuel(prefs: SharedPreferences, d: Duel): Boolean {
+        if (prefs.contains(d.key)) { d.wanted = false; return false }
+        var ch = false
+        val curOn = d.curOn()
+        if (d.under != (if (curOn) 1 else 0)) { d.cur = 0; d.alt = 0; d.under = if (curOn) 1 else 0; ch = true }
+        var st = states[d.c]
+        if (st.phase == AutoRules.DECIDED && totalWords - st.sinceWords >= SPELL_RETEST_WORDS) { st = ChooserState(); states[d.c] = st; d.cur = 0; d.alt = 0; ch = true }   // measure again after a long time
+        if (st.phase == AutoRules.LEARNING) {
+            val base = if (d.default) 1 else 0
+            val old = st.effective(base)
+            val o = AutoRules.decide(st, AutoRules.Evidence(AutoRulesB.proposeDuel(curOn, d.cur, d.alt, d.min, d.lower)), base, totalWords)
+            states[d.c] = o.state
+            val n = d.cur + d.alt
+            evidence[d.c] = if (n > 0) d.alt * 1000 / n else -1L
+            if (o.changedTo != null) addLog(d.log, old, o.changedTo, o.reason)
+            ch = true
+        }
+        d.wanted = on && states[d.c].phase == AutoRules.LEARNING
+        return ch
+    }
+
+    /** whether the comparison of [key] is looking now (a measure that costs work asks this: the shadow runs only while the chooser has not decided) */
+    @JvmStatic fun duelWanted(key: String): Boolean = on && (duelOf(key)?.wanted == true)
+
+    /** how many labeled cases the duel of [key] has and how many it needs: (seen, needed) */
+    @JvmStatic @Synchronized fun duelProgress(key: String): IntArray = duelOf(key)?.let { intArrayOf((it.cur + it.alt).toInt(), it.min.toInt()) } ?: intArrayOf(0, 0)
+
+    /** one labeled case of the duel of [key]: [result] 1 the setting in effect matched what the person kept, 2 the other state did (3 neither: not counted); counted only while the chooser is looking */
+    @JvmStatic @Synchronized fun onDuel(key: String, curOn: Boolean, result: Int) {
+        val d = duelOf(key) ?: return
+        if (!on || !d.wanted) return
+        val under = if (curOn) 1 else 0
+        if (d.under != under) { d.cur = 0; d.alt = 0; d.under = under }
+        if (result == 1) d.cur++ else if (result == 2) d.alt++
+    }
 
     /**
      * One word the decoder decided with the setting of the spelling channel in effect ([curOn]) and, in shadow, with the other one: [result] 0 both decided alike, 1 only the setting in effect
@@ -438,6 +504,7 @@ object AutoSettings {
         valueFor(prefs, K_LEARN)?.let { e.putBoolean(K_LEARN, it == 1) }
         valueFor(prefs, K_SPELL)?.let { e.putBoolean(K_SPELL, it == 1) }
         valueFor(prefs, K_FN)?.let { e.putBoolean(K_FN, it == 1) }
+        for (d in DUELS) if (d.active) valueFor(prefs, d.key)?.let { e.putBoolean(d.key, it == 1) }
         if (LlmAuto.preset >= 0 && !prefs.contains(K_PRESET)) e.putInt(K_PRESET, LlmAuto.preset)
         if (LlmAuto.wait >= 0 && !prefs.contains(K_SPIN)) e.putBoolean(K_SPIN, LlmAuto.wait == 1)
         e.apply()
@@ -464,6 +531,7 @@ object AutoSettings {
             RowInfo(K_SPIN, mode(K_SPIN), spin, arm.phase, arm.changes, evidence[C_ARM], arm.sinceWords),
             RowInfo(K_SAMPLE, mode(K_SAMPLE), sample, states[C_SAMPLE].phase, states[C_SAMPLE].changes, evidence[C_SAMPLE], states[C_SAMPLE].sinceWords),
             RowInfo(K_LEARN, mode(K_LEARN), if (prefs.contains(K_LEARN)) (if (prefs.getBoolean(K_LEARN, false)) 1 else 0) else states[C_LEARN].effective(0), states[C_LEARN].phase, states[C_LEARN].changes, evidence[C_LEARN], states[C_LEARN].sinceWords),
+            *DUELS.filter { it.active }.map { d -> RowInfo(d.key, mode(d.key), if (prefs.contains(d.key)) (if (prefs.getBoolean(d.key, d.default)) 1 else 0) else states[d.c].effective(if (d.default) 1 else 0), states[d.c].phase, states[d.c].changes, evidence[d.c], states[d.c].sinceWords) }.toTypedArray(),
             RowInfo(K_FN, mode(K_FN), if (prefs.contains(K_FN)) (if (prefs.getBoolean(K_FN, false)) 1 else 0) else states[C_FN].effective(if (dev.vibeboard.engine.FnKeys.DEFAULT) 1 else 0), states[C_FN].phase, states[C_FN].changes, evidence[C_FN], states[C_FN].sinceWords),
             RowInfo(K_SPELL, mode(K_SPELL), if (prefs.contains(K_SPELL)) (if (prefs.getBoolean(K_SPELL, false)) 1 else 0) else states[C_SPELL].effective(if (dev.vibeboard.shadow.LiveDecoder.DEFAULT_SPELLING_CHANNEL) 1 else 0), states[C_SPELL].phase, states[C_SPELL].changes, evidence[C_SPELL], states[C_SPELL].sinceWords),
         )
@@ -523,9 +591,11 @@ object AutoSettings {
         for (a in tour) { n += a.words; n += a.asked.toLong(); n += a.inTime.toLong(); n += a.cpuUs; n += (if (a.bad) 1L else 0L); for (h in a.hist) n += h.toLong() }
         n += log.size.toLong(); for (e in log) for (x in e) n += x
         // phase B at the end (an older list simply stops before it)
-        for (c in NBASE until NCHOOSERS) { val s = states[c]; n += s.phase.toLong(); n += s.value.toLong(); n += s.sinceWords; n += s.pending.toLong(); n += s.pendingWords; n += s.pendingCount.toLong(); n += s.ruleVersion.toLong(); n += s.changes.toLong(); n += evidence[c] }
+        for (c in NBASE until C_PUNCT) { val s = states[c]; n += s.phase.toLong(); n += s.value.toLong(); n += s.sinceWords; n += s.pending.toLong(); n += s.pendingWords; n += s.pendingCount.toLong(); n += s.ruleVersion.toLong(); n += s.changes.toLong(); n += evidence[c] }
         n += spellCur; n += spellAlt; n += spellSame; n += spellCountedUnder.toLong()
         n += fnCur; n += fnAlt; n += fnCountedUnder.toLong()
+        // phase C: the duels' choosers (every slot, active or not) and tallies
+        for (d in DUELS) { val s = states[d.c]; n += s.phase.toLong(); n += s.value.toLong(); n += s.sinceWords; n += s.pending.toLong(); n += s.pendingWords; n += s.pendingCount.toLong(); n += s.ruleVersion.toLong(); n += s.changes.toLong(); n += evidence[d.c]; n += d.cur; n += d.alt; n += d.under.toLong() }
         return n.joinToString(",")
     }
 
@@ -542,10 +612,11 @@ object AutoSettings {
         tourActive = nx() == 1L; tourRound = nx().toInt(); tourArm = nx().toInt()
         for (a in tour) { a.words = nx(); a.asked = nx().toInt(); a.inTime = nx().toInt(); a.cpuUs = nx(); a.bad = nx() == 1L; for (k in a.hist.indices) a.hist[k] = nx().toInt() }
         val ln = nx().toInt(); log.clear(); for (k in 0 until ln.coerceAtMost(LOG_MAX)) log.add(LongArray(5) { nx() })
-        if (i + 9 * (NCHOOSERS - NBASE) + 4 + 3 <= v.size) {
-            for (c in NBASE until NCHOOSERS) states[c] = ChooserState(nx().toInt(), nx().toInt(), nx(), nx().toInt(), nx(), nx().toInt(), nx().toInt(), nx().toInt()).also { evidence[c] = nx() }
+        if (i + 9 * (C_PUNCT - NBASE) + 4 + 3 <= v.size) {
+            for (c in NBASE until C_PUNCT) states[c] = ChooserState(nx().toInt(), nx().toInt(), nx(), nx().toInt(), nx(), nx().toInt(), nx().toInt(), nx().toInt()).also { evidence[c] = nx() }
             spellCur = nx(); spellAlt = nx(); spellSame = nx(); spellCountedUnder = nx().toInt()
             fnCur = nx(); fnAlt = nx(); fnCountedUnder = nx().toInt()
+            if (i + 12 * DUELS.size <= v.size) for (d in DUELS) { states[d.c] = ChooserState(nx().toInt(), nx().toInt(), nx(), nx().toInt(), nx(), nx().toInt(), nx().toInt(), nx().toInt()); evidence[d.c] = nx(); d.cur = nx(); d.alt = nx(); d.under = nx().toInt() }
         }
     }
 
@@ -557,6 +628,7 @@ object AutoSettings {
         probe = null; probeRequestedAt = -1L
         lastWordsSeen = -1; lastCpuNs = -1; slotWords = 0; slotAsked = 0; slotInTime = 0; dirtyWords = 0
         spellCur = 0; spellAlt = 0; spellSame = 0; spellCountedUnder = -1; learnedSeen = 0; lastBEval = -1; spellWantedFlag = false; fnCur = 0; fnAlt = 0; fnCountedUnder = -1; fnWantedFlag = false; dev.vibeboard.engine.FnKeys.shadowWanted = false
+        for (d in DUELS) { d.cur = 0; d.alt = 0; d.under = -1; d.wanted = false; states[d.c] = ChooserState(); evidence[d.c] = -1L }
         LlmAuto.preset = -1; LlmAuto.wait = -1
     }
 }

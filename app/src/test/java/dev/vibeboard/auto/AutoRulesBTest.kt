@@ -50,4 +50,12 @@ class AutoRulesBTest {
         assertNull(AutoRulesB.proposeFn(false, 30, 32), "a small edge for the other one is not enough")
         assertNull(AutoRulesB.proposeFn(false, 22, 18), "a split on thin labels: no decision")
     }
+
+    @Test fun aDuelNeedsTheMinimumAndAClearAnswer() {
+        assertNull(AutoRulesB.proposeDuel(false, 5, 40, 60, 0.6))
+        assertEquals(1, AutoRulesB.proposeDuel(false, 6, 74, 60, 0.6))
+        assertNull(AutoRulesB.proposeDuel(false, 35, 33, 60, 0.6))
+        assertEquals(0, AutoRulesB.proposeDuel(false, 90, 20, 60, 0.6))
+        assertEquals(0, AutoRulesB.proposeDuel(true, 6, 74, 60, 0.6))
+    }
 }

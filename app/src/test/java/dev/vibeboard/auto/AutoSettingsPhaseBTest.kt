@@ -101,7 +101,7 @@ class AutoSettingsPhaseBTest {
         assertTrue(text.all { it.isDigit() || it == ',' || it == '-' }); assertTrue(text.length < 1024, "under 1 KB: ${text.length}")
         val parts = text.split(',')
         // a list written before phase B ends after the log: cut the phase B numbers
-        val older = parts.dropLast(9 * 3 + 4 + 3).joinToString(",")
+        val older = parts.dropLast(9 * 3 + 4 + 3 + 12 * 5).joinToString(",")
         AutoSettings.resetForTest(); AutoSettings.refresh(prefs)
         AutoSettings.decode(older)
         assertNull(AutoSettings.valueFor(prefs, AutoSettings.K_SPELL))
@@ -162,5 +162,41 @@ class AutoSettingsPhaseBTest {
         assertEquals("fnshadow.", dev.vibeboard.engine.FnKeys.SHADOW_PREFIX); assertTrue(dev.vibeboard.engine.FnKeys.PREFIX != dev.vibeboard.engine.FnKeys.SHADOW_PREFIX)
         val src = java.io.File("src/main/java/dev/vibeboard/engine/FnKeys.kt").readText()
         assertTrue(src.contains("if (shadow) SHADOW_PREFIX else PREFIX"))
+    }
+
+    // ---- phase C: the duels
+
+    private fun feedDuel(key: String, cur: Int, alt: Int) { repeat(cur) { AutoSettings.onDuel(key, false, 1) }; repeat(alt) { AutoSettings.onDuel(key, false, 2) } }
+
+    @Test fun theCommaAndPeriodModelIsComparedOnlyWhileTheChooserLooksAndNeverWhenSetByHand() {
+        dev.vibeboard.engine.KeyPriors.punctModel = false
+        assertFalse(AutoSettings.duelWanted(AutoSettings.K_PUNCT))
+        look(100)
+        assertTrue(AutoSettings.duelWanted(AutoSettings.K_PUNCT))
+        feedDuel(AutoSettings.K_PUNCT, 5, 40)
+        assertEquals(45, AutoSettings.duelProgress(AutoSettings.K_PUNCT)[0])
+        prefs.edit().putBoolean(AutoSettings.K_PUNCT, false).commit()
+        look(200)
+        assertFalse(AutoSettings.duelWanted(AutoSettings.K_PUNCT))
+        assertEquals(1, AutoSettings.rows(prefs).first { it.key == AutoSettings.K_PUNCT }.state, "set by hand: manual")
+    }
+
+    @Test fun theCommaAndPeriodModelSwitchesOnAfterTwoClearLooksAndCloses() {
+        dev.vibeboard.engine.KeyPriors.punctModel = false
+        look(100); feedDuel(AutoSettings.K_PUNCT, 4, 56); look(200)
+        assertNull(AutoSettings.valueFor(prefs, AutoSettings.K_PUNCT), "one look")
+        feedDuel(AutoSettings.K_PUNCT, 2, 20); look(900)
+        assertEquals(1, AutoSettings.valueFor(prefs, AutoSettings.K_PUNCT))
+        assertFalse(AutoSettings.duelWanted(AutoSettings.K_PUNCT), "decided: the window is closed")
+        assertFalse(prefs.contains(AutoSettings.K_PUNCT))
+        assertEquals(7L, AutoSettings.changes().last()[0])
+    }
+
+    @Test fun enoughCasesWithoutAClearAnswerKeepCounting() {
+        dev.vibeboard.engine.KeyPriors.punctModel = false
+        look(100); feedDuel(AutoSettings.K_PUNCT, 35, 33); look(200); look(900); look(3000)
+        assertNull(AutoSettings.valueFor(prefs, AutoSettings.K_PUNCT)); assertTrue(AutoSettings.duelWanted(AutoSettings.K_PUNCT))
+        feedDuel(AutoSettings.K_PUNCT, 60, 3); look(4000); look(5000)
+        assertEquals(0, AutoSettings.valueFor(prefs, AutoSettings.K_PUNCT), "the other state is clearly worse: keep")
     }
 }

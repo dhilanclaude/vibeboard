@@ -115,4 +115,37 @@ class AutoRulesSimTest {
         println("sim arms with a clear gain: the better arm wins in ${100.0 * wins / runs} % of $runs tournaments")
         assertTrue(wins * 100.0 / runs >= 60.0, "the better arm won in only ${100.0 * wins / runs} %")
     }
+
+    /** a duel: one labeled case every [wordsPerCase] words, the other state right with probability [pAlt]; 30,000 words; the changes the chooser makes (the setting changes when it does, which restarts the tally) */
+    private fun duelChanges(pAlt: Double, wordsPerCase: Int, seed: Long): Int {
+        val r = Random(seed)
+        var cur = 0L; var alt = 0L; var on = false; var st = ChooserState(); var changes = 0
+        var words = 0L
+        while (words < 30_000) {
+            words += 50
+            if (r.nextInt(wordsPerCase) < 50) { val pOther = if (on) 1.0 - pAlt else pAlt; if (r.nextDouble() < pOther) alt++ else cur++ }   // a case arrives about every wordsPerCase words
+            val base = 0
+            val o = AutoRules.decide(st, Evidence(AutoRulesB.proposeDuel(on, cur, alt, 60, 0.6)), base, words)
+            st = o.state
+            if (o.changedTo != null) { changes++; on = o.changedTo == 1; cur = 0; alt = 0 }
+        }
+        return changes
+    }
+
+    @Test fun aDuelDoesNotSwitchWithoutADifference() {
+        val runs = 500
+        for (p in listOf(0.5, 0.4, 0.3)) {
+            var any = 0; for (i in 0 until runs) if (duelChanges(p, 40, 500L + i) >= 1) any++
+            println("sim duel p=$p: a switch in ${100.0 * any / runs} % of $runs runs")
+            assertTrue(any * 100.0 / runs <= 2.0, "p=$p: a switch in ${100.0 * any / runs} % of the runs")
+        }
+    }
+
+    @Test fun aDuelSwitchesWhenTheOtherStateIsClearlyBetterAndOnlyOnce() {
+        val runs = 300; var switched = 0; var twice = 0
+        for (i in 0 until runs) { val c = duelChanges(0.85, 40, 900L + i); if (c >= 1) switched++; if (c >= 2) twice++ }
+        println("sim duel p=0.85: a switch in ${100.0 * switched / runs} % of $runs runs, two or more in ${100.0 * twice / runs} %")
+        assertTrue(switched * 100.0 / runs >= 80.0, "switched in ${100.0 * switched / runs} %")
+        assertTrue(twice * 100.0 / runs <= 2.0, "two or more switches in ${100.0 * twice / runs} %")
+    }
 }

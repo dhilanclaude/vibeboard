@@ -121,7 +121,17 @@ object AutoText {
                 }
                 Line(ctx.getString(R.string.vb_function_keys_title), manual, ctx.getString(if (r.value == 1) R.string.vb_auto_on else R.string.vb_auto_off), reason)
             }
-            else -> null
+            else -> {
+                val name = when (key) { AutoSettings.K_PUNCT -> R.string.vb_punct_model_title; AutoSettings.K_SPLIT -> R.string.vb_eager_split; AutoSettings.K_REPAIR -> R.string.vb_repair_missing_spaces; AutoSettings.K_STRAY -> R.string.vb_repair_stray_spaces; AutoSettings.K_NUMROW -> R.string.vb_number_row_touch_title; else -> return null }
+                val (seen, need) = AutoSettings.duelProgress(key).let { it[0] to it[1] }
+                val reason = when {
+                    manual -> null
+                    r.phase == AutoRules.LEARNING -> ctx.getString(R.string.vb_auto_duel_learning, seen, need)
+                    r.changes > 0 -> ctx.getString(R.string.vb_auto_duel_changed, (r.evidence / 10).toInt().coerceAtLeast(0))
+                    else -> ctx.getString(R.string.vb_auto_duel_kept)
+                }
+                Line(ctx.getString(name), manual, ctx.getString(if (r.value == 1) R.string.vb_auto_on else R.string.vb_auto_off), reason)
+            }
         }
     }
 
@@ -153,12 +163,12 @@ object AutoText {
     }
 
     /** the name of a log key index for the "What changed" list */
-    @JvmStatic fun keyName(ctx: Context, idx: Int): String = ctx.getString(when (idx) { 0 -> R.string.vb_auto_wait_name; 1 -> R.string.vb_auto_arrangement_name; 2 -> R.string.vb_auto_spin_name; 4 -> R.string.vb_learned_weights; 5 -> R.string.vb_spelling_channel; 6 -> R.string.vb_function_keys_title; else -> R.string.vb_auto_sample_name })
+    @JvmStatic fun keyName(ctx: Context, idx: Int): String = ctx.getString(when (idx) { 0 -> R.string.vb_auto_wait_name; 1 -> R.string.vb_auto_arrangement_name; 2 -> R.string.vb_auto_spin_name; 4 -> R.string.vb_learned_weights; 5 -> R.string.vb_spelling_channel; 6 -> R.string.vb_function_keys_title; 7 -> R.string.vb_punct_model_title; 8 -> R.string.vb_eager_split; 9 -> R.string.vb_repair_missing_spaces; 10 -> R.string.vb_repair_stray_spaces; 11 -> R.string.vb_number_row_touch_title; else -> R.string.vb_auto_sample_name })
 
     /** a logged value in words, by key index */
     @JvmStatic fun valueText(ctx: Context, idx: Int, v: Int): String = when (idx) {
         0 -> ctx.getString(R.string.vb_auto_wait_value, v)
-        4, 5, 6 -> ctx.getString(if (v == 1) R.string.vb_auto_on else R.string.vb_auto_off)
+        4, 5, 6, 7, 8, 9, 10, 11 -> ctx.getString(if (v == 1) R.string.vb_auto_on else R.string.vb_auto_off)
         1 -> armName(ctx, v / 2)   // the log holds the arm id: preset x 2 + (1 when the threads sleep)
         2 -> ctx.getString(if (v == 1) R.string.vb_auto_spin_sleep else R.string.vb_auto_spin_spin)
         else -> ctx.getString(R.string.vb_auto_sample_value, v)
