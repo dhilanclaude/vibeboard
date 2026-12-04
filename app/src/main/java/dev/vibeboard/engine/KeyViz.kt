@@ -565,6 +565,8 @@ object KeyViz {
     /** pictures made by the fast path, and those whose self-check failed (then the pixel-exact picture is drawn instead) */
     val fastPictures = java.util.concurrent.atomic.AtomicInteger()
     val fastFailed = java.util.concurrent.atomic.AtomicInteger()
+    private fun picMade() { fastPictures.incrementAndGet(); try { VbTouch.counted(dev.vibeboard.collect.Counter.KEYVIZ_PICTURES) } catch (_: Throwable) {} }
+    private fun picFailed() { fastFailed.incrementAndGet(); try { VbTouch.counted(dev.vibeboard.collect.Counter.KEYVIZ_PICTURES); VbTouch.counted(dev.vibeboard.collect.Counter.KEYVIZ_NOT_MADE) } catch (_: Throwable) {} }
     /** the last trace: ms and calls of the decision function (debug, tests) */
     @Volatile var lastTraceMs = 0f
     @Volatile var lastTraceCalls = 0
@@ -600,24 +602,24 @@ object KeyViz {
         if (look != null && shapesOnly) {      // "Key borders" with moving shapes: the keys' backgrounds as their regions (KeyBorders), no lines
             val sh = KeyBorders.build(keyboard, ki, hit, if (priorInEffect) prior else null, w, h, padL, padT, printed, look, prior)
             lastTraceMs = (System.nanoTime() - t0) / 1e6f; lastStat = "borders " + (sh?.outlines?.size ?: -1) + " outlines (" + KeyBorders.phases + ")"
-            if (sh == null) { fastFailed.incrementAndGet(); return null }
-            fastPictures.incrementAndGet()
+            if (sh == null) { picFailed(); return null }
+            picMade()
             return Picture(keyboard, w, h, null, Summary(0, 0, 0, 0, 0, 0), Labels(0, 0, ki.keys, IntArray(0)), "", null, null, null, true, eventAt).also { it.borders = sh }
         }
         val effPrior = if (priorInEffect) prior else null
         val in0 = inputsOf(keyboard, prior)
         val eff = borders(keyboard, cx, cy, hit, effPrior, w, h, printed)
         lastTraceMs = (System.nanoTime() - t0) / 1e6f; lastTraceCalls = eff.evals; lastStat = straightStat(eff, ki)
-        if (!eff.sameField) { mixedField("lines", w, h, keyboard, prior, in0); fastFailed.incrementAndGet(); return null }
-        if (!eff.complete || selfCheck(eff, keyboard, cx, cy, hit, effPrior, printed) > 0 || eff.lines.isEmpty()) { fastFailed.incrementAndGet(); return null }
+        if (!eff.sameField) { mixedField("lines", w, h, keyboard, prior, in0); picFailed(); return null }
+        if (!eff.complete || selfCheck(eff, keyboard, cx, cy, hit, effPrior, printed) > 0 || eff.lines.isEmpty()) { picFailed(); return null }
         val empty = Labels(0, 0, ki.keys, IntArray(0))
-        if (shapesOnly) { fastPictures.incrementAndGet(); return Picture(keyboard, w, h, null, Summary(0, 0, 0, 0, 0, 0), empty, "", pathOf(eff), null, null, true, eventAt).also { it.lines = eff } }
+        if (shapesOnly) { picMade(); return Picture(keyboard, w, h, null, Summary(0, 0, 0, 0, 0, 0), empty, "", pathOf(eff), null, null, true, eventAt).also { it.lines = eff } }
         // the other rule: static vs context-aware, or (selected, a model prior there) the model-mixed vs the n-gram rule, through the same decision function
         val modelAlt = if (compareModel && priorInEffect) prior?.modelOther() else null
         val altPrior = modelAlt ?: if (priorInEffect) null else prior
         val alt = if (prior == null) null else borders(keyboard, cx, cy, hit, altPrior, w, h)
-        if (alt != null && !alt.sameField) { mixedField("alt", w, h, keyboard, prior, in0); fastFailed.incrementAndGet(); return null }
-        if (alt != null && (!alt.complete || selfCheck(alt, keyboard, cx, cy, hit, altPrior) > 0)) { fastFailed.incrementAndGet(); return null }
+        if (alt != null && !alt.sameField) { mixedField("alt", w, h, keyboard, prior, in0); picFailed(); return null }
+        if (alt != null && (!alt.complete || selfCheck(alt, keyboard, cx, cy, hit, altPrior) > 0)) { picFailed(); return null }
         val r = reachOfLines(eff, ki, keyboard, cx, cy)
         val ra = if (alt == null) intArrayOf(0, 0) else reachOfLines(alt, ki, keyboard, cx, cy)
         val kw = maxOf(1, keyboard.mMostCommonKeyWidth)
@@ -651,7 +653,7 @@ object KeyViz {
             c.drawRect(0f, 0f, bw.toFloat(), bh.toFloat(), Paint().apply { color = themeBack() })
             for ((i, line) in lay.lines.withIndex()) c.drawText(line, 6f, lay.size * (i + 1) + 1f, tp)
         } catch (_: Throwable) {}
-        fastPictures.incrementAndGet()
+        picMade()
         return Picture(keyboard, w, h, null, Summary(r[0], ra[0], r[1], ra[1], 0, 0), empty, text, pathOf(eff), alt?.let { pathOf(it) }, tb, false, eventAt)
     }
 

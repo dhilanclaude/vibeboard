@@ -1723,6 +1723,8 @@ New dictionary:
     <string name="vb_yc_on">On</string>
     <string name="vb_yc_off">Off</string>
     <string name="vb_yc_empty">Empty</string>
+    <string name="vb_yc_customized">Customized</string>
+    <string name="vb_yc_standard">Standard</string>
     <string name="vb_yc_percent">%1$s%%</string>
     <string name="vb_yc_dp">%1$s dp</string>
 

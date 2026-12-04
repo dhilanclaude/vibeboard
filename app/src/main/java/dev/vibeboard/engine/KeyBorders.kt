@@ -152,7 +152,9 @@ object KeyBorders {
         val in0 = KeyViz.inputsOf(keyboard, inputsSnap)
         val b = RegionBorders.trace(w, h, sx, sy, draw, (keyboard.mMostCommonKeyWidth * 9 / 20).coerceIn(6, 48), decide)
         if (!b.sameField) { KeyViz.mixedField("borders", w, h, keyboard, inputsSnap, in0); return null }   // the decision changed while it was traced: two functions in one picture, never drawn
-        if (!b.complete || b.lines.isEmpty() || RegionBorders.verify(b, 60, verifySeedForTest ?: System.nanoTime(), draw, decide) > 0) return null
+        val edge = marginDepth(decide, sx, sy, w, h)
+        traceSink?.invoke(TraceParts(b, draw, decide, edge))
+        if (!b.complete || b.lines.isEmpty() || RegionBorders.verifyInside(b, SELF_CHECKS, seedOf(b), draw, decide, edge) > 0) return null
         val t1 = System.nanoTime()
         // the gap the printed keys leave: half the horizontal gap at each side, the whole vertical gap at the bottom (the keys' own numbers)
         val ref = ki.keys.firstOrNull { isMover(ki.index[it] ?: 0) } ?: return null
@@ -164,8 +166,32 @@ object KeyBorders {
 
     /** the last picture's time by phase (render thread; debug log) */
     @Volatile @JvmField var phases = ""
-    /** tests: the seed of the random segments of the self-check (null: the clock, a different sample each time) */
-    @Volatile @JvmField var verifySeedForTest: Long? = null
+    const val SELF_CHECKS = 60
+
+    /**
+     * The seed of the self-check's random segments: from the trace itself (its size and shape), not from the clock, so that the same state gives the same check every time and a state
+     * that fails fails every time (a test finds it) instead of one picture in three at random.
+     */
+    internal fun seedOf(b: RegionBorders): Long = b.evals * 1_000_003L + b.lines.size * 7919L + b.junctions.size * 104_729L + b.w * 131L + b.h * 17L
+
+    /**
+     * How deep the empty margin between the view's edge and the keys is (view px, at the keys' own rows and columns), plus 2: the trace does not draw the borders of a strip that
+     * narrow at the view's edge (the margin of the keyboard), so the self-check keeps its sample segments out of it. Between 3 and 40.
+     */
+    internal fun marginDepth(decide: Decision, sx: IntArray, sy: IntArray, w: Int, h: Int): Int {
+        var depth = 1
+        for (i in sx.indices) {
+            var d = 0; while (d < 40 && d < h - 1 && decide.at(sx[i], d) == 0) d++; depth = maxOf(depth, d)
+            d = 0; while (d < 40 && d < h - 1 && decide.at(sx[i], h - 1 - d) == 0) d++; depth = maxOf(depth, d)
+            d = 0; while (d < 40 && d < w - 1 && decide.at(d, sy[i]) == 0) d++; depth = maxOf(depth, d)
+            d = 0; while (d < 40 && d < w - 1 && decide.at(w - 1 - d, sy[i]) == 0) d++; depth = maxOf(depth, d)
+        }
+        return (depth + 2).coerceIn(3, 40)
+    }
+
+    /** tests: the traced lines with the function that was traced, the pairs that are drawn and the margin the self-check keeps out of, handed over before the self-check */
+    internal class TraceParts(val b: RegionBorders, val draw: (Int, Int) -> Boolean, val decide: Decision, val edge: Int)
+    @Volatile @JvmField internal var traceSink: ((TraceParts) -> Unit)? = null
 
     private fun assemble(keyboard: Keyboard, ki: KeyViz.KeyIndex, res: KeyOutlines.Result, mover: BooleanArray, padL: Int, padT: Int, look: Look, giver: BooleanArray): Shapes {
         val outs = res.outlines

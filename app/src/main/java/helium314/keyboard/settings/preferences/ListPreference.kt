@@ -3,6 +3,7 @@ package helium314.keyboard.settings.preferences
 import android.content.SharedPreferences
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -12,6 +13,12 @@ import androidx.core.content.edit
 import helium314.keyboard.latin.utils.prefs
 import helium314.keyboard.settings.Setting
 import helium314.keyboard.settings.dialogs.ListPickerDialog
+
+/**
+ * vibeboard: a list setting reports the label and the stored value of every entry of its own row here while it is composed (null: nobody listens). "Your changes" composes the row of each
+ * listed list setting once, out of sight, so that it shows a value in the words this row shows, for every list setting without a table of its own.
+ */
+val LocalChoiceSink = compositionLocalOf<((String, List<Pair<String, Any>>) -> Unit)?> { null }
 
 @Composable
 /** [items] are displayString to value */
@@ -29,6 +36,7 @@ fun <T: Any> ListPreference(
     var showDialog by rememberSaveable { mutableStateOf(false) }
     val prefs = LocalContext.current.prefs()
     val selected = items.firstOrNull { it.second == getPrefOfType(prefs, setting.key, default) }
+    LocalChoiceSink.current?.invoke(setting.key, items.map { it.first to (it.second as Any) })
     Preference(
         name = setting.title,
         description = if (note != null) (selected?.first ?: "") + "\n" + note else selected?.first,

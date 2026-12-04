@@ -5,15 +5,13 @@ import android.content.Context
 import android.content.SharedPreferences
 import dev.vibeboard.collect.HeliSettingDefaults
 import dev.vibeboard.collect.VbSettingDefaults
-import dev.vibeboard.engine.FnKeys
 import dev.vibeboard.engine.HitEngine
 import dev.vibeboard.engine.KeyPriors
-import dev.vibeboard.engine.SymbolKeys
-import dev.vibeboard.engine.SymbolPos
 import dev.vibeboard.typing.SpaceSwipeMode
 import dev.vibeboard.typing.VbTypingSettings
 import helium314.keyboard.latin.R
 import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.latin.utils.getStringResourceOrName
 import helium314.keyboard.settings.SettingsContainer
 import helium314.keyboard.settings.SettingsDestination
 import kotlin.math.abs
@@ -50,15 +48,23 @@ object YourChanges {
     )
 
     /** defaults that the tables leave out (null there) but the screen gives its row */
-    private val EXTRA_DEFAULTS: Map<String, Any> = mapOf(VbTypingSettings.PREF_SPACE_SWIPE_SENSITIVITY to SpaceSwipeMode.NORMAL.id)
-
-    /** other preferences that carry the same setting: a change of one of them is a change of the row, and a revert clears all (the old keys an update migrated from, the Free-mode switch of "Move key labels") */
-    private val ALSO: Map<String, List<String>> = mapOf(
-        KeyPriors.LABELS_PROTECTED_PREF to listOf(KeyPriors.LABELS_FREE_PREF),
+    private val EXTRA_DEFAULTS: Map<String, Any> = mapOf(
+        VbTypingSettings.PREF_SPACE_SWIPE_SENSITIVITY to SpaceSwipeMode.NORMAL.id,
+        HitEngine.SPACE_PREF to HitEngine.SPACE_DEFAULT, // (the table has the old on/off switch's default under this key: a text here)
     )
+
+    /** other stored keys that a revert also removes (an old key that a newer one replaced, the other mode's switch that the row writes together with its own) */
     private val ALSO_CLEAR: Map<String, List<String>> = mapOf(
         HitEngine.SPACE_PREF to listOf(HitEngine.LEGACY_SPACE_PREF),
+        KeyPriors.LABELS_PROTECTED_PREF to listOf(KeyPriors.LABELS_FREE_PREF),
     )
+
+    /**
+     * The row "Move key labels" is ONE switch on the screen that shows the stored switch of the active key-targets mode (Free has its own preference, every other mode uses the
+     * protected one; the row writes both when it is toggled). The row reflects that switch only: the stored value of the other mode's preference does not make it a change.
+     */
+    fun storedKeyOf(key: String, stored: Map<String, Any?>): String =
+        if (key == KeyPriors.LABELS_PROTECTED_PREF && stored[KeyPriors.MODE_PREF] == "free") KeyPriors.LABELS_FREE_PREF else key
 
     /** the defaults as they are now: the code's tables, then the newest row of every defaults generation */
     val defaults: Map<String, Any> by lazy {
@@ -81,7 +87,7 @@ object YourChanges {
         container.filter("").mapNotNull { s ->
             val route = container.routeOf(s.key) ?: return@mapNotNull null
             if (route in EXCLUDED_ROUTES || s.key !in defaults) return@mapNotNull null
-            Candidate(s.key, s.title, route, ALSO[s.key].orEmpty())
+            Candidate(s.key, s.title, route)
         }
 
     /** the registry rows on a listed screen that are NOT compared although a table names them (null default): what [NOT_COMPARED] must equal */
@@ -97,11 +103,10 @@ object YourChanges {
     fun compute(stored: Map<String, Any?>, candidates: List<Candidate>, defaults: Map<String, Any> = this.defaults): List<Row> {
         val out = ArrayList<Row>()
         for (c in candidates) {
-            for (k in listOf(c.key) + c.also) {
-                val v = stored[k] ?: continue
-                val d = defaults[k] ?: continue
-                if (!same(v, d)) { out.add(Row(c.key, c.title, c.route, v, d, clearKeys(c))); break }
-            }
+            val k = storedKeyOf(c.key, stored)
+            val v = stored[k] ?: continue
+            val d = defaults[k] ?: continue
+            if (!same(v, d)) out.add(Row(c.key, c.title, c.route, v, d, clearKeys(c)))
         }
         return out.sortedBy { it.title.lowercase() }
     }
@@ -151,26 +156,18 @@ object YourChanges {
         VbTypingSettings.PREF_SPACE_SWIPE_STEP to UnitKind.TENTH_DP,
     )
 
-    /** the choices of Vibeboard's own list settings, by the text of the row's own list (a value that is not here is shown as its stored text) */
-    private val labels: Map<String, Map<String, Int>> = mapOf(
-        KeyPriors.MODE_PREF to mapOf("off" to R.string.vb_key_targets_off, "protected" to R.string.vb_key_targets_protected, "free" to R.string.vb_key_targets_free, "balanced" to R.string.vb_key_targets_balanced),
-        FnKeys.SET_PREF to mapOf(FnKeys.SET_ALL to R.string.vb_function_keys_set_all, FnKeys.SET_NARROW to R.string.vb_function_keys_set_narrow),
-        SymbolPos.PREF to mapOf(SymbolKeys.MOVING.pref to R.string.vb_symbol_keys_moving, SymbolKeys.LEARNED.pref to R.string.vb_symbol_keys_learned, SymbolKeys.PRINTED.pref to R.string.vb_symbol_keys_printed),
-        HitEngine.SPACE_PREF to mapOf("off" to R.string.vb_hit_space_off, "cautious" to R.string.vb_hit_space_cautious, "bold" to R.string.vb_hit_space_bold),
-        VbTypingSettings.PREF_SPACE_LONG_PRESS to mapOf(VbTypingSettings.SPACE_LONG_PRESS_NOTHING to R.string.vb_space_long_press_nothing, VbTypingSettings.SPACE_LONG_PRESS_PICKER to R.string.vb_space_long_press_picker),
-        VbTypingSettings.PREF_SPACE_SWIPE_SENSITIVITY to mapOf(
-            SpaceSwipeMode.INSTANT.id to R.string.vb_space_swipe_instant, SpaceSwipeMode.NORMAL.id to R.string.vb_space_swipe_normal,
-            SpaceSwipeMode.CAREFUL.id to R.string.vb_space_swipe_careful, SpaceSwipeMode.OFF.id to R.string.vb_space_swipe_off),
-    )
-
-    /** the keys whose choices have a table above (a test checks that each is a listed setting) */
-    val LABELED_KEYS: Set<String> get() = labels.keys
-
-    /** a value in readable words: On / Off, the choice's name, a number with its unit; any other text as it is stored with the first letter capital and "_" and "-" as spaces */
-    fun words(context: Context, key: String, value: Any): String {
+    /**
+     * A value in readable words. For a setting with a list of choices ([choices]: the label and stored value of every entry of the setting's own row, collected from that row itself
+     * by [helium314.keyboard.settings.preferences.LocalChoiceSink], so the words are the ones the row shows, for every list setting of HeliBoard and of Vibeboard) the label of the
+     * entry that holds the value. Otherwise On / Off, a number with its unit, or the stored text with the first letter capital and "_" and "-" as spaces.
+     */
+    fun words(context: Context, key: String, value: Any, choices: Map<String, List<Pair<String, Any>>> = emptyMap(), asDefault: Boolean = false): String {
+        (choices[key] ?: staticChoices(context, key))?.firstOrNull { same(it.second, value) }?.let { return it.first.removeSuffix(" " + context.getString(R.string.vb_default_marker)) }
+        if (key in THEME_KEYS) return value.toString().getStringResourceOrName("theme_name_", context)
+        if (key in FREE_TEXT) return value.toString().ifEmpty { context.getString(R.string.vb_yc_empty) }
+        if (key in STRUCTURED) return context.getString(if (asDefault) R.string.vb_yc_standard else R.string.vb_yc_customized)
         if (value is Boolean || value.toString().let { it == "true" || it == "false" })
             return context.getString(if (value.toString() == "true") R.string.vb_yc_on else R.string.vb_yc_off)
-        labels[key]?.get(value.toString())?.let { return context.getString(it) }
         val n = number(value)
         if (n != null) {
             val text = numberText(n)
@@ -185,6 +182,37 @@ object YourChanges {
         if (s.isEmpty()) return context.getString(R.string.vb_yc_empty)
         return s.replace('_', ' ').replace('-', ' ').replaceFirstChar { it.uppercase() }
     }
+
+    /** the colors rows show the name of the theme from the resources (the row's own description does the same) */
+    private val THEME_KEYS: Set<String> = setOf(Settings.PREF_THEME_COLORS, Settings.PREF_THEME_COLORS_NIGHT)
+
+    /** text the person typed: shown as it is */
+    private val FREE_TEXT: Set<String> = setOf(Settings.PREF_SPACE_BAR_TEXT, Settings.PREF_CUSTOM_CURRENCY_KEY, Settings.PREF_TIMESTAMP_FORMAT)
+
+    /** lists the person arranged (toolbar keys, long-press menus, icons, key codes): stored as one text that no row shows; the list says Customized or Standard */
+    private val STRUCTURED: Set<String> = setOf(
+        Settings.PREF_CUSTOM_ICON_NAMES, Settings.PREF_POPUP_KEYS_HINT_ORDER, Settings.PREF_POPUP_KEYS_ORDER, Settings.PREF_TOOLBAR_KEYS, Settings.PREF_PINNED_TOOLBAR_KEYS,
+        Settings.PREF_CLIPBOARD_TOOLBAR_KEYS, Settings.PREF_TOOLBAR_CUSTOM_KEY_CODES,
+    )
+
+    /**
+     * The choices of the list settings that Vibeboard builds by hand on its Typing accuracy screen (their rows are not settings of the container, so they cannot report their entries
+     * themselves): the labels are the screen's own strings, and a test shows the screen with each value stored and finds the label. Null for any other key.
+     */
+    fun staticChoices(context: Context, key: String): List<Pair<String, Any>>? = when (key) {
+        KeyPriors.MODE_PREF -> listOf("off" to R.string.vb_key_targets_off, "protected" to R.string.vb_key_targets_protected, "free" to R.string.vb_key_targets_free, "balanced" to R.string.vb_key_targets_balanced)
+        dev.vibeboard.engine.FnKeys.SET_PREF -> listOf(dev.vibeboard.engine.FnKeys.SET_ALL to R.string.vb_function_keys_set_all, dev.vibeboard.engine.FnKeys.SET_NARROW to R.string.vb_function_keys_set_narrow)
+        dev.vibeboard.engine.SymbolPos.PREF -> listOf(dev.vibeboard.engine.SymbolKeys.MOVING.pref to R.string.vb_symbol_keys_moving, dev.vibeboard.engine.SymbolKeys.LEARNED.pref to R.string.vb_symbol_keys_learned,
+            dev.vibeboard.engine.SymbolKeys.PRINTED.pref to R.string.vb_symbol_keys_printed)
+        HitEngine.SPACE_PREF -> listOf("off" to R.string.vb_hit_space_off, "cautious" to R.string.vb_hit_space_cautious, "bold" to R.string.vb_hit_space_bold)
+        else -> null
+    }?.map { context.getString(it.second) to (it.first as Any) }
+
+    /** the keys that [staticChoices] answers for */
+    val STATIC_CHOICE_KEYS: Set<String> = setOf(KeyPriors.MODE_PREF, dev.vibeboard.engine.FnKeys.SET_PREF, dev.vibeboard.engine.SymbolPos.PREF, HitEngine.SPACE_PREF)
+
+    /** text-valued listed settings whose row is neither a list of choices nor named above: a slider with an "Off" (the swipe start allowance); tested */
+    val SLIDER_WITH_TEXT: Set<String> = setOf(VbTypingSettings.PREF_SWIPE_START_MS)
 
     private fun numberText(n: Double): String = if (n == Math.rint(n) && abs(n) < 1e9) n.toLong().toString() else String.format(java.util.Locale.US, "%.2f", n).trimEnd('0').trimEnd('.')
 
