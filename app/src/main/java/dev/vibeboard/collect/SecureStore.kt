@@ -55,12 +55,13 @@ interface StorePayload {
 }
 
 /** The collected data as a [StorePayload]: gzip of the JSON of [CollectCodec] (several members, see [CollectCodec.toGzipCached]). */
-class CollectPayload(val data: CollectData, private val day: () -> Long) : StorePayload {
+class CollectPayload(val data: CollectData, private val day: () -> Long) : SegmentedPayload {
     override fun changeCount() = data.changeCount()
     override fun clear() = data.clear()
     /** what was compressed at the last save and did not change since is not compressed again (see [PieceCache]); the file is a gzip stream of members, read like any gzip */
     val pieces = PieceCache()
     override fun encode(): ByteArray = CollectCodec.toGzipCached(data, pieces)
+    override fun encodeMembers(): List<ByteArray> = CollectCodec.toGzipMembers(data, pieces)
     override fun mergeOlder(bytes: ByteArray): Boolean {
         val disk = try { CollectCodec.fromGzip(bytes, day) } catch (_: Exception) { return false }
         data.mergeOlder(disk)
@@ -133,12 +134,132 @@ class SecureStore(
     private var lastLoadTryMs = Long.MIN_VALUE
     private val tmp = File(file.path + ".tmp")
 
+    // ---- segments (only for a SegmentedPayload; see [Segments])
+    private val segmented get() = payload is SegmentedPayload
+    private val manifestFile = File(file.path + ".m")
+    private val manifestTmp = File(file.path + ".m.tmp")
+    private val eraseMark = File(file.path + ".m.erase")
+    private val segPrefix = file.name + ".s-"
+    /** the data key of the segments on disk (null: none yet), the names of the segments the manifest on disk lists, its generation, and the complete copy's SHA-256 (hex; "-": none) and time */
+    private var segKey: ByteArray? = null
+    private var segNames: Set<String> = emptySet()
+    private var segGen = 0L
+    private var segFullSha = "-"
+    private var segFullAt = 0L
+    private var legacyMerged = false
+    /** bytes written by the saves of this store object (the files, not the memory): for tests and the battery account */
+    @Volatile var bytesWritten = 0L; private set
+    @Volatile var fullCopies = 0; private set
+
+    private sealed class SegRead {
+        class Ok(val manifest: Segments.Manifest, val key: ByteArray, val plain: ByteArray) : SegRead()
+        object Locked : SegRead()
+        object Unusable : SegRead()
+    }
+
+    private fun segFile(name: String) = File(file.parentFile, segPrefix + name)
+
+    /** Reads the manifest and every segment it names; Unusable on anything that does not check out (nothing is changed on disk). */
+    private fun readSegments(): SegRead {
+        try {
+            val blob = manifestFile.readBytes()
+            if (blob.size < 7 || !blob.copyOfRange(0, 4).contentEquals(byteArrayOf('V'.code.toByte(), 'B'.code.toByte(), 'M'.code.toByte(), 1)) || blob[4].toInt() !in 0..1) return SegRead.Unusable
+            val kind = KeyKind.values()[blob[4].toInt()]
+            val header = blob.copyOfRange(0, 5)
+            val wl = ((blob[5].toInt() and 255) shl 8) or (blob[6].toInt() and 255)
+            if (7 + wl > blob.size) return SegRead.Unusable
+            val key = when (val r = cipher.decrypt(blob.copyOfRange(7, 7 + wl), header, kind)) {
+                is DecryptResult.Ok -> r.plain
+                DecryptResult.Locked -> return SegRead.Locked
+                else -> return SegRead.Unusable
+            }
+            val text = Segments.open(blob.copyOfRange(7 + wl, blob.size), key, header) ?: return SegRead.Unusable
+            val m = Segments.parseManifest(text, kind) ?: return SegRead.Unusable
+            if (m.keyId != Segments.keyId(key)) return SegRead.Unusable
+            val all = ByteArrayOutputStream(m.entries.sumOf { it.length } + 64)
+            for (e in m.entries) {
+                val member = Segments.open(segFile(e.name).readBytes(), key, Segments.segmentAad(e.name)) ?: return SegRead.Unusable
+                if (member.size != e.length || Segments.nameOf(m.keyId, member) != e.name) return SegRead.Unusable
+                all.write(member)
+            }
+            return SegRead.Ok(m, key, all.toByteArray())
+        } catch (_: Throwable) { return SegRead.Unusable }
+    }
+
+    /** the complete copy on disk is the one the manifest was made with (or there is none): nothing has written it since */
+    private fun copyMatches(m: Segments.Manifest): Boolean {
+        if (m.fullSha == "-" || !file.exists()) return true
+        return try { Segments.hex(Segments.sha256(file.readBytes())) == m.fullSha } catch (_: Throwable) { false }
+    }
+
+    /** the segments become the content (merged below what was counted since start) */
+    private fun adopt(s: SegRead.Ok): Boolean {
+        val merged = try { payload.mergeOlder(s.plain) } catch (_: Exception) { false }
+        if (!merged) return false
+        val m = s.manifest
+        segKey = s.key; segNames = m.entries.map { it.name }.toSet(); segGen = m.gen; segFullSha = m.fullSha; segFullAt = m.fullAt
+        keyKind = m.kind; fileBytes = m.entries.sumOf { it.length }.toLong(); savedChanges = -1
+        state = State.READY
+        return true
+    }
+
+    /** an erase that was interrupted after its mark was made: everything of the store goes */
+    private fun finishErase() {
+        try { file.delete(); tmp.delete(); manifestFile.delete(); manifestTmp.delete() } catch (_: Exception) {}
+        deleteSegments(emptySet())
+        try { eraseMark.delete() } catch (_: Exception) {}
+    }
+
+    /** deletes the segment files (and their temporary files) whose name is not in [keep] */
+    private fun deleteSegments(keep: Set<String>) {
+        val dir = file.parentFile ?: return
+        for (f in dir.listFiles() ?: return) if (f.name.startsWith(segPrefix) && f.name.substring(segPrefix.length) !in keep) try { f.delete() } catch (_: Exception) {}
+    }
+
+    /** writes [bytes] to [target] through its temporary file and fsync, then renames (atomic); [phases]: tell the test hook the phases of the write */
+    private fun writeAtomic(target: File, temp: File, bytes: ByteArray, phases: Boolean) {
+        val phase = onSavePhase
+        FileOutputStream(temp).use { o ->
+            if (phases) phase?.invoke(file.name, "tmp_open")
+            val h = bytes.size / 2
+            o.write(bytes, 0, h); if (phases) phase?.invoke(file.name, "tmp_half")
+            o.write(bytes, h, bytes.size - h); o.fd.sync()
+        }
+        if (phases) phase?.invoke(file.name, "tmp_full")
+        if (!temp.renameTo(target)) { temp.delete(); throw IOException("could not replace the file") } // rename replaces atomically on Android's file systems
+        bytesWritten += bytes.size
+    }
+
     /** Reads the file and merges its content below what has been counted since start. Safe to call repeatedly. */
     @Synchronized fun load(): State {
         if (state == State.READY) return state
         lastLoadTryMs = now()
         if (!isUnlocked()) { state = State.LOCKED; return state }
         try { tmp.delete() } catch (_: Exception) {}
+        if (!segmented) return loadFile()
+        try { manifestTmp.delete() } catch (_: Exception) {}
+        if (eraseMark.exists()) finishErase()
+        legacyMerged = false
+        if (manifestFile.exists()) {
+            when (val s = readSegments()) {
+                is SegRead.Locked -> { state = State.LOCKED; return state }
+                is SegRead.Ok -> {
+                    if (copyMatches(s.manifest)) { if (adopt(s)) return state }
+                    else {
+                        // the complete copy was written by something else since (a build without segments after a downgrade): it is the newer state if it reads
+                        loadFile()
+                        if (legacyMerged || state != State.READY) return state
+                        if (adopt(s)) return state                       // the copy was cut off or unreadable (it is set aside): the segments are all there is
+                    }
+                }
+                SegRead.Unusable -> try { onBadFile?.invoke() } catch (_: Throwable) {}   // the complete copy is read below: nothing is lost but what came after it
+            }
+        }
+        return loadFile()
+    }
+
+    /** the complete file (the only file of a store without segments, the copy of one with): the part of [load] that has always been there */
+    private fun loadFile(): State {
         if (!file.exists()) { state = State.READY; savedChanges = -1; keyKind = null; return state }
         val blob = try { file.readBytes() } catch (_: Exception) { state = State.UNREADABLE; return state }
         val kind: KeyKind
@@ -159,6 +280,8 @@ class SecureStore(
                 keyKind = kind
                 savedChanges = -1
                 state = State.READY
+                legacyMerged = true
+                if (segmented) { segFullSha = Segments.hex(Segments.sha256(blob)); segFullAt = file.lastModified(); segKey = null; segNames = emptySet() }   // this file is the copy until the first save makes segments
             }
             DecryptResult.Locked -> state = State.LOCKED
             DecryptResult.KeyLost -> {
@@ -219,6 +342,7 @@ class SecureStore(
         if (changes == savedChanges && !rekey && lastError == null) return false
         if (!force && lastSaveMs != Long.MIN_VALUE && now() - lastSaveMs < minIntervalMs) return false
         return try {
+            if (segmented) { saveSegments(wanted, previous, changes); return true }
             val plain = payload.encode()
             val header = header(wanted)
             val blob = header + cipher.encrypt(plain, header, wanted)
@@ -242,6 +366,63 @@ class SecureStore(
             fail(e)
             false
         }
+    }
+
+    /**
+     * A save of a store with segments. Order (a kill at any point leaves the old set or the new one, never a mix): 1. the segments that are not on disk yet, each under its own new name
+     * (tmp, fsync, rename; nothing refers to them yet); 2. the complete copy in the old format, when it is due (never written, [FULL_COPY_MS] old, or the key kind changed: the old
+     * key is deleted below and the copy must not need it); 3. the manifest, replaced atomically: from that rename on the new set is the store; 4. the segments the new manifest does not
+     * name are deleted (a kill before this leaves unused files, removed by the next save).
+     */
+    private fun saveSegments(wanted: KeyKind, previous: KeyKind?, changes: Long) {
+        val members = (payload as SegmentedPayload).encodeMembers()
+        val key = segKey ?: Segments.newKey()
+        val keyId = Segments.keyId(key)
+        val dir = file.parentFile
+        dir?.mkdirs()
+        val phase = onSavePhase
+        val entries = ArrayList<Segments.Entry>(members.size)
+        val seen = HashSet<String>()
+        for (m in members) {
+            val name = Segments.nameOf(keyId, m)
+            entries.add(Segments.Entry(name, m.size))
+            if (!seen.add(name)) continue
+            val f = segFile(name)
+            if (f.exists() && name in segNames) continue
+            val sealed = Segments.seal(m, key, Segments.segmentAad(name))
+            val t = File(f.path + ".tmp")
+            FileOutputStream(t).use { o -> o.write(sealed); o.fd.sync() }
+            if (!t.renameTo(f)) { t.delete(); throw IOException("could not write a segment") }
+            bytesWritten += sealed.size
+            phase?.invoke(file.name, "seg_written")
+        }
+        val wall = wallNow()
+        var fullSha = segFullSha; var fullAt = segFullAt
+        val rekey = previous != null && previous != wanted
+        if (rekey || fullSha == "-" || !file.exists() || wall - fullAt >= FULL_COPY_MS || wall < fullAt) {
+            val all = ByteArrayOutputStream(members.sumOf { it.size } + 16)
+            for (m in members) all.write(m)
+            val header = header(wanted)
+            val blob = header + cipher.encrypt(all.toByteArray(), header, wanted)
+            writeAtomic(file, tmp, blob, false)
+            fullSha = Segments.hex(Segments.sha256(blob)); fullAt = wall
+            fullCopies++
+            phase?.invoke(file.name, "full_written")
+        }
+        val gen = segGen + 1
+        val mf = Segments.Manifest(gen, wanted, fullAt, fullSha, keyId, entries)
+        val mh = Segments.manifestHeader(wanted)
+        val wrapped = cipher.encrypt(key, mh, wanted)
+        val body = Segments.seal(Segments.manifestText(mf), key, mh)
+        val blob = mh + byteArrayOf((wrapped.size shr 8).toByte(), wrapped.size.toByte()) + wrapped + body
+        writeAtomic(manifestFile, manifestTmp, blob, true)
+        phase?.invoke(file.name, "manifest_written")
+        segKey = key; segNames = seen; segGen = gen; segFullSha = fullSha; segFullAt = fullAt
+        savedChanges = changes; lastSaveMs = now(); lastSavedWallMs = wall; fileBytes = entries.sumOf { it.length }.toLong() + blob.size
+        keyKind = wanted; lastError = null
+        deleteSegments(seen)
+        // what the other key protected is now in the new manifest and the new copy
+        if (previous != null && previous != wanted) try { cipher.deleteKey(previous) } catch (_: Exception) {}
     }
 
     private fun fail(e: Throwable) {
@@ -271,6 +452,12 @@ class SecureStore(
     /** Deletes the file and everything in memory. */
     @Synchronized fun erase() {
         payload.clear()
+        if (segmented) {
+            // the mark first (atomic): a kill after it is finished by the next load, a kill before it erased nothing yet
+            try { if (manifestFile.exists()) manifestFile.renameTo(eraseMark) else eraseMark.createNewFile() } catch (_: Exception) {}
+            finishErase()
+            segKey = null; segNames = emptySet(); segFullSha = "-"; segFullAt = 0L
+        }
         try { file.delete(); tmp.delete() } catch (_: Exception) {}
         keyLostFile?.let { try { it.delete() } catch (_: Exception) {} }
         keyLostFile = null
@@ -280,6 +467,8 @@ class SecureStore(
 
     companion object {
         const val RETRY_UNREADABLE_MS = 600_000L
+        /** how old the complete copy in the old format may get before a save writes it again (a build without segments, after a downgrade, loses at most this much) */
+        const val FULL_COPY_MS = 30 * 60_000L
         private const val BAD = ".bad-"
         /** how many NAME.bad-TIME files a store keeps */
         const val KEEP_BAD = 2

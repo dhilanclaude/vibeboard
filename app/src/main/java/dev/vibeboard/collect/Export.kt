@@ -117,6 +117,14 @@ object CollectCodec {
         return o.toByteArray()
     }
 
+    /** The members of [toGzipCached], in order, not joined: their concatenation is that gzip stream (the stored statistics keep them as separate segments, see [SecureStore]). */
+    fun toGzipMembers(data: CollectData, cache: PieceCache): List<ByteArray> {
+        val mw = MemberWriter(null)
+        try { write(data, emptyMap(), mw, null, null, Pieces(mw, cache)); mw.close() } catch (e: Throwable) { cache.abandonRound(); throw e }
+        cache.endRound()
+        return mw.members
+    }
+
     fun write(data: CollectData, meta: Map<String, String>, out: Writer, settings: String? = null, typingTest: String? = null, pieces: Pieces? = null) {
         val stats = data.stats.snapshot()
         val stages = synchronized(data.timing) { data.timing.stages.entries.sortedBy { it.key }.map { it.key to it.value.copy() } }
