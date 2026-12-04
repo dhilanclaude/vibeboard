@@ -65,10 +65,8 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
         // vibeboard: "Key layout": the letters the person changed on the main letter layout (dev.vibeboard.layout.KeyOverrides; the list is unchanged while none is)
         val baseKeys = when {
             layoutType == LayoutType.MAIN && params.mId.element.isAlphabet -> dev.vibeboard.layout.KeyOverrides.apply(params.mId.subtype.mainLayoutName, parsedKeys)
-            // the symbols page and the shifted symbols page (their own scopes, for every language)
-            layoutType == LayoutType.SYMBOLS -> dev.vibeboard.layout.KeyOverrides.apply(dev.vibeboard.layout.KeyOverrides.PAGE_SYMBOLS, parsedKeys)
-            layoutType == LayoutType.MORE_SYMBOLS -> dev.vibeboard.layout.KeyOverrides.apply(dev.vibeboard.layout.KeyOverrides.PAGE_MORE_SYMBOLS, parsedKeys)
-            else -> parsedKeys
+            // the symbols pages, the number pad, the phone pages and the number page: one scope each, for every language (dev.vibeboard.layout.KeyOverrides.scopeOfLayout)
+            else -> dev.vibeboard.layout.KeyOverrides.scopeOfLayout(layoutType)?.let { dev.vibeboard.layout.KeyOverrides.apply(it, parsedKeys) } ?: parsedKeys
         }
         val keysInRows = createRows(baseKeys)
         val heightRescale: Float
@@ -319,7 +317,13 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
         }
     }
 
+    /** vibeboard: the number row with the digits the person changed (dev.vibeboard.layout.KeyOverrides, scope PAGE_NUMBER_ROW); the row is also what the letter keys' number hints and the symbols pages' number row use */
     private fun getNumberRow(): MutableList<KeyData> {
+        val row = getNumberRowStock()
+        return dev.vibeboard.layout.KeyOverrides.apply(dev.vibeboard.layout.KeyOverrides.PAGE_NUMBER_ROW, mutableListOf(row)).first()
+    }
+
+    private fun getNumberRowStock(): MutableList<KeyData> {
         val row = LayoutParser.parseLayout(LayoutType.NUMBER_ROW, params, context).first()
         val localizedNumbers = params.mLocaleKeyboardInfos.localizedNumberKeys
         if (localizedNumbers?.size != 10) return row

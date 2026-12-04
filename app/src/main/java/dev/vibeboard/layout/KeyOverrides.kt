@@ -64,6 +64,23 @@ object KeyOverrides {
     /** the scope of the symbols page and of the shifted symbols page: edits of their keys are stored under these names, apart from the layouts' (a layout name never has a colon) */
     const val PAGE_SYMBOLS = "page:symbols"
     const val PAGE_MORE_SYMBOLS = "page:more_symbols"
+    /** the digits of the number row (on the letter pages and the symbols pages), the number pad (portrait and landscape), the phone pages and the number page of a number field */
+    const val PAGE_NUMBER_ROW = "page:number_row"
+    const val PAGE_NUMPAD = "page:numpad"
+    const val PAGE_PHONE = "page:phone"
+    const val PAGE_PHONE_SYMBOLS = "page:phone_symbols"
+    const val PAGE_NUMBER = "page:number"
+
+    /** the scope of the keys that the layout of type [type] gives a page (null: not editable) */
+    @JvmStatic fun scopeOfLayout(type: helium314.keyboard.latin.utils.LayoutType): String? = when (type) {
+        helium314.keyboard.latin.utils.LayoutType.SYMBOLS -> PAGE_SYMBOLS
+        helium314.keyboard.latin.utils.LayoutType.MORE_SYMBOLS -> PAGE_MORE_SYMBOLS
+        helium314.keyboard.latin.utils.LayoutType.NUMPAD, helium314.keyboard.latin.utils.LayoutType.NUMPAD_LANDSCAPE -> PAGE_NUMPAD
+        helium314.keyboard.latin.utils.LayoutType.PHONE -> PAGE_PHONE
+        helium314.keyboard.latin.utils.LayoutType.PHONE_SYMBOLS -> PAGE_PHONE_SYMBOLS
+        helium314.keyboard.latin.utils.LayoutType.NUMBER -> PAGE_NUMBER
+        else -> null
+    }
 
     /** whether [scope] names a page other than the letters of a layout: its keys are not letters, any single character can be on them */
     @JvmStatic fun isPage(scope: String?): Boolean = scope != null && scope.startsWith("page:")
