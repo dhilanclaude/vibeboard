@@ -282,15 +282,38 @@ class StatsStore(private val random: Random = Random()) {
         return profiles.size - 1
     }
 
-    @Synchronized fun count(week: Int, name: String, by: Long = 1) {
+    /** Guards [counters] only. count() runs on the main thread for every touch and must never wait for a save's copy of the rest of the store, which is taken under the store's own lock (lock order: store, then this one). */
+    private val counterLock = Any()
+    /** the newest week count() has seen; the counters of weeks older than [COUNTER_WEEKS] before it are dropped when it moves forward */
+    private var prunedFor = 0
+
+    fun count(week: Int, name: String, by: Long = 1) {
         if (!Keep.allowed()) return // nothing is kept from a private field ([Keep])
         if (Quiet.on && !Quiet.countsAnyway(name)) return // "Only what typing needs": counters cost a lock and a map entry each
-        changes++
-        val k = CounterKey(week, name)
-        counters[k] = (counters[k] ?: 0L) + by
+        synchronized(counterLock) {
+            val k = CounterKey(week, name)
+            counters[k] = (counters[k] ?: 0L) + by
+            if (week > prunedFor) { prunedFor = week; pruneCounters(week) }
+            changes++ // after the update: a save that reads the change count first never sees a count it does not hold
+        }
     }
 
-    @Synchronized fun counter(week: Int, name: String) = counters[CounterKey(week, name)] ?: 0L
+    /** Drops the counters of weeks more than [COUNTER_WEEKS] before [week] (the longest window anything reads is [TypingStats.MAX_WEEKS]). Week 0 and newer weeks stay. */
+    private fun pruneCounters(week: Int) {
+        val cutoff = weeksBefore(week, COUNTER_WEEKS)
+        val it = counters.keys.iterator()
+        var any = false
+        while (it.hasNext()) { val w = it.next().week; if (w in 1 until cutoff) { it.remove(); any = true } }
+        if (any) changes++
+    }
+
+    /** A copy of the counters, for readers that walk them. */
+    fun counterCopy(): Map<CounterKey, Long> = synchronized(counterLock) { HashMap(counters) }
+
+    /** The sum of the counters whose key passes [pred]. */
+    fun counterSumWhere(pred: (CounterKey) -> Boolean): Long = synchronized(counterLock) { counters.entries.filter { pred(it.key) }.sumOf { it.value } }
+
+    fun counter(week: Int, name: String) = synchronized(counterLock) { counters[CounterKey(week, name)] ?: 0L }
 
     /** A batch of kept swipes (at least [dev.vibeboard.swipe.SwipeFitStore.BATCH]) of profile [profile]: adds their sums. */
     @Synchronized fun addSwipeSums(profile: Int, week: Int, sums: DoubleArray) {
@@ -339,13 +362,13 @@ class StatsStore(private val random: Random = Random()) {
         a[0]++; if (deleted) a[1]++
     }
     /** the sums over the weeks of every counter whose name starts with [prefix], in one pass (the battery line reads about sixty) */
-    @Synchronized fun counterSums(prefix: String): Map<String, Long> {
+    fun counterSums(prefix: String): Map<String, Long> = synchronized(counterLock) {
         val out = HashMap<String, Long>()
         for ((k, v) in counters) if (k.name.startsWith(prefix)) out[k.name] = (out[k.name] ?: 0L) + v
-        return out
+        out
     }
 
-    @Synchronized fun counterTotal(name: String) = counters.entries.filter { it.key.name == name }.sumOf { it.value }
+    fun counterTotal(name: String) = synchronized(counterLock) { counters.entries.filter { it.key.name == name }.sumOf { it.value } }
 
     @Synchronized fun histAdd(profile: Int, spec: HistSpec, side: Int, value: Double) {
         if (!Keep.allowed()) return // nothing is kept from a private field ([Keep])
@@ -561,7 +584,8 @@ class StatsStore(private val random: Random = Random()) {
             for ((k, c) in o.cells) cells.getOrPut(k.copy(profile = map[k.profile])) { TouchCell() }.add(c)
             for ((k, n) in o.confusion) { val nk = k.copy(profile = map[k.profile]); confusion[nk] = (confusion[nk] ?: 0L) + n }
             for ((k, n) in o.race) { val nk = k.copy(profile = map[k.profile]); race[nk] = (race[nk] ?: 0L) + n }
-            for ((k, n) in o.counters) counters[k] = (counters[k] ?: 0L) + n
+            val theirs = o.counterCopy()
+            synchronized(counterLock) { for ((k, n) in theirs) counters[k] = (counters[k] ?: 0L) + n }
             for (r in o.swipeLog) swipeLog.add(r.clone())
             for (r in o.bkspLog) bkspLog.add(r.clone())
             while (bkspLog.size > BkspLog.MAX_ROWS) bkspLog.removeAt(0)
@@ -625,7 +649,7 @@ class StatsStore(private val random: Random = Random()) {
         s.keyTables.putAll(keyTables)
         s.hitOffsets.putAll(hitOffsets)
         for ((k, c) in cells) s.cells[k] = TouchCell().also { it.add(c) }
-        s.confusion.putAll(confusion); s.race.putAll(race); s.counters.putAll(counters)
+        s.confusion.putAll(confusion); s.race.putAll(race); s.counters.putAll(counterCopy())
         for ((k, a) in edge) s.edge[k] = a.clone()
         for ((k, a) in swipeSums) s.swipeSums[k] = a.clone()
         for ((k, h) in hists) s.hists[k] = h.clone()
@@ -645,11 +669,11 @@ class StatsStore(private val random: Random = Random()) {
 
     @Synchronized fun clear() {
         changes++
-        profiles.clear(); keyTables.clear(); hitOffsets.clear(); cells.clear(); confusion.clear(); race.clear(); counters.clear(); edge.clear(); swipeSums.clear(); swipeLog.clear(); bkspLog.clear(); hists.clear(); sample.clear(); sampleSeen = 0; sampleSpace.clear(); sampleSpaceSeen = 0
+        profiles.clear(); keyTables.clear(); hitOffsets.clear(); cells.clear(); confusion.clear(); race.clear(); synchronized(counterLock) { counters.clear(); prunedFor = 0 }; edge.clear(); swipeSums.clear(); swipeLog.clear(); bkspLog.clear(); hists.clear(); sample.clear(); sampleSeen = 0; sampleSpace.clear(); sampleSpaceSeen = 0
         postureCells.clear(); postureModel = null; calibration.clear(); postureChanges++
     }
 
-    @Synchronized fun isEmpty() = cells.isEmpty() && edge.isEmpty() && swipeSums.isEmpty() && swipeLog.isEmpty() && bkspLog.isEmpty() && counters.isEmpty() && race.isEmpty() && hists.isEmpty() && sample.isEmpty() && sampleSpace.isEmpty() &&
+    @Synchronized fun isEmpty() = cells.isEmpty() && edge.isEmpty() && swipeSums.isEmpty() && swipeLog.isEmpty() && bkspLog.isEmpty() && synchronized(counterLock) { counters.isEmpty() } && race.isEmpty() && hists.isEmpty() && sample.isEmpty() && sampleSpace.isEmpty() &&
         postureCells.isEmpty() && postureModel == null && calibration.isEmpty()
 
     /** Restores the sampling counter after loading from storage. */
@@ -664,6 +688,14 @@ class StatsStore(private val random: Random = Random()) {
         /** taps (of a profile, after the calibration) for the side-unknown sums to halve: the key decision learner's half-life in events */
         const val UNKNOWN_HALF_LIFE = dev.vibeboard.engine.learn.WordLearner.HALF_LIFE
         const val SAMPLE_CAP = 20000
+        /** weeks of counters kept: twice the longest window anything reads (TypingStats.MAX_WEEKS is 12), at least 26 */
+        const val COUNTER_WEEKS = 26
+        /** the ISO week (year * 100 + week) [n] weeks before [week]; a 53-week year makes it up to a week later, which only keeps more */
+        fun weeksBefore(week: Int, n: Int): Int {
+            var y = week / 100; var w = week % 100 - n
+            while (w <= 0) { y--; w += 52 }
+            return y * 100 + w
+        }
         const val SPACE_SAMPLE_CAP = 4000
         private val GAP_EDGES = intArrayOf(20, 40, 60, 80, 100, 130, 170, 220, 300)
         val GAP_EDGES_MS: List<Int> = GAP_EDGES.toList()
