@@ -13,6 +13,8 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased (after 0.3.2-rc9)
 
+- **Labels at learned key centers** (Settings > Typing accuracy, under "Move key labels"; on by default). With Move key labels off, each letter is now drawn still at the middle of the area its key has without context, which is where your learned key centers put it, instead of the middle of the printed key. The letters don't move as you type; they shift only when the keyboard learns new centers. Turn the new switch off for the printed places. Nothing changes with Move key labels on.
+
 - **Fix: a mark typed after a mark that added a space goes before that space also when you come back to the text.** Typing "word)" and then a comma gave "word), ", but after tapping away and back, a comma after "word) " gave "word) ,". After a word and a space it already moved the comma before the space. The same now holds after any character that gets an automatic space after it (the marks . , ; : ! ?, closing brackets, a closing double quote), followed by one space, using the same list as typing straight through. An opening bracket or quote, a mark at the start of the field or after a space, and two or more spaces are left as before. One change: a mark typed after "word. " or "word, " after coming back now also goes before the space, as when typed straight through.
 
 ## 0.3.2-rc9 (2026-12-04, pre-release)
