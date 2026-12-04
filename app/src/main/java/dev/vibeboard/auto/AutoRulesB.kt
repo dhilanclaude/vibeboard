@@ -18,6 +18,19 @@ object AutoRulesB {
         return (p + z2 / (2 * n) - z * sqrt(p * (1 - p) / n + z2 / (4.0 * n * n))) / (1 + z2 / n)
     }
 
+    /** the upper end of the 95 % Wilson interval of [k] successes in [n] trials (1 for n = 0) */
+    @JvmStatic fun wilsonUpper(k: Long, n: Long, z: Double = 1.96): Double {
+        if (n <= 0) return 1.0
+        val p = k.toDouble() / n; val z2 = z * z
+        return (p + z2 / (2 * n) + z * sqrt(p * (1 - p) / n + z2 / (4.0 * n * n))) / (1 + z2 / n)
+    }
+
+    /**
+     * "Keep what is in effect" is a decision only when the other state is clearly NOT better: the upper end of the interval of its share of wins is below one half. Enough labels without a clear win
+     * either way is no decision: the chooser keeps counting (a dozen labels at two thirds, or 53 of 80, say nothing).
+     */
+    const val KEEP_UPPER = 0.5
+
     // ---- learned decision weights (vb_learned_weights, off by default)
 
     /** words where the learned weights and the standard ones would decide differently and the final word matched one of them: fewer than this, no proposal */
@@ -28,17 +41,18 @@ object AutoRulesB {
 
     /**
      * 1 (use the learned weights): [learned] of [learned] + [standard] differing words ended as the learned weights would have decided, clearly more than half; 0 (keep the standard): enough
-     * words and no clear win; null: too few. The count is taken while the standard weights act, so a kept word leans toward the standard: a clear win against that lean is a real one.
+     * words and the learned weights clearly NOT better (upper bound under one half); null: too few words, or no clear answer yet. The count is taken while the standard weights act, so a kept word leans toward the standard: a clear win against that lean is a real one.
      */
     @JvmStatic fun proposeLearned(learned: Long, standard: Long): Int? {
         val n = learned + standard
         if (n < LEARNED_MIN) return null
-        return if (learned.toDouble() / n >= LEARNED_SHARE && wilsonLower(learned, n) >= LEARNED_LOWER) 1 else 0
+        if (learned.toDouble() / n >= LEARNED_SHARE && wilsonLower(learned, n) >= LEARNED_LOWER) return 1
+        return if (wilsonUpper(learned, n) < KEEP_UPPER) 0 else null
     }
 
     // ---- function-key targets (vb_function_key_targets, off by default)
 
-    /** presses where the two settings differ and a label exists: the labels are rare (the strict one found none in a week of one person's typing), so the bar is the number of labeled presses AND a high lower bound */
+    /** presses where the two settings differ and a label exists: the labels are rare (an accidental press needs a follow-up key near the touch to be recognized), so the bar is the number of labeled presses AND a high lower bound */
     const val FN_MIN = 40L
     const val FN_LOWER = 0.6
 
@@ -51,7 +65,8 @@ object AutoRulesB {
         val n = cur + alt
         if (n < FN_MIN) return null
         val inEffect = if (curOn) 1 else 0
-        return if (wilsonLower(alt, n) >= FN_LOWER) 1 - inEffect else inEffect
+        if (wilsonLower(alt, n) >= FN_LOWER) return 1 - inEffect
+        return if (wilsonUpper(alt, n) < KEEP_UPPER) inEffect else null
     }
 
     // ---- the spelling channel (vb_spelling_channel, off by default)
@@ -69,6 +84,7 @@ object AutoRulesB {
         val n = cur + alt
         if (n < SPELL_MIN) return null
         val inEffect = if (curOn) 1 else 0
-        return if (wilsonLower(alt, n) >= SPELL_LOWER) 1 - inEffect else inEffect
+        if (wilsonLower(alt, n) >= SPELL_LOWER) return 1 - inEffect
+        return if (wilsonUpper(alt, n) < KEEP_UPPER) inEffect else null
     }
 }

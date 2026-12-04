@@ -15,29 +15,39 @@ class AutoRulesBTest {
         assertTrue(AutoRulesB.wilsonLower(500, 1000) < 0.5)
     }
 
-    @Test fun learnedWeightsNeedEnoughWordsAndAClearWin() {
+    @Test fun wilsonUpperBoundIsAboveTheShare() {
+        assertEquals(1.0, AutoRulesB.wilsonUpper(0, 0))
+        assertTrue(AutoRulesB.wilsonUpper(7, 10) > 0.7 && AutoRulesB.wilsonUpper(700, 1000) > 0.7 && AutoRulesB.wilsonUpper(30, 130) < 0.5)
+    }
+
+    @Test fun learnedWeightsNeedEnoughWordsAndAClearAnswer() {
         assertNull(AutoRulesB.proposeLearned(60, 30))                    // 90 words: too few, even at 67 %
         assertEquals(1, AutoRulesB.proposeLearned(80, 40))               // 120 words, 67 %, lower bound above one half
-        assertEquals(0, AutoRulesB.proposeLearned(55, 55))               // enough words, no win: keep the standard
-        assertEquals(0, AutoRulesB.proposeLearned(62, 48))               // 56 %: under the share bar
+        assertNull(AutoRulesB.proposeLearned(55, 55), "enough words, no clear answer either way: keep looking")
+        assertNull(AutoRulesB.proposeLearned(62, 48), "56 %: under the share bar, and not clearly worse either")
+        assertEquals(0, AutoRulesB.proposeLearned(20, 130), "the learned weights are clearly not better: keep the standard")
         assertEquals(1, AutoRulesB.proposeLearned(600, 300))
     }
 
-    @Test fun theSpellingChannelIsProposedInTheOtherStateOnlyOnAClearWin() {
+    @Test fun theSpellingChannelIsProposedInTheOtherStateOnlyOnAClearWinAndKeptOnlyOnAClearLoss() {
         assertNull(AutoRulesB.proposeSpell(false, 20, 40))               // 60 words: too few
         assertEquals(1, AutoRulesB.proposeSpell(false, 30, 90))          // off now, on wins clearly
-        assertEquals(0, AutoRulesB.proposeSpell(false, 60, 60))          // no clear win: stays off
+        assertNull(AutoRulesB.proposeSpell(false, 60, 60), "enough labels but no clear win: no decision, keep counting")
+        assertEquals(0, AutoRulesB.proposeSpell(false, 100, 30), "the other state is clearly worse: keep off")
         assertEquals(0, AutoRulesB.proposeSpell(true, 30, 90))           // on now, off wins clearly
-        assertEquals(1, AutoRulesB.proposeSpell(true, 60, 60))
-        assertEquals(0, AutoRulesB.proposeSpell(false, 70, 55))          // the setting in effect is ahead: stays
+        assertNull(AutoRulesB.proposeSpell(true, 60, 60))
+        assertNull(AutoRulesB.proposeSpell(false, 70, 55), "the setting in effect is a little ahead: not enough to close the window")
+        assertEquals(1, AutoRulesB.proposeSpell(true, 100, 30), "on stays on when off is clearly worse")
     }
 
-    @Test fun functionKeyTargetsNeedManyLabeledPressesAndAClearWin() {
+    @Test fun functionKeyTargetsNeedManyLabeledPressesAClearWinOrAClearLoss() {
         assertNull(AutoRulesB.proposeFn(false, 5, 30))                    // 35 labeled presses: too few
         assertEquals(1, AutoRulesB.proposeFn(false, 4, 56))               // 60, the other setting right in 93 %
-        assertEquals(0, AutoRulesB.proposeFn(false, 25, 25))              // no clear win: stays off
+        assertNull(AutoRulesB.proposeFn(false, 25, 25), "no clear win and not clearly worse: keep counting")
+        assertEquals(0, AutoRulesB.proposeFn(false, 60, 8), "the other setting is clearly worse")
         assertEquals(0, AutoRulesB.proposeFn(true, 3, 57))                // on now, off wins clearly
-        assertEquals(1, AutoRulesB.proposeFn(true, 40, 40))               // on stays on
-        assertEquals(0, AutoRulesB.proposeFn(false, 30, 32))              // a small edge for the other one is not enough (lower bound under 0.6)
+        assertNull(AutoRulesB.proposeFn(true, 40, 40))
+        assertNull(AutoRulesB.proposeFn(false, 30, 32), "a small edge for the other one is not enough")
+        assertNull(AutoRulesB.proposeFn(false, 22, 18), "a split on thin labels: no decision")
     }
 }

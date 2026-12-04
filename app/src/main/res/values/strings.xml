@@ -2007,7 +2007,7 @@ New dictionary:
     <string name="vb_auto_back_hint">Tap to go back to automatic.</string>
     <string name="vb_auto_on">on</string>
     <string name="vb_auto_off">off</string>
-    <string name="vb_auto_learn_learning">Learning from your corrections (%1$d of %2$d words seen). Off until the learned weights are clearly better than the standard.</string>
+    <string name="vb_auto_learn_learning">Not enough evidence on this phone yet: the learned weights decided %1$d of %2$d judged words differently from the standard ones (%3$d are needed to tell). Off until they are clearly better.</string>
     <string name="vb_auto_learn_kept">On your typing the learned weights do not beat the standard ones clearly enough, so they stay off.</string>
     <string name="vb_auto_learn_changed">Where they differ from the standard weights, your own corrections matched the learned ones in %1$d of 100 words, so they are on.</string>
     <string name="vb_auto_spell_learning">Comparing both settings on your own words (%1$d of %2$d words where they differ). The standard is used until then.</string>
