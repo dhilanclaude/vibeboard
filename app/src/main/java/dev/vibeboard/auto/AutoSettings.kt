@@ -73,7 +73,7 @@ object AutoSettings {
      * Settings that are NEVER automatic, whatever a later phase adds (project decisions, 2026-12-04): the key target mode, and the touch tail (it stays at its default, off, and is in no comparison window and has no
      * "Automatic" label). A test keeps [KEYS] and every chooser away from them.
      */
-    val NEVER_AUTOMATIC: Set<String> = setOf("vb_key_targets", "vb_touch_tail")
+    val NEVER_AUTOMATIC: Set<String> = setOf("vb_key_targets", "vb_touch_tail", "vb_swipe_typing")   // swipe typing stays the person's choice (on by default for fresh installs since generation 14)
 
     const val C_WAIT = 0
     const val C_ARM = 1

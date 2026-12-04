@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Unreleased (after 0.3.2-rc10)
+
+- **Change for new installs: swipe typing is on, and a swipe starts after 100 percent of a key's width.** A fresh install now has "Swipe typing" switched on, and the swipe start distance is 100 percent (it was 75). Nothing changes for an install made before: if swipe typing was off (by default or by choice) it stays off, if it was on it stays on, and a start distance you never set stays at 75 while one you set stays as it is. The swipe start delay is unchanged. The automatic settings never touch swipe typing. "Use the recommended defaults" now also brings swipe typing and the start distance to these defaults on an existing install.
+
 ## 0.3.2-rc10 (2026-12-04, pre-release)
 
 Everything that changed since 0.3.2-rc7, the last published build. **0.3.2-rc8 and 0.3.2-rc9 were drafts that were never released**: their changes are part of this section, and there is no rc8 or rc9 build to install. Development builds (`0.3.2-devN`) in between were not published.

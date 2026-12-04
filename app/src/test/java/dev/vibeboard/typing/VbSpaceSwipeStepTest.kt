@@ -93,13 +93,17 @@ class VbSpaceSwipeStepTest {
         val row = DefaultGenerations.GENERATIONS.single { it.id == 10 }.changes.single()
         assertEquals(VbTypingSettings.PREF_SWIPE_START_DISTANCE, row.key)
         assertEquals(50, row.old); assertEquals(75, row.new); assertTrue(row.correction)
-        assertEquals(75, VbTypingSettings.DEFAULT_SWIPE_START_DISTANCE)
-        // installs that never set the slider follow it (nothing frozen at 50); a stored value is kept
-        assertFalse(VbTypingSettings.PREF_SWIPE_START_DISTANCE in DefaultGenerations.freezeWrites(emptyMap(), 9))
-        assertFalse(VbTypingSettings.PREF_SWIPE_START_DISTANCE in DefaultGenerations.freezeWrites(emptyMap(), 0))
+        assertEquals(75, VbTypingSettings.OLD2_SWIPE_START_DISTANCE)
+        // installs that never set the slider follow it (nothing frozen at 50 by generation 10); a stored value is kept
+        assertFalse(VbTypingSettings.PREF_SWIPE_START_DISTANCE in DefaultGenerations.freezeWrites(emptyMap(), 9, DefaultGenerations.GENERATIONS.filter { it.id <= 13 }))
+        assertFalse(VbTypingSettings.PREF_SWIPE_START_DISTANCE in DefaultGenerations.freezeWrites(emptyMap(), 0, DefaultGenerations.GENERATIONS.filter { it.id <= 13 }))
+        // generation 14 (100 for fresh installs only, not a correction) freezes an install that never set it at 75
+        assertEquals(100, VbTypingSettings.DEFAULT_SWIPE_START_DISTANCE)
+        assertEquals(75, DefaultGenerations.freezeWrites(emptyMap(), 13)[VbTypingSettings.PREF_SWIPE_START_DISTANCE])
+        assertFalse(VbTypingSettings.PREF_SWIPE_START_DISTANCE in DefaultGenerations.freezeWrites(mapOf(VbTypingSettings.PREF_SWIPE_START_DISTANCE to 80), 13))
         val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("vb_start", Context.MODE_PRIVATE)
         prefs.edit().clear().commit()
-        assertEquals(75, VbTypingSettings.swipeStartDistancePercent(prefs))
+        assertEquals(100, VbTypingSettings.swipeStartDistancePercent(prefs))
         prefs.edit().putInt(VbTypingSettings.PREF_SWIPE_START_DISTANCE, 50).commit()
         assertEquals(50, VbTypingSettings.swipeStartDistancePercent(prefs))
     }
