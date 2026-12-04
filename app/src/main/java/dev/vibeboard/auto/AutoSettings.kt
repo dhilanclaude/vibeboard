@@ -60,7 +60,7 @@ object AutoSettings {
     private const val NBASE = 3          // the choosers of phase A: their numbers come first in the stored list; phase B's follow at its end
     private const val NCHOOSERS = 6
     private const val NLAG = 8           // AutoRules.LAG_BOUNDS.size + 1
-    private const val NANS = 11          // AutoRules.ANS_BOUNDS.size + 1
+    private val NANS = AutoRules.ANS_BOUNDS.size + 1
 
     @Volatile @JvmField var on: Boolean = DEFAULT_ON
 
@@ -79,6 +79,7 @@ object AutoSettings {
     // phase B: the spelling channel's tally (words where the setting in effect / the other one matched the final word, words where they agreed) and the state it was counted under (1 on, 0 off, -1 none)
     private var spellCur = 0L; private var spellAlt = 0L; private var spellSame = 0L; private var spellCountedUnder = -1
     private var learnedSeen = 0L      // differing words seen by the learned-weights check at its last look (memory only)
+    private var learnedEvents = 0L    // the learner's judged words at that look (memory only)
     private var lastBEval = -1L
     @Volatile private var spellWantedFlag = false
     // the function-key targets' tally (labeled presses where the setting in effect / the other one was right) and the state it was counted under
@@ -179,7 +180,7 @@ object AutoSettings {
         var ch = false
         // the model wait and the shadow rate decide on the same window of asked decisions, then the window starts again
         if (!prefs.contains(K_WAIT)) {
-            val p = AutoRules.proposeWait(lag, never)
+            val p = AutoRules.proposeWait(lag, never, states[C_WAIT].effective(dev.vibeboard.typing.VbTypingSettings.DEFAULT_LLM_WAIT_MS))   // one step from the wait in effect
             val o =AutoRules.decide(states[C_WAIT], AutoRules.Evidence(p), dev.vibeboard.typing.VbTypingSettings.DEFAULT_LLM_WAIT_MS, totalWords)
             val old = states[C_WAIT].effective(dev.vibeboard.typing.VbTypingSettings.DEFAULT_LLM_WAIT_MS)
             states[C_WAIT] = o.state
@@ -189,7 +190,7 @@ object AutoSettings {
             if (o.reason == AutoRules.Reason.KEEP_STANDARD) ch = true
         }
         if (!prefs.contains(K_SAMPLE)) {
-            val p = AutoRules.proposeSample(inTime, asked)
+            val p = AutoRules.proposeSample(inTime, asked, states[C_SAMPLE].effective(AutoRules.SAMPLE_DEFAULT))   // with a dead band around the wait in effect
             val old = states[C_SAMPLE].effective(AutoRules.SAMPLE_DEFAULT)
             val o = AutoRules.decide(states[C_SAMPLE], AutoRules.Evidence(p), AutoRules.SAMPLE_DEFAULT, totalWords)
             states[C_SAMPLE] = o.state
@@ -197,8 +198,8 @@ object AutoSettings {
             if (o.changedTo != null) { addLog(3, old, o.changedTo, o.reason); ch = true }
             if (o.reason == AutoRules.Reason.KEEP_STANDARD) ch = true
         }
-        lag.fill(0); never = 0; asked = 0; inTime = 0
-        return true   // the window was consumed: save
+        AutoRules.halve(lag); never /= 2; asked /= 2; inTime /= 2   // a running pool: half stays, a look is never a fresh start
+        return true   // the pool changed: save
     }
 
     // ------------------------------------------------------------------ phase B: the typing-based settings
@@ -252,7 +253,7 @@ object AutoSettings {
         if (dev.vibeboard.llm.MixWeights.isCustom()) null   // the person's own weights win over the learned ones; nothing to choose
         else {
             val key = dev.vibeboard.collect.VbLearner.keyOf(dev.vibeboard.llm.ModelProfiles.active)
-            dev.vibeboard.collect.VbLearner.model.withWords { m -> m[key]?.let { it.changedLearned to it.changedDefault } }
+            dev.vibeboard.collect.VbLearner.model.withWords { m -> m[key]?.let { learnedEvents = it.events; it.changedLearned to it.changedDefault } }
         }
     } catch (_: Throwable) { null }
 
@@ -471,7 +472,7 @@ object AutoSettings {
     /** how far along the evidence is, for the "still learning" line: asked decisions in the window and the tournament's arm */
     @JvmStatic @Synchronized fun progress(): Triple<Int, Int, Boolean> = Triple(asked, AutoRules.WAIT_MIN_ASKED, tourActive)
     /** how many words the typing-based choosers have counted and how many they need: (learned weights seen, needed, spelling words seen, needed) */
-    @JvmStatic @Synchronized fun typingProgress(): IntArray = intArrayOf(learnedSeen.toInt(), AutoRulesB.LEARNED_MIN.toInt(), (spellCur + spellAlt).toInt(), AutoRulesB.SPELL_MIN.toInt(), (fnCur + fnAlt).toInt(), AutoRulesB.FN_MIN.toInt())
+    @JvmStatic @Synchronized fun typingProgress(): IntArray = intArrayOf(learnedSeen.toInt(), AutoRulesB.LEARNED_MIN.toInt(), (spellCur + spellAlt).toInt(), AutoRulesB.SPELL_MIN.toInt(), (fnCur + fnAlt).toInt(), AutoRulesB.FN_MIN.toInt(), learnedEvents.toInt())
     @JvmStatic @Synchronized fun tourPosition(): Pair<Int, Int> = (tourRound * AutoRules.ARMS.size + tourArm) to (AutoRules.ARM_ROUNDS * AutoRules.ARMS.size)
 
     /** the log, newest last: (key index, old, new, reason, word index) */

@@ -78,11 +78,20 @@ class AutoSettingsPhaseBTest {
         assertFalse(prefs.contains(AutoSettings.K_SPELL))
     }
 
-    @Test fun theSpellingChannelStaysOffWhenTheWordsDoNotSayOtherwise() {
+    @Test fun theSpellingChannelStaysOffWhenTheOtherSettingIsClearlyWorse() {
         dev.vibeboard.shadow.LiveDecoder.spellingChannel = false
-        look(100); feedSpelling(70, 55); look(200); feedSpelling(10, 8); look(900)
+        look(100); feedSpelling(100, 30); look(200); feedSpelling(20, 6); look(900)
         assertEquals(0, AutoSettings.valueFor(prefs, AutoSettings.K_SPELL), "decided to keep the standard")
-        assertFalse(AutoSettings.spellWanted())
+        assertFalse(AutoSettings.spellWanted(), "decided: the window is closed")
+    }
+
+    @Test fun enoughLabelsWithoutAClearAnswerDoNotCloseTheWindow() {
+        dev.vibeboard.shadow.LiveDecoder.spellingChannel = false
+        look(100); feedSpelling(55, 50); look(200); look(900); look(2000)
+        assertNull(AutoSettings.valueFor(prefs, AutoSettings.K_SPELL), "no decision on a coin flip")
+        assertTrue(AutoSettings.spellWanted(), "the window stays open and keeps counting")
+        feedSpelling(10, 80); look(3000); look(4000)
+        assertEquals(1, AutoSettings.valueFor(prefs, AutoSettings.K_SPELL), "more words later give a clear answer")
     }
 
     @Test fun phaseBNumbersAreStoredAndAnOlderListStillLoads() {

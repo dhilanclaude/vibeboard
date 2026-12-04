@@ -91,12 +91,12 @@ object AutoText {
                 Line(ctx.getString(R.string.vb_auto_sample_name), manual, v, reason)
             }
             AutoSettings.K_LEARN -> {
-                val (seen, need) = AutoSettings.typingProgress().let { it[0] to it[1] }
+                val tp = AutoSettings.typingProgress(); val seen = tp[0]; val need = tp[1]; val events = tp[6]
                 val manualL = manual
                 val reason = when {
                     manualL -> null
                     r.value == 1 -> ctx.getString(R.string.vb_auto_learn_changed, (r.evidence / 10).toInt().coerceAtLeast(0))
-                    r.phase == AutoRules.LEARNING -> ctx.getString(R.string.vb_auto_learn_learning, seen, need)
+                    r.phase == AutoRules.LEARNING -> ctx.getString(R.string.vb_auto_learn_learning, seen, events, need)
                     else -> ctx.getString(R.string.vb_auto_learn_kept)
                 }
                 Line(ctx.getString(R.string.vb_learned_weights), manual, ctx.getString(if (r.value == 1) R.string.vb_auto_on else R.string.vb_auto_off), reason)

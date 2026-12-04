@@ -102,9 +102,12 @@ class AutoRulesTest {
 
     // ---- the proposals
 
-    private fun lag(inTimeBy: Map<Int, Int>, never: Int = 0): Pair<IntArray, Int> {
-        val h = IntArray(AutoRules.LAG_BOUNDS.size + 1); for ((b, n) in inTimeBy) h[b] = n
-        return h to never
+    /** a pool of [total] asked decisions whose cumulative in-time shares at 60, 80, 100 and 120 ms after the Space are the given ones (the rest never in time) */
+    private fun pool(total: Int, s60: Double, s80: Double, s100: Double, s120: Double): Pair<IntArray, Int> {
+        val h = IntArray(AutoRules.LAG_BOUNDS.size + 1)
+        h[0] = (total * s60 * 0.85).toInt(); h[3] = (total * s60).toInt() - h[0]   // by the commit, and up to 60 ms
+        h[4] = (total * s80).toInt() - (total * s60).toInt(); h[5] = (total * s100).toInt() - (total * s80).toInt(); h[6] = (total * s120).toInt() - (total * s100).toInt()
+        return h to (total - h.sum())
     }
 
     @Test fun lagBuckets() {
@@ -112,61 +115,101 @@ class AutoRulesTest {
         assertEquals(4, AutoRules.lagBucket(80f)); assertEquals(6, AutoRules.lagBucket(120f)); assertEquals(7, AutoRules.lagBucket(121f))
     }
 
-    @Test fun waitNeedsEnoughAskedDecisions() {
-        val (l, n) = lag(mapOf(0 to 100)); assertNull(AutoRules.proposeWait(l, n))
+    @Test fun waitNeedsAPooledMinimumOfAskedDecisions() {
+        val (l, n) = pool(1400, 0.9, 0.95, 0.97, 0.98); assertNull(AutoRules.proposeWait(l, n, 80))
+        val (l2, n2) = pool(1500, 0.9, 0.95, 0.97, 0.98); assertEquals(100, AutoRules.proposeWait(l2, n2, 80), "5 points more at 80 than at 60 is a gain from a longer wait only if it is at 80 to 100")
     }
 
-    @Test fun aFastPhoneKeepsTheShortestWait() {
-        val (l, n) = lag(mapOf(0 to 300, 1 to 5, 2 to 0, 3 to 0)); assertEquals(60, AutoRules.proposeWait(l, n))
+    @Test fun aPhoneWithLittleGainAroundEightyStaysAtEighty() {
+        // cumulative in-time shares of four phones: the gain from 60 to 80 is 0.5-1.3 points, from 80 to 100 about 0.3: no move from 80
+        for (s in listOf(doubleArrayOf(.87, .875, .88, .88), doubleArrayOf(.89, .90, .90, .90), doubleArrayOf(.955, .965, .97, .975), doubleArrayOf(.90, .905, .907, .908))) {
+            val (l, n) = pool(1800, s[0], s[1], s[2], s[3]); assertEquals(80, AutoRules.proposeWait(l, n, 80), s.joinToString())
+        }
     }
 
-    @Test fun aSlowerPhoneGetsALongerWaitOnlyWhereItBuysSomething() {
-        // 90 % by the Space, 5 % within 60 to 80, 3 % within 80 to 100, 2 % never: 60 ms gives 90 %, 80 gives 95 % (+5), 100 gives 98 % (+3): target reached at 100
-        val (l, n) = lag(mapOf(0 to 270, 3 to 0, 4 to 15, 5 to 9), never = 6)
-        assertEquals(100, AutoRules.proposeWait(l, n))
-        // a long tail that buys under half a point per step stops at the first candidate
-        val (l2, n2) = lag(mapOf(0 to 280, 4 to 1, 5 to 1, 6 to 1), never = 17)
-        assertEquals(60, AutoRules.proposeWait(l2, n2))
+    @Test fun thereIsNoAbsoluteTarget() {
+        // 10 % of the answers never arrive whatever the wait: the old 97 % target made 120 the answer; now only what a longer wait buys counts
+        val (l, n) = pool(1800, .8985, .899, .900, .901); assertEquals(60, AutoRules.proposeWait(l, n, 80), "a shorter wait loses nothing here")
     }
 
-    @Test fun theWaitNeverExceedsTheCap() {
-        val (l, n) = lag(mapOf(0 to 100, 1 to 50, 2 to 50, 3 to 50, 4 to 50, 5 to 50, 6 to 50)); val w = AutoRules.proposeWait(l, n)!!
-        assertTrue(w in 60..120)
+    @Test fun aLongerWaitNeedsAPointAndAShorterOneLosesAtMostAQuarterPoint() {
+        val (up, nu) = pool(1800, .80, .85, .865, .87); assertEquals(100, AutoRules.proposeWait(up, nu, 80))
+        val (down, nd) = pool(1800, .8995, .90, .902, .903); assertEquals(60, AutoRules.proposeWait(down, nd, 80))
+        // between the two margins (a gain of half a point either way) nothing moves
+        val (mid, nm) = pool(1800, .895, .90, .905, .906); assertEquals(80, AutoRules.proposeWait(mid, nm, 80))
+        // one step at a time, never past the ends
+        val (big, nb) = pool(1800, .5, .7, .9, .99); assertEquals(100, AutoRules.proposeWait(big, nb, 80)); assertEquals(120, AutoRules.proposeWait(big, nb, 100)); assertEquals(120, AutoRules.proposeWait(big, nb, 120))
+        assertEquals(60, AutoRules.proposeWait(down, nd, 60))
     }
 
-    @Test fun theShadowRateFollowsTheInTimeShare() {
-        assertNull(AutoRules.proposeSample(10, 100))
-        assertEquals(AutoRules.SAMPLE_SLOW, AutoRules.proposeSample(270, 300))
-        assertEquals(AutoRules.SAMPLE_DEFAULT, AutoRules.proposeSample(295, 300))
+    @Test fun aKeepAlsoRestsForTwoThousandWords() {
+        var s = AutoRules.decide(ChooserState(), Evidence(base), base, 300).state     // keep the standard: decided
+        var words = 300L; var changed = 0
+        while (words < 300 + AutoRules.COOLDOWN_WORDS - 600) { words += 500; val o = AutoRules.decide(s, Evidence(100), base, words); if (o.changedTo != null) changed++; s = o.state }
+        assertEquals(0, changed, "no change while the keep rests")
     }
 
-    private fun arm(words: Long = 600, asked: Int = 300, inTime: Int = 290, cpu: Long = 600_000, bucket: Int = 3, n: Int = 300): AutoRules.ArmStats =
-        AutoRules.ArmStats(words, asked, inTime, cpu, IntArray(AutoRules.ANS_BOUNDS.size + 1).also { it[bucket] = n })
+    @Test fun halvingKeepsHalfOfThePool() {
+        val a = intArrayOf(10, 7, 1); AutoRules.halve(a); assertEquals(listOf(5, 3, 0), a.toList())
+    }
+
+    @Test fun theShadowRateHasADeadBand() {
+        assertNull(AutoRules.proposeSample(100, 1000, 4))
+        assertEquals(4, AutoRules.proposeSample(1400, 1500, 4), "93 % at the default stays")
+        assertEquals(8, AutoRules.proposeSample(1350, 1500, 4), "90 % goes to 1 in 8")
+        assertEquals(8, AutoRules.proposeSample(1425, 1500, 8), "95 % stays at 1 in 8")
+        assertEquals(4, AutoRules.proposeSample(1470, 1500, 8), "98 % goes back to 1 in 4")
+        assertEquals(4, AutoRules.proposeSample(1440, 1500, 4), "94 % at the default stays")
+    }
+
+    /** a histogram of [n] answers: [fast] of them at the bucket of [fastMs], the rest at [slowMs] (ms upper bounds) */
+    private fun hist(n: Int, fast: Double, fastMs: Int, slowMs: Int): IntArray {
+        val h = IntArray(AutoRules.ANS_BOUNDS.size + 1); val f = (n * fast).toInt()
+        h[AutoRules.ansBucket(fastMs.toFloat())] += f; h[AutoRules.ansBucket(slowMs.toFloat())] += n - f; return h
+    }
+    private fun arm(inTime: Int, hist: IntArray, cpu: Long = 600_000, words: Long = 600): AutoRules.ArmStats = AutoRules.ArmStats(words, hist.sum(), inTime, cpu, hist)
 
     @Test fun anArmNeedsEvidence() {
-        assertNull(AutoRules.proposeArm(listOf(arm(), arm(), arm(words = 100))))
+        val h = hist(400, .9, 40, 65)
+        assertNull(AutoRules.proposeArm(listOf(arm(360, h), arm(360, h), arm(360, h, words = 100))))
+        val h2 = hist(100, .9, 40, 65); assertNull(AutoRules.proposeArm(listOf(arm(90, h2), arm(90, h2), arm(90, h2))))
     }
 
-    @Test fun theStandardStaysWithoutAClearWin() {
-        // challenger: same p90 -> stays standard
-        assertEquals(AutoRules.ARMS[0].id, AutoRules.proposeArm(listOf(arm(), arm(), arm())))
-        // challenger 1: p90 better but 10 % more processor time per word -> rejected
-        assertEquals(AutoRules.ARMS[0].id, AutoRules.proposeArm(listOf(arm(bucket = 4), arm(bucket = 2, cpu = 660_000), arm(bucket = 4))))
+    @Test fun identicalArmsKeepTheStandard() {
+        val h = hist(400, .9, 40, 65); assertEquals(AutoRules.ARMS[0].id, AutoRules.proposeArm(listOf(arm(360, h), arm(360, h), arm(360, h))))
     }
 
-    @Test fun aFasterCheaperArmWins() {
-        // standard p90 50 ms (bucket 4), the fast-cores arm 30 ms (bucket 2) at the same CPU and in-time share
-        assertEquals(AutoRules.ARMS[1].id, AutoRules.proposeArm(listOf(arm(bucket = 4), arm(bucket = 2), arm(bucket = 4))))
+    @Test fun aClearlyFasterCheaperArmWins() {
+        val base = hist(400, .9, 40, 65); val fast = hist(400, .97, 40, 65)
+        assertEquals(AutoRules.ARMS[1].id, AutoRules.proposeArm(listOf(arm(360, base), arm(360, fast), arm(360, base))))
+    }
+
+    @Test fun aWinOnTheShareInTimeCountsToo() {
+        // the answer times look alike but 94 % are in time against 87.5 %: the tail gain that the old p90 test could not earn
+        val h = hist(400, .9, 40, 65)
+        assertEquals(AutoRules.ARMS[2].id, AutoRules.proposeArm(listOf(arm(350, h), arm(350, h), arm(376, h))))
+    }
+
+    @Test fun aSmallDifferenceIsNotAWin() {
+        // 90 % to 93 % within the standard's 90th-percentile time is a gain of 3 points: under the 4 points asked
+        val base = hist(400, .9, 40, 65); val slightly = hist(400, .93, 40, 65)
+        assertEquals(AutoRules.ARMS[0].id, AutoRules.proposeArm(listOf(arm(360, base), arm(360, slightly), arm(360, base))))
+    }
+
+    @Test fun anArmThatCostsMoreProcessorTimeIsRejected() {
+        val base = hist(400, .9, 40, 65); val fast = hist(400, .97, 40, 65)
+        assertEquals(AutoRules.ARMS[0].id, AutoRules.proposeArm(listOf(arm(360, base), arm(360, fast, cpu = 720_000), arm(360, base))))
     }
 
     @Test fun anArmThatLosesInTimeShareIsRejected() {
-        assertEquals(AutoRules.ARMS[0].id, AutoRules.proposeArm(listOf(arm(bucket = 4, inTime = 290), arm(bucket = 2, inTime = 270), arm(bucket = 4))))
+        val base = hist(400, .9, 40, 65); val fast = hist(400, .97, 40, 65)
+        assertEquals(AutoRules.ARMS[0].id, AutoRules.proposeArm(listOf(arm(360, base), arm(340, fast), arm(360, base))))
     }
 
-    @Test fun p90ReadsTheBucket() {
-        val h = IntArray(AutoRules.ANS_BOUNDS.size + 1); h[0] = 80; h[3] = 10; h[5] = 10
-        assertEquals(40, AutoRules.p90(h))        // 90 of 100 by bucket 3 (40 ms)
-        assertEquals(-1, AutoRules.p90(IntArray(11)))
+    @Test fun answerTimeBucketsAreFinerNearTheNinetiethPercentile() {
+        assertEquals(0, AutoRules.ansBucket(5f)); assertEquals(7, AutoRules.ansBucket(40f)); assertEquals(8, AutoRules.ansBucket(41f)); assertEquals(AutoRules.ANS_BOUNDS.size, AutoRules.ansBucket(500f))
+        val h = IntArray(AutoRules.ANS_BOUNDS.size + 1); h[AutoRules.ansBucket(10f)] = 80; h[AutoRules.ansBucket(40f)] = 12; h[AutoRules.ansBucket(70f)] = 8
+        assertEquals(40, AutoRules.p90(h)); assertEquals(-1, AutoRules.p90(IntArray(AutoRules.ANS_BOUNDS.size + 1)))
     }
 
     @Test fun theEvaluationIsPaced() {
