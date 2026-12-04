@@ -152,6 +152,7 @@ object ShareExport {
                     "touch" -> sections["touch"] = touch(p, acc, env.choices)
                     "timing" -> sections["timing"] = timing(p, acc)
                     "settings" -> sections["settings"] = settings(p.any(), acc, env.choices)
+                    "typing_test" -> { val t = dev.vibeboard.typingtest.TypingTestShare.build(p.any()); if (t == null) acc.dropField("typing_test", "all") else { sections["typing_test"] = t; acc.kept("typing_test", 1) } }
                     "tuning" -> { p.skip(); acc.dropField("tuning", "all") }
                     "battery" -> { p.skip(); acc.dropField("battery", "all") }
                     else -> header(name, p, headerEntries, acc)
@@ -397,7 +398,7 @@ object ShareExport {
     // ---- verifying a finished document
 
     private val TOP = setOf("kind", "share_schema", "source_schema", "install_id", "app_version", "build", "android_sdk", "screen_class", "exported_week", "dropped", "dropped_in",
-        "header", "keys", "profiles", "touch", "timing", "settings")
+        "header", "keys", "profiles", "touch", "timing", "settings", "typing_test")
 
     /**
      * The number of things in the share document [text] that are not on the allowlist (0: it passes). Unknown members, a string that is not on a closed list,
@@ -420,6 +421,7 @@ object ShareExport {
         (root["keys"] as? Map<*, *>)?.let { for ((k, v) in it) if (k !is String || !CODE.matches(k) || v !is String || !keyNameOk(v)) fail() }
         (root["profiles"] as? List<*>)?.let { for (pr in it) bad += profileViolations(pr) }
         (root["touch"] as? Map<*, *>)?.let { bad += touchViolations(it) }
+        (root["typing_test"] as? Map<*, *>)?.let { bad += dev.vibeboard.typingtest.TypingTestShare.violations(it) }
         (root["timing"] as? Map<*, *>)?.let { t ->
             for ((k, v) in t) {
                 if ((k == "bin_min_ms" || k == "bins_per_octave") && isNum(v)) continue
@@ -441,7 +443,7 @@ object ShareExport {
     }
 
     private val GROUP_LABELS = setOf("header", "keys", "profiles", "tuning", "battery", "touch.samples", "touch.other", "touch.cells", "touch.confusion", "touch.race", "touch.near_edge",
-        "touch.counters", "touch.histograms", "timing", "settings")
+        "touch.counters", "touch.histograms", "timing", "settings", "typing_test")
 
     private fun profileViolations(pr: Any?): Int {
         val m = pr as? Map<*, *> ?: return 1

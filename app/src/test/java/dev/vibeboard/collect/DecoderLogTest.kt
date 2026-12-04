@@ -153,7 +153,7 @@ class DecoderLogTest {
         val plain = open(tuning, "x", listOf("x")); tuning.finish(plain, outcome)
         val data = CollectData(StatsStore(), TimingLog { 20779L }, tuning)
         val text = CollectCodec.toText(data, mapOf("app_version" to "t"))
-        assertTrue(text.contains("\"schema\":52") || text.contains("\"schema\": 52"))
+        assertTrue(text.contains("\"schema\":53") || text.contains("\"schema\": 53"))
         assertTrue(text.contains("\"decoder_fields\"") && text.contains("\"decoder_candidate_fields\""))
         System.getenv("VB_SAMPLE_OUT")?.let { java.io.File(it).writeText(text) }   // lets the offline analysis script be tried on the real writer's output
         val back = CollectCodec.fromText(text, { 20779L })
@@ -246,6 +246,6 @@ class DecoderLogTest {
         val back = CollectCodec.fromText(text, { 20779L })
         assertEquals(4, back.tuning.ring.toList().single().decoder!!.cascade!!.modelWhy, "the 14th number of the cascade element")
         assertEquals(text, CollectCodec.toText(back))
-        assertEquals(52, CollectCodec.SCHEMA)
+        assertEquals(53, CollectCodec.SCHEMA)
     }
 }
