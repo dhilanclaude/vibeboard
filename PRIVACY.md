@@ -155,6 +155,7 @@ suggestion and timing logs, every keyboard geometry used (screen size in pixels,
 offset tables of the personal hit regions. It does **not** contain: typed text, words, the learned capitals, the personal language store, or raw touch sequences.
 
 The **typing test** (Settings > Developer > Testing > Typing test) is the one place where the keyboard is given the intended text, because the phrases it shows are public. It keeps, in a small file of the app's storage and in the export, **numbers only** about each session and phrase: speed, how many characters and words were wrong and in which class (substituted, missing, extra, swapped, missed space), how many words the keyboard changed (and whether it changed them to the right word), backspaces, time spent, the week, the build and a fingerprint of which settings were changed. It never keeps what you typed, and it has no time finer than the week. "Delete test results" on its screen, and "Erase" on the data screen, remove it.
+Since version 2 it also keeps, as counts, what each word looked like when the keyboard committed it (before you fixed anything) and how you fixed things by hand: how many words were wrong at that moment and in which class, how many you fixed afterwards, how often you moved the cursor back, and which kind of Backspace you pressed (undoing a correction, deleting your own typo, deleting whole words). No word, letter or phrase is kept.
 
 It is not anonymous. In particular:
 

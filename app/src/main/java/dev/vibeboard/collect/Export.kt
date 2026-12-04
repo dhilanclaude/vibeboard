@@ -70,7 +70,8 @@ object CollectCodec {
     /** 53: the top-level typing_test member (sessions and phrases of the known-phrase typing test, numbers only; docs/vibeboard-collect-schema.md) */
     /** 52: the fix element (31st of the decoder row) grows from 13 to 25 numbers: the decision record (the final word's score gaps to the best candidate and to the typed string, the typed string's dictionary bits, the unigram frequency-rank bands of the final and typed words, the time band from commit to the closing of the record, the final word's touch and n-gram scores) and the tap ledger's four numbers (lost touches in the word's window, at its position, on its letter, why); counters ledger.* (docs/vibeboard-collect-schema.md, docs/engine-decoder.md section 156) */
     /** 54: the top-level member auto ("Let the keyboard choose": per controlled setting its mode (0 automatic, 1 set by the person, 2 switch off), phase, value, since_words, changes, evidence; the change log; the thread crossover's position; numbers only, docs/vibeboard-collect-schema.md) */
-    const val SCHEMA = 54
+    /** 55: the typing_test member is version 2: explicit column lists, phrase columns for what stood at commit, hand fixes, cursor moves and the backspace classes (docs/vibeboard-collect-schema.md) */
+    const val SCHEMA = 55
 
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
