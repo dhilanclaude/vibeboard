@@ -165,6 +165,7 @@ health.load_no_memory
 health.load_refused
 health.load_unfinished
 health.oom
+health.store_bad
 hyphen.corrected
 hyphen.kept
 hyphen.kept_known

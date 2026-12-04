@@ -21,7 +21,7 @@ class HealthLogTest {
         for (n in HealthLog.NAMES) assertTrue(ShareAllowlist.counterAllowed("health.$n"), n)
         assertFalse(ShareAllowlist.counterAllowed("health.stack"))
         assertFalse(ShareAllowlist.counterAllowed("health.crash_java.x"))
-        assertEquals(9, HealthLog.NAMES.size)
+        assertEquals(10, HealthLog.NAMES.size)
     }
 
     @Test fun coldStartIsCountedOncePerFold() {

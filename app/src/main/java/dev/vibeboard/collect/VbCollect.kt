@@ -111,6 +111,8 @@ object VbCollect {
             val ps = context.prefs()
             ps.registerOnSharedPreferenceChangeListener(incognitoListener)   // held by this object: the preferences keep only a weak reference
             readConfig(r, context.prefs())
+            SecureStore.onBadFile = { try { r.executor.execute { HealthLog.note(r.app, "store_bad") } } catch (_: Throwable) {} }   // a store file set aside (SecureStore.quarantine): a number only
+            try { r.executor.execute { TempSweep.sweepStores(r.app) } } catch (_: Throwable) {}   // stale temporary files of interrupted saves
             dev.vibeboard.llm.LlmEngine.healthSink = { name -> HealthLog.note(r.app, name) }   // the model's load guard: numbers only (HealthLog)
             r.main.postDelayed({ scheduleLoad(r); dev.vibeboard.shadow.DecoderShadow.start(r.app) }, 4000) // not on the way to the first frame
         } catch (_: Throwable) { rt = null }

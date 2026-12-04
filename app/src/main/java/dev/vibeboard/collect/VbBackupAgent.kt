@@ -119,8 +119,7 @@ object BackupZip {
         val file = name.removePrefix(ENTRY_DIR)
         if (BackupTransport.Part.values().none { it.fileName == file }) return false
         val target = File(dir, file)
-        target.parentFile?.mkdirs()
-        target.outputStream().use { input.copyTo(it) }
+        AtomicFiles.writeFrom(target, input)   // a kill mid-restore leaves the old file or the new one, never a cut-off one
         return true
     }
 }

@@ -22,9 +22,10 @@ import java.io.File
  *  load_refused     the load guard gave up on the model: two unfinished loads and the one automatic retry did not return either; until the user retries
  *  load_backoff     a start had to wait before loading the model because the last load did not finish
  *  load_no_memory   the memory rule refused to load the model (not enough free memory); once per episode, not at every retry
+ *  store_bad        an encrypted store file could not be read (bad header, or it decrypted but did not parse) and was set aside so that saving continues
  */
 object HealthLog {
-    val NAMES = listOf("cold_start", "crash_java", "crash_native", "oom", "anr", "load_unfinished", "load_refused", "load_backoff", "load_no_memory")
+    val NAMES = listOf("cold_start", "crash_java", "crash_native", "oom", "anr", "load_unfinished", "load_refused", "load_backoff", "load_no_memory", "store_bad")
     private val NAME_SET = NAMES.toSet()
 
     internal const val PENDING = "vb_health_pending"

@@ -146,14 +146,15 @@ class SecureStore(
         when {
             blob.size >= 5 && blob.copyOfRange(0, 4).contentEquals(HEADER_V2) && blob[4].toInt() in 0..1 -> { kind = KeyKind.values()[blob[4].toInt()]; headerLength = 5 }
             blob.size >= 4 && blob.copyOfRange(0, 4).contentEquals(HEADER_V1) -> { kind = KeyKind.LOCKED; headerLength = 4 }
-            else -> { state = State.UNREADABLE; return state }
+            else -> return quarantine()   // decrypts nothing we know: set it aside so that saving can go on
         }
         var result = cipher.decrypt(blob.copyOfRange(headerLength, blob.size), blob.copyOfRange(0, headerLength), kind)
         // a file of the LOCKED key on a phone that no longer has a lock screen: that key is gone for good
         if (kind == KeyKind.LOCKED && !cipher.isDeviceSecure() && (result is DecryptResult.Failed || result is DecryptResult.Locked)) result = DecryptResult.KeyLost
         when (result) {
             is DecryptResult.Ok -> {
-                if (!payload.mergeOlder(result.plain)) { state = State.UNREADABLE; return state }
+                val merged = try { payload.mergeOlder(result.plain) } catch (_: Exception) { false }
+                if (!merged) return quarantine()
                 fileBytes = blob.size.toLong()
                 keyKind = kind
                 savedChanges = -1
@@ -171,6 +172,23 @@ class SecureStore(
             }
             DecryptResult.Failed -> state = State.UNREADABLE
         }
+        return state
+    }
+
+    /**
+     * The file has a bad header or decrypted but cannot be parsed or merged: it can never be read, and keeping it would stop all saving. It is renamed to
+     * NAME.bad-TIME (the last [KEEP_BAD] such files are kept), a fresh store starts and the health counter store_bad is told. If the rename fails the file stays and the state is UNREADABLE.
+     */
+    private fun quarantine(): State {
+        val dir = file.parentFile ?: return State.UNREADABLE.also { state = it }
+        var stamp = wallNow()
+        var aside = File(dir, file.name + BAD + stamp)
+        while (aside.exists()) { stamp++; aside = File(dir, file.name + BAD + stamp) }
+        if (!file.renameTo(aside)) { state = State.UNREADABLE; return state }
+        pruneBad(dir, file.name)
+        savedChanges = -1; keyKind = null; fileBytes = 0
+        state = State.READY
+        try { onBadFile?.invoke() } catch (_: Throwable) {}
         return state
     }
 
@@ -262,6 +280,19 @@ class SecureStore(
 
     companion object {
         const val RETRY_UNREADABLE_MS = 600_000L
+        private const val BAD = ".bad-"
+        /** how many NAME.bad-TIME files a store keeps */
+        const val KEEP_BAD = 2
+        /** called when a file was set aside as unreadable (the health counter store_bad); set once by VbCollect */
+        @Volatile @JvmField var onBadFile: (() -> Unit)? = null
+
+        /** deletes all but the newest [KEEP_BAD] files NAME.bad-TIME in [dir] (newest: the largest TIME) */
+        fun pruneBad(dir: File, name: String) {
+            val prefix = name + BAD
+            val bad = dir.listFiles()?.filter { it.name.startsWith(prefix) && it.name.substring(prefix.length).toLongOrNull() != null }
+                ?.sortedBy { it.name.substring(prefix.length).toLong() } ?: return
+            for (f in bad.dropLast(KEEP_BAD)) try { f.delete() } catch (_: Exception) {}
+        }
         /** the test hook's observer of every save call: (file name, force, minimum interval, a file was written); null: off */
         @Volatile @JvmField var onSaveCall: ((String, Boolean, Long, Boolean) -> Unit)? = null
         /** the test hook's observer of the phases of a save (file name, "tmp_open" / "tmp_half" / "tmp_full" before the rename); it may stall to widen the window; null: off */

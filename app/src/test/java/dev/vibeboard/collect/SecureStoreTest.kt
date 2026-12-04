@@ -177,11 +177,12 @@ class SecureStoreTest {
         assertEquals(1L, d.stats.counter(week, "x"))      // still counting in memory
     }
 
-    @Test fun wrongHeaderAndTruncationAreUnreadableNotErased() {
+    @Test fun wrongHeaderIsSetAsideAndTruncationIsUnreadableNotErased() {
         file.parentFile.mkdirs()
         file.writeBytes(byteArrayOf(1, 2, 3, 4, 5, 6, 7))
-        assertEquals(SecureStore.State.UNREADABLE, store().load())
-        assertContentEquals(byteArrayOf(1, 2, 3, 4, 5, 6, 7), file.readBytes())
+        assertEquals(SecureStore.State.READY, store().load())   // set aside as .bad-TIME so that saving goes on (SecureStoreBadFileTest)
+        assertFalse(file.exists())
+        assertContentEquals(byteArrayOf(1, 2, 3, 4, 5, 6, 7), file.parentFile.listFiles()!!.single { it.name.contains(".bad-") }.readBytes())
         file.writeBytes(SecureStore.header(KeyKind.LOCKED) + ByteArray(5))
         assertEquals(SecureStore.State.UNREADABLE, store().load())
     }

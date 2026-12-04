@@ -178,18 +178,24 @@ class ModelStore(
         if (!staged.file.isFile || staged.file.length() != staged.sizeBytes) return null
         val tmpInfo = File(dir, TEMP_PREFIX + "info")
         markLive(tmpInfo)
+        var oldInfo: ByteArray? = null
+        var infoReplaced = false
         return try {
-            infoFile.delete()   // never describe a model that is being replaced
+            // the new info goes to a temporary file first (a full disk fails here, with the old model and info untouched), the model is renamed in LAST.
+            // Between the two renames the info names a size the old model does not have, so installedIn() says "not installed", never a wrong model.
+            tmpInfo.writeText(staged.sha256 + "\n" + staged.sizeBytes + "\n" + (staged.gguf?.let { infoLines(it) } ?: ""))
+            oldInfo = try { if (infoFile.isFile) infoFile.readBytes() else null } catch (_: IOException) { null }
             // rename(2) replaces an existing file atomically (java.nio.file is not available below API 26)
+            if (!tmpInfo.renameTo(infoFile)) throw IOException("rename failed")
+            infoReplaced = true
             if (!staged.file.renameTo(modelFile)) throw IOException("rename failed")
             File(modelFile.path + LlmEngine.LOAD_MARKER).delete()   // a new file: the marker of the old one says nothing about it
-            tmpInfo.writeText(staged.sha256 + "\n" + staged.sizeBytes + "\n" + (staged.gguf?.let { infoLines(it) } ?: ""))
-            if (!tmpInfo.renameTo(infoFile)) throw IOException("rename failed")
             installed()
         } catch (e: IOException) {
+            // the old model was never touched: put its info back, drop the staged file
+            if (infoReplaced) try { val o = oldInfo; if (o != null) infoFile.writeBytes(o) else infoFile.delete() } catch (_: IOException) {}
+            try { tmpInfo.delete() } catch (_: Exception) {}
             staged.file.delete()
-            modelFile.delete()
-            infoFile.delete()
             null
         } finally {
             release(tmpInfo)
