@@ -1960,4 +1960,35 @@ New dictionary:
     <string name="vb_keyl_dialog_hint">Letter</string>
     <string name="vb_keyl_warn_title">Remove a letter?</string>
     <string name="vb_keyl_warn_text">The letter %1$s will no longer be on any key. You can still type it if you add it to the long-press menu of a key; words that need it are hard to type otherwise.</string>
+    <!-- vibeboard: the known-phrase typing test (Developer > Testing) -->
+    <string name="vb_dev_cat_testing">Testing</string>
+    <string name="vb_tt_open_title">Typing test</string>
+    <string name="vb_tt_open_summary">Type known phrases with the keyboard as it is and see words per minute and errors. Only numbers are saved, never what you type.</string>
+    <string name="vb_tt_title">Typing test</string>
+    <string name="vb_tt_intro">You will see one short phrase at a time. Type it into the field below it with the keyboard as you normally use it; autocorrection and every other setting stay as they are. Press Next (or Done on the keyboard) after each phrase. Because the phrase is known, any difference in your final text counts as an error.</string>
+    <string name="vb_tt_len_10">10 phrases</string>
+    <string name="vb_tt_len_20">20 phrases</string>
+    <string name="vb_tt_len_time">About 5 minutes</string>
+    <string name="vb_tt_start">Start</string>
+    <string name="vb_tt_recent">Recent sessions</string>
+    <string name="vb_tt_recent_row">Session %1$d: %2$d phrases, %3$s words per minute, %4$s%% errors</string>
+    <string name="vb_tt_delete">Delete test results</string>
+    <string name="vb_tt_delete_confirm">Delete every saved typing test result on this phone?</string>
+    <string name="vb_tt_deleted">Typing test results deleted</string>
+    <string name="vb_tt_privacy">Saved: numbers only (speed, error counts, backspaces, corrections the keyboard made, which settings were on). The text you type is never saved. The numbers leave this phone only in an export you choose.</string>
+    <string name="vb_tt_progress">Phrase %1$d of %2$d</string>
+    <string name="vb_tt_progress_time">Phrase %1$d, %2$s left</string>
+    <string name="vb_tt_hint">Type the phrase above exactly as shown.</string>
+    <string name="vb_tt_next">Next</string>
+    <string name="vb_tt_skip">Skip phrase</string>
+    <string name="vb_tt_end">End session</string>
+    <string name="vb_tt_result_title">Session %1$d finished</string>
+    <string name="vb_tt_result_none">No phrase was typed.</string>
+    <string name="vb_tt_result_wpm">%1$s words per minute</string>
+    <string name="vb_tt_result_cer">%1$s%% of characters wrong; words wrong: %2$d (%3$d phrases)</string>
+    <string name="vb_tt_result_keys">Words the keyboard changed: %1$d (to the right word: %2$d, away from it: %3$d); backspaces: %4$d</string>
+    <string name="vb_tt_result_vs">Against the last session: %1$s words per minute, %2$s points of errors</string>
+    <string name="vb_tt_result_first">This is the first saved session.</string>
+    <string name="vb_tt_again">Again</string>
+    <string name="vb_tt_done">Done</string>
 </resources>

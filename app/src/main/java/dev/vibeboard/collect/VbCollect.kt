@@ -347,6 +347,9 @@ object VbCollect {
             p.getBoolean(dev.vibeboard.engine.HitEngine.PREF, dev.vibeboard.engine.HitEngine.DEFAULT))
     } catch (_: Throwable) { 0 }
 
+    /** the scorecard arm of the settings in force now (the typing test records it with a session) */
+    @JvmStatic fun armNow(context: Context): Int = try { armOf(context, helium314.keyboard.latin.settings.Settings.getValues()) } catch (_: Throwable) { 0 }
+
     @JvmStatic fun fieldEnded() = safe { r ->
         try { dev.vibeboard.swipe.SwipeTyping.fieldEnded() } catch (_: Throwable) {}   // the swiped words still waiting are decided while the field's gate is open
         dev.vibeboard.engine.KeyPriors.urlField = false
@@ -643,7 +646,7 @@ object VbCollect {
             // schema 30: numbers about the personal store (never a word): entries, known, kept once or twice, outside the lexicon, slip-like, clean-up list, doubted, vouched, fixed, bands
             try { dev.vibeboard.personal.VbPersonal.storeStats()?.let { st -> for (k in STORE_STAT_KEYS) withDay["personal_store_$k"] = (st[k] ?: 0).toString() } } catch (_: Throwable) {}
         } catch (_: Throwable) {}
-        CollectCodec.writeGzip(r.data, withDay, out, try { SettingsBlock.renderFor(r.app.prefs()) } catch (_: Throwable) { null })
+        CollectCodec.writeGzip(r.data, withDay, out, try { SettingsBlock.renderFor(r.app.prefs()) } catch (_: Throwable) { null }, try { dev.vibeboard.typingtest.TypingTestStore.exportMember(r.app) } catch (_: Throwable) { null })
         return true
     }
 
@@ -665,6 +668,7 @@ object VbCollect {
 
     /** Deletes everything collected, in memory and on disk; call on a background thread. */
     @JvmStatic fun erase() {
+        try { dev.vibeboard.typingtest.TypingTestStore.erase((rt ?: return).app) } catch (_: Throwable) {} // vibeboard: the typing test results (numbers) go too
         val r = rt ?: return
         try { dev.vibeboard.swipe.SwipeTyping.forgetPersonal() } catch (_: Throwable) {} // vibeboard: the personal swipe parameters fitted from the erased sums, at once
         try { dev.vibeboard.shadow.DecoderShadow.forgetTouchModels() } catch (_: Throwable) {} // vibeboard: so are the decoder's personal touch models
