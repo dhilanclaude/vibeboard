@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Unreleased (development builds after 0.3.2-rc7)
+
+- **New: a known-phrase typing test** (Settings > Developer > Testing > Typing test; a testing tool, not part of setup). It shows short public phrases one at a time (10, 20 or about 5 minutes), you type each into a text field with the keyboard exactly as you use it, and a result card gives words per minute, the error rate and the change against the last session; there are a progress bar, "Skip phrase" and "End session". Because the phrase is known, any difference in your final text counts as an error. Only **numbers** are saved (speed, characters and words wrong and in which class, words the keyboard changed and whether to the right word, backspaces, time, the week, the build and a fingerprint of the changed settings), never the text you type; they appear in the data export as a `typing_test` member (export format 52) and in the numbers-only share file by its own rules, and "Delete test results" or "Erase" removes them. The 145 phrases were written for this project; the well-known MacKenzie and Soukoreff set is not bundled because its published copy states no license.
+
 ## 0.3.2-rc7 (2026-12-03, pre-release)
 
 Everything that changed since 0.3.2-rc6, the last published build. Development builds (`0.3.2-devN`) in between were not published.
