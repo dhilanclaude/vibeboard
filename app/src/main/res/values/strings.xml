@@ -1998,8 +1998,9 @@ New dictionary:
     <string name="vb_tt_result_title">Session %1$d finished</string>
     <string name="vb_tt_result_none">No phrase was typed.</string>
     <string name="vb_tt_result_wpm">%1$s words per minute</string>
-    <string name="vb_tt_result_cer">%1$s%% of characters wrong; words wrong: %2$d (%3$d phrases)</string>
+    <string name="vb_tt_result_cer">Wrong at the end: %1$s%% of characters, %2$d words (%3$d phrases). Wrong when each word was committed, before you fixed anything: %4$s%% of characters, %5$d words.</string>
     <string name="vb_tt_result_keys">Words the keyboard changed: %1$d (to the right word: %2$d, away from it: %3$d); backspaces: %4$d</string>
+    <string name="vb_tt_result_hand">Fixed by hand afterwards: %1$d words (%2$d with the cursor moved back). Backspaces that undid a correction: %3$d, deleted your own typo: %4$d, deleted whole words: %5$d.</string>
     <string name="vb_tt_result_vs">Against the last session: %1$s words per minute, %2$s points of errors</string>
     <string name="vb_tt_result_first">This is the first saved session.</string>
     <string name="vb_tt_again">Again</string>

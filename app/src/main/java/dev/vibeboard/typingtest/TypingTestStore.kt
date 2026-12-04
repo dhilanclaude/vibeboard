@@ -13,18 +13,28 @@ import java.io.StringReader
  * export (docs/vibeboard-collect-schema.md, "typing_test") and are kept in their own small file of the app's storage ([file]); "Erase" of the data screen deletes it.
  */
 object TypingTestStore {
-    const val VERSION = 1
+    const val VERSION = 2
     const val MAX_SESSIONS = 40
 
-    /** the columns of a phrase row, in order */
-    val PHRASE_FIELDS = listOf("session", "index", "phrase", "len", "final_len", "msd", "words", "words_wrong", "sub", "omit", "ins", "trans", "missed_space", "extra_space",
+    /** the columns of a phrase row in version 1 (the first 24 columns of every later version) */
+    val PHRASE_FIELDS_V1 = listOf("session", "index", "phrase", "len", "final_len", "msd", "words", "words_wrong", "sub", "omit", "ins", "trans", "missed_space", "extra_space",
         "case_diff", "corr", "corr_fixed", "corr_broke", "corr_other", "reverts", "backspaces", "ms", "wpm10", "skipped")
-    /** the columns of a session row: identity, setting, outcome, then the sums of phrase columns 3..21 (same names), then the two rates */
-    val SESSION_FIELDS = listOf("n", "week", "build", "model", "mode", "arm", "fp", "changed", "set", "plan", "minutes", "ended", "done", "skipped") +
-        PHRASE_FIELDS.subList(3, 22) + listOf("wpm10", "cer1000")
+    /** the columns of a session row in version 1: identity, setting, outcome, then the sums of phrase columns 3..21 (same names), then the two rates */
+    val SESSION_FIELDS_V1 = listOf("n", "week", "build", "model", "mode", "arm", "fp", "changed", "set", "plan", "minutes", "ended", "done", "skipped") +
+        PHRASE_FIELDS_V1.subList(3, 22) + listOf("wpm10", "cer1000")
 
-    const val P_LEN = 3; const val P_MS = 21; const val P_FINAL = 4; const val P_MSD = 5
-    const val S_SUMS = 14; const val S_WPM = 33; const val S_CER = 34
+    /**
+     * Version 2: the phrase row gains these columns (what stood when each word was committed, before any later edit by the person; hand fixes; cursor moves;
+     * the backspace classes). Names starting with `c_` are about the committed text, judged against the target by the same classes as the final text.
+     */
+    val NEW_PHRASE = listOf("c_msd", "c_words_wrong", "c_sub", "c_omit", "c_ins", "c_trans", "c_missed_space", "c_extra_space", "c_case_diff",
+        "hand_fixed", "fixed_inline", "fixed_cursor", "broke_later", "cursor_moves", "cursor_words", "bksp_revert", "bksp_typo", "bksp_word")
+    val PHRASE_FIELDS = PHRASE_FIELDS_V1 + NEW_PHRASE
+    /** and the session row gains their sums, then the rate of the committed text */
+    val SESSION_FIELDS = SESSION_FIELDS_V1 + NEW_PHRASE + listOf("c_cer1000")
+
+    const val P_LEN = 3; const val P_MS = 21; const val P_FINAL = 4; const val P_MSD = 5; const val P_NEW = 24
+    const val S_SUMS = 14; const val S_WPM = 33; const val S_CER = 34; const val S_C = 35; const val S_C_CER = 53
 
     class Data(val sessions: MutableList<IntArray> = ArrayList(), val phrases: MutableList<IntArray> = ArrayList()) {
         fun nextNumber(): Int = (sessions.maxOfOrNull { it[0] } ?: 0) + 1
@@ -55,16 +65,27 @@ object TypingTestStore {
 
     fun fromMap(m: Map<*, *>): Data {
         val out = Data()
-        fun rows(v: Any?, width: Int, into: MutableList<IntArray>) {
+        // rows are read by the column names of the member itself, so that a member of an older version still parses; a column the old version did not have reads -1 ("not recorded")
+        fun rows(v: Any?, fieldNames: Any?, current: List<String>, into: MutableList<IntArray>) {
+            val names = (fieldNames as? List<*>)?.map { it as? String ?: return } ?: return
             for (r in (v as? List<*>) ?: return) {
                 val l = r as? List<*> ?: continue
-                if (l.size != width || l.any { it !is Number }) continue
-                into.add(IntArray(width) { (l[it] as Number).toInt() })
+                if (l.size != names.size || l.any { it !is Number }) continue
+                val a = IntArray(current.size) { -1 }
+                for ((k, n) in names.withIndex()) { val i = current.indexOf(n); if (i >= 0) a[i] = (l[k] as Number).toInt() }
+                into.add(a)
             }
         }
-        rows(m["sessions"], SESSION_FIELDS.size, out.sessions)
-        rows(m["phrases"], PHRASE_FIELDS.size, out.phrases)
+        rows(m["sessions"], m["session_fields"], SESSION_FIELDS, out.sessions)
+        rows(m["phrases"], m["phrase_fields"], PHRASE_FIELDS, out.phrases)
         return out
+    }
+
+    /** the column names a member of [version] must carry, or null for a version this code does not know */
+    fun fieldsOf(version: Int, session: Boolean): List<String>? = when (version) {
+        1 -> if (session) SESSION_FIELDS_V1 else PHRASE_FIELDS_V1
+        2 -> if (session) SESSION_FIELDS else PHRASE_FIELDS
+        else -> null
     }
 
     // ---- the file

@@ -72,21 +72,35 @@ internal class TestEditText(ctx: Context) : EditText(ctx) {
         if (actionCode == EditorInfo.IME_ACTION_DONE) onDone?.invoke() else super.onEditorAction(actionCode)
     }
 
+    /** tells the tracker where the cursor is (at the end of the text, or in earlier text: then in which word) */
+    private fun sync() {
+        val t = tracker ?: return
+        val e = text ?: return
+        val pos = selectionEnd.coerceIn(0, e.length)
+        var w = 0
+        for (i in 0 until pos) if (e[i] == ' ') w++
+        t.onCursor(pos, e.length, w)
+    }
+
+    override fun onSelectionChanged(selStart: Int, selEnd: Int) { super.onSelectionChanged(selStart, selEnd); sync() }
+
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
         val base = super.onCreateInputConnection(outAttrs) ?: return null
         return object : InputConnectionWrapper(base, true) {
-            override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean { tracker?.onSetComposing(text.toString()); return super.setComposingText(text, newCursorPosition) }
-            override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean { tracker?.onCommit(text.toString()); return super.commitText(text, newCursorPosition) }
+            override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean { sync(); tracker?.onSetComposing(text.toString()); return super.setComposingText(text, newCursorPosition) }
+            override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean { sync(); tracker?.onCommit(text.toString()); return super.commitText(text, newCursorPosition) }
             override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
                 val gone = if (beforeLength > 1) super.getTextBeforeCursor(beforeLength, 0)?.toString().orEmpty() else ""
-                tracker?.onDelete(beforeLength, gone)
+                sync(); tracker?.onDelete(beforeLength, gone)
                 return super.deleteSurroundingText(beforeLength, afterLength)
             }
-            override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int): Boolean { tracker?.onDelete(beforeLength, ""); return super.deleteSurroundingTextInCodePoints(beforeLength, afterLength) }
+            override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int): Boolean { sync(); tracker?.onDelete(beforeLength, ""); return super.deleteSurroundingTextInCodePoints(beforeLength, afterLength) }
             override fun sendKeyEvent(event: KeyEvent): Boolean {
-                if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_DEL) tracker?.onKeyBackspace()
+                if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_DEL) { sync(); tracker?.onKeyBackspace() }
                 return super.sendKeyEvent(event)
             }
+            override fun setComposingRegion(start: Int, end: Int): Boolean { sync(); tracker?.onSetComposingRegion(start, end); return super.setComposingRegion(start, end) }
+            override fun setSelection(start: Int, end: Int): Boolean { val r = super.setSelection(start, end); sync(); return r }
             override fun beginBatchEdit(): Boolean { depth++; return super.beginBatchEdit() }
             override fun endBatchEdit(): Boolean { if (depth > 0 && --depth == 0) tracker?.onBatchEnd(); return super.endBatchEdit() }
         }
@@ -188,7 +202,8 @@ fun TypingTestScreen(onClickBack: () -> Unit) {
                                 if (res.done == 0) Text(stringResource(R.string.vb_tt_result_none))
                                 else {
                                     Text(stringResource(R.string.vb_tt_result_wpm, f1(res.wpm10)), style = MaterialTheme.typography.headlineSmall)
-                                    Text(stringResource(R.string.vb_tt_result_cer, pct(res.cer1000), res.wordsWrong, res.done))
+                                    Text(stringResource(R.string.vb_tt_result_cer, pct(res.cer1000), res.wordsWrong, res.done, pct(res.commitCer1000), res.commitWordsWrong))
+                                    Text(stringResource(R.string.vb_tt_result_hand, res.handFixed, res.fixedViaCursor, res.bksRevert, res.bksTypo, res.bksWord))
                                     Text(stringResource(R.string.vb_tt_result_keys, res.corrections, res.session[TypingTestStore.S_SUMS + 13], res.session[TypingTestStore.S_SUMS + 14], res.backspaces))
                                     val dw = res.wpmChange10; val dc = res.cerChange1000
                                     if (dw != null && dc != null) Text(stringResource(R.string.vb_tt_result_vs, signed(dw, 10.0), signed(dc, 10.0)), style = MaterialTheme.typography.bodySmall)
