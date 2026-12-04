@@ -192,7 +192,7 @@ object VbCollect {
         dev.vibeboard.engine.HitEngine.setSpaceMode(dev.vibeboard.engine.HitEngine.spaceModeFrom(p))
         val keyMode = dev.vibeboard.engine.KeyPriors.modeFrom(p) // "Key targets" (the old on/off switch migrated)
         dev.vibeboard.engine.KeyPriors.setMode(keyMode)
-        val fnOn = p.getBoolean(dev.vibeboard.engine.FnKeys.PREF, dev.vibeboard.engine.FnKeys.DEFAULT)   // "Key targets over function keys" (off by default)
+        val fnOn = p.getBoolean(dev.vibeboard.engine.FnKeys.PREF, dev.vibeboard.auto.AutoSettings.valueFor(p, dev.vibeboard.engine.FnKeys.PREF)?.let { it == 1 } ?: dev.vibeboard.engine.FnKeys.DEFAULT)   // "Key targets over function keys" (off by default; an automatic value acts only where nothing is stored)
         if (fnOn) r.executor.execute { try { dev.vibeboard.engine.FnKeys.load(r.data.stats.counterSums(dev.vibeboard.engine.FnKeys.PREFIX)) } catch (_: Throwable) {} }
         val fnNarrow = dev.vibeboard.engine.FnKeys.setFrom(p.getString(dev.vibeboard.engine.FnKeys.SET_PREF, dev.vibeboard.engine.FnKeys.SET_DEFAULT)) == dev.vibeboard.engine.FnKeys.SET_NARROW   // "Which function keys" (all, as before, by default)
         if (fnOn != dev.vibeboard.engine.FnKeys.on || fnNarrow != dev.vibeboard.engine.FnKeys.narrow) { dev.vibeboard.engine.FnKeys.on = fnOn; dev.vibeboard.engine.FnKeys.narrow = fnNarrow; dev.vibeboard.engine.FnKeys.erased(); dev.vibeboard.engine.KeyViz.changed() }
@@ -227,7 +227,7 @@ object VbCollect {
         dev.vibeboard.engine.KeyViz.setLegacy(p.getBoolean(dev.vibeboard.engine.KeyViz.PREF_LEGACY, false))
         dev.vibeboard.shadow.SpaceRepair.enabled = p.getBoolean(dev.vibeboard.shadow.SpaceRepair.PREF, dev.vibeboard.shadow.SpaceRepair.DEFAULT)
         dev.vibeboard.shadow.StrayJoin.enabled = p.getBoolean(dev.vibeboard.shadow.StrayJoin.PREF, dev.vibeboard.shadow.StrayJoin.DEFAULT)
-        dev.vibeboard.shadow.LiveDecoder.spellingChannel = p.getBoolean(dev.vibeboard.shadow.LiveDecoder.PREF_SPELLING_CHANNEL, dev.vibeboard.shadow.LiveDecoder.DEFAULT_SPELLING_CHANNEL)
+        dev.vibeboard.shadow.LiveDecoder.spellingChannel = p.getBoolean(dev.vibeboard.shadow.LiveDecoder.PREF_SPELLING_CHANNEL, dev.vibeboard.auto.AutoSettings.valueFor(p, dev.vibeboard.shadow.LiveDecoder.PREF_SPELLING_CHANNEL)?.let { it == 1 } ?: dev.vibeboard.shadow.LiveDecoder.DEFAULT_SPELLING_CHANNEL)   // an automatic value acts only where nothing is stored
         dev.vibeboard.shadow.LiveDecoder.bkspLetter = p.getBoolean(dev.vibeboard.shadow.LiveDecoder.PREF_BKSP_LETTER, dev.vibeboard.shadow.LiveDecoder.DEFAULT_BKSP_LETTER)
         dev.vibeboard.shadow.LiveDecoder.eagerSplit = p.getBoolean(dev.vibeboard.shadow.LiveDecoder.PREF_EAGER_SPLIT, dev.vibeboard.shadow.LiveDecoder.DEFAULT_EAGER_SPLIT)
         dev.vibeboard.inspect.DecisionInspector.apply(p.getBoolean(dev.vibeboard.inspect.DecisionInspector.PREF, dev.vibeboard.inspect.DecisionInspector.DEFAULT))

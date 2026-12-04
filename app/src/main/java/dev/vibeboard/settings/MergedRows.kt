@@ -181,9 +181,14 @@ fun DependentSwitchPreference(
     val noModel = (needsModel || noModelNote != null) && !dev.vibeboard.llm.LlmRuntime.modelInstalled(ctx)
     val why = if (disabledNote != null && !enabledWhen(ctx.prefs())) stringResource(disabledNote) + "\n" else ""
     val note = why + (if (noModel) stringResource(noModelNote ?: R.string.vb_no_model_note) + "\n" else "")
-    SwitchPreference(
-        name = setting.title, key = setting.key, default = default, description = note + setting.description,
-        enabled = (enabledWhen(ctx.prefs()) && !(needsModel && noModel)) || (changed ?: 0) < -1,
-        onCheckedChange = onCheckedChange,
-    )
+    // "Let the keyboard choose": a setting it controls shows what is in effect (the stored default of the row stays the literal) and has "Back to automatic" under it while it is the person's own
+    androidx.compose.foundation.layout.Column {
+        SwitchPreference(
+            name = setting.title, key = setting.key, default = default, description = note + setting.description,
+            enabled = (enabledWhen(ctx.prefs()) && !(needsModel && noModel)) || (changed ?: 0) < -1,
+            shown = if (setting.key in dev.vibeboard.auto.AutoSettings.KEYS) dev.vibeboard.auto.AutoSettings.shownFlag(ctx.prefs(), setting.key, default) else null,
+            onCheckedChange = onCheckedChange,
+        )
+        if (setting.key in dev.vibeboard.auto.AutoSettings.KEYS) dev.vibeboard.auto.AutoBackRow(setting.key)
+    }
 }

@@ -226,6 +226,9 @@ class DecoderEvent(
     var fix: FixLog? = null,
     /** memory only, never stored: the numbers of this word the learner of the decision weights took ([VbLearner]), so that a lesson of the review screen can be learned too */
     var learnRow: LearnRow? = null,
+    /** memory only, never stored: what the decoder decided for this word with the setting of the spelling channel in effect and (shadow) with the other one, for "Let the keyboard choose" (dev.vibeboard.auto) */
+    @Transient var spellCur: String? = null,
+    @Transient var spellAlt: String? = null,
 )
 
 
@@ -667,6 +670,15 @@ class TuningLog(private val day: () -> Long) {
             c.hbIndex = hb?.indexOf(s) ?: -1
         }
         d.finalIndex = if (fin == null) -2 else o.decoderStrings.map(::norm).indexOf(fin)
+        // the spelling channel's two settings against the final word (the keyboard's choice, phase B): only words the decoder decided both ways; kept = right for the setting that committed it
+        try { val sc = d.spellCur; val sa = d.spellAlt
+            if (fin != null && sc != null && sa != null) {
+                val a = norm(sc); val b = norm(sa)
+                val res = if (a == b) 0 else if (a == fin) 1 else if (b == fin) 2 else 3
+                val curOn = dev.vibeboard.shadow.LiveDecoder.spellingChannel
+                dev.vibeboard.auto.AutoSettings.onSpellWord(curOn, res)
+                dev.vibeboard.collect.VbCollect.countOnly("spell_shadow." + (if (curOn) "on" else "off") + "." + arrayOf("same", "cur_right", "alt_right", "neither")[res])
+            } } catch (_: Throwable) {}
         d.committedIsFinal = if (fin == null || committed == null) -1 else if (fin == committed) 1 else 0
         d.finalIsTyped = if (fin == null || typed == null) -1 else if (fin == typed) 1 else 0
         d.segment?.let { sl -> val t = sl.text?.let(::norm)

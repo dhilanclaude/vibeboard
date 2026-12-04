@@ -91,6 +91,11 @@ object DecoderShadow : DecoderHook {
     private var decoderLex: Lexicon? = null
     private var decoderTouch: ShadowTouchModel? = null
     private var decoderAsset: NgramAsset? = null
+    /** the same decoder with the OTHER setting of the spelling channel, built and run only while "Let the keyboard choose" is comparing the two (dev.vibeboard.auto.AutoSettings.spellWanted) */
+    private var decoderAlt: Decoder? = null
+    private var decoderAltLex: Lexicon? = null
+    private var decoderAltTouch: ShadowTouchModel? = null
+    private var decoderAltAsset: NgramAsset? = null
     private var shadowUni: UnigramLm? = null
 
     private val thread by lazy {
@@ -548,6 +553,9 @@ object DecoderShadow : DecoderHook {
 
     private fun norm(s: String) = s.lowercase().replace('’', '\'')
 
+    /** the live rule would not ask the decoder for this word (not eligible, or too few taps): there is nothing to compare */
+    private fun notDecidedEarly(eligible: Boolean?, taps: Int) = eligible == false || taps < LiveDecoder.MIN_TAPS
+
     /**
      * Decoder thread: scores the word exactly as the live decision would (same decoder, operating point, language model, previous words and user
      * dictionaries), logs its numbers, flags and indices on the event, and returns the candidate strings so that the language model can score them.
@@ -590,6 +598,21 @@ object DecoderShadow : DecoderHook {
             val r = d.decode(c.xs, c.ys, context, if (knownUser) UserWords.lpOf(ls.lexicon, uc.knownF) else null, typed.lowercase(), extra = ex.pair, bksp = ex.bksp)
             val ms = (System.nanoTime() - t0) / 1e6f
             Timing.record("decoder_shadow", ms, c.xs.size)
+            // "Let the keyboard choose": the word decided again with the other setting of the spelling channel, to be scored against the final word (bounded window, off the typing path: this is the shadow thread)
+            var altOut: String? = null
+            if (dev.vibeboard.auto.AutoSettings.spellWanted() && !notDecidedEarly(note?.eligible, c.xs.size)) try {
+                val altChannel = if (LiveDecoder.spellingChannel) null else dev.vibeboard.engine.decode.SpellingChannel.DEFAULT
+                var d2 = decoderAlt
+                if (d2 == null || decoderAltLex !== ls.lexicon || decoderAltTouch !== touch || decoderAltAsset !== asset || d2.params.channel !== altChannel) {
+                    d2 = LiveDecoder.newDecoder(ls.lexicon, ls.chars, touch, asset, altChannel)
+                    decoderAlt = d2; decoderAltLex = ls.lexicon; decoderAltTouch = touch; decoderAltAsset = asset
+                }
+                d2.userWords = uc.words
+                d2.params.bkspLive = LiveDecoder.bkspLetter
+                d2.params.splitCommonMargin = d.params.splitCommonMargin
+                (d2.lm as? dev.vibeboard.engine.personal.PersonalLm)?.startDecision()
+                altOut = d2.decode(c.xs, c.ys, context, if (knownUser) UserWords.lpOf(ls.lexicon, uc.knownF) else null, typed.lowercase(), extra = ex.pair, bksp = ex.bksp).output
+            } catch (_: Throwable) { altOut = null }
             RunTogether.suspectBin(r, ls.lexicon, asset != null)?.let { dev.vibeboard.collect.VbCollect.countOnly(RunTogether.C_SUSPECT + it) }   // numbers only: a kept non-word that reads as two common words
             if (dev.vibeboard.inspect.DecisionInspector.on && !c.live) dev.vibeboard.inspect.DecisionInspector.noteShadow(typed, r, c.xs, c.ys, context,
                 LiveState(ls.lexicon, ls.chars, touch, asset, status), uc.words, d.params, c.answer as? CascadeLive.Ticket, note?.stockWord?.takeIf { note.stockAuto == 1 })
@@ -629,6 +652,7 @@ object DecoderShadow : DecoderHook {
             // the personal store: -1 not in use, 0 no entry contributed to the output, else the rounded capped weight of the output (never the word)
             event.ruleVersion = LiveDecoder.RULE_VERSION
             event.spellEdit = c.spell
+            if (altOut != null) { event.spellCur = r.output; event.spellAlt = altOut }
         event.build = dev.vibeboard.collect.BuildMark.versionCode; event.modelMarker = dev.vibeboard.collect.BuildMark.modelMarker
             event.literalUnknown = r.literalUnknown // memory only: the learner's class margins
             // schema 24: what of the short-word rule applied to the typed string (numbers only): the short-unknown bonus, the chat-letter bonus

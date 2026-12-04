@@ -29,6 +29,13 @@ object FnKeys {
 
     @Volatile @JvmField var on = DEFAULT
 
+    /**
+     * "Let the keyboard choose" is comparing the two settings (dev.vibeboard.auto.AutoSettings, a bounded window): with the setting off, a press on a function key is also decided as the setting would decide it
+     * ([decide] with `force`), and its outcome is read as usual; counted under [SHADOW_PREFIX], never in the counters that train the setting. With the setting on the real decisions are labeled as before.
+     */
+    @Volatile @JvmField var shadowWanted = false
+    const val SHADOW_PREFIX = "fnshadow."
+
     /** "Which function keys" (under the setting above): every function key as before ([SET_ALL], the default), or only 123, Enter and Emoji ([SET_NARROW]); a stored string choice, the key never changes */
     const val SET_PREF = "vb_function_key_targets_set"
     const val SET_ALL = "all"
@@ -99,8 +106,23 @@ object FnKeys {
     /** the counters were read (off the main thread): the numbers in effect from here on */
     @JvmStatic fun load(sums: Map<String, Long>) { rates = Rates.of(sums) }
 
-    private val watch = FnWatch({ name, by -> VbCollect.countOnly(PREFIX + name, by) }, { SystemClock.uptimeMillis() },
-        { android.view.ViewConfiguration.getDoubleTapTimeout().toLong() })
+    private val watch = FnWatch({ name, by -> VbCollect.countOnly((if (on) PREFIX else SHADOW_PREFIX) + name, by) }, { SystemClock.uptimeMillis() },
+        { android.view.ViewConfiguration.getDoubleTapTimeout().toLong() }, onOutcome = { p, what -> outcomeSeen(p, what) })
+
+    /** what the labels say about the setting in effect and the other one, for "Let the keyboard choose" (numbers only) */
+    private fun outcomeSeen(p: FnWatch.Press, what: String) {
+        try {
+            if (on) {
+                if (p.taken != FnWatch.NONE) when (what) {
+                    TAKEN_KEPT -> dev.vibeboard.auto.AutoSettings.onFnPress(true, 1)   // the letter taken from the function key stayed: the setting was right
+                    TAKEN_BACK -> dev.vibeboard.auto.AutoSettings.onFnPress(true, 2)   // it was deleted at once and the function key pressed: the other setting was right
+                }
+            } else if (p.would != FnWatch.NONE) when (what) {
+                INTENDED -> { dev.vibeboard.auto.AutoSettings.onFnPress(false, 1); VbCollect.countOnly(SHADOW_PREFIX + "would.${p.kind.id}.cur_right") }   // meant: the setting (off) was right
+                SLIP -> { dev.vibeboard.auto.AutoSettings.onFnPress(false, 2); VbCollect.countOnly(SHADOW_PREFIX + "would.${p.kind.id}.alt_right") }   // an accidental press the other setting would have given to a neighbor
+            }
+        } catch (_: Throwable) {}
+    }
 
     // ---- the decision (any thread)
 
@@ -120,12 +142,12 @@ object FnKeys {
     }
 
     /** whether [stock] is a function key that may lose area on [keyboard] now */
-    @JvmStatic fun plays(keyboard: Keyboard, stock: Key) = on && !KeyPriors.oldRule && kindOf(stock.code)?.let { inSet(it) } == true && KeyPriors.applicable(keyboard)
+    @JvmStatic fun plays(keyboard: Keyboard, stock: Key, force: Boolean = false) = (on || force) && !KeyPriors.oldRule && kindOf(stock.code)?.let { inSet(it) } == true && KeyPriors.applicable(keyboard)
 
     /** the code (mapped) that takes a touch printed on the function key [stock], [TapField.KEEP] when it keeps it or takes no part */
     /** [acro]: the touch is in an acronym-like word, so the context weight is the reduced one (as for letters, "Trust taps more in acronyms") */
-    fun decide(s: KeyPriors.Snapshot, keyboard: Keyboard, x: Int, y: Int, stock: Key, why: IntArray?, odds: DoubleArray? = null, acro: Boolean = false): Int {
-        if (!plays(keyboard, stock)) return TapField.KEEP
+    fun decide(s: KeyPriors.Snapshot, keyboard: Keyboard, x: Int, y: Int, stock: Key, why: IntArray?, odds: DoubleArray? = null, acro: Boolean = false, force: Boolean = false): Int {
+        if (!plays(keyboard, stock, force)) return TapField.KEEP
         val cell = cellOf(keyboard, stock) ?: return TapField.KEEP
         val k = kindOf(stock.code)!!
         val r = rates
@@ -136,29 +158,31 @@ object FnKeys {
 
     /** the first decision of a touch with the snapshot [s]: [out] the key it got, [stock] the printed one */
     fun noteDown(s: KeyPriors.Snapshot, keyboard: Keyboard, x: Int, y: Int, stock: Key, out: Key, acro: Boolean = false) {
-        if (!on || !VbCollect.collectingTaps()) return
+        val shadow = !on
+        if ((shadow && !shadowWanted) || !VbCollect.collectingTaps()) return
         val start = s.prior.touches == 0
-        VbCollect.countOnly(PREFIX + ALL + "." + bin(start))
+        VbCollect.countOnly((if (shadow) SHADOW_PREFIX else PREFIX) + ALL + "." + bin(start))
         val k = kindOf(stock.code)
         if (k == null || !inSet(k) || cellOf(keyboard, stock) == null) return
         val odds = DoubleArray(1)
-        decide(s, keyboard, x, y, stock, null, odds, acro)
+        val would = decide(s, keyboard, x, y, stock, null, odds, acro, force = shadow)   // with the setting off: what it WOULD decide (KEEP: the press stays on the function key either way)
         val near = HashSet<Int>()
         for (c in s.field(KeyPriors.mode).codes) if (!dev.vibeboard.collect.Keys.isDigit(c) && PriorRule.near(s.geometry, c, x.toDouble(), y.toDouble(), KeyPriors.REACH)) near.add(c)
-        watch.down(FnWatch.Press(k, start, 1.0 / (1.0 + exp(-odds[0])), near, if (out === stock) FnWatch.NONE else VbTouch.mapKey(out.code)))
+        watch.down(FnWatch.Press(k, start, 1.0 / (1.0 + exp(-odds[0])), near, if (out === stock) FnWatch.NONE else VbTouch.mapKey(out.code),
+            would = if (shadow && would != TapField.KEEP) would else FnWatch.NONE))
     }
 
     /** a code is about to be handled ([before]: the code point before the cursor, read only for a Backspace that is being watched) */
-    @JvmStatic fun onCode(code: Int, repeat: Boolean, before: () -> Int) { if (on) try { if (VbCollect.collectingTaps()) watch.code(code, repeat, before) else watch.drop() } catch (_: Throwable) { watch.drop() } }
+    @JvmStatic fun onCode(code: Int, repeat: Boolean, before: () -> Int) { if (on || shadowWanted) try { if (VbCollect.collectingTaps()) watch.code(code, repeat, before) else watch.drop() } catch (_: Throwable) { watch.drop() } }
     /** a text was put in (an emoji, a paste, a key with a text) */
-    @JvmStatic fun onText() { if (on) try { if (VbCollect.collectingTaps()) watch.text() else watch.drop() } catch (_: Throwable) { watch.drop() } }
+    @JvmStatic fun onText() { if (on || shadowWanted) try { if (VbCollect.collectingTaps()) watch.text() else watch.drop() } catch (_: Throwable) { watch.drop() } }
     /** a swipe, a pick, a moved cursor, the end of a field: what follows says nothing about the press */
     @JvmStatic fun forget() { try { watch.clear() } catch (_: Throwable) { watch.drop() } }
     /** everything collected was erased: nothing waiting is counted any more (main thread) */
     @JvmStatic fun erased() = watch.drop()
 
     /** tests */
-    fun resetForTest() { on = DEFAULT; narrow = false; rates = Rates.of(emptyMap()); cells = null; watch.drop() }
+    fun resetForTest() { on = DEFAULT; shadowWanted = false; narrow = false; rates = Rates.of(emptyMap()); cells = null; watch.drop() }
 }
 
 /**
@@ -172,9 +196,9 @@ object FnKeys {
  * the field) is unknown and counted as that. A touch that went to another key ([Press.taken]) was a slip if its character stays, and meant if it is deleted
  * at once and the function key pressed.
  */
-class FnWatch(private val count: (String, Long) -> Unit, private val now: () -> Long, private val doubleTapMs: () -> Long) {
+class FnWatch(private val count: (String, Long) -> Unit, private val now: () -> Long, private val doubleTapMs: () -> Long, private val onOutcome: ((Press, String) -> Unit)? = null) {
     /** [expected]: the slip's probability without the learned correction; [near]: the mapped codes of the keys within reach of the touch; [taken]: the key it went to, or [NONE] */
-    class Press(val kind: Kind, val start: Boolean, val expected: Double, val near: Set<Int>, val taken: Int) {
+    class Press(val kind: Kind, val start: Boolean, val expected: Double, val near: Set<Int>, val taken: Int, val would: Int = NONE) {
         internal var deleted = NONE
         internal var at = 0L
         /** 0: its own code is still to come; 1: it came; 2: it was undone, the next key decides */
@@ -252,6 +276,7 @@ class FnWatch(private val count: (String, Long) -> Unit, private val now: () -> 
     private fun settle(what: String) { val o = open ?: return; open = null; outcome(o, if (what == UNKNOWN && o.taken != NONE) TAKEN_LOST else what) }
 
     private fun outcome(p: Press, what: String) {
+        try { onOutcome?.invoke(p, what) } catch (_: Throwable) {}
         count("${p.kind.id}.${FnKeys.bin(p.start)}.$what", 1)
         if (what != UNKNOWN && what != TAKEN_LOST) Math.round(p.expected * 1000).let { if (it > 0) count("${p.kind.id}.${FnKeys.EXPECTED}", it) }
     }
