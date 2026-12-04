@@ -652,6 +652,18 @@ public final class InputLogic {
         return dev.vibeboard.typing.AutoSpace.Companion.isSwapMark(codePoint) || (codePoint == Constants.CODE_DOUBLE_QUOTE && vbQuoteCloses());
     }
 
+    // vibeboard: the character before the spaces ([rest] = the text length without them) closes something: ) ] } and the curly closing quotes, a straight double quote that
+    // closed a pair (an even number of them in the paragraph), a straight apostrophe that follows a letter or digit. An opening bracket or quote does not.
+    private boolean vbClosingMarkBefore(final CharSequence before, final int rest) {
+        final int c = Character.codePointBefore(before, rest);
+        switch (c) {
+            case ')': case ']': case '}': case '”': case '’': return true;
+            case '\'': return rest >= 2 && Character.isLetterOrDigit(before.charAt(rest - 2));
+            case '"': return !vbQuoteCloses() && rest >= 2 && !Character.isWhitespace(before.charAt(rest - 2));
+            default: return false;
+        }
+    }
+
     // vibeboard: what is in front of the cursor: 1 = a word character and exactly one space ("word |"), 2 = exactly two spaces after a
     // character that is not a space, 0 = anything else
     private int vbSpacesBeforeMark() {
@@ -661,7 +673,8 @@ public final class InputLogic {
         while (spaces < before.length() && before.charAt(before.length() - 1 - spaces) == Constants.CODE_SPACE) spaces++;
         final int rest = before.length() - spaces;
         if (spaces == 0 || spaces > 2 || rest < 1 || Character.isWhitespace(before.charAt(rest - 1))) return 0;
-        if (spaces == 1 && !Character.isLetterOrDigit(Character.codePointBefore(before, rest))) return 0;
+        // one space after a word character, or after a closing bracket or quote (as the automatic space after a pick, typed right now, is treated)
+        if (spaces == 1 && !Character.isLetterOrDigit(Character.codePointBefore(before, rest)) && !vbClosingMarkBefore(before, rest)) return 0;
         // a URL field: without another space the text would look like a URL once the space is gone, and get no space after the mark
         if (spaces == 1 && InputTypeUtils.isUriOrEmailType(Settings.getValues().mInputAttributes.mInputType)) {
             final CharSequence all = mConnection.getTextBeforeCursor(Constants.EDITOR_CONTENTS_CACHE_SIZE, 0);
