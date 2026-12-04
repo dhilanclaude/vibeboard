@@ -63,11 +63,11 @@ abstract class SettingsJumpTest(private val only: String?) {
     }
 
     /**
-     * How long one jump may take before it counts as "no row took the request": 20 s on an idle machine, times how much slower the machine runs right now (LoadScale). The jump
+     * How long one jump may take before it counts as "no row took the request": 8 s on an idle machine, times how much slower the machine runs right now (LoadScale). The jump
      * itself needs a few hundred milliseconds of the compose clock; on a machine that runs four test JVMs next to other builds the same frames take several times longer in
      * wall time, and a fixed 8 s ended a wait for a row that was about to light up. The limit only decides how long a real mismatch takes to show.
      */
-    private fun limit(): Long = dev.vibeboard.testing.LoadScale.bound(20_000L)
+    private fun limit(): Long = dev.vibeboard.testing.LoadScale.bound(8_000L)
 
     /** a fresh navigation host (starting at the main screen), then the jump of a search result; true when a row took the request and lit up (always true when [title] is null) */
     private fun jump(route: String, title: String?): Boolean {
@@ -79,9 +79,12 @@ abstract class SettingsJumpTest(private val only: String?) {
         // does not compose within those 50 ms the request is lost and no screen opens, whatever the row is (seen once at load average 23 as "NOT A JUMP TARGET" for a row that
         // is on its screen). That is not what this test is about, so a request after which the main screen is still showing is made once more; a screen that opened without
         // lighting the row is a failure at once.
+        // (the limit is measured BEFORE the request: the calibration computes on this thread, which is the one that composes the navigation host, and a request made before it
+        // would have to survive its 50 ms)
+        val lim = limit()
         for (attempt in 1..2) {
             SettingsDestination.navigateTo(route, title)
-            val ok = tryJump(title, main)
+            val ok = tryJump(title, main, lim)
             if (ok || texts() != main) return ok
             println("JUMP RETRY $route / $title: the navigation request was lost (the main screen is still showing)")
             lit.clear()
@@ -89,19 +92,19 @@ abstract class SettingsJumpTest(private val only: String?) {
         return false
     }
 
-    private fun tryJump(title: String?, main: Set<String>): Boolean {
+    private fun tryJump(title: String?, main: Set<String>, lim: Long): Boolean {
         // (wall-clock limits are generous: the gate runs this next to a whole test suite)
         return try {
             if (title == null) {
-                rule.waitUntil(timeoutMillis = limit()) { texts() != main }; rule.waitForIdle()   // the screen is open ...
+                rule.waitUntil(timeoutMillis = lim) { texts() != main }; rule.waitForIdle()   // the screen is open ...
                 // ... and drawn: a screen can fill in after it opened (a status read on another thread, a title composed in a second pass), so it counts as drawn when what it
                 // shows has not changed over three reads in a row, 40 ms apart (on a busy machine a read at the first moment found a screen without its title and called it "wrong")
                 var shown = texts(); var steady = 0; var tries = 0
                 while (steady < 3 && tries++ < 100) { Thread.sleep(40); rule.waitForIdle(); val now = texts(); if (now == shown) steady++ else { shown = now; steady = 0 } }
             }
-            else rule.waitUntil(timeoutMillis = limit()) { title in lit }
+            else rule.waitUntil(timeoutMillis = lim) { title in lit }
             true
-        } catch (_: Throwable) { false }
+        } catch (_: Throwable) { println("JUMP NOSHOW title=$title"); false }
     }
 
     /**
