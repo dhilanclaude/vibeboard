@@ -598,6 +598,16 @@ object DecoderShadow : DecoderHook {
             val r = d.decode(c.xs, c.ys, context, if (knownUser) UserWords.lpOf(ls.lexicon, uc.knownF) else null, typed.lowercase(), extra = ex.pair, bksp = ex.bksp)
             val ms = (System.nanoTime() - t0) / 1e6f
             Timing.record("decoder_shadow", ms, c.xs.size)
+            // "Let the keyboard choose": the run-together split decided again with the OTHER state (a bounded window, shadow thread only), to be scored against the final word
+            var splitAlt: String? = null
+            if (asset != null && dev.vibeboard.auto.AutoSettings.duelWanted(dev.vibeboard.auto.AutoSettings.K_SPLIT) && !notDecidedEarly(note?.eligible, c.xs.size)) {
+                val saved = d.params.splitCommonMargin
+                try {
+                    d.params.splitCommonMargin = if (LiveDecoder.eagerSplit) null else dev.vibeboard.engine.decode.LiveParams.EAGER_SPLIT_MARGIN
+                    (d.lm as? dev.vibeboard.engine.personal.PersonalLm)?.startDecision()
+                    splitAlt = d.decode(c.xs, c.ys, context, if (knownUser) UserWords.lpOf(ls.lexicon, uc.knownF) else null, typed.lowercase(), extra = ex.pair, bksp = ex.bksp).output
+                } catch (_: Throwable) { splitAlt = null } finally { d.params.splitCommonMargin = saved }
+            }
             // "Let the keyboard choose": the word decided again with the other setting of the spelling channel, to be scored against the final word (bounded window, off the typing path: this is the shadow thread)
             var altOut: String? = null
             if (dev.vibeboard.auto.AutoSettings.spellWanted() && !notDecidedEarly(note?.eligible, c.xs.size)) try {
@@ -653,6 +663,7 @@ object DecoderShadow : DecoderHook {
             event.ruleVersion = LiveDecoder.RULE_VERSION
             event.spellEdit = c.spell
             if (altOut != null) { event.spellCur = r.output; event.spellAlt = altOut }
+            if (splitAlt != null) { event.splitCur = r.output; event.splitAlt = splitAlt }
         event.build = dev.vibeboard.collect.BuildMark.versionCode; event.modelMarker = dev.vibeboard.collect.BuildMark.modelMarker
             event.literalUnknown = r.literalUnknown // memory only: the learner's class margins
             // schema 24: what of the short-word rule applied to the typed string (numbers only): the short-unknown bonus, the chat-letter bonus

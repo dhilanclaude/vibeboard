@@ -199,4 +199,36 @@ class AutoSettingsPhaseBTest {
         feedDuel(AutoSettings.K_PUNCT, 60, 3); look(4000); look(5000)
         assertEquals(0, AutoSettings.valueFor(prefs, AutoSettings.K_PUNCT), "the other state is clearly worse: keep")
     }
+
+    @Test fun aRepairThatIsOftenRestoredIsSwitchedOffAndOneThatIsNotIsKept() {
+        // the stray-space join: 100 joins, 70 restored by the person: the repair is clearly harmful
+        look(100)
+        repeat(100) { AutoSettings.onDuelCase(AutoSettings.K_STRAY) }; repeat(70) { AutoSettings.onDuelRestored(AutoSettings.K_STRAY) }
+        look(200); look(900)
+        assertEquals(0, AutoSettings.valueFor(prefs, AutoSettings.K_STRAY), "switched off")
+        // the missing-space repair: 100 repairs, 3 restored: keep
+        repeat(100) { AutoSettings.onDuelCase(AutoSettings.K_REPAIR) }; repeat(3) { AutoSettings.onDuelRestored(AutoSettings.K_REPAIR) }
+        look(1000)
+        assertEquals(1, AutoSettings.valueFor(prefs, AutoSettings.K_REPAIR), "kept as a decision")
+        assertFalse(AutoSettings.duelWanted(AutoSettings.K_REPAIR), "decided: the window is closed")
+    }
+
+    @Test fun aRepairCaseCountsOnlyWhileTheSettingIsOnAndTheChooserLooks() {
+        look(100)
+        AutoSettings.onDuelCase(AutoSettings.K_REPAIR); AutoSettings.onDuelCase(AutoSettings.K_REPAIR); AutoSettings.onDuelRestored(AutoSettings.K_REPAIR)
+        assertEquals(2, AutoSettings.duelProgress(AutoSettings.K_REPAIR)[0], "one kept and one restored")
+        prefs.edit().putBoolean(AutoSettings.K_REPAIR, false).commit(); look(200)
+        AutoSettings.onDuelCase(AutoSettings.K_REPAIR)
+        assertEquals(2, AutoSettings.duelProgress(AutoSettings.K_REPAIR)[0], "set by hand: nothing counted")
+        assertEquals(1, AutoSettings.rows(prefs).first { it.key == AutoSettings.K_REPAIR }.state)
+    }
+
+    @Test fun theSplitIsComparedLikeTheSpellingChannelAndNeverWhenSetByHand() {
+        dev.vibeboard.shadow.LiveDecoder.eagerSplit = true
+        look(100); assertTrue(AutoSettings.duelWanted(AutoSettings.K_SPLIT))
+        repeat(100) { AutoSettings.onDuel(AutoSettings.K_SPLIT, true, 1) }; repeat(5) { AutoSettings.onDuel(AutoSettings.K_SPLIT, true, 2) }
+        look(200)
+        assertEquals(1, AutoSettings.valueFor(prefs, AutoSettings.K_SPLIT), "the other state is clearly worse: keep")
+        assertFalse(AutoSettings.duelWanted(AutoSettings.K_SPLIT))
+    }
 }

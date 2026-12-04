@@ -60,9 +60,10 @@ object AutoSettings {
     }
     private val DUELS = listOf(
         Duel(K_PUNCT, C_PUNCT, dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_MODEL, 60L, 0.6, true) { dev.vibeboard.engine.KeyPriors.punctModel },
-        Duel(K_SPLIT, C_SPLIT, dev.vibeboard.shadow.LiveDecoder.DEFAULT_EAGER_SPLIT, 60L, 0.6, false) { dev.vibeboard.shadow.LiveDecoder.eagerSplit },
-        Duel(K_REPAIR, C_REPAIR, dev.vibeboard.shadow.SpaceRepair.DEFAULT, 60L, 0.6, false) { dev.vibeboard.shadow.SpaceRepair.DEFAULT },
-        Duel(K_STRAY, C_STRAY, dev.vibeboard.shadow.StrayJoin.DEFAULT, 60L, 0.6, false) { dev.vibeboard.shadow.StrayJoin.DEFAULT },
+        Duel(K_SPLIT, C_SPLIT, dev.vibeboard.shadow.LiveDecoder.DEFAULT_EAGER_SPLIT, 60L, 0.6, true) { dev.vibeboard.shadow.LiveDecoder.eagerSplit },
+        // the two space repairs act on their own and the person can restore what they did: the cases are the repairs made, the restored ones count for the other state (off); one way, off only when clearly harmful
+        Duel(K_REPAIR, C_REPAIR, dev.vibeboard.shadow.SpaceRepair.DEFAULT, 60L, 0.6, true) { dev.vibeboard.shadow.SpaceRepair.enabled },
+        Duel(K_STRAY, C_STRAY, dev.vibeboard.shadow.StrayJoin.DEFAULT, 60L, 0.6, true) { dev.vibeboard.shadow.StrayJoin.enabled },
         Duel(K_NUMROW, C_NUMROW, dev.vibeboard.engine.KeyPriors.DEFAULT_NUMBER_ROW_TOUCH, 60L, 0.6, false) { dev.vibeboard.engine.KeyPriors.numberRowByTouch },
     )
     private fun duelOf(key: String): Duel? = DUELS.firstOrNull { it.key == key && it.active }
@@ -388,6 +389,26 @@ object AutoSettings {
 
     /** how many labeled cases the duel of [key] has and how many it needs: (seen, needed) */
     @JvmStatic @Synchronized fun duelProgress(key: String): IntArray = duelOf(key)?.let { intArrayOf((it.cur + it.alt).toInt(), it.min.toInt()) } ?: intArrayOf(0, 0)
+
+    /**
+     * A repair the keyboard made ([key] a repair setting that acts on its own, [K_REPAIR] or [K_STRAY]): counted as a case the setting in effect got right until the person restores it
+     * ([onDuelRestored]), which moves it to the other state's side. Only while the setting is on and the chooser is looking.
+     */
+    @JvmStatic @Synchronized fun onDuelCase(key: String) {
+        val d = duelOf(key) ?: return
+        if (!on || !d.wanted || !d.curOn()) return
+        if (d.under != 1) { d.cur = 0; d.alt = 0; d.under = 1 }
+        d.cur++
+    }
+
+    /** the person restored what the repair of [key] did: the case counts for the other state (the repair was wrong) */
+    @JvmStatic @Synchronized fun onDuelRestored(key: String) {
+        val d = duelOf(key) ?: return
+        if (!on || !d.wanted || !d.curOn()) return
+        if (d.under != 1) { d.cur = 0; d.alt = 0; d.under = 1 }
+        if (d.cur > 0) d.cur--
+        d.alt++
+    }
 
     /** one labeled case of the duel of [key]: [result] 1 the setting in effect matched what the person kept, 2 the other state did (3 neither: not counted); counted only while the chooser is looking */
     @JvmStatic @Synchronized fun onDuel(key: String, curOn: Boolean, result: Int) {

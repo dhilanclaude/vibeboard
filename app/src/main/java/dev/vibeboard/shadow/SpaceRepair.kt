@@ -238,6 +238,7 @@ object SpaceRepair {
             }
             lastSplit = Pair(typed, out)
             VbCollect.countOnly(C_SPLIT)
+            try { dev.vibeboard.auto.AutoSettings.onDuelCase(dev.vibeboard.auto.AutoSettings.K_REPAIR) } catch (_: Throwable) {}   // "Let the keyboard choose": a repair made counts as right until restored
             val h = current(typed)?.result?.ranked?.firstOrNull { it.text == out.lowercase() } ?: current(typed)?.result?.bestMulti
             if (h != null) {
                 if (h.words >= 3) VbCollect.countOnly(C_SPLIT3)
@@ -285,6 +286,7 @@ object SpaceRepair {
     @JvmStatic @JvmOverloads fun onRestore(typed: String, scorecard: Boolean = false) {
         lastSplit = null; decoderSplit = null
         VbCollect.countOnly(C_RESTORED)
+        if (!decoderOn) try { dev.vibeboard.auto.AutoSettings.onDuelRestored(dev.vibeboard.auto.AutoSettings.K_REPAIR) } catch (_: Throwable) {}   // (a restored split of the decoder's own reading is not this setting's)
         if (scorecard) VbCollect.countArm("restored.spacefix") // the strip path: the collector finds no word of its own to count (the split's words are not one pending word); the Backspace revert is counted there
         synchronized(blocked) { recent[typed.lowercase()] }?.let { VbCollect.countOnly(C_RESTORED_BY + kindOf(it)) }
         synchronized(blocked) {
