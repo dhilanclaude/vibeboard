@@ -23,6 +23,19 @@ class FnWatchTest {
         return counts.keys.filter { !it.endsWith(FnKeys.EXPECTED) }.joinToString { it.substringAfterLast('.') }
     }
 
+    @Test fun aPressIsCountedUnderThePrefixOfItsStartWhateverIsCurrentWhenItSettles() {
+        counts.clear()
+        w.down(FnWatch.Press(Kind.EMOJI, false, 0.25, near, FnWatch.NONE, prefix = FnKeys.SHADOW_PREFIX))   // started while the setting was off
+        code(KeyCode.EMOJI)
+        code('5'.code)   // settles the emoji press
+        w.down(FnWatch.Press(Kind.SYMBOLS, false, 0.25, near, FnWatch.NONE, prefix = FnKeys.PREFIX))   // a press that started with the setting on
+        code(KeyCode.SYMBOL_ALPHA)
+        code('6'.code)
+        assertTrue(counts.keys.any { it == FnKeys.SHADOW_PREFIX + "emoji.inside.intended" }, counts.keys.toString())
+        assertTrue(counts.keys.any { it == FnKeys.PREFIX + "symbols.inside.intended" }, counts.keys.toString())
+        assertTrue(counts.keys.none { it.startsWith(FnKeys.PREFIX + "emoji") || it.startsWith(FnKeys.SHADOW_PREFIX + "symbols") }, counts.keys.toString())
+    }
+
     @Test fun undoneAtOnceAndThenTheKeyBesideTheTouchIsASlip() {
         assertEquals("slip", run(Kind.EMOJI, KeyCode.ALPHA, 'x'.code))
         assertEquals("slip", run(Kind.EMOJI, KeyCode.ALPHA, ' '.code))
