@@ -56,11 +56,19 @@ object TypingTestScore {
     fun wordKey(w: String): String = clean(w).trim { !it.isLetterOrDigit() }.lowercase(java.util.Locale.ROOT)
 
     /** target words that the final text does not have, in order (the longest common subsequence of the two word lists is what was typed right); extra words typed are no target word */
-    fun wordsWrong(target: String, typed: String): Int {
+    fun wordsWrong(target: String, typed: String): Int = matchedWords(target, typed).count { !it }
+
+    /** for each target word, whether the text has it (one longest common subsequence of the two word lists, walked back; the same alignment [wordsWrong] counts) */
+    fun matchedWords(target: String, typed: String): BooleanArray {
         val t = words(target); val y = words(typed)
         val l = Array(t.size + 1) { IntArray(y.size + 1) }
         for (i in 1..t.size) for (j in 1..y.size) l[i][j] = if (t[i - 1] == y[j - 1]) l[i - 1][j - 1] + 1 else maxOf(l[i - 1][j], l[i][j - 1])
-        return t.size - l[t.size][y.size]
+        val hit = BooleanArray(t.size)
+        var i = t.size; var j = y.size
+        while (i > 0 && j > 0) {
+            if (t[i - 1] == y[j - 1]) { hit[i - 1] = true; i--; j-- } else if (l[i - 1][j] >= l[i][j - 1]) i-- else j--
+        }
+        return hit
     }
 
     /** words per minute with the usual definition: five characters are a word, the first character starts the clock (so length - 1); 0 when no time or no text. Tenths of a word. */
