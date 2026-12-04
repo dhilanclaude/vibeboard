@@ -208,7 +208,7 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
             var strategy by remember { mutableStateOf(runtime.engine.strategy()) }
             Preference(
                 name = stringResource(R.string.vb_llm_strategy),
-                description = stringResource(R.string.vb_llm_strategy_summary, LlmStrategy.name(strategy)),
+                description = (dev.vibeboard.auto.AutoText.strategyLine(ctx, prefs, strategy)?.text(ctx)?.plus("\n") ?: "") + stringResource(R.string.vb_llm_strategy_summary, LlmStrategy.name(strategy)),
                 onClick = {
                     val next = (strategy + 1) % LlmStrategy.COUNT
                     strategy = next
@@ -220,7 +220,7 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
             var preset by remember { mutableStateOf(ThreadSetup.presetIndex(runtime.engine.threadSetup())) }
             Preference(
                 name = stringResource(R.string.vb_llm_thread_setup),
-                description = stringResource(R.string.vb_llm_thread_setup_summary, ThreadSetup.PRESET_NAMES[preset]),
+                description = (dev.vibeboard.auto.AutoText.line(ctx, prefs, dev.vibeboard.auto.AutoSettings.K_PRESET)?.text(ctx)?.plus("\n") ?: "") + stringResource(R.string.vb_llm_thread_setup_summary, ThreadSetup.PRESET_NAMES[preset]),
                 onClick = {
                     val next = (preset + 1) % ThreadSetup.PRESETS.size
                     preset = next
@@ -229,10 +229,11 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                 },
             )
 
+            dev.vibeboard.auto.AutoBackRow(dev.vibeboard.auto.AutoSettings.K_PRESET)   // "Back to automatic" while the preset is the person's own
             var threadChoice by remember { mutableStateOf(LlmPrefs.threadChoice(prefs)) }
             Preference(
                 name = stringResource(R.string.vb_llm_threads),
-                description = stringResource(
+                description = (dev.vibeboard.auto.AutoText.threadsLine(ctx, prefs, runtime.engine.threads())?.text(ctx)?.plus("\n") ?: "") + stringResource(
                     R.string.vb_llm_threads_summary,
                     if (threadChoice == 0) stringResource(R.string.vb_llm_threads_auto, runtime.engine.threads()) else threadChoice.toString(),
                 ),
@@ -248,24 +249,27 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                 name = stringResource(R.string.vb_llm_threads_wait),
                 key = LlmPrefs.WAIT,
                 default = true,
-                description = stringResource(R.string.vb_llm_threads_wait_summary),
+                shown = LlmPrefs.wait(prefs),   // the thumb shows what is in effect (the automatic arrangement when nothing is stored)
+                description = (dev.vibeboard.auto.AutoText.line(ctx, prefs, dev.vibeboard.auto.AutoSettings.K_SPIN)?.text(ctx)?.plus("\n") ?: "") + stringResource(R.string.vb_llm_threads_wait_summary),
             ) { runtime.engine.setThreadSetup(runtime.engine.threadSetup().withWait(LlmPrefs.wait(prefs))) }
+            dev.vibeboard.auto.AutoBackRow(dev.vibeboard.auto.AutoSettings.K_SPIN)
             // how long the commit at Space waits for the model's answer (docs/engine-decoder.md section 144): always on the screen, grayed with the reason while there is no model
             SliderPreference(
                 name = stringResource(R.string.vb_llm_wait),
-                key = dev.vibeboard.typing.VbTypingSettings.PREF_LLM_WAIT_MS, default = dev.vibeboard.typing.VbTypingSettings.DEFAULT_LLM_WAIT_MS,
+                key = dev.vibeboard.typing.VbTypingSettings.PREF_LLM_WAIT_MS, default = dev.vibeboard.typing.VbTypingSettings.DEFAULT_LLM_WAIT_MS, shown = dev.vibeboard.typing.VbTypingSettings.llmWaitMs(prefs),   // the slider shows what is in effect (the automatic value when nothing is stored)
                 range = dev.vibeboard.typing.VbTypingSettings.LLM_WAIT_MS_MIN.toFloat()..dev.vibeboard.typing.VbTypingSettings.LLM_WAIT_MS_MAX.toFloat(),
                 stepSize = dev.vibeboard.typing.VbTypingSettings.LLM_WAIT_MS_STEP,
                 enabled = installed != null,
-                description = { v -> (if (v == 0) stringResource(R.string.vb_llm_wait_off) else stringResource(R.string.vb_llm_wait_value, v)) + (if (installed == null) "\n" + stringResource(R.string.vb_needs_model) else "") },
+                description = { v -> (dev.vibeboard.auto.AutoText.line(ctx, prefs, dev.vibeboard.auto.AutoSettings.K_WAIT)?.text(ctx)?.plus("\n") ?: "") + (if (v == 0) stringResource(R.string.vb_llm_wait_off) else stringResource(R.string.vb_llm_wait_value, v)) + (if (installed == null) "\n" + stringResource(R.string.vb_needs_model) else "") },
             )
+            dev.vibeboard.auto.AutoBackRow(dev.vibeboard.auto.AutoSettings.K_WAIT)
             // last on the screen: how long an idle model stays in memory (a small model stays by default: it costs memory, no processor time while idle)
             PreferenceCategory(stringResource(R.string.vb_llm_category_memory))
             val modelBytes = installed?.sizeBytes ?: 0L
             var idleChoice by remember { mutableStateOf(LlmPrefs.idleChoice(prefs, modelBytes)) }
             Preference(
                 name = stringResource(R.string.vb_llm_idle),
-                description = stringResource(
+                description = (dev.vibeboard.auto.AutoText.idleLine(ctx, prefs, idleChoice)?.text(ctx)?.plus("\n") ?: "") + stringResource(
                     R.string.vb_llm_idle_summary,
                     stringResource(when (idleChoice) { "1h" -> R.string.vb_llm_idle_1h; "never" -> R.string.vb_llm_idle_never; else -> R.string.vb_llm_idle_10m }),
                 ),

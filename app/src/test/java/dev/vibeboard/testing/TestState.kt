@@ -29,7 +29,7 @@ object TestState {
     val SINGLETONS = listOf(
         "dev.vibeboard.collect.Keep", "dev.vibeboard.collect.SaveHub", "dev.vibeboard.collect.VbCollect", "dev.vibeboard.collect.Timing",
         "dev.vibeboard.collect.ModesShadow", "dev.vibeboard.collect.PunctShadow", "dev.vibeboard.collect.VbLearner", "dev.vibeboard.collect.LearnerSeed",
-        "dev.vibeboard.collect.Cpu", "dev.vibeboard.collect.TapLedger",
+        "dev.vibeboard.collect.Cpu", "dev.vibeboard.collect.TapLedger", "dev.vibeboard.auto.AutoSettings",
         "dev.vibeboard.engine.KeyPriors", "dev.vibeboard.engine.KeyViz", "dev.vibeboard.engine.KeyLabels", "dev.vibeboard.engine.KeyBorders",
         "dev.vibeboard.engine.HitEngine", "dev.vibeboard.engine.SymbolPos", "dev.vibeboard.engine.ModelKeyPriors", "dev.vibeboard.engine.FnKeys",
         "dev.vibeboard.engine.ContextWeight", "dev.vibeboard.engine.TestHook",

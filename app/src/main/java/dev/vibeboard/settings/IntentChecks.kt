@@ -14,7 +14,7 @@ object IntentChecks {
     val destinations: Set<String> = setOf(
         SettingsDestination.Settings, SettingsDestination.About, SettingsDestination.VibeboardData, SettingsDestination.TypingAccuracy, SettingsDestination.SwipeTyping,
         SettingsDestination.TextCorrection, SettingsDestination.Preferences, SettingsDestination.Toolbar, SettingsDestination.GestureTyping, SettingsDestination.Advanced,
-        SettingsDestination.LanguageModel, SettingsDestination.StartSuggestions, SettingsDestination.Appearance, SettingsDestination.PersonalDictionaries,
+        SettingsDestination.LanguageModel, SettingsDestination.StartSuggestions, SettingsDestination.AutoSettings, SettingsDestination.Appearance, SettingsDestination.PersonalDictionaries,
         SettingsDestination.Languages, SettingsDestination.Layouts, SettingsDestination.Dictionaries,
     )
 

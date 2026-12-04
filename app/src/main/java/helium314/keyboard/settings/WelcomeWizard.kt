@@ -70,12 +70,15 @@ fun WelcomeWizard(
     // vibeboard: the order is enable the keyboard, language model, key targets, switch to the keyboard, done (see LlmSetup.wizardStep); the welcome screen stands for "not enabled yet"
     // the key targets step is asked once per run of the wizard (the flag is kept across a restart of the screen, not stored): never when the keyboard is already selected or the person already chose Off or Protected
     var keysDone by rememberSaveable { mutableStateOf(UncachedInputMethodManagerUtils.isThisImeCurrent(ctx, imm) || !dev.vibeboard.settings.KeysSetup.offered(ctx.prefs())) }
+    // vibeboard: "Let the keyboard choose" (dev.vibeboard.auto.AutoSetupStep): asked once per run of the wizard, never when the keyboard is already selected
+    var autoDone by rememberSaveable { mutableStateOf(UncachedInputMethodManagerUtils.isThisImeCurrent(ctx, imm)) }
     fun determineStep(): Int {
         val s = dev.vibeboard.llm.LlmSetup.wizardStep(
             enabled = UncachedInputMethodManagerUtils.isThisImeEnabled(ctx, imm),
             selected = UncachedInputMethodManagerUtils.isThisImeCurrent(ctx, imm),
             modelStepDone = dev.vibeboard.llm.LlmSetup.modelStepDone(ctx.prefs(), dev.vibeboard.llm.LlmRuntime.modelInstalled(ctx)),
             keysStepDone = keysDone,
+            autoStepDone = autoDone,
         )
         return (if (s == WizardStep.ENABLE) WizardStep.WELCOME else s).number
     }
@@ -116,9 +119,9 @@ fun WelcomeWizard(
         }
     }
     @Composable
-    fun StepIndicator(current: Int) { // vibeboard: five steps: enable, language model, key targets, switch, done
+    fun StepIndicator(current: Int) { // vibeboard: six steps: enable, language model, key targets, let the keyboard choose, switch, done
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            for (n in 1..5) Text("$n", color = if (current == n) titleColor else textColorDim)
+            for (n in 1..6) Text("$n", color = if (current == n) titleColor else textColorDim)
         }
     }
     @Composable
@@ -155,6 +158,8 @@ fun WelcomeWizard(
             dev.vibeboard.llm.LlmSetupStep(header = { StepIndicator(WizardStep.MODEL.number) }) { step = determineStep() }
         else if (step == WizardStep.KEYS.number) // vibeboard: Balanced or Free; leaves by Continue
             dev.vibeboard.settings.KeysSetupStep(header = { StepIndicator(WizardStep.KEYS.number) }) { keysDone = true; step = determineStep() }
+        else if (step == WizardStep.AUTO.number) // vibeboard: let the keyboard choose; leaves by Continue
+            dev.vibeboard.auto.AutoSetupStep(header = { StepIndicator(WizardStep.AUTO.number) }) { autoDone = true; step = determineStep() }
         else
             Column(Modifier.verticalScroll(rememberScrollState())) { // vibeboard: scrolls, so that the line about learning never hides the button on a small screen
                 val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {

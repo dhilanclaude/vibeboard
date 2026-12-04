@@ -162,8 +162,8 @@ class KeysSetupTest {
     @Test fun theStepComesAfterTheModelAndBeforeTheSwitch() {
         fun step(enabled: Boolean, selected: Boolean, model: Boolean, keys: Boolean) = LlmSetup.wizardStep(enabled, selected, model, keys)
         val s = LlmSetup.WizardStep.entries
-        assertEquals(listOf(s[0], s[1], s[2], s[3], s[4], s[5]), s)
-        assertEquals(listOf("WELCOME", "ENABLE", "MODEL", "KEYS", "SWITCH", "DONE"), s.map { it.name })
+        assertEquals(listOf(s[0], s[1], s[2], s[3], s[4], s[5], s[6]), s)
+        assertEquals(listOf("WELCOME", "ENABLE", "MODEL", "KEYS", "AUTO", "SWITCH", "DONE"), s.map { it.name })
         assertEquals(LlmSetup.WizardStep.MODEL, step(true, false, model = false, keys = false), "the model first")
         assertEquals(LlmSetup.WizardStep.KEYS, step(true, false, model = true, keys = false), "then the key targets, before the switch")
         assertEquals(LlmSetup.WizardStep.SWITCH, step(true, false, model = true, keys = true))

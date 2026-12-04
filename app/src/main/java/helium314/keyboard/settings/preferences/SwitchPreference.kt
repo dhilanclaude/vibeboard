@@ -53,6 +53,7 @@ fun SwitchPreference(
     description: String? = null,
     enabled: Boolean = true, // vibeboard: false grays the row
     allowCheckedChange: (Boolean) -> Boolean = { true }, // true means ok, usually for showing some dialog
+    shown: Boolean? = null, // vibeboard: what is in effect while nothing is stored (an automatic setting): the thumb shows it; [default] stays the literal stored default
     onCheckedChange: (Boolean) -> Unit = { },
 ) {
     val ctx = LocalContext.current
@@ -60,7 +61,7 @@ fun SwitchPreference(
     val b = (ctx.getActivity() as? SettingsActivity)?.prefChanged?.collectAsState()
     if ((b?.value ?: 0) < 0)
         Log.v("irrelevant", "stupid way to trigger recomposition on preference change")
-    var value = prefs.getBoolean(key, default)
+    var value = prefs.getBoolean(key, shown ?: default)
     fun switched(newValue: Boolean) {
         if (!allowCheckedChange(newValue)) {
             value = !newValue

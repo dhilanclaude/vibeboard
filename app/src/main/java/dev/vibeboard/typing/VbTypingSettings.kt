@@ -293,7 +293,8 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val LLM_WAIT_MS_MAX = 150
         const val LLM_WAIT_MS_STEP = 10
         @JvmStatic fun llmWaitMs(prefs: android.content.SharedPreferences): Int {
-            val v = try { prefs.getInt(PREF_LLM_WAIT_MS, DEFAULT_LLM_WAIT_MS) } catch (_: ClassCastException) { DEFAULT_LLM_WAIT_MS }
+            val d = dev.vibeboard.auto.AutoSettings.valueFor(prefs, PREF_LLM_WAIT_MS) ?: DEFAULT_LLM_WAIT_MS   // nothing stored and decided automatically: the automatic value (a stored value is the person's)
+            val v = try { prefs.getInt(PREF_LLM_WAIT_MS, d) } catch (_: ClassCastException) { d }
             return v.coerceIn(LLM_WAIT_MS_MIN, LLM_WAIT_MS_MAX)
         }
         const val PREF_LEARN_ON_RESTORE = "vb_learn_on_restore"
