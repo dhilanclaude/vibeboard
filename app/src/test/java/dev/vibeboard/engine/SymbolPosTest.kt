@@ -214,9 +214,9 @@ class SymbolPosTest {
                 if (k.spaceRedirect) continue
                 val byRule = when (choice) { SymbolKeys.MOVING -> p.tap; SymbolKeys.LEARNED -> p.learned?.takeIf { usable(it) } ?: p.tap; SymbolKeys.PRINTED -> p.printed?.takeIf { usable(it) } ?: p.tap }
                 val moved = hasAction(start) && !hasAction(byRule) && k.keyRedirect
-                if (k.keyRedirect) assertTrue(hasAction(start) && !hasAction(byRule) && hasAction(k.applied), "$choice: redirect only from a key with no action, for a press that began on a key with one")
+                if (k.keyRedirect) assertTrue((hasAction(start) || hasAction(p.tap)) && !hasAction(byRule) && hasAction(k.applied), "$choice: redirect only from a key with no action, for a press that began on a key with one")
                 // a press that began on a key without an action, or whose key has one: unchanged
-                if (!hasAction(start) || hasAction(byRule)) { assertFalse(k.keyRedirect); assertSame(byRule, k.applied, "$choice at (${p.x}, ${p.y}): unchanged") }
+                if ((!hasAction(start) && !hasAction(p.tap)) || hasAction(byRule)) { assertFalse(k.keyRedirect); assertSame(byRule, k.applied, "$choice at (${p.x}, ${p.y}): unchanged") }
                 if (moved) assertTrue(k.applied.code != byRule.code)
             }
         }
@@ -239,6 +239,41 @@ class SymbolPosTest {
             val g = assertNotNull(got); assertTrue(hasAction(g))
             assertTrue(Math.abs(g.y - digitKey.y) <= 2 * kb.mMostCommonKeyHeight, "the nearest key is next to the digit")
         }
+    }
+
+    /**
+     * The owner's case on rc7: learned long-press symbols, key "t" decided for the tap (and lit), the finger held where the key map gives a digit without a menu (the printed
+     * cell of the number row). The long press must be t's: before, the pick named the digit, which has no menu, so nothing opened at all.
+     */
+    @Test fun aPressDecidedAsALetterWhoseSpotTheMapGivesToADigitWithoutAMenuStaysOnTheLetter() {
+        setUp()
+        val t = kb.getKey('t'.code)!!
+        assertTrue(hasAction(t), "t has a menu")
+        val digits = ('0'..'9').mapNotNull { kb.getKey(it.code) }.filter { !hasAction(it) }
+        assertTrue(digits.isNotEmpty(), "the layout has digits without a menu")
+        val d = KeyDetector().also { it.setKeyboard(kb, 0f, 0f) }
+        for (choice in SymbolKeys.entries) {
+            SymbolPos.choice = choice
+            for (digit in digits) {
+                val x = digit.x + digit.width / 2; val y = digit.y + digit.height / 2
+                val k = assertNotNull(d.vbSymbolPick(x, y, t), "$choice: a pick for t at the centre of ${digit.code.toChar()}")
+                assertSame(t, k.applied, "$choice: the press stays on t (the digit has no menu)")
+                assertTrue(hasAction(k.applied))
+                if (choice != SymbolKeys.MOVING) assertTrue(k.keyRedirect && k.decides(), "$choice: decided by the rule")
+            }
+        }
+        // a press decided as a digit without a menu, on that digit's own cell: unchanged
+        SymbolPos.choice = SymbolKeys.LEARNED
+        val five = digits.first()
+        val own = assertNotNull(d.vbSymbolPick(five.x + five.width / 2, five.y + five.height / 2, five))
+        assertSame(five, own.applied); assertFalse(own.keyRedirect)
+    }
+
+    @Test fun aPopupThatShowsNothingIsNoAction() {
+        assertFalse(SymbolPos.hasShownPopup(null))
+        assertFalse(SymbolPos.hasShownPopup(emptyArray()))
+        assertTrue(SymbolPos.hasShownPopup(kb.getKey('t'.code)!!.popupKeys))
+        assertEquals(kb.getKey('t'.code)!!.popupKeys != null, hasAction(kb.getKey('t'.code)!!))
     }
 
     private fun redirected(p: Spot, byRule: Key): Key = if (byRule.code == ' '.code && p.printed != null && usable(p.printed) && p.printed.code != ' '.code) p.printed else byRule
