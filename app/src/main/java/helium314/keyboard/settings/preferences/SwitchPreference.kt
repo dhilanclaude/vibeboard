@@ -33,15 +33,21 @@ fun SwitchPreference(
     allowCheckedChange: (Boolean) -> Boolean = { true },
     onCheckedChange: (Boolean) -> Unit = { }
 ) {
-    SwitchPreference(
-        name = setting.title,
-        description = if (note != null) note + (setting.description?.let { "\n" + it } ?: "") else setting.description,
-        key = setting.key,
-        default = default,
-        enabled = enabled,
-        allowCheckedChange = allowCheckedChange,
-        onCheckedChange = onCheckedChange
-    )
+    // vibeboard ("Let the keyboard choose"): a setting it controls shows what is in effect (the stored default stays the literal) and has "Back to automatic" under it while it is the person's own
+    val auto = setting.key in dev.vibeboard.auto.AutoSettings.KEYS
+    androidx.compose.foundation.layout.Column {
+        SwitchPreference(
+            name = setting.title,
+            description = if (note != null) note + (setting.description?.let { "\n" + it } ?: "") else setting.description,
+            key = setting.key,
+            default = default,
+            enabled = enabled,
+            allowCheckedChange = allowCheckedChange,
+            shown = if (auto) dev.vibeboard.auto.AutoSettings.shownFlag(LocalContext.current.prefs(), setting.key, default) else null,
+            onCheckedChange = onCheckedChange
+        )
+        if (auto) dev.vibeboard.auto.AutoBackRow(setting.key)
+    }
 }
 
 @Composable

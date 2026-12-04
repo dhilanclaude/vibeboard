@@ -198,6 +198,7 @@ object StrayJoin {
             val out = caseLike(r.prevWord, "", text)
             lastJoin = Pair("${r.prevWord}  ", out); lastPrefix = r.prevWord.length + 1; lastEnd = Pair(r.prevWord, out)
             VbCollect.countOnly(C_END_JOINED)
+            try { dev.vibeboard.auto.AutoSettings.onDuelCase(dev.vibeboard.auto.AutoSettings.K_STRAY) } catch (_: Throwable) {}
             VbCollect.countArm("corr.strayspace")
             return out
         } catch (_: Throwable) { return null }
@@ -210,6 +211,7 @@ object StrayJoin {
     @JvmStatic fun onEndRestore(typed: String) {
         lastEnd = null
         VbCollect.countOnly(C_END_RESTORED)
+        try { dev.vibeboard.auto.AutoSettings.onDuelRestored(dev.vibeboard.auto.AutoSettings.K_STRAY) } catch (_: Throwable) {}
         VbCollect.countArm("restored.strayspace")
         synchronized(blocked) {
             val k = "$typed  ".lowercase()
@@ -272,6 +274,7 @@ object StrayJoin {
             val out = caseLike(r.prevWord, typed, text)
             lastJoin = Pair(pair, out); lastPrefix = r.prevWord.length + 1
             VbCollect.countOnly(C_JOINED)
+            try { dev.vibeboard.auto.AutoSettings.onDuelCase(dev.vibeboard.auto.AutoSettings.K_STRAY) } catch (_: Throwable) {}
             VbCollect.countOnly(C_JOINED_BY + when (jr.kind) { JoinResult.REMOVED -> "removed"; JoinResult.LETTER -> "letter"; else -> "other" })
             return out
         } catch (_: Throwable) { return null }
@@ -296,6 +299,7 @@ object StrayJoin {
     @JvmStatic fun onRestore(pair: String) {
         lastJoin = null
         VbCollect.countOnly(C_RESTORED)
+        try { dev.vibeboard.auto.AutoSettings.onDuelRestored(dev.vibeboard.auto.AutoSettings.K_STRAY) } catch (_: Throwable) {}
         VbCollect.countArm("restored.strayspace")
         synchronized(blocked) {
             if (!dev.vibeboard.collect.Keep.allowed()) { blockedHere.add(pair.lowercase()); return }

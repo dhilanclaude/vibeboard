@@ -229,6 +229,9 @@ class DecoderEvent(
     /** memory only, never stored: what the decoder decided for this word with the setting of the spelling channel in effect and (shadow) with the other one, for "Let the keyboard choose" (dev.vibeboard.auto) */
     @Transient var spellCur: String? = null,
     @Transient var spellAlt: String? = null,
+    /** memory only: the same for the run-together split (the decision with the setting in effect and with the other state) */
+    @Transient var splitCur: String? = null,
+    @Transient var splitAlt: String? = null,
 )
 
 
@@ -671,6 +674,14 @@ class TuningLog(private val day: () -> Long) {
         }
         d.finalIndex = if (fin == null) -2 else o.decoderStrings.map(::norm).indexOf(fin)
         // the spelling channel's two settings against the final word (the keyboard's choice, phase B): only words the decoder decided both ways; kept = right for the setting that committed it
+        try { val sc2 = d.splitCur; val sa2 = d.splitAlt
+            if (fin != null && sc2 != null && sa2 != null) {
+                val a = norm(sc2); val b = norm(sa2)
+                val res = if (a == b) 0 else if (a == fin) 1 else if (b == fin) 2 else 3
+                val curOn = dev.vibeboard.shadow.LiveDecoder.eagerSplit
+                dev.vibeboard.auto.AutoSettings.onDuel(dev.vibeboard.auto.AutoSettings.K_SPLIT, curOn, res)
+                dev.vibeboard.collect.VbCollect.countOnly("split_shadow." + (if (curOn) "on" else "off") + "." + arrayOf("same", "cur_right", "alt_right", "neither")[res])
+            } } catch (_: Throwable) {}
         try { val sc = d.spellCur; val sa = d.spellAlt
             if (fin != null && sc != null && sa != null) {
                 val a = norm(sc); val b = norm(sa)
