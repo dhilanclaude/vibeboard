@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -129,8 +131,8 @@ fun TypingTestScreen(onClickBack: () -> Unit) {
                     0 -> {
                         Text(stringResource(R.string.vb_tt_intro), style = MaterialTheme.typography.bodyMedium)
                         for ((i, label) in listOf(R.string.vb_tt_len_10, R.string.vb_tt_len_20, R.string.vb_tt_len_time).withIndex()) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                RadioButton(selected = length == i, onClick = { length = i })
+                            Row(Modifier.selectable(selected = length == i, onClick = { length = i }, role = Role.RadioButton), verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(selected = length == i, onClick = null)
                                 Text(stringResource(label))
                             }
                         }
