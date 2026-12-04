@@ -453,6 +453,9 @@ class TuningLog(private val day: () -> Long) {
         var decoderStrings: List<String> = emptyList()
         /** schema 41, memory only: what a later fix log needs of the decision (the full ranking, the layout's neighbors, the typed string's store entry) */
         var fixSnap: FixSnap? = null
+        /** schema 52, memory only: the tap ledger's window of the word (the time of the last non-letter character before it, the time of its commit) and the commit's time */
+        var ledgerFromMs = 0L
+        var committedMs = 0L
         val ctx = ArrayList<ModelCtx>(2)
         var pred: PredEvent? = null
         /** debug correction log only (null while it is off): what the keyboard's own corrector knew and the decoder's context words */
@@ -468,6 +471,8 @@ class TuningLog(private val day: () -> Long) {
 
     /** Schema 41: which dictionaries know a word (1 the main dictionary, 2 the user's store), for the fix log; replaced by tests */
     @Volatile var fixDict: (String) -> Int = FixLook.defaultDict
+    /** Schema 52: the main lexicon's frequency rank of a word, for the fix log (-1 none); replaced by tests */
+    @Volatile var fixRank: (String) -> Int = FixLook.defaultRank
 
     /** Debug: the correction log ([CorrLog]); null unless its switch is on. It receives each finished word event with its strings, see [finish]. */
     @Volatile var corrSink: CorrSink? = null
@@ -487,13 +492,13 @@ class TuningLog(private val day: () -> Long) {
     @Synchronized fun begin(fieldClass: Int, typedLength: Int, candidates: List<TuningCandidate>, typed: String? = null, words: List<String>? = null): Long {
         if (!Keep.allowed()) return 0L // nothing is kept from a private field ([Keep]): no event, so nothing can be attached to one
         val id = nextId++
-        open[id] = Open(day(), fieldClass, typedLength, candidates.take(MAX_CANDIDATES), typed, words?.take(MAX_CANDIDATES))
+        open[id] = Open(day(), fieldClass, typedLength, candidates.take(MAX_CANDIDATES), typed, words?.take(MAX_CANDIDATES)).also { it.ledgerFromMs = TapLedger.windowStartMs() }
         while (open.size > MAX_OPEN) open.remove(open.keys.first())
         return id
     }
 
     /** The word the keyboard committed for this event (memory only). */
-    @Synchronized fun setCommitted(eventId: Long, text: String) { open[eventId]?.committed = text }
+    @Synchronized fun setCommitted(eventId: Long, text: String) { open[eventId]?.let { it.committed = text; it.committedMs = TapLedger.nowMs() } }
 
     /** Attaches the shadow decoder's numbers ([strings]: its candidate strings in the order of the candidates; memory only). True if the event was still open. */
     @Synchronized fun attachDecoder(eventId: Long, event: DecoderEvent, strings: List<String>, texts: CorrDecoderTexts? = null): Boolean {
@@ -593,7 +598,14 @@ class TuningLog(private val day: () -> Long) {
         if (d != null) completeDecoder(o, d, finalWord)
         if (d != null) try { d.dual?.let { DualLook.settle(it, d.finalIndex, outcome.undone, outcome.fixedLater); countDual(it) } } catch (_: Throwable) {}
         // schema 41: a word changed by hand afterwards or restored: numbers about the decision and the edit (the strings are compared here and not kept)
-        if (d != null) try { o.fixSnap?.let { sn -> d.fix = FixLook.fill(o.typed, o.committed, finalWord, outcome, how, sn, d.cascade, fixDict) } } catch (_: Throwable) {}
+        // schema 52: the time since the commit and the lost touches of the word's window (the tap ledger) go into the record, and the ledger counts the word
+        val lostWin = if (o.committedMs > 0L) try { TapLedger.lostBetween(o.ledgerFromMs, o.committedMs) } catch (_: Throwable) { null } else null
+        val extra = FixExtra(if (o.committedMs > 0L) TapLedger.nowMs() - o.committedMs else -1L, lostWin, fixRank)
+        if (d != null) try { o.fixSnap?.let { sn -> d.fix = FixLook.fill(o.typed, o.committed, finalWord, outcome, how, sn, d.cascade, fixDict, extra) } } catch (_: Throwable) {}
+        if (!o.typed.isNullOrEmpty() && lostWin != null) try {
+            val missing = finalWord != null && o.typed != null && TapLedger.missingLetter(o.typed, finalWord) != null
+            TapLedger.countWord(d?.fix != null, missing, TapLedger.summarize(lostWin, if (missing) TapLedger.missingLetter(o.typed!!, finalWord!!) else null))
+        } catch (_: Throwable) {}
         if (d != null) try { VbLearner.onWord(o.fieldClass, d, o.decoderStrings, outcome, how) } catch (_: Throwable) {} // the learner of the decision weights (numbers only)
         RelativeScores.apply(o.candidates, d)   // after the late look, which needs the absolute values
         val ev = TuningEvent(o.day, o.fieldClass, o.typedLength, o.candidates, if (o.stages.isEmpty()) outcome else outcome.copy(stageMs = outcome.stageMs + o.stages), d, o.ctx.toList(), o.pred)
