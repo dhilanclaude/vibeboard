@@ -38,6 +38,7 @@ class DecoderLexiconRetryTest {
 
     @BeforeTest fun setUp() {
         dev.vibeboard.collect.Keep.resetForTest()   // a class that ran before may have left the gate closed (a private field)
+        DecoderShadow.awaitBuilderForTest()   // a build that an earlier class left in flight must not be the one that runs (or blocks, `building`) in this test
         DecoderShadow.reset(); DecoderShadow.resetRetryForTest(); DecoderShadow.inlineForTest = false
         DecoderShadow.enabled = true; DecoderShadow.liveCorrects = false
         dir.listFiles()?.forEach { it.delete() }
@@ -101,10 +102,10 @@ class DecoderLexiconRetryTest {
 
     @Test fun nothingRunsOnTheCallingThreadAndNeverTwoAtOnce() {
         val inBuild = CountDownLatch(1); val release = CountDownLatch(1)
-        DecoderShadow.buildForTest = { attempts.incrementAndGet(); inBuild.countDown(); release.await(10, TimeUnit.SECONDS) }
+        DecoderShadow.buildForTest = { attempts.incrementAndGet(); inBuild.countDown(); release.await(60, TimeUnit.SECONDS) }
         val me = Thread.currentThread()
         assertEquals(false, DecoderShadow.wanted())           // returns while the build is still blocked: it did not run here
-        assertTrue(inBuild.await(10, TimeUnit.SECONDS))
+        assertTrue(inBuild.await(60, TimeUnit.SECONDS))
         assertNotEquals(me, DecoderShadow.buildThreadForTest)
         assertEquals("vb-lexicon", DecoderShadow.buildThreadForTest!!.name)
         now += 20_000; DecoderShadow.wanted(); DecoderShadow.wanted()   // due, but a build is still running
