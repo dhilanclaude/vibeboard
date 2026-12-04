@@ -331,7 +331,7 @@ object CollectCodec {
             raw("}")
             // schema 44: the settings in effect (SettingsBlock): switches, numbers and choices; the keys of text settings only, in "omitted"
             if (settings != null) { raw(","); name("settings"); raw(settings) }
-            if (typingTest != null) { raw(","); name("typing_test"); raw(typingTest) } // schema 52: the typing test sessions, numbers only
+            if (typingTest != null) { raw(","); name("typing_test"); raw(typingTest) } // schema 53: the typing test sessions, numbers only
             raw("}")
             w.flush()
         }
