@@ -298,7 +298,7 @@ object AutoSettings {
         while (log.size > LOG_MAX) log.removeAt(0)
     }
 
-    /** the export member `auto` (schema 52): numbers only */
+    /** the export member `auto` (schema 54): numbers only */
     @JvmStatic @Synchronized fun exportJson(prefs: SharedPreferences): String {
         ensureLoaded(prefs)
         val sb = StringBuilder()
