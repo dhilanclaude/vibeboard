@@ -1971,7 +1971,7 @@ New dictionary:
     <string name="vb_auto_arr_other">another setup</string>
     <string name="vb_auto_spin_sleep">sleeping between jobs</string>
     <string name="vb_auto_spin_spin">spinning first</string>
-    <string name="vb_auto_sample_value">every %1$d. word</string>
+    <string name="vb_auto_sample_value">one word in %1$d</string>
     <string name="vb_auto_wait_learning">Learning how fast your phone answers (%1$d of %2$d words seen). The standard is used until then.</string>
     <string name="vb_auto_wait_kept">Your phone\'s language model answers in time for %1$d of 100 words. The standard wait is enough.</string>
     <string name="vb_auto_wait_changed">At the standard wait your phone\'s language model was in time for %1$d of 100 words. This wait lets more answers count, for a delay you will not notice.</string>
