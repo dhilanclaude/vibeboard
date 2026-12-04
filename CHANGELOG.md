@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Unreleased (after 0.3.2-rc7)
+
+- **Two sets of numbers that show where a missing letter went, and what a fixed word looked like to the keyboard.** Nothing you see changes. (1) A tap ledger counts what every touch on the keyboard ended as: a letter, a function key, or nothing, and for nothing why (a second finger or a very quick repeat tap treated as noise, a long press that ended without choosing, the swipe guard, a lift over no key, a cancelled touch), kept apart from swipes, which are no loss. When you later fix a word by inserting one letter, it also says whether a touch had been lost near that position and time, so it can be told whether missing letters are lost taps or missed ones. (2) The record kept about a word you fixed by hand now also holds the score gaps of the final word, the dictionary status of what you typed, how common the words are (a rank band, never the word), the time since the word was committed and the final word's own scores, so that a later fix can be tested against a different rule without new data. All numbers only, no letters or words; they appear in "Export logs" (export format 52) and in the share list of counter names; the size of an export grows by about 40 bytes per hand-fixed word plus about 40 counters.
+
 ## 0.3.2-rc7 (2026-12-03, pre-release)
 
 Everything that changed since 0.3.2-rc6, the last published build. Development builds (`0.3.2-devN`) in between were not published.

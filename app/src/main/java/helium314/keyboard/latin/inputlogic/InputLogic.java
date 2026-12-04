@@ -471,6 +471,11 @@ public final class InputLogic {
         return inputTransaction;
     }
 
+    /** vibeboard: the length of the composing word (0 when none): the index a letter missing from it would have (TapLedger) */
+    public int vbComposingLength() {
+        return mWordComposer.isComposingWord() ? mWordComposer.size() : 0;
+    }
+
     // vibeboard: a field started or the cursor moved ([why] KeyPriors.WHY_FIELD / WHY_MOVED): the key prior of the first tap is asked for now instead of after
     // that tap (dev.vibeboard.engine.KeyPriors.stateAfterReset); nothing else of the typing state is touched
     public void vbKeyPriorAfterReset(final int why) {
