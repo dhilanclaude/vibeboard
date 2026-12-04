@@ -612,7 +612,7 @@ object VbCollect {
         val r = rt ?: return null
         val s = r.data.stats
         val labelled = synchronized(s) { s.cells.values.sumOf { it.n + it.far }.toLong() }
-        val words = synchronized(s) { s.counters.entries.filter { it.key.name.startsWith("words.") && it.key.name != Counter.MISSED_SPACE && it.key.name != Counter.SPACE_FOR_LETTER }.sumOf { it.value } } // the two space counters count taps, not words
+        val words = s.counterSumWhere { it.name.startsWith("words.") && it.name != Counter.MISSED_SPACE && it.name != Counter.SPACE_FOR_LETTER } // the two space counters count taps, not words
         val st = r.storeIfCreated()
         return Status(st?.state ?: SecureStore.State.NOT_LOADED, st?.keyLostFile != null, st?.fileBytes ?: 0L, s.counterTotal(Counter.CHARS), labelled, words,
             r.data.tuning.ring.size(), r.data.timing.ring.size(), s.sample.size, s.profiles.size,
