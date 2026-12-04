@@ -123,7 +123,7 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     /** ask the on-device model about every word of 3 or more letters (no effect without an imported model): with the decoder switch and the cascade on its in-time answer decides by the mixture; with the decoder switch off the same request is made and timed in shadow, nothing visible changes */
     val modelEveryWord = prefs.getBoolean(PREF_MODEL_EVERY_WORD, DEFAULT_MODEL_EVERY_WORD)
     /** the decision weights learned on the phone act (word decision and key targets; dev.vibeboard.collect.VbLearner); off: they are learned in shadow only */
-    val learnedWeights = prefs.getBoolean(dev.vibeboard.collect.VbLearner.PREF, dev.vibeboard.collect.VbLearner.DEFAULT)
+    val learnedWeights = prefs.getBoolean(dev.vibeboard.collect.VbLearner.PREF, dev.vibeboard.auto.AutoSettings.valueFor(prefs, dev.vibeboard.collect.VbLearner.PREF)?.let { it == 1 } ?: dev.vibeboard.collect.VbLearner.DEFAULT)   // an automatic value acts only where nothing is stored
     /** the user's own word-mixture weights (Language model screen, advanced; off by default and then null): they replace the catalog's and win over the learned ones (dev.vibeboard.llm.MixWeights) */
     val customMix: dev.vibeboard.llm.MixWeights.Custom? = dev.vibeboard.llm.MixWeights.read(prefs)
     val cascadeThreshold: Double = prefs.getString(PREF_CASCADE_THRESHOLD, null)?.toDoubleOrNull()?.coerceIn(0.0, 20.0) ?: DEFAULT_CASCADE_THRESHOLD

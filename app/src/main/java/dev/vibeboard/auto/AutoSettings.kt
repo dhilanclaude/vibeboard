@@ -36,7 +36,14 @@ object AutoSettings {
     const val K_SPIN = "vb_llm_threads_wait"
     const val K_SAMPLE = "vb_shadow_sample_every"
     /** the settings Phase A may choose, in the order of the numbers in the log (index = the key id) */
-    val KEYS = listOf(K_WAIT, K_PRESET, K_SPIN, K_SAMPLE)
+    /** phase B (typing-based): the learned decision weights (one-way switch-on) and the spelling channel (two-way, both from shadow comparisons on the person's own words) */
+    const val K_LEARN = "vb_learned_weights"
+    const val K_SPELL = "vb_spelling_channel"
+    /** "Key targets over function keys": the switch only; the choice of which function keys (all or narrow) stays the person's */
+    const val K_FN = "vb_function_key_targets"
+    /** label only: the context weight learns by itself (dev.vibeboard.engine.learn.GammaEstimator); nothing is chosen here */
+    const val K_GAMMA = "vb_learn_gamma"
+    val KEYS = listOf(K_WAIT, K_PRESET, K_SPIN, K_SAMPLE, K_LEARN, K_SPELL, K_FN)
 
     /**
      * Settings that are NEVER automatic, whatever a later phase adds (owner's decisions, 2026-12-04): the key target mode, and the touch tail (it stays at its default, off, and is in no comparison window and has no
@@ -47,7 +54,11 @@ object AutoSettings {
     const val C_WAIT = 0
     const val C_ARM = 1
     const val C_SAMPLE = 2
-    private const val NCHOOSERS = 3
+    const val C_LEARN = 3
+    const val C_SPELL = 4
+    const val C_FN = 5
+    private const val NBASE = 3          // the choosers of phase A: their numbers come first in the stored list; phase B's follow at its end
+    private const val NCHOOSERS = 6
     private const val NLAG = 8           // AutoRules.LAG_BOUNDS.size + 1
     private const val NANS = 11          // AutoRules.ANS_BOUNDS.size + 1
 
@@ -65,6 +76,14 @@ object AutoSettings {
     private val tour = Array(AutoRules.ARMS.size) { ArmAcc() }
     private val log = ArrayList<LongArray>()
     private var loaded = false
+    // phase B: the spelling channel's tally (words where the setting in effect / the other one matched the final word, words where they agreed) and the state it was counted under (1 on, 0 off, -1 none)
+    private var spellCur = 0L; private var spellAlt = 0L; private var spellSame = 0L; private var spellCountedUnder = -1
+    private var learnedSeen = 0L      // differing words seen by the learned-weights check at its last look (memory only)
+    private var lastBEval = -1L
+    @Volatile private var spellWantedFlag = false
+    // the function-key targets' tally (labeled presses where the setting in effect / the other one was right) and the state it was counted under
+    private var fnCur = 0L; private var fnAlt = 0L; private var fnCountedUnder = -1
+    @Volatile private var fnWantedFlag = false
 
     private class ArmAcc { var words = 0L; var asked = 0; var inTime = 0; var cpuUs = 0L; var bad = false; val hist = IntArray(NANS); fun clear() { words = 0; asked = 0; inTime = 0; cpuUs = 0; bad = false; hist.fill(0) } }
 
@@ -82,6 +101,9 @@ object AutoSettings {
         return when (key) {
             K_WAIT -> states[C_WAIT].takeIf { it.phase == AutoRules.DECIDED }?.value
             K_SAMPLE -> states[C_SAMPLE].takeIf { it.phase == AutoRules.DECIDED }?.value
+            K_LEARN -> states[C_LEARN].takeIf { it.phase == AutoRules.DECIDED }?.value
+            K_SPELL -> states[C_SPELL].takeIf { it.phase == AutoRules.DECIDED }?.value
+            K_FN -> states[C_FN].takeIf { it.phase == AutoRules.DECIDED }?.value
             else -> null   // the preset and the waiting flag are read through [LlmAuto] by the llm layer
         }
     }
@@ -131,6 +153,7 @@ object AutoSettings {
         changed = changed or checkMarkers(context, prefs)
         changed = changed or evaluateWait(prefs)
         changed = changed or runTournament(context, prefs)
+        changed = changed or evaluateTyping(prefs)
         if (changed || dirtyWords >= 25) { save(prefs); dirtyWords = 0 }
     }
 
@@ -175,6 +198,120 @@ object AutoSettings {
         }
         lag.fill(0); never = 0; asked = 0; inTime = 0
         return true   // the window was consumed: save
+    }
+
+    // ------------------------------------------------------------------ phase B: the typing-based settings
+
+    /** whether the decoder's shadow should also decide each word with the other setting of the spelling channel now (a bounded window: only while that chooser has not decided) */
+    @JvmStatic fun spellWanted(): Boolean = on && spellWantedFlag
+
+    /** whether the touch statistics should also decide the presses on function keys with the other setting now (a bounded window: only while that chooser has not decided) */
+    @JvmStatic fun fnWanted(): Boolean = on && fnWantedFlag
+
+    /** one labeled press: [result] 1 the setting in effect was right, 2 the other one was (see [AutoRulesB.proposeFn]); counted only while the chooser is looking */
+    @JvmStatic @Synchronized fun onFnPress(curOn: Boolean, result: Int) {
+        if (!on || !fnWantedFlag) return
+        val under = if (curOn) 1 else 0
+        if (fnCountedUnder != under) { fnCur = 0; fnAlt = 0; fnCountedUnder = under }
+        if (result == 1) fnCur++ else if (result == 2) fnAlt++
+    }
+
+    /** the learned weights' counts for the model in use: (words ended as the learned weights would have decided, words ended as the standard ones would), or null when there is nothing to read */
+    /** tests: the counts the learned-weights check reads, instead of the learner's */
+    @Volatile @JvmField internal var learnedCountsOverride: (() -> Pair<Long, Long>?)? = null
+
+    private fun learnedCounts(): Pair<Long, Long>? = learnedCountsOverride?.invoke() ?: try {
+        if (dev.vibeboard.llm.MixWeights.isCustom()) null   // the person's own weights win over the learned ones; nothing to choose
+        else {
+            val key = dev.vibeboard.collect.VbLearner.keyOf(dev.vibeboard.llm.ModelProfiles.active)
+            dev.vibeboard.collect.VbLearner.model.withWords { m -> m[key]?.let { it.changedLearned to it.changedDefault } }
+        }
+    } catch (_: Throwable) { null }
+
+    /** tests: one look of the typing-based choosers at [words] typed words */
+    @Synchronized internal fun evaluateTypingForTest(prefs: SharedPreferences, words: Long): Boolean { ensureLoaded(prefs); totalWords = words; return evaluateTyping(prefs) }
+    @Synchronized internal fun spellTally(): LongArray = longArrayOf(spellCur, spellAlt, spellSame)
+    @Synchronized internal fun fnTally(): LongArray = longArrayOf(fnCur, fnAlt)
+
+    /** the state a switch shows: what is in effect (the person's stored value, else the automatic one, else [default]); the stored default of the row stays the literal */
+    @JvmStatic fun shownFlag(prefs: SharedPreferences, key: String, default: Boolean): Boolean = prefs.getBoolean(key, valueFor(prefs, key)?.let { it == 1 } ?: default)
+
+    /** the typing-based choosers, looked at most every [AutoRules.EVAL_EVERY_WORDS] words and only at the start of a field */
+    private fun evaluateTyping(prefs: SharedPreferences): Boolean {
+        spellWantedFlag = on && !prefs.contains(K_SPELL) && states[C_SPELL].phase == AutoRules.LEARNING
+        fnWantedFlag = on && !prefs.contains(K_FN) && states[C_FN].phase == AutoRules.LEARNING
+        dev.vibeboard.engine.FnKeys.shadowWanted = fnWantedFlag
+        if (lastBEval >= 0 && totalWords >= lastBEval && totalWords - lastBEval < AutoRules.EVAL_EVERY_WORDS) return false
+        lastBEval = totalWords
+        var ch = false
+        // learned decision weights: one way (on), never back by this chooser (the learner's own monitor falls back to the standard weights when they do worse)
+        if (!prefs.contains(K_LEARN)) {
+            val st = states[C_LEARN]
+            if (!(st.phase == AutoRules.DECIDED && st.value == 1)) {
+                val c = learnedCounts()
+                if (c != null) {
+                    learnedSeen = c.first + c.second
+                    val old = st.effective(0)
+                    val o = AutoRules.decide(st, AutoRules.Evidence(AutoRulesB.proposeLearned(c.first, c.second)), 0, totalWords)
+                    states[C_LEARN] = o.state
+                    evidence[C_LEARN] = if (learnedSeen > 0) c.first * 1000 / learnedSeen else -1L
+                    if (o.changedTo != null) addLog(4, old, o.changedTo, o.reason)
+                    ch = true
+                }
+            }
+        }
+        // the spelling channel: the decoder's shadow decides each word with the setting in effect and with the other one; the final word says which was right
+        if (!prefs.contains(K_SPELL)) {
+            val curOn = dev.vibeboard.shadow.LiveDecoder.spellingChannel
+            if (spellCountedUnder != (if (curOn) 1 else 0)) { spellCur = 0; spellAlt = 0; spellSame = 0; spellCountedUnder = if (curOn) 1 else 0; ch = true }   // the setting changed: the tally starts again
+            var st = states[C_SPELL]
+            if (st.phase == AutoRules.DECIDED && totalWords - st.sinceWords >= SPELL_RETEST_WORDS) { st = ChooserState(); states[C_SPELL] = st; spellCur = 0; spellAlt = 0; spellSame = 0; ch = true }   // measure again after a long time
+            if (st.phase == AutoRules.LEARNING) {
+                val old = st.effective(if (dev.vibeboard.shadow.LiveDecoder.DEFAULT_SPELLING_CHANNEL) 1 else 0)
+                val p = AutoRulesB.proposeSpell(curOn, spellCur, spellAlt)
+                val base = if (dev.vibeboard.shadow.LiveDecoder.DEFAULT_SPELLING_CHANNEL) 1 else 0
+                val o = AutoRules.decide(st, AutoRules.Evidence(p), base, totalWords)
+                states[C_SPELL] = o.state
+                val n = spellCur + spellAlt
+                evidence[C_SPELL] = if (n > 0) spellAlt * 1000 / n else -1L
+                if (o.changedTo != null) addLog(5, old, o.changedTo, o.reason)
+                ch = true
+            }
+            spellWantedFlag = on && states[C_SPELL].phase == AutoRules.LEARNING
+        }
+        // function-key targets: labeled presses (an accidental function-key press the other setting would have given to a neighbor; a neighbor's letter taken from a function key that was kept or taken back)
+        if (!prefs.contains(K_FN)) {
+            val curOn = dev.vibeboard.engine.FnKeys.on
+            if (fnCountedUnder != (if (curOn) 1 else 0)) { fnCur = 0; fnAlt = 0; fnCountedUnder = if (curOn) 1 else 0; ch = true }
+            var st = states[C_FN]
+            if (st.phase == AutoRules.DECIDED && totalWords - st.sinceWords >= SPELL_RETEST_WORDS) { st = ChooserState(); states[C_FN] = st; fnCur = 0; fnAlt = 0; ch = true }
+            if (st.phase == AutoRules.LEARNING) {
+                val old = st.effective(if (dev.vibeboard.engine.FnKeys.DEFAULT) 1 else 0)
+                val base = if (dev.vibeboard.engine.FnKeys.DEFAULT) 1 else 0
+                val o = AutoRules.decide(st, AutoRules.Evidence(AutoRulesB.proposeFn(curOn, fnCur, fnAlt)), base, totalWords)
+                states[C_FN] = o.state
+                val n = fnCur + fnAlt
+                evidence[C_FN] = if (n > 0) fnAlt * 1000 / n else -1L
+                if (o.changedTo != null) addLog(6, old, o.changedTo, o.reason)
+                ch = true
+            }
+            fnWantedFlag = on && states[C_FN].phase == AutoRules.LEARNING
+            dev.vibeboard.engine.FnKeys.shadowWanted = fnWantedFlag
+        } else dev.vibeboard.engine.FnKeys.shadowWanted = false
+        return ch
+    }
+
+    private const val SPELL_RETEST_WORDS = 40_000L
+
+    /**
+     * One word the decoder decided with the setting of the spelling channel in effect ([curOn]) and, in shadow, with the other one: [result] 0 both decided alike, 1 only the setting in effect
+     * matched the final word, 2 only the other one did, 3 neither. Counted only while the chooser is looking ([spellWanted]).
+     */
+    @JvmStatic @Synchronized fun onSpellWord(curOn: Boolean, result: Int) {
+        if (!on || !spellWantedFlag) return
+        val under = if (curOn) 1 else 0
+        if (spellCountedUnder != under) { spellCur = 0; spellAlt = 0; spellSame = 0; spellCountedUnder = under }
+        when (result) { 0 -> spellSame++; 1 -> spellCur++; 2 -> spellAlt++ }
     }
 
     /** the thread arrangement: a crossover over typing sessions ([AutoRules.ARMS]), only while a model is installed and neither the preset nor the waiting flag is the person's */
@@ -269,6 +406,9 @@ object AutoSettings {
         val e = prefs.edit()
         valueFor(prefs, K_WAIT)?.let { e.putInt(K_WAIT, it) }
         valueFor(prefs, K_SAMPLE)?.let { e.putString(K_SAMPLE, it.toString()) }
+        valueFor(prefs, K_LEARN)?.let { e.putBoolean(K_LEARN, it == 1) }
+        valueFor(prefs, K_SPELL)?.let { e.putBoolean(K_SPELL, it == 1) }
+        valueFor(prefs, K_FN)?.let { e.putBoolean(K_FN, it == 1) }
         if (LlmAuto.preset >= 0 && !prefs.contains(K_PRESET)) e.putInt(K_PRESET, LlmAuto.preset)
         if (LlmAuto.wait >= 0 && !prefs.contains(K_SPIN)) e.putBoolean(K_SPIN, LlmAuto.wait == 1)
         e.apply()
@@ -294,11 +434,16 @@ object AutoSettings {
             RowInfo(K_PRESET, mode(K_PRESET), preset, arm.phase, arm.changes, evidence[C_ARM], arm.sinceWords),
             RowInfo(K_SPIN, mode(K_SPIN), spin, arm.phase, arm.changes, evidence[C_ARM], arm.sinceWords),
             RowInfo(K_SAMPLE, mode(K_SAMPLE), sample, states[C_SAMPLE].phase, states[C_SAMPLE].changes, evidence[C_SAMPLE], states[C_SAMPLE].sinceWords),
+            RowInfo(K_LEARN, mode(K_LEARN), if (prefs.contains(K_LEARN)) (if (prefs.getBoolean(K_LEARN, false)) 1 else 0) else states[C_LEARN].effective(0), states[C_LEARN].phase, states[C_LEARN].changes, evidence[C_LEARN], states[C_LEARN].sinceWords),
+            RowInfo(K_FN, mode(K_FN), if (prefs.contains(K_FN)) (if (prefs.getBoolean(K_FN, false)) 1 else 0) else states[C_FN].effective(if (dev.vibeboard.engine.FnKeys.DEFAULT) 1 else 0), states[C_FN].phase, states[C_FN].changes, evidence[C_FN], states[C_FN].sinceWords),
+            RowInfo(K_SPELL, mode(K_SPELL), if (prefs.contains(K_SPELL)) (if (prefs.getBoolean(K_SPELL, false)) 1 else 0) else states[C_SPELL].effective(if (dev.vibeboard.shadow.LiveDecoder.DEFAULT_SPELLING_CHANNEL) 1 else 0), states[C_SPELL].phase, states[C_SPELL].changes, evidence[C_SPELL], states[C_SPELL].sinceWords),
         )
     }
 
     /** how far along the evidence is, for the "still learning" line: asked decisions in the window and the tournament's arm */
     @JvmStatic @Synchronized fun progress(): Triple<Int, Int, Boolean> = Triple(asked, AutoRules.WAIT_MIN_ASKED, tourActive)
+    /** how many words the typing-based choosers have counted and how many they need: (learned weights seen, needed, spelling words seen, needed) */
+    @JvmStatic @Synchronized fun typingProgress(): IntArray = intArrayOf(learnedSeen.toInt(), AutoRulesB.LEARNED_MIN.toInt(), (spellCur + spellAlt).toInt(), AutoRulesB.SPELL_MIN.toInt(), (fnCur + fnAlt).toInt(), AutoRulesB.FN_MIN.toInt())
     @JvmStatic @Synchronized fun tourPosition(): Pair<Int, Int> = (tourRound * AutoRules.ARMS.size + tourArm) to (AutoRules.ARM_ROUNDS * AutoRules.ARMS.size)
 
     /** the log, newest last: (key index, old, new, reason, word index) */
@@ -343,11 +488,15 @@ object AutoSettings {
     internal fun encode(): String {
         val n = ArrayList<Long>()
         n += 1L; n += AutoRules.RULE_VERSION.toLong(); n += deviceHash; n += modelMark; n += totalWords; n += lastEvalWords
-        for (c in 0 until NCHOOSERS) { val s = states[c]; n += s.phase.toLong(); n += s.value.toLong(); n += s.sinceWords; n += s.pending.toLong(); n += s.pendingWords; n += s.pendingCount.toLong(); n += s.ruleVersion.toLong(); n += s.changes.toLong(); n += evidence[c] }
+        for (c in 0 until NBASE) { val s = states[c]; n += s.phase.toLong(); n += s.value.toLong(); n += s.sinceWords; n += s.pending.toLong(); n += s.pendingWords; n += s.pendingCount.toLong(); n += s.ruleVersion.toLong(); n += s.changes.toLong(); n += evidence[c] }
         for (x in lag) n += x.toLong(); n += never.toLong(); n += asked.toLong(); n += inTime.toLong()
         n += (if (tourActive) 1L else 0L); n += tourRound.toLong(); n += tourArm.toLong()
         for (a in tour) { n += a.words; n += a.asked.toLong(); n += a.inTime.toLong(); n += a.cpuUs; n += (if (a.bad) 1L else 0L); for (h in a.hist) n += h.toLong() }
         n += log.size.toLong(); for (e in log) for (x in e) n += x
+        // phase B at the end (an older list simply stops before it)
+        for (c in NBASE until NCHOOSERS) { val s = states[c]; n += s.phase.toLong(); n += s.value.toLong(); n += s.sinceWords; n += s.pending.toLong(); n += s.pendingWords; n += s.pendingCount.toLong(); n += s.ruleVersion.toLong(); n += s.changes.toLong(); n += evidence[c] }
+        n += spellCur; n += spellAlt; n += spellSame; n += spellCountedUnder.toLong()
+        n += fnCur; n += fnAlt; n += fnCountedUnder.toLong()
         return n.joinToString(",")
     }
 
@@ -359,11 +508,16 @@ object AutoSettings {
         if (nx() != 1L) return
         val rule = nx().toInt(); if (rule != AutoRules.RULE_VERSION) return   // another rule set: start again
         deviceHash = nx(); modelMark = nx(); totalWords = nx(); lastEvalWords = nx()
-        for (c in 0 until NCHOOSERS) states[c] = ChooserState(nx().toInt(), nx().toInt(), nx(), nx().toInt(), nx(), nx().toInt(), nx().toInt(), nx().toInt()).also { evidence[c] = nx() }
+        for (c in 0 until NBASE) states[c] = ChooserState(nx().toInt(), nx().toInt(), nx(), nx().toInt(), nx(), nx().toInt(), nx().toInt(), nx().toInt()).also { evidence[c] = nx() }
         for (k in lag.indices) lag[k] = nx().toInt(); never = nx().toInt(); asked = nx().toInt(); inTime = nx().toInt()
         tourActive = nx() == 1L; tourRound = nx().toInt(); tourArm = nx().toInt()
         for (a in tour) { a.words = nx(); a.asked = nx().toInt(); a.inTime = nx().toInt(); a.cpuUs = nx(); a.bad = nx() == 1L; for (k in a.hist.indices) a.hist[k] = nx().toInt() }
         val ln = nx().toInt(); log.clear(); for (k in 0 until ln.coerceAtMost(LOG_MAX)) log.add(LongArray(5) { nx() })
+        if (i + 9 * (NCHOOSERS - NBASE) + 4 + 3 <= v.size) {
+            for (c in NBASE until NCHOOSERS) states[c] = ChooserState(nx().toInt(), nx().toInt(), nx(), nx().toInt(), nx(), nx().toInt(), nx().toInt(), nx().toInt()).also { evidence[c] = nx() }
+            spellCur = nx(); spellAlt = nx(); spellSame = nx(); spellCountedUnder = nx().toInt()
+            fnCur = nx(); fnAlt = nx(); fnCountedUnder = nx().toInt()
+        }
     }
 
     /** for the tests: forget everything */
@@ -372,6 +526,7 @@ object AutoSettings {
         for (c in 0 until NCHOOSERS) { states[c] = ChooserState(); evidence[c] = -1 }
         lag.fill(0); never = 0; asked = 0; inTime = 0; tourActive = false; tourRound = 0; tourArm = 0; tour.forEach { it.clear() }; log.clear()
         lastWordsSeen = -1; lastCpuNs = -1; slotWords = 0; slotAsked = 0; slotInTime = 0; dirtyWords = 0
+        spellCur = 0; spellAlt = 0; spellSame = 0; spellCountedUnder = -1; learnedSeen = 0; lastBEval = -1; spellWantedFlag = false; fnCur = 0; fnAlt = 0; fnCountedUnder = -1; fnWantedFlag = false; dev.vibeboard.engine.FnKeys.shadowWanted = false
         LlmAuto.preset = -1; LlmAuto.wait = -1
     }
 }

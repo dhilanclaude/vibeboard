@@ -195,7 +195,9 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                 Preference(name = stringResource(R.string.vb_learned_list_title), description = stringResource(R.string.vb_learned_list_summary), onClick = { showLearned = true })
                 Preference(name = stringResource(R.string.vb_stats_row), description = stringResource(R.string.vb_stats_summary), onClick = { helium314.keyboard.settings.SettingsDestination.navigateTo(helium314.keyboard.settings.SettingsDestination.YourTyping) })
                 SwitchPreference(stringResource(R.string.vb_learned_weights), key = dev.vibeboard.collect.VbLearner.PREF, default = dev.vibeboard.collect.VbLearner.DEFAULT,
+                    shown = dev.vibeboard.auto.AutoSettings.shownFlag(ctx.prefs(), dev.vibeboard.collect.VbLearner.PREF, dev.vibeboard.collect.VbLearner.DEFAULT),
                     description = stringResource(R.string.vb_learned_weights_summary)) { on -> dev.vibeboard.collect.VbLearner.live = on }
+                dev.vibeboard.auto.AutoBackRow(dev.vibeboard.auto.AutoSettings.K_LEARN)   // "Back to automatic" while the switch is the person's own
                 Text(
                     learnerLine(learner) + swipeLearnerLines(swipeLearners),
                     Modifier.padding(horizontal = 16.dp, vertical = 8.dp),

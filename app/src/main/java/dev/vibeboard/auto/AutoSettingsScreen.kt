@@ -90,8 +90,48 @@ object AutoText {
                 }
                 Line(ctx.getString(R.string.vb_auto_sample_name), manual, v, reason)
             }
+            AutoSettings.K_LEARN -> {
+                val (seen, need) = AutoSettings.typingProgress().let { it[0] to it[1] }
+                val manualL = manual
+                val reason = when {
+                    manualL -> null
+                    r.value == 1 -> ctx.getString(R.string.vb_auto_learn_changed, (r.evidence / 10).toInt().coerceAtLeast(0))
+                    r.phase == AutoRules.LEARNING -> ctx.getString(R.string.vb_auto_learn_learning, seen, need)
+                    else -> ctx.getString(R.string.vb_auto_learn_kept)
+                }
+                Line(ctx.getString(R.string.vb_learned_weights), manual, ctx.getString(if (r.value == 1) R.string.vb_auto_on else R.string.vb_auto_off), reason)
+            }
+            AutoSettings.K_SPELL -> {
+                val (seen, need) = AutoSettings.typingProgress().let { it[2] to it[3] }
+                val reason = when {
+                    manual -> null
+                    r.phase == AutoRules.LEARNING -> ctx.getString(R.string.vb_auto_spell_learning, seen, need)
+                    r.changes > 0 -> ctx.getString(R.string.vb_auto_spell_changed, (r.evidence / 10).toInt().coerceAtLeast(0))
+                    else -> ctx.getString(R.string.vb_auto_spell_kept)
+                }
+                Line(ctx.getString(R.string.vb_spelling_channel), manual, ctx.getString(if (r.value == 1) R.string.vb_auto_on else R.string.vb_auto_off), reason)
+            }
+            AutoSettings.K_FN -> {
+                val (seen, need) = AutoSettings.typingProgress().let { it[4] to it[5] }
+                val reason = when {
+                    manual -> null
+                    r.phase == AutoRules.LEARNING -> ctx.getString(R.string.vb_auto_fn_learning, seen, need)
+                    r.changes > 0 -> ctx.getString(R.string.vb_auto_fn_changed, (r.evidence / 10).toInt().coerceAtLeast(0))
+                    else -> ctx.getString(R.string.vb_auto_fn_kept)
+                }
+                Line(ctx.getString(R.string.vb_function_keys_title), manual, ctx.getString(if (r.value == 1) R.string.vb_auto_on else R.string.vb_auto_off), reason)
+            }
             else -> null
         }
+    }
+
+    /** the context weight learns by itself (a label only: nothing is chosen here): "Automatic (currently learned 0.85)" or "the standard weight" */
+    @JvmStatic fun gammaLine(ctx: Context, prefs: SharedPreferences): Line? {
+        if (!AutoSettings.enabled(prefs)) return null
+        val manual = prefs.contains(AutoSettings.K_GAMMA) && !prefs.getBoolean(AutoSettings.K_GAMMA, true)   // switched off by the person
+        val g = try { dev.vibeboard.collect.VbLearner.learnedGamma(dev.vibeboard.engine.KeyPriors.mode) } catch (_: Throwable) { null }
+        val v = if (g != null) ctx.getString(R.string.vb_auto_gamma_learned, String.format(java.util.Locale.ROOT, "%.2f", g)) else ctx.getString(R.string.vb_auto_gamma_standard)
+        return Line(ctx.getString(R.string.vb_learn_gamma_title), manual, v, if (manual) null else ctx.getString(R.string.vb_auto_gamma_reason))
     }
 
     /** the settings that already decide by themselves: only the label (not stored by this feature) */
@@ -113,11 +153,12 @@ object AutoText {
     }
 
     /** the name of a log key index for the "What changed" list */
-    @JvmStatic fun keyName(ctx: Context, idx: Int): String = ctx.getString(when (idx) { 0 -> R.string.vb_auto_wait_name; 1 -> R.string.vb_auto_arrangement_name; 2 -> R.string.vb_auto_spin_name; else -> R.string.vb_auto_sample_name })
+    @JvmStatic fun keyName(ctx: Context, idx: Int): String = ctx.getString(when (idx) { 0 -> R.string.vb_auto_wait_name; 1 -> R.string.vb_auto_arrangement_name; 2 -> R.string.vb_auto_spin_name; 4 -> R.string.vb_learned_weights; 5 -> R.string.vb_spelling_channel; 6 -> R.string.vb_function_keys_title; else -> R.string.vb_auto_sample_name })
 
     /** a logged value in words, by key index */
     @JvmStatic fun valueText(ctx: Context, idx: Int, v: Int): String = when (idx) {
         0 -> ctx.getString(R.string.vb_auto_wait_value, v)
+        4, 5, 6 -> ctx.getString(if (v == 1) R.string.vb_auto_on else R.string.vb_auto_off)
         1 -> armName(ctx, v / 2)   // the log holds the arm id: preset x 2 + (1 when the threads sleep)
         2 -> ctx.getString(if (v == 1) R.string.vb_auto_spin_sleep else R.string.vb_auto_spin_spin)
         else -> ctx.getString(R.string.vb_auto_sample_value, v)
@@ -163,6 +204,7 @@ fun AutoSettingsScreen(onClickBack: () -> Unit) {
                     val l = AutoText.line(ctx, prefs, key) ?: continue
                     Preference(name = l.name, description = l.text(ctx), onClick = { if (l.manual) { AutoSettings.backToAutomatic(ctx, prefs, key); tick++ } })
                 }
+                AutoText.gammaLine(ctx, prefs)?.let { l -> Preference(name = l.name, description = l.text(ctx), onClick = { }) }
                 PreferenceCategory(stringResource(R.string.vb_auto_changes_category))
                 val log = AutoSettings.changes()
                 if (log.isEmpty()) Text(stringResource(R.string.vb_auto_no_changes), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)

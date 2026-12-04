@@ -697,13 +697,13 @@ object LiveDecoder {
     }
 
     /** The decoder as the live decision builds it (the shadow decoder builds the same one): the operating point is part of it, so the shadow scores as the live rule would. */
-    fun newDecoder(lexicon: Lexicon, chars: CharModel, touch: ShadowTouchModel, asset: NgramAsset?): Decoder {
+    fun newDecoder(lexicon: Lexicon, chars: CharModel, touch: ShadowTouchModel, asset: NgramAsset?, channel: SpellingChannel? = channelNow()): Decoder {
         val base: LanguageModel = asset?.let { AssetLm(it, lexicon, chars) } ?: UnigramLm(lexicon, chars)
         // vibeboard: the personal weight on top (the store of dev.vibeboard.personal; with it switched off, not loaded or not allowed here the scores are the base model's exactly)
         val uni = UnigramLm(lexicon, chars)
         val lm: LanguageModel = PersonalLm(base, { w -> uni.lp(w) }, lexicon) { dev.vibeboard.personal.VbPersonal.modelForUse() }
         return Decoder(lexicon, touch.model, lm,
-            LiveParams.decoderParams(ngram = asset != null, moves = touch.moves, channel = channelNow(), bkspLive = bkspLetter, eagerSplit = eagerSplit))
+            LiveParams.decoderParams(ngram = asset != null, moves = touch.moves, channel = channel, bkspLive = bkspLetter, eagerSplit = eagerSplit))
             .also { it.holdWord = { w -> dev.vibeboard.personal.VbPersonal.isImported(w) } } // vibeboard: a word the user imported is never split
     }
 

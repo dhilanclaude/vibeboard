@@ -1588,7 +1588,7 @@ class PriorTouch {
             first = false; kept = out; keptX = x; keptY = y
             if (out !== static) KeyPriors.noteDown(KeyPriors.READY_CHANGED, static.code, s) else KeyPriors.noteDown(KeyPriors.READY_SAME, snap = s)
             try { KeyPriors.noteEnd(s) } catch (_: Throwable) {}   // the shadow counters of the comma and period odds (docs section 135): the odds there now, with the switch off
-            if (FnKeys.on) try { FnKeys.noteDown(s, keyboard, x, y, stock, out, trust && acro != dev.vibeboard.engine.decode.AcronymLike.Kind.NONE) } catch (_: Throwable) {}
+            if (FnKeys.on || FnKeys.shadowWanted) try { FnKeys.noteDown(s, keyboard, x, y, stock, out, trust && acro != dev.vibeboard.engine.decode.AcronymLike.Kind.NONE) } catch (_: Throwable) {}
         } else if (relaid) { relaid = false; kept = out; keptX = x; keptY = y }
         return out
     }

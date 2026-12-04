@@ -89,9 +89,11 @@ fun TypingAccuracyScreen(onClickBack: () -> Unit) {
                 val keyOn = keyMode != "off"
                 // which keys the targets may take area from (about the decision, not the drawing: directly under the mode)
                 SwitchPreference(stringResource(R.string.vb_function_keys_title), key = dev.vibeboard.engine.FnKeys.PREF, default = dev.vibeboard.engine.FnKeys.DEFAULT,
+                    shown = dev.vibeboard.auto.AutoSettings.shownFlag(prefs, dev.vibeboard.engine.FnKeys.PREF, dev.vibeboard.engine.FnKeys.DEFAULT),   // what is in effect (an automatic value when nothing is stored)
                     description = stringResource(R.string.vb_function_keys_summary), enabled = keyOn) { VbCollect.refreshConfig(ctx) }
+                dev.vibeboard.auto.AutoBackRow(dev.vibeboard.auto.AutoSettings.K_FN)   // "Back to automatic" while the switch is the person's own
                 // "Which function keys": all of them (as before, the default) or only 123, Enter and Emoji; grayed with a note while the switch above is off (or the targets are)
-                val fnOn = keyOn && prefs.getBoolean(dev.vibeboard.engine.FnKeys.PREF, dev.vibeboard.engine.FnKeys.DEFAULT)
+                val fnOn = keyOn && dev.vibeboard.auto.AutoSettings.shownFlag(prefs, dev.vibeboard.engine.FnKeys.PREF, dev.vibeboard.engine.FnKeys.DEFAULT)
                 val fnSetting = remember { Setting(ctx, dev.vibeboard.engine.FnKeys.SET_PREF, R.string.vb_function_keys_set_title) { } }
                 ListPreference(fnSetting,
                     dev.vibeboard.engine.FnKeys.SETS.map { s -> (stringResource(if (s == dev.vibeboard.engine.FnKeys.SET_NARROW) R.string.vb_function_keys_set_narrow else R.string.vb_function_keys_set_all)) to s },
