@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Unreleased (after 0.3.2-rc10)
+
+- **Key layout: the symbols page and the shifted symbols page can be edited too** (Settings > Preferences > Long-press menus, "Page": Letters, Symbols, More symbols). Pick a key of the page: "Change character..." gives it another one (label and output change together; a character that another key of the page has swaps the two), the long-press menu of the key can be edited as on the letters page (add, remove, move, hint, special keys), and "Reset all keys of this page" brings the page back. The edits are the same for every language and every symbols layout, they go by the key's character. The keys of the number row and the function keys of these pages (back to the letters, Enter, Backspace, space) are not changed in this step, so every page keeps its way back. Nothing is stored until you change a key; no setting or default changed.
+
 ## 0.3.2-rc10 (2026-12-04, pre-release)
 
 Everything that changed since 0.3.2-rc7, the last published build. **0.3.2-rc8 and 0.3.2-rc9 were drafts that were never released**: their changes are part of this section, and there is no rc8 or rc9 build to install. Development builds (`0.3.2-devN`) in between were not published.
