@@ -152,7 +152,7 @@ object KeyBorders {
         val in0 = KeyViz.inputsOf(keyboard, inputsSnap)
         val b = RegionBorders.trace(w, h, sx, sy, draw, (keyboard.mMostCommonKeyWidth * 9 / 20).coerceIn(6, 48), decide)
         if (!b.sameField) { KeyViz.mixedField("borders", w, h, keyboard, inputsSnap, in0); return null }   // the decision changed while it was traced: two functions in one picture, never drawn
-        if (!b.complete || b.lines.isEmpty() || RegionBorders.verify(b, 60, System.nanoTime(), draw, decide) > 0) return null
+        if (!b.complete || b.lines.isEmpty() || RegionBorders.verify(b, 60, verifySeedForTest ?: System.nanoTime(), draw, decide) > 0) return null
         val t1 = System.nanoTime()
         // the gap the printed keys leave: half the horizontal gap at each side, the whole vertical gap at the bottom (the keys' own numbers)
         val ref = ki.keys.firstOrNull { isMover(ki.index[it] ?: 0) } ?: return null
@@ -164,6 +164,8 @@ object KeyBorders {
 
     /** the last picture's time by phase (render thread; debug log) */
     @Volatile @JvmField var phases = ""
+    /** tests: the seed of the random segments of the self-check (null: the clock, a different sample each time) */
+    @Volatile @JvmField var verifySeedForTest: Long? = null
 
     private fun assemble(keyboard: Keyboard, ki: KeyViz.KeyIndex, res: KeyOutlines.Result, mover: BooleanArray, padL: Int, padT: Int, look: Look, giver: BooleanArray): Shapes {
         val outs = res.outlines
