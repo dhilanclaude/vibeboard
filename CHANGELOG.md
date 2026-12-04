@@ -13,7 +13,7 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased (after 0.3.2-rc9)
 
-- **Fix: a comma after a closing bracket or quote and a space goes before the space also when you come back to the text.** Typing "word)" and then a comma gave "word), ", but after tapping away and back, a comma after "word) " gave "word) ,". After a word and a space it already moved the comma before the space. The same now holds after a closing bracket or quote (the straight and the curly forms, and an apostrophe that ends a word) followed by one space. An opening bracket or quote followed by a space is left alone.
+- **Fix: a mark typed after a mark that added a space goes before that space also when you come back to the text.** Typing "word)" and then a comma gave "word), ", but after tapping away and back, a comma after "word) " gave "word) ,". After a word and a space it already moved the comma before the space. The same now holds after any character that gets an automatic space after it (the marks . , ; : ! ?, closing brackets, a closing double quote), followed by one space, using the same list as typing straight through. An opening bracket or quote, a mark at the start of the field or after a space, and two or more spaces are left as before. One change: a mark typed after "word. " or "word, " after coming back now also goes before the space, as when typed straight through.
 
 ## 0.3.2-rc9 (2026-12-04, pre-release)
 
