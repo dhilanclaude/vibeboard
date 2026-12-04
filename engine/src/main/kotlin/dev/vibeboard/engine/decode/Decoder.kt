@@ -353,6 +353,111 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         return g
     }
 
+    // ---- incremental search (docs/engine-decoder.md, section "Incremental beam search") ----
+    /**
+     * true: a search of the lexicon over taps that begin with the taps of an earlier search of the same lexicon (a word growing letter by letter) continues from that
+     * search's checkpoint instead of starting at the first layer; the result is bit for bit that of the full search. false: every search runs from the first layer.
+     */
+    @Volatile var incrementalSearch = true
+    /** how many searches continued from a checkpoint (tests and the evaluation tools; not stored anywhere) */
+    var resumedSearches = 0L; private set
+
+    /** the n states of a layer (a copy; the layer's hash table is rebuilt by [StateSet.load]) */
+    private class Snap {
+        var n = 0; var node = IntArray(0); var e = IntArray(0); var score = DoubleArray(0); var g = IntArray(0)
+        fun take(s: StateSet) {
+            val c = s.n
+            if (node.size < c) { node = IntArray(c * 2); e = IntArray(c * 2); score = DoubleArray(c * 2); g = IntArray(c * 2) }
+            System.arraycopy(s.node, 0, node, 0, c); System.arraycopy(s.e, 0, e, 0, c); System.arraycopy(s.score, 0, score, 0, c); System.arraycopy(s.g, 0, g, 0, c)
+            n = c
+        }
+    }
+
+    /**
+     * The state of a search of [lx] over [m] taps when its layer m-1 is about to start: layers 0..m-2 are final and layers m-1 and m hold what they received from
+     * them. A search over more taps, the first [m] of which are these taps, runs layers 0..m-2 exactly as that search did (a layer i reads only taps i and i+1,
+     * and what depends on the number of taps ([i] == m, [i] < m, i + 1 < m, i <= m - 2) is the same for every layer up to m-2 whatever the number is), so it may
+     * start at layer m-1 from this. Everything else the search reads is in the key: the lexicon, the segmentation flag, the stray-space tap and its price, the
+     * moves, the spelling channel and the parameters of the beam ([fingerprint]).
+     */
+    private class Ck {
+        var lx: Lexicon? = null
+        var m = 0; var seg = false; var chOf: SpellingChannel? = null; var strayRel = 0; var strayIns = 0.0
+        var xs = DoubleArray(0); var ys = DoubleArray(0); var fp = DoubleArray(0)
+        val a = Snap(); val b = Snap()
+        var segN = 1
+        var segParent = IntArray(0); var segWord = IntArray(0); var segType = ByteArray(0); var segCount = IntArray(0); var segLp = DoubleArray(0)
+        var stamp = 0L
+    }
+    private val cks = ArrayList<Ck>()
+    private var ckClock = 0L
+    private val fpNow = DoubleArray(FP_SIZE)
+
+    /** every value the search reads besides the taps, the lexicon and the stray-space tap (the parameters can be changed in place, so they are compared by value) */
+    private fun fingerprint() {
+        val p = params; val f = fpNow
+        f[0] = p.beam.toDouble(); f[1] = p.segBeam.toDouble(); f[2] = p.segPrune; f[3] = p.pruneNats; f[4] = p.maxEdits.toDouble(); f[5] = p.potentialWeight
+        f[6] = p.spaceGateNats; f[7] = p.maxWords.toDouble(); f[8] = (if (p.allowHiddenSpace) 1.0 else 0.0) + (if (p.legacyHiddenSpace) 2.0 else 0.0) + (if (spOn) 4.0 else 0.0) +
+            (if (chOn) 8.0 else 0.0) + (if (bX) 16.0 else 0.0) + (if (bS) 32.0 else 0.0) + (if (bO) 64.0 else 0.0) + (if (bW) 128.0 else 0.0)
+        f[9] = p.segCutsPerLayer.toDouble()
+        f[10] = lMatchOther; f[11] = lMatchDouble; f[12] = lIns; f[13] = lOmitOther; f[14] = lOmitDouble; f[15] = lSwap; f[16] = lInsRepeat; f[17] = lInsAdj; f[18] = lInsOther
+        f[19] = lOmitSp; f[20] = lSpaceTap
+        f[21] = lSpSubV; f[22] = lSpSubO; f[23] = lSpOm; f[24] = lSpOmD; f[25] = lSpIns; f[26] = lSpInsD; f[27] = lSpSwap; f[28] = lSpSwapIe
+        f[29] = lBSubV; f[30] = lBSubO; f[31] = lBOm; f[32] = lBOmD; f[33] = lBIns; f[34] = lBInsD; f[35] = lBSwap; f[36] = lBSwapIe
+    }
+
+    private fun sameBits(a: Double, b: Double) = java.lang.Double.doubleToRawLongBits(a) == java.lang.Double.doubleToRawLongBits(b)
+
+    /** the checkpoint with the most taps that a search of [m] taps ([xs], [ys] from [from]) may continue from, or null */
+    private fun findCk(lx: Lexicon, seg: Boolean, xs: DoubleArray, ys: DoubleArray, from: Int, m: Int): Ck? {
+        val ch = if (chOn) chOf else null
+        var best: Ck? = null
+        for (c in cks) {
+            if (c.lx !== lx || c.seg != seg || c.m > m || c.chOf !== ch || c.strayRel != strayRel || !sameBits(c.strayIns, strayIns)) continue
+            if (best != null && best.m >= c.m) continue
+            if (!java.util.Arrays.equals(c.fp, fpNow)) continue
+            var ok = true
+            for (t in 0 until c.m) if (!sameBits(c.xs[t], xs[from + t]) || !sameBits(c.ys[t], ys[from + t])) { ok = false; break }
+            if (ok) best = c
+        }
+        return best
+    }
+
+    /** puts the checkpoint's seg records and the layers m-1 and m into the working arrays; returns the layer to start at */
+    private fun restoreCk(c: Ck, m: Int): Int {
+        val need = c.segN
+        if (segParent.size < need) {
+            var n = segParent.size; while (n < need) n *= 2
+            segParent = segParent.copyOf(n); segWord = segWord.copyOf(n); segType = segType.copyOf(n); segCount = segCount.copyOf(n); segLp = segLp.copyOf(n)
+        }
+        System.arraycopy(c.segParent, 0, segParent, 0, need); System.arraycopy(c.segWord, 0, segWord, 0, need); System.arraycopy(c.segType, 0, segType, 0, need)
+        System.arraycopy(c.segCount, 0, segCount, 0, need); System.arraycopy(c.segLp, 0, segLp, 0, need)
+        // the index of records is not kept: its key contains the layer a record was made in, so a record of a later layer never meets one of the layers before the checkpoint
+        segN = need; segIndex.clear()
+        val start = c.m - 1
+        sets[start].load(c.a.n, c.a.node, c.a.e, c.a.score, c.a.g); sets[start + 1].load(c.b.n, c.b.node, c.b.e, c.b.score, c.b.g)
+        for (i in start + 2..m + 1) sets[i].clear()
+        return start
+    }
+
+    /** keeps the state at the start of layer m-1 of the search that is running ([c]: the checkpoint it continued from, rewritten in place; null: a new or the oldest one) */
+    private fun saveCk(c0: Ck?, lx: Lexicon, seg: Boolean, xs: DoubleArray, ys: DoubleArray, from: Int, m: Int) {
+        val c = c0 ?: if (cks.size < MAX_CK) Ck().also { cks += it } else cks.minByOrNull { it.stamp }!!
+        c.lx = null
+        c.a.take(sets[m - 1]); c.b.take(sets[m])
+        val n = segN
+        if (c.segParent.size < n) { c.segParent = IntArray(n * 2); c.segWord = IntArray(n * 2); c.segType = ByteArray(n * 2); c.segCount = IntArray(n * 2); c.segLp = DoubleArray(n * 2) }
+        System.arraycopy(segParent, 0, c.segParent, 0, n); System.arraycopy(segWord, 0, c.segWord, 0, n); System.arraycopy(segType, 0, c.segType, 0, n)
+        System.arraycopy(segCount, 0, c.segCount, 0, n); System.arraycopy(segLp, 0, c.segLp, 0, n)
+        c.segN = n
+        if (c.xs.size < m) { c.xs = DoubleArray(m); c.ys = DoubleArray(m) }
+        System.arraycopy(xs, from, c.xs, 0, m); System.arraycopy(ys, from, c.ys, 0, m)
+        c.fp = fpNow.copyOf()
+        c.m = m; c.seg = seg; c.chOf = if (chOn) chOf else null; c.strayRel = strayRel; c.strayIns = strayIns
+        c.stamp = ++ckClock
+        c.lx = lx
+    }
+
     private fun setMoves() {
         val m = params.moves
         lMatchOther = ln(1 - m.pOmitOther) + ln(1 - m.pInsert)
@@ -459,13 +564,13 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
      * states carry their record of completed words, compete for their own [DecoderParams.segBeam] slots and never take a slot of a one-word state, so the
      * one-word part of the search is the same as without them; the readings that end at the last layer are left in [multiBest].
      */
-    private fun search(lx: Lexicon, bw: DoubleArray, xs: DoubleArray, ys: DoubleArray, from: Int, to: Int) {
+    private fun search(lx: Lexicon, bw: DoubleArray, xs: DoubleArray, ys: DoubleArray, from: Int, to: Int, inc: Boolean = false) {
         candN = 0
         val m = to - from
         if (m <= 0 || m > maxTouches) return
         val p = params
         val seg = segOn && lx === lex && p.maxWords > 1 && p.allowHiddenSpace && !p.legacyHiddenSpace && spaceIdx >= 0 && m >= 3
-        segN = 1; segIndex.clear(); multiBest.clear()
+        multiBest.clear()
         for (t in 0 until m) {
             val xp = xs[from + t] / pitch; val yp = ys[from + t] / pitch
             var b = Double.NEGATIVE_INFINITY; var s = Double.NEGATIVE_INFINITY; var bk = 0
@@ -482,10 +587,21 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
                 spaceLl[t] = sv; spaceGate[t] = sv >= b - p.spaceGateNats
             }
         }
-        for (i in 0..m + 1) sets[i].clear()
-        sets[0].add(0, 0, 0.0)
+        // incremental: continue from the checkpoint of an earlier search over the first taps of these (see [Ck]); everything else starts at layer 0
+        val useCk = inc && incrementalSearch && m >= 2
+        var ck: Ck? = null
+        if (useCk) { fingerprint(); ck = findCk(lx, seg, xs, ys, from, m) }
+        val start: Int
+        if (ck != null) { ck.stamp = ++ckClock; start = restoreCk(ck, m); resumedSearches++ }
+        else {
+            start = 0
+            segN = 1; segIndex.clear()
+            for (i in 0..m + 1) sets[i].clear()
+            sets[0].add(0, 0, 0.0)
+        }
         val beta = p.potentialWeight
-        for (i in 0..m) {
+        for (i in start..m) {
+            if (useCk && i == m - 1 && (ck == null || ck.m != m)) saveCk(ck, lx, seg, xs, ys, from, m)
             val s = sets[i]
             // beam: keep the best states by score + optimistic unigram bound (multi-word states: plus the unigram of their completed words), one-word and multi-word apart
             var thr0 = Double.NEGATIVE_INFINITY; var thrS = Double.NEGATIVE_INFINITY
@@ -687,7 +803,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
     /** Search of touches [from, to) in the main trie and in the user words; (string, touch log-likelihood) of the shortlists of both. */
     private fun candidates(xs: DoubleArray, ys: DoubleArray, from: Int, to: Int, k1: Int, k2: Int, u1: Int, u2: Int, segment: Boolean = false): List<Pair<String, Double>> {
         segOn = segment
-        try { search(lex, bestByWord, xs, ys, from, to) } finally { segOn = false }
+        try { search(lex, bestByWord, xs, ys, from, to, true) } finally { segOn = false }
         multi = if (segment) multiReadings() else emptyList()
         val a = acc
         // the key prior of a decode that asked for it reads the same search (only the search of all the touches, never a part of them)
@@ -697,7 +813,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         val uw = userWords
         if (uw != null && uw.size > 0) {
             if (bestByUser.size < uw.size) bestByUser = DoubleArray(uw.size) { Double.NEGATIVE_INFINITY }
-            search(uw, bestByUser, xs, ys, from, to)
+            search(uw, bestByUser, xs, ys, from, to, true)
             if (a != null && from == 0) a.total += accumulate(uw, userMassFor(uw), xs, ys, to, a.ref, a.kp, false)
             for ((w, v) in shortlist(uw, u1, u2)) out += Pair(uw.words[w], v)
         }
@@ -705,7 +821,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         val cl = compounds
         if (compoundsOn && cl != null && from == 0) {
             if (bestByComp.size < cl.lex.size) bestByComp = DoubleArray(cl.lex.size) { Double.NEGATIVE_INFINITY }
-            search(cl.lex, bestByComp, xs, ys, from, to)
+            search(cl.lex, bestByComp, xs, ys, from, to, true)
             val lo = ln(params.pOmitHyphen)
             for ((w, v) in shortlist(cl.lex, 4, 2)) { val f = cl.formOf(w); out += Pair(f, v + lo * Compounds.hyphens(f)) }
         }
@@ -1535,6 +1651,9 @@ class IntList { var a = IntArray(64); var n = 0
     fun add(v: Int) { if (n == a.size) a = a.copyOf(n * 2); a[n++] = v }
     fun clear() { n = 0 } }
 
+private const val FP_SIZE = 37
+private const val MAX_CK = 8
+
 /** Hash set of beam states (trie node, edits used, record of the words completed before the current one; 0: none) with the best score per state. */
 class StateSet(cap: Int = 1024) {
     var n = 0
@@ -1559,6 +1678,15 @@ class StateSet(cap: Int = 1024) {
         node[n] = nd; e[n] = ee; score[n] = sc; g[n] = gg; table[h] = n + 1; n++
         if (n * 2 > table.size) rehash()
         return n - 1
+    }
+    /** Replaces the content by [cnt] states (as [add] built them, in order): the same indices and scores; the table is rebuilt. */
+    fun load(cnt: Int, nd: IntArray, ee: IntArray, sc: DoubleArray, gg: IntArray) {
+        if (node.size < cnt) { var c = node.size; while (c < cnt) c *= 2; node = IntArray(c); e = IntArray(c); score = DoubleArray(c); g = IntArray(c) }
+        System.arraycopy(nd, 0, node, 0, cnt); System.arraycopy(ee, 0, e, 0, cnt); System.arraycopy(sc, 0, score, 0, cnt); System.arraycopy(gg, 0, g, 0, cnt)
+        if (table.size < cnt * 2) { var t = table.size; while (t < cnt * 2) t *= 2; table = IntArray(t) } else if (n > 0) java.util.Arrays.fill(table, 0)
+        n = cnt
+        val mask = table.size - 1
+        for (i in 0 until n) { var h = hash(node[i], e[i], g[i]) and mask; while (table[h] != 0) h = (h + 1) and mask; table[h] = i + 1 }
     }
     private fun rehash() {
         table = IntArray(table.size * 2)
