@@ -51,23 +51,23 @@ object AutoSettings {
     const val K_GAMMA = "vb_learn_gamma"
     /**
      * One setting decided by a duel: the two states are compared on the person's own typing (the shadow decides each case with the other state while the real one acts) and scored against what they finally kept.
-     * [c] its chooser, [log] its index in the log (chooser + 1), [min] the labeled cases needed, [lower] the lower bound a switch needs; [active] false until its measure is built (nothing is counted or chosen).
+     * [c] its chooser, [log] its index in the log (chooser + 1), [min] the labeled cases needed, [lower] the lower bound a switch needs.
      */
-    class Duel(val key: String, val c: Int, val default: Boolean, val min: Long, val lower: Double, val active: Boolean, val curOn: () -> Boolean) {
+    class Duel(val key: String, val c: Int, val default: Boolean, val min: Long, val lower: Double, val curOn: () -> Boolean) {
         val log: Int get() = c + 1
         var cur = 0L; var alt = 0L; var under = -1
         @Volatile var wanted = false
     }
     private val DUELS = listOf(
-        Duel(K_PUNCT, C_PUNCT, dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_MODEL, 60L, 0.6, true) { dev.vibeboard.engine.KeyPriors.punctModel },
-        Duel(K_SPLIT, C_SPLIT, dev.vibeboard.shadow.LiveDecoder.DEFAULT_EAGER_SPLIT, 60L, 0.6, true) { dev.vibeboard.shadow.LiveDecoder.eagerSplit },
+        Duel(K_PUNCT, C_PUNCT, dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_MODEL, 60L, 0.6) { dev.vibeboard.engine.KeyPriors.punctModel },
+        Duel(K_SPLIT, C_SPLIT, dev.vibeboard.shadow.LiveDecoder.DEFAULT_EAGER_SPLIT, 60L, 0.6) { dev.vibeboard.shadow.LiveDecoder.eagerSplit },
         // the two space repairs act on their own and the person can restore what they did: the cases are the repairs made, the restored ones count for the other state (off); one way, off only when clearly harmful
-        Duel(K_REPAIR, C_REPAIR, dev.vibeboard.shadow.SpaceRepair.DEFAULT, 60L, 0.6, true) { dev.vibeboard.shadow.SpaceRepair.enabled },
-        Duel(K_STRAY, C_STRAY, dev.vibeboard.shadow.StrayJoin.DEFAULT, 60L, 0.6, true) { dev.vibeboard.shadow.StrayJoin.enabled },
-        Duel(K_NUMROW, C_NUMROW, dev.vibeboard.engine.KeyPriors.DEFAULT_NUMBER_ROW_TOUCH, 60L, 0.6, true) { dev.vibeboard.engine.KeyPriors.numberRowByTouch },
+        Duel(K_REPAIR, C_REPAIR, dev.vibeboard.shadow.SpaceRepair.DEFAULT, 60L, 0.6) { dev.vibeboard.shadow.SpaceRepair.enabled },
+        Duel(K_STRAY, C_STRAY, dev.vibeboard.shadow.StrayJoin.DEFAULT, 60L, 0.6) { dev.vibeboard.shadow.StrayJoin.enabled },
+        Duel(K_NUMROW, C_NUMROW, dev.vibeboard.engine.KeyPriors.DEFAULT_NUMBER_ROW_TOUCH, 60L, 0.6) { dev.vibeboard.engine.KeyPriors.numberRowByTouch },
     )
-    private fun duelOf(key: String): Duel? = DUELS.firstOrNull { it.key == key && it.active }
-    val KEYS = listOf(K_WAIT, K_PRESET, K_SPIN, K_SAMPLE, K_LEARN, K_SPELL, K_FN) + DUELS.filter { it.active }.map { it.key }
+    private fun duelOf(key: String): Duel? = DUELS.firstOrNull { it.key == key }
+    val KEYS = listOf(K_WAIT, K_PRESET, K_SPIN, K_SAMPLE, K_LEARN, K_SPELL, K_FN) + DUELS.map { it.key }
 
     /**
      * Settings that are NEVER automatic, whatever a later phase adds (project decisions, 2026-12-04): the key target mode, and the touch tail (it stays at its default, off, and is in no comparison window and has no
@@ -86,9 +86,9 @@ object AutoSettings {
     const val C_REPAIR = 8
     const val C_STRAY = 9
     const val C_NUMROW = 10
-        private const val NBASE = 3          // the choosers of phase A: their numbers come first in the stored list; phase B's follow at its end
+    private const val NBASE = 3          // the choosers of phase A: their numbers come first in the stored list; phase B's follow at its end
     private const val NCHOOSERS = 11
-    private const val NLAG = 8           // AutoRules.LAG_BOUNDS.size + 1
+    private val NLAG = AutoRules.LAG_BOUNDS.size + 1
     private val NANS = AutoRules.ANS_BOUNDS.size + 1
 
     @Volatile @JvmField var on: Boolean = DEFAULT_ON
@@ -114,12 +114,15 @@ object AutoSettings {
     // the function-key targets' tally (labeled presses where the setting in effect / the other one was right) and the state it was counted under
     private var fnCur = 0L; private var fnAlt = 0L; private var fnCountedUnder = -1
     @Volatile private var fnWantedFlag = false
+    // the safety fallbacks: the in-time share of the asked decisions since the last choice of the wait or the arrangement (a running window), the share before that choice (x 1000), and the word count until which choosing is paused after a crash
+    private var safeAsked = 0; private var safeInTime = 0; private var safeBefore = 1000L
+    private var pausedUntil = -1L
 
     private class ArmAcc { var words = 0L; var asked = 0; var inTime = 0; var cpuUs = 0L; var bad = false; val hist = IntArray(NANS); fun clear() { words = 0; asked = 0; inTime = 0; cpuUs = 0; bad = false; hist.fill(0) } }
 
     // ---- not persisted
     private var lastWordsSeen = -1L; private var lastCpuNs = -1L
-    private var slotWords = 0L; private var slotAsked = 0; private var slotInTime = 0
+    private var slotWords = 0L
     private var dirtyWords = 0L
 
     // ------------------------------------------------------------------ reading (the setting's reader asks here when nothing is stored)
@@ -156,8 +159,10 @@ object AutoSettings {
     /** one word the model was asked about, from the decision record: [answerMs]/[commitMs] from the request (null: never answered), [inTime] the existing in-time flag */
     @JvmStatic @Synchronized fun onAsked(inTimeFlag: Boolean, answerMs: Float?, commitMs: Float?) {
         if (!on) return
-        asked++; slotAsked++
-        if (inTimeFlag) { inTime++; slotInTime++ }
+        asked++
+        if (inTimeFlag) inTime++
+        safeAsked++; if (inTimeFlag) safeInTime++
+        if (safeAsked >= 2 * AutoRules.SAFETY_MIN_ASKED) { safeAsked /= 2; safeInTime /= 2 }   // a running window of 200 to 400 decisions
         if (answerMs == null || commitMs == null) never++ else lag[AutoRules.lagBucket(answerMs - commitMs)]++
         if (tourActive) {
             val a = tour[tourArm]
@@ -182,9 +187,13 @@ object AutoSettings {
         var changed = false
         if (tourActive) { val a = tour[tourArm]; a.words += dWords; a.cpuUs += dCpu / 1000 }
         changed = changed or checkMarkers(context, prefs)
-        changed = changed or evaluateWait(prefs)
-        changed = changed or runTournament(context, prefs, pr.installed)
-        changed = changed or evaluateTyping(prefs)
+        if (totalWords < pausedUntil) changed = holdForPause(context, prefs) or changed   // after a crash: no decision, no tournament, no comparison until the pause ends
+        else {
+            changed = changed or checkSafety(context, prefs)
+            changed = changed or evaluateWait(prefs)
+            changed = changed or runTournament(context, prefs, pr.installed)
+            changed = changed or evaluateTyping(prefs)
+        }
         if (changed || dirtyWords >= 25) { save(prefs); dirtyWords = 0 }
     }
 
@@ -200,8 +209,86 @@ object AutoSettings {
     private fun resetDevice() {
         states[C_WAIT] = ChooserState(); states[C_ARM] = ChooserState(); states[C_SAMPLE] = ChooserState()
         lag.fill(0); never = 0; asked = 0; inTime = 0; tourActive = false; tourRound = 0; tourArm = 0; tour.forEach { it.clear() }
+        safeAsked = 0; safeInTime = 0; safeBefore = 1000L
         LlmAuto.preset = -1; LlmAuto.wait = -1
     }
+
+    // ------------------------------------------------------------------ the safety fallbacks (act at once, not after the rest)
+
+    /** the shipped default of chooser [c] as the number it decides (the wait in ms, the arrangement id, the rate, 1/0 for a switch) */
+    private fun baseOf(c: Int): Int = when (c) {
+        C_WAIT -> dev.vibeboard.typing.VbTypingSettings.DEFAULT_LLM_WAIT_MS
+        C_ARM -> AutoRules.ARMS[0].id
+        C_SAMPLE -> AutoRules.SAMPLE_DEFAULT
+        C_LEARN -> 0
+        C_SPELL -> if (dev.vibeboard.shadow.LiveDecoder.DEFAULT_SPELLING_CHANNEL) 1 else 0
+        C_FN -> if (dev.vibeboard.engine.FnKeys.DEFAULT) 1 else 0
+        else -> DUELS.first { it.c == c }.let { if (it.default) 1 else 0 }
+    }
+
+    /** the index of chooser [c] in the log (and in the export's rows) */
+    private fun logIndexOf(c: Int): Int = when (c) { C_WAIT -> 0; C_ARM -> 1; C_SAMPLE -> 3; C_LEARN -> 4; C_SPELL -> 5; C_FN -> 6; else -> c + 1 }
+
+    /** a choice of the wait or the arrangement was made: the window of the safety check starts, and the share before the choice is remembered (1000: not known) */
+    private fun safetyWindowRestarts() {
+        safeBefore = if (asked >= AutoRules.SAFETY_MIN_ASKED) inTime * 1000L / asked else 1000L
+        safeAsked = 0; safeInTime = 0
+    }
+
+    /** puts the standard back at once for chooser [c] if it holds a choice (a value other than the default), logs it as numbers; true when it changed. Only the chooser's own state: a value the person stored is never touched. */
+    private fun revertToStandard(c: Int, reason: Int): Boolean {
+        val base = baseOf(c); val st = states[c]
+        if (st.phase != AutoRules.DECIDED || st.value == base) return false
+        val old = st.value
+        states[c] = AutoRules.decide(st, AutoRules.Evidence(base, urgent = true), base, totalWords).state   // decided at the standard, resting like after any change
+        addLog(logIndexOf(c), old, base, reason)
+        if (c == C_ARM) addLog(2, old and 1, base and 1, reason)
+        return true
+    }
+
+    /**
+     * The model answers too late under a choice of the wait or of the thread arrangement that acts now (nothing stored by the person for it): the standard is put back at once
+     * ([AutoRules.safetyBreach]), the window starts again, and the usual rest applies before it may choose again.
+     */
+    private fun checkSafety(context: Context, prefs: SharedPreferences): Boolean {
+        val waitActs = !prefs.contains(K_WAIT) && states[C_WAIT].phase == AutoRules.DECIDED && states[C_WAIT].value != baseOf(C_WAIT)
+        val armActs = !tourActive && !prefs.contains(K_PRESET) && !prefs.contains(K_SPIN) && states[C_ARM].phase == AutoRules.DECIDED && states[C_ARM].value != baseOf(C_ARM)
+        if (!(waitActs || armActs) || !AutoRules.safetyBreach(safeAsked, safeInTime, safeBefore)) return false
+        if (waitActs) revertToStandard(C_WAIT, AutoRules.Reason.SAFETY)
+        if (armActs) { revertToStandard(C_ARM, AutoRules.Reason.SAFETY); applyArm(prefs); applyEngine(context, prefs) }
+        safeAsked = 0; safeInTime = 0
+        return true
+    }
+
+    /** the pause after a crash: nothing is decided, a tournament in progress is dropped, and the comparison windows stay shut (they would only collect what nothing may use) */
+    private fun holdForPause(context: Context, prefs: SharedPreferences): Boolean {
+        var ch = false
+        if (tourActive) { tourActive = false; tourArm = 0; tourRound = 0; tour.forEach { it.clear() }; ch = true; applyArm(prefs); applyEngine(context, prefs) }
+        spellWantedFlag = false; fnWantedFlag = false; dev.vibeboard.engine.FnKeys.shadowWanted = false
+        for (d in DUELS) d.wanted = false
+        return ch
+    }
+
+    /**
+     * The health counters say the last process ended in a crash or an ANR (crash_java, crash_native, anr; read once at the start of a process): every choice made in the last
+     * [AutoRules.CRASH_LOOKBACK_WORDS] typed words goes back to the standard (logged, reason [AutoRules.Reason.CRASH]) and all choosing pauses for [AutoRules.CRASH_PAUSE_WORDS] words.
+     * Values the person stored are not touched (only the chooser's own numbers change). With data collection off the health counters are not kept, so this never fires.
+     */
+    @JvmStatic @Synchronized fun onCrash(context: Context) {
+        val prefs = context.getSharedPreferences(context.packageName + "_preferences", Context.MODE_PRIVATE)
+        ensureLoaded(prefs)
+        if (!on) return
+        for (c in 0 until NCHOOSERS) if (AutoRules.recentChange(states[c], baseOf(c), totalWords)) revertToStandard(c, AutoRules.Reason.CRASH)
+        pausedUntil = totalWords + AutoRules.CRASH_PAUSE_WORDS
+        safeAsked = 0; safeInTime = 0
+        if (tourActive) { tourActive = false; tourArm = 0; tourRound = 0; tour.forEach { it.clear() } }
+        applyArm(prefs)
+        try { applyEngine(context, prefs) } catch (_: Throwable) {}
+        save(prefs)
+    }
+
+    /** whether choosing is paused after a crash (typed words) */
+    @JvmStatic @Synchronized fun pausedNow(): Boolean = totalWords < pausedUntil
 
     private fun evaluateWait(prefs: SharedPreferences): Boolean {
         if (asked < AutoRules.WAIT_MIN_ASKED || !AutoRules.due(lastEvalWords, totalWords)) return false
@@ -215,7 +302,7 @@ object AutoSettings {
             states[C_WAIT] = o.state
             // the percent x 10 of the window that was in time at the shortest candidate: the number the sentence quotes
             evidence[C_WAIT] = (inTime * 1000L / maxOf(1, asked))
-            if (o.changedTo != null) { addLog(0, old, o.changedTo, o.reason); ch = true }
+            if (o.changedTo != null) { addLog(0, old, o.changedTo, o.reason); safetyWindowRestarts(); ch = true }
             if (o.reason == AutoRules.Reason.KEEP_STANDARD) ch = true
         }
         if (!prefs.contains(K_SAMPLE)) {
@@ -338,7 +425,7 @@ object AutoSettings {
             spellWantedFlag = on && states[C_SPELL].phase == AutoRules.LEARNING
         }
         // phase C: the duels (comma and period model, split, space repairs, number row)
-        for (d in DUELS) if (d.active) ch = evaluateDuel(prefs, d) or ch
+        for (d in DUELS) ch = evaluateDuel(prefs, d) or ch
         // function-key targets: labeled presses (an accidental function-key press the other setting would have given to a neighbor; a neighbor's letter taken from a function key that was kept or taken back)
         if (!prefs.contains(K_FN)) {
             val curOn = dev.vibeboard.engine.FnKeys.on
@@ -346,8 +433,8 @@ object AutoSettings {
             var st = states[C_FN]
             if (st.phase == AutoRules.DECIDED && totalWords - st.sinceWords >= SPELL_RETEST_WORDS) { st = ChooserState(); states[C_FN] = st; fnCur = 0; fnAlt = 0; ch = true }
             if (st.phase == AutoRules.LEARNING) {
-                val old = st.effective(if (dev.vibeboard.engine.FnKeys.DEFAULT) 1 else 0)
                 val base = if (dev.vibeboard.engine.FnKeys.DEFAULT) 1 else 0
+                val old = st.effective(base)
                 val o = AutoRules.decide(st, AutoRules.Evidence(AutoRulesB.proposeFn(curOn, fnCur, fnAlt)), base, totalWords)
                 states[C_FN] = o.state
                 val n = fnCur + fnAlt
@@ -435,7 +522,6 @@ object AutoSettings {
         val eligible = !prefs.contains(K_PRESET) && !prefs.contains(K_SPIN) && modelInstalled
         if (!eligible) {
             if (tourActive) { tourActive = false; tourArm = 0; tourRound = 0; tour.forEach { it.clear() } }
-            val st = states[C_ARM]
             if (LlmAuto.preset != -1 || LlmAuto.wait != -1) { LlmAuto.preset = -1; LlmAuto.wait = -1; applyEngine(context, prefs) }
             return false
         }
@@ -470,7 +556,7 @@ object AutoSettings {
             val o = AutoRules.decide(st, AutoRules.Evidence(p), base, totalWords)
             states[C_ARM] = o.state
             evidence[C_ARM] = stats.getOrNull(0)?.let { AutoRules.p90(it.hist).toLong() } ?: -1L
-            if (o.changedTo != null) { addLog(1, old, o.changedTo, o.reason) ; addLog(2, if (old and 1 == 1) 1 else 0, if (o.changedTo and 1 == 1) 1 else 0, o.reason) }
+            if (o.changedTo != null) { addLog(1, old, o.changedTo, o.reason) ; addLog(2, if (old and 1 == 1) 1 else 0, if (o.changedTo and 1 == 1) 1 else 0, o.reason); safetyWindowRestarts() }
             tour.forEach { it.clear() }
             applyArm(prefs); applyEngine(context, prefs)
             return true
@@ -528,7 +614,7 @@ object AutoSettings {
         valueFor(prefs, K_LEARN)?.let { e.putBoolean(K_LEARN, it == 1) }
         valueFor(prefs, K_SPELL)?.let { e.putBoolean(K_SPELL, it == 1) }
         valueFor(prefs, K_FN)?.let { e.putBoolean(K_FN, it == 1) }
-        for (d in DUELS) if (d.active) valueFor(prefs, d.key)?.let { e.putBoolean(d.key, it == 1) }
+        for (d in DUELS) valueFor(prefs, d.key)?.let { e.putBoolean(d.key, it == 1) }
         // (not while a tournament runs: then LlmAuto holds the arm being tried, which the keyboard did not choose)
         if (!tourActive && LlmAuto.preset >= 0 && !prefs.contains(K_PRESET)) e.putInt(K_PRESET, LlmAuto.preset)
         if (!tourActive && LlmAuto.wait >= 0 && !prefs.contains(K_SPIN)) e.putBoolean(K_SPIN, LlmAuto.wait == 1)
@@ -562,7 +648,7 @@ object AutoSettings {
             RowInfo(K_SPIN, mode(K_SPIN), spin, arm.phase, arm.changes, evidence[C_ARM], arm.sinceWords),
             RowInfo(K_SAMPLE, mode(K_SAMPLE), sample, states[C_SAMPLE].phase, states[C_SAMPLE].changes, evidence[C_SAMPLE], states[C_SAMPLE].sinceWords),
             RowInfo(K_LEARN, mode(K_LEARN), if (prefs.contains(K_LEARN)) (if (prefs.getBoolean(K_LEARN, false)) 1 else 0) else eff(C_LEARN, 0), states[C_LEARN].phase, states[C_LEARN].changes, evidence[C_LEARN], states[C_LEARN].sinceWords),
-            *DUELS.filter { it.active }.map { d -> RowInfo(d.key, mode(d.key), if (prefs.contains(d.key)) (if (prefs.getBoolean(d.key, d.default)) 1 else 0) else eff(d.c, if (d.default) 1 else 0), states[d.c].phase, states[d.c].changes, evidence[d.c], states[d.c].sinceWords) }.toTypedArray(),
+            *DUELS.map { d -> RowInfo(d.key, mode(d.key), if (prefs.contains(d.key)) (if (prefs.getBoolean(d.key, d.default)) 1 else 0) else eff(d.c, if (d.default) 1 else 0), states[d.c].phase, states[d.c].changes, evidence[d.c], states[d.c].sinceWords) }.toTypedArray(),
             RowInfo(K_FN, mode(K_FN), if (prefs.contains(K_FN)) (if (prefs.getBoolean(K_FN, false)) 1 else 0) else eff(C_FN, if (dev.vibeboard.engine.FnKeys.DEFAULT) 1 else 0), states[C_FN].phase, states[C_FN].changes, evidence[C_FN], states[C_FN].sinceWords),
             RowInfo(K_SPELL, mode(K_SPELL), if (prefs.contains(K_SPELL)) (if (prefs.getBoolean(K_SPELL, false)) 1 else 0) else eff(C_SPELL, if (dev.vibeboard.shadow.LiveDecoder.DEFAULT_SPELLING_CHANNEL) 1 else 0), states[C_SPELL].phase, states[C_SPELL].changes, evidence[C_SPELL], states[C_SPELL].sinceWords),
         )
@@ -617,7 +703,7 @@ object AutoSettings {
     private fun clearState() {
         for (c in 0 until NCHOOSERS) { states[c] = ChooserState(); evidence[c] = -1L }
         lag.fill(0); never = 0; asked = 0; inTime = 0; tourActive = false; tourRound = 0; tourArm = 0; tour.forEach { it.clear() }; log.clear()
-        slotWords = 0; slotAsked = 0; slotInTime = 0
+        slotWords = 0; safeAsked = 0; safeInTime = 0; safeBefore = 1000L; pausedUntil = -1L
         spellCur = 0; spellAlt = 0; spellSame = 0; spellCountedUnder = -1; learnedSeen = 0; learnedEvents = 0; fnCur = 0; fnAlt = 0; fnCountedUnder = -1
         for (d in DUELS) { d.cur = 0; d.alt = 0; d.under = -1 }
     }
@@ -653,17 +739,19 @@ object AutoSettings {
     internal fun encode(): String {
         val n = ArrayList<Long>()
         n += 1L; n += AutoRules.RULE_VERSION.toLong(); n += deviceHash; n += modelMark; n += totalWords; n += lastEvalWords
-        for (c in 0 until NBASE) { val s = states[c]; n += s.phase.toLong(); n += s.value.toLong(); n += s.sinceWords; n += s.pending.toLong(); n += s.pendingWords; n += s.pendingCount.toLong(); n += s.ruleVersion.toLong(); n += s.changes.toLong(); n += evidence[c] }
+        for (c in 0 until NBASE) states[c].write(n, evidence[c])
         for (x in lag) n += x.toLong(); n += never.toLong(); n += asked.toLong(); n += inTime.toLong()
         n += (if (tourActive) 1L else 0L); n += tourRound.toLong(); n += tourArm.toLong()
         for (a in tour) { n += a.words; n += a.asked.toLong(); n += a.inTime.toLong(); n += a.cpuUs; n += (if (a.bad) 1L else 0L); for (h in a.hist) n += h.toLong() }
         n += log.size.toLong(); for (e in log) for (x in e) n += x
         // phase B at the end (an older list simply stops before it)
-        for (c in NBASE until C_PUNCT) { val s = states[c]; n += s.phase.toLong(); n += s.value.toLong(); n += s.sinceWords; n += s.pending.toLong(); n += s.pendingWords; n += s.pendingCount.toLong(); n += s.ruleVersion.toLong(); n += s.changes.toLong(); n += evidence[c] }
+        for (c in NBASE until C_PUNCT) states[c].write(n, evidence[c])
         n += spellCur; n += spellAlt; n += spellSame; n += spellCountedUnder.toLong()
         n += fnCur; n += fnAlt; n += fnCountedUnder.toLong()
-        // phase C: the duels' choosers (every slot, active or not) and tallies
-        for (d in DUELS) { val s = states[d.c]; n += s.phase.toLong(); n += s.value.toLong(); n += s.sinceWords; n += s.pending.toLong(); n += s.pendingWords; n += s.pendingCount.toLong(); n += s.ruleVersion.toLong(); n += s.changes.toLong(); n += evidence[d.c]; n += d.cur; n += d.alt; n += d.under.toLong() }
+        // phase C: the duels' choosers and tallies
+        for (d in DUELS) { states[d.c].write(n, evidence[d.c]); n += d.cur; n += d.alt; n += d.under.toLong() }
+        // the safety fallbacks (an older list stops before them)
+        n += safeAsked.toLong(); n += safeInTime.toLong(); n += safeBefore; n += pausedUntil
         return n.joinToString(",")
     }
 
@@ -675,16 +763,19 @@ object AutoSettings {
         if (nx() != 1L) return
         val rule = nx().toInt(); if (rule != AutoRules.RULE_VERSION) return   // another rule set: start again
         deviceHash = nx(); modelMark = nx(); totalWords = nx(); lastEvalWords = nx()
-        for (c in 0 until NBASE) states[c] = ChooserState(nx().toInt(), nx().toInt(), nx(), nx().toInt(), nx(), nx().toInt(), nx().toInt(), nx().toInt()).also { evidence[c] = nx() }
+        for (c in 0 until NBASE) states[c] = ChooserState.read(::nx) { evidence[c] = it }
         for (k in lag.indices) lag[k] = nx().toInt(); never = nx().toInt(); asked = nx().toInt(); inTime = nx().toInt()
         tourActive = nx() == 1L; tourRound = nx().toInt().coerceIn(0, AutoRules.ARM_ROUNDS - 1); tourArm = nx().toInt().coerceIn(0, AutoRules.ARMS.size - 1)
         for (a in tour) { a.words = nx(); a.asked = nx().toInt(); a.inTime = nx().toInt(); a.cpuUs = nx(); a.bad = nx() == 1L; for (k in a.hist.indices) a.hist[k] = nx().toInt() }
         val ln = nx().toInt(); log.clear(); for (k in 0 until ln.coerceAtMost(LOG_MAX)) log.add(LongArray(5) { nx() })
         if (i + 9 * (C_PUNCT - NBASE) + 4 + 3 <= v.size) {
-            for (c in NBASE until C_PUNCT) states[c] = ChooserState(nx().toInt(), nx().toInt(), nx(), nx().toInt(), nx(), nx().toInt(), nx().toInt(), nx().toInt()).also { evidence[c] = nx() }
+            for (c in NBASE until C_PUNCT) states[c] = ChooserState.read(::nx) { evidence[c] = it }
             spellCur = nx(); spellAlt = nx(); spellSame = nx(); spellCountedUnder = nx().toInt()
             fnCur = nx(); fnAlt = nx(); fnCountedUnder = nx().toInt()
-            if (i + 12 * DUELS.size <= v.size) for (d in DUELS) { states[d.c] = ChooserState(nx().toInt(), nx().toInt(), nx(), nx().toInt(), nx(), nx().toInt(), nx().toInt(), nx().toInt()); evidence[d.c] = nx(); d.cur = nx(); d.alt = nx(); d.under = nx().toInt() }
+            if (i + 12 * DUELS.size <= v.size) {
+                for (d in DUELS) { states[d.c] = ChooserState.read(::nx) { evidence[d.c] = it }; d.cur = nx(); d.alt = nx(); d.under = nx().toInt() }
+                if (i + 4 <= v.size) { safeAsked = nx().toInt(); safeInTime = nx().toInt(); safeBefore = nx(); pausedUntil = nx() }
+            }
         }
     }
 
@@ -694,7 +785,7 @@ object AutoSettings {
         for (c in 0 until NCHOOSERS) { states[c] = ChooserState(); evidence[c] = -1 }
         lag.fill(0); never = 0; asked = 0; inTime = 0; tourActive = false; tourRound = 0; tourArm = 0; tour.forEach { it.clear() }; log.clear()
         probe = null; probeRequestedAt = -1L
-        lastWordsSeen = -1; lastCpuNs = -1; slotWords = 0; slotAsked = 0; slotInTime = 0; dirtyWords = 0
+        lastWordsSeen = -1; lastCpuNs = -1; slotWords = 0; dirtyWords = 0; safeAsked = 0; safeInTime = 0; safeBefore = 1000L; pausedUntil = -1L
         spellCur = 0; spellAlt = 0; spellSame = 0; spellCountedUnder = -1; learnedSeen = 0; lastBEval = -1; spellWantedFlag = false; fnCur = 0; fnAlt = 0; fnCountedUnder = -1; fnWantedFlag = false; dev.vibeboard.engine.FnKeys.shadowWanted = false
         for (d in DUELS) { d.cur = 0; d.alt = 0; d.under = -1; d.wanted = false; states[d.c] = ChooserState(); evidence[d.c] = -1L }
         LlmAuto.preset = -1; LlmAuto.wait = -1

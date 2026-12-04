@@ -7,16 +7,15 @@ package dev.vibeboard.auto
  * What the rules guarantee, for every automatic setting:
  *  - a value the person set by hand is never touched ([isManual]): a stored preference IS the person's choice; only a setting with no stored value can be automatic;
  *  - the shipped default is where every chooser starts, and what it falls back to;
- *  - a change needs the same candidate to win at [CONFIRMATIONS] evaluations that are at least [MIN_GAP_WORDS] typed words apart, and after a change the setting rests for
- *    [COOLDOWN_WORDS] words ([decide]); only a safety fallback ([Evidence.urgent]) may act sooner;
+ *  - a change needs the same candidate to win at two evaluations that are at least [MIN_GAP_WORDS] typed words apart, and after a change the setting rests for
+ *    [COOLDOWN_WORDS] words ([decide]); only a safety fallback ([Evidence.urgent]) may act sooner: the model answering too late after a choice ([safetyBreach]), or a crash or ANR
+ *    soon after a choice ([recentChange]); both put the standard back at once and the second also pauses all choosing ([CRASH_PAUSE_WORDS]);
  *  - decisions are made and applied only at the start of a field (never in the middle of a word), by the caller;
  *  - everything a chooser remembers is numbers ([ChooserState] is nine small integers).
  */
 object AutoRules {
     /** evaluations of one chooser need at least this many typed words between two of them to count as two */
     const val MIN_GAP_WORDS = 500L
-    /** the same candidate must win this many times in a row */
-    const val CONFIRMATIONS = 2
     /** after a change the setting is left alone for this many typed words */
     const val COOLDOWN_WORDS = 2000L
     /** a chooser looks at its evidence at most this often (typed words), at field starts */
@@ -27,6 +26,30 @@ object AutoRules {
 
     const val LEARNING = 0
     const val DECIDED = 1
+
+    // ---------------------------------------------------------------- the safety fallbacks
+
+    /** asked decisions since a choice of the model wait or of the thread arrangement before its in-time share is judged (a running window of this many to twice as many) */
+    const val SAFETY_MIN_ASKED = 200
+    /** an automatically chosen model setting whose in-time share falls under this (and not above what it was before the choice) goes back to the standard at once */
+    const val SAFETY_SHARE = 0.90
+    /** a crash or ANR puts back every choice made in the last this many typed words (about two days of typing) ... */
+    const val CRASH_LOOKBACK_WORDS = 5000L
+    /** ... and pauses all choosing for this many words (decisions, tournaments and shadow comparisons wait) */
+    const val CRASH_PAUSE_WORDS = 10000L
+
+    /**
+     * Whether the model answers too late under a choice: at least [SAFETY_MIN_ASKED] asked decisions, an in-time share under [SAFETY_SHARE] and not above the share before the choice
+     * ([beforeX1000], 1000 when unknown). The second part keeps a phone whose answers are late whatever is chosen (the choice then made it no worse) from choosing and reverting in a loop.
+     */
+    @JvmStatic fun safetyBreach(asked: Int, inTime: Int, beforeX1000: Long): Boolean {
+        if (asked < SAFETY_MIN_ASKED) return false
+        val share = inTime.toDouble() / asked
+        return share < SAFETY_SHARE && share * 1000.0 <= beforeX1000
+    }
+
+    /** whether [s] holds a choice (a value other than [base]) made within [CRASH_LOOKBACK_WORDS] words before [words] */
+    @JvmStatic fun recentChange(s: ChooserState, base: Int, words: Long): Boolean = s.phase == DECIDED && s.value != base && words - s.sinceWords < CRASH_LOOKBACK_WORDS
 
     /** whether the person set this setting: a stored value is a choice, whatever its value (a switch flipped back to the default is still a choice). The one rule of the upgrade. */
     @JvmStatic fun isManual(stored: Boolean): Boolean = stored
@@ -44,6 +67,17 @@ object AutoRules {
     ) {
         /** the value in effect: the decided one, else [base] (the shipped default) */
         fun effective(base: Int): Int = if (phase == DECIDED) value else base
+
+        /** the state and the number its last decision rested on ([evidence]) as the nine numbers of the stored list; [read] is the exact inverse */
+        fun write(out: MutableList<Long>, evidence: Long) {
+            out += phase.toLong(); out += value.toLong(); out += sinceWords; out += pending.toLong(); out += pendingWords; out += pendingCount.toLong(); out += ruleVersion.toLong(); out += changes.toLong(); out += evidence
+        }
+
+        companion object {
+            /** reads nine numbers from [next]; the evidence goes to [evidence] */
+            fun read(next: () -> Long, evidence: (Long) -> Unit): ChooserState =
+                ChooserState(next().toInt(), next().toInt(), next(), next().toInt(), next(), next().toInt(), next().toInt(), next().toInt()).also { evidence(next()) }
+        }
     }
 
     const val NONE = Int.MIN_VALUE
@@ -51,8 +85,8 @@ object AutoRules {
     /** what one evaluation found: [proposal] the candidate the evidence favors (null: not enough evidence yet); [urgent] a safety fallback that may skip confirmation and rest */
     class Evidence(val proposal: Int?, val urgent: Boolean = false)
 
-    /** why a change happened, a small code for the log and for the plain sentence */
-    object Reason { const val EVIDENCE = 1; const val SAFETY = 2; const val KEEP_STANDARD = 3; const val RESET = 4 }
+    /** why a change happened, a small code for the log and for the plain sentence (4 was never used) */
+    object Reason { const val EVIDENCE = 1; const val SAFETY = 2; const val KEEP_STANDARD = 3; const val CRASH = 5 }
 
     class Outcome(val state: ChooserState, val changedTo: Int?, val reason: Int)
 
@@ -74,8 +108,6 @@ object AutoRules {
         if (s.phase == DECIDED && words - s.sinceWords < COOLDOWN_WORDS) return Outcome(s.copy(pending = NONE, pendingCount = 0), null, 0)   // resting: after a change AND after a decision to keep the standard
         if (s.pending != p) return Outcome(s.copy(pending = p, pendingWords = words, pendingCount = 1), null, 0)
         if (words - s.pendingWords < MIN_GAP_WORDS) return Outcome(s, null, 0)   // the same evaluation window: not a second look
-        val n = s.pendingCount + 1
-        if (n < CONFIRMATIONS) return Outcome(s.copy(pendingCount = n, pendingWords = words), null, 0)
         return Outcome(s.copy(phase = DECIDED, value = p, sinceWords = words, pending = NONE, pendingCount = 0, changes = s.changes + 1), p, Reason.EVIDENCE)
     }
 
