@@ -2032,6 +2032,7 @@ New dictionary:
     <string name="vb_auto_changes_category">What changed</string>
     <string name="vb_auto_no_changes">Nothing has changed yet.</string>
     <string name="vb_auto_change_line">%1$s: %2$s, then %3$s (after %4$d words)</string>
+    <string name="vb_auto_change_line_safety">%1$s: %2$s, put back to %3$s for safety (after %4$d words)</string>
     <string name="vb_auto_needs_model">Needs a language model.</string>
     <string name="vb_auto_off_note">Automatic is off.</string>
     <string name="vb_auto_wait_name">Wait for the model</string>
