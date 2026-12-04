@@ -64,6 +64,45 @@ class VbPunctEatsSpaceTest : VbInputHarness() {
         assertEquals("say \"hi\" ", after("say \"hi ", "\"")) // a closing one pulls back
         assertEquals("say \"hi\" ", after("say \"hi", "\""))
     }
+    /** re-entry (the text is there, no state of the keyboard): a closing bracket or quote and one space take a mark like a word and one space do */
+    @Test fun `a mark after a closing bracket or quote and one space pulls back like after a word`() {
+        assertEquals("word, ", after("word ", ","))
+        assertEquals("word), ", after("word) ", ","))
+        assertEquals("(see it), ", after("(see it) ", ","))
+        assertEquals("a [b], ", after("a [b] ", ","))
+        assertEquals("a {b}. ", after("a {b} ", "."))
+        assertEquals("say \"hi\", ", after("say \"hi\" ", ","))
+        assertEquals("the dogs', ", after("the dogs' ", ","))
+        assertEquals("say \u201Chi\u201D, ", after("say \u201Chi\u201D ", ","))
+        assertEquals("it\u2019s the dogs\u2019, ", after("it\u2019s the dogs\u2019 ", ","))
+        listOf(",", ".", "!", "?", ":", ";").forEach { assertEquals("word)$it ", after("word) ", it), it) }
+    }
+
+    @Test fun `live, the mark after the automatic space of a closing bracket and after re-entry give the same text`() {
+        // live: the closing bracket gets its automatic space, the mark replaces it; re-entry: the same text is there and the cursor comes back
+        listOf("(see it)", "a b]").forEach {
+            setText("")
+            type("$it,")
+            val live = text
+            assertEquals("$it, ", live, it)
+            assertEquals(live, after("$it ", ","), it)
+        }
+        setText("")
+        type("word ,")
+        assertEquals(after("word ", ","), text)
+    }
+
+    @Test fun `an opening bracket or quote and a space are left alone, and the start of the field`() {
+        assertEquals("( ,", after("( ", ","))
+        assertEquals("a ( ,", after("a ( ", ","))
+        assertEquals("say \" ,", after("say \" ", ","))
+        assertEquals("say \u201C ,", after("say \u201C ", ","))
+        assertEquals("a [ ,", after("a [ ", ","))
+        assertEquals("word)  ,".replace("  ,", " ,"), after("word)  ", ",")) // two spaces: one, then the mark, as after a word
+        assertEquals("word)   ,", after("word)   ", ",")) // three are left alone
+        assertEquals("a ' ,", after("a ' ", ","))
+    }
+
 
     @Test fun `exactly two spaces become one with the mark behind it and no automatic space`() {
         listOf(",", ".", "!", "?", ":", ";", ")").forEach { assertEquals("word $it", after("word  ", it), it) }

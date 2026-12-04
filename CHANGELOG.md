@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Unreleased (after 0.3.2-rc9)
+
+- **Fix: a comma after a closing bracket or quote and a space goes before the space also when you come back to the text.** Typing "word)" and then a comma gave "word), ", but after tapping away and back, a comma after "word) " gave "word) ,". After a word and a space it already moved the comma before the space. The same now holds after a closing bracket or quote (the straight and the curly forms, and an apostrophe that ends a word) followed by one space. An opening bracket or quote followed by a space is left alone.
+
 ## 0.3.2-rc9 (2026-12-04, pre-release)
 
 Everything that changed since 0.3.2-rc7, the last published build. **0.3.2-rc8 was a draft that was never released**: its changes are part of this section, and there is no rc8 build to install. Development builds (`0.3.2-devN`) in between were not published.
