@@ -127,10 +127,13 @@ class YourChangesTest {
         for (c in cands) { val d = YourChanges.defaults.getValue(c.key); if (put(e, c.key, d)) n++ }
         e.commit()
         assertTrue(n > 40)
-        assertEquals(emptyList(), YourChanges.list(container, prefs).map { it.key }, "settings at their defaults are listed")
+        val takenBack = cands.map { it.key }.filter { k -> !YourChanges.same(prefs.all[k], YourChanges.defaults[k]) }.toSet() // (see below: the app takes a few values back itself)
+        assertEquals(emptySet(), YourChanges.list(container, prefs).map { it.key }.toSet() - takenBack, "settings at their defaults are listed")
         val e2 = prefs.edit(); val changed = HashSet<String>()
         for (c in cands) { val d = YourChanges.defaults.getValue(c.key); val o = different(d) ?: continue; if (put(e2, c.key, o)) changed.add(c.key) }
         e2.commit()
+        // (the app itself takes a value back for a few keys when a listener is registered, e.g. contacts access without the permission: only what is really stored differently counts)
+        changed.retainAll { k -> !YourChanges.same(prefs.all[k], YourChanges.defaults[k]) }
         val listed = YourChanges.list(container, prefs).map { it.key }.toSet()
         assertEquals(emptySet(), changed - listed, "changed but not listed (stored now: ${(changed - listed).associateWith { prefs.all[it] }})")
         assertEquals(emptySet(), listed - changed, "listed but not changed")
