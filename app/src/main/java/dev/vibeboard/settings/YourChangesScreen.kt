@@ -2,7 +2,11 @@
 package dev.vibeboard.settings
 
 import android.widget.Toast
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import helium314.keyboard.settings.preferences.LocalChoiceSink
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.padding
@@ -51,6 +55,9 @@ fun YourChangesScreen(onClickBack: () -> Unit) {
     val rows = remember(changed, reverts) {
         YourChanges.list(container, prefs).sortedWith(compareBy({ YourChanges.screenTitle(ctx, it.route).orEmpty().lowercase() }, { it.title.lowercase() }))
     }
+    // The words of a list setting are the ones its own row shows: each listed list setting's own row is composed once, out of sight (zero size, no semantics), and reports the label and the stored
+    // value of its entries through LocalChoiceSink; the rows below are composed after it in the same pass and read the result. (Kept for the life of the screen: the entries do not change.)
+    val choices = remember { HashMap<String, List<Pair<String, Any>>>() }
     var confirmKey by remember { mutableStateOf<String?>(null) }
     var confirmAll by remember { mutableStateOf(false) }
     SearchSettingsScreen(onClickBack = onClickBack, title = stringResource(R.string.vb_yc_title), settings = emptyList()) {
@@ -59,13 +66,18 @@ fun YourChangesScreen(onClickBack: () -> Unit) {
                 Text(stringResource(R.string.vb_yc_intro), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
                 if (rows.isEmpty())
                     Text(stringResource(R.string.vb_yc_none), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyLarge)
+                Box(Modifier.size(0.dp).clearAndSetSemantics { }) {
+                    CompositionLocalProvider(LocalInSearchResults provides true, LocalChoiceSink provides { k, items -> choices[k] = items }) {
+                        for (row in rows) if (!(row.yours is Boolean && row.default is Boolean)) container[row.key]?.Preference()
+                    }
+                }
                 // the rows are not search results, but they must not take part in a jump either: the request is for the screen that opens (the title is the same)
                 CompositionLocalProvider(LocalInSearchResults provides true) {
                     for (row in rows) {
                         Preference(
                             name = row.title,
                             description = stringResource(R.string.vb_yc_on_screen, YourChanges.screenTitle(ctx, row.route).orEmpty()) + "\n" +
-                                stringResource(R.string.vb_yc_values, YourChanges.words(ctx, row.key, row.yours), YourChanges.words(ctx, row.key, row.default)),
+                                stringResource(R.string.vb_yc_values, YourChanges.words(ctx, row.key, row.yours, choices), YourChanges.words(ctx, row.key, row.default, choices, asDefault = true)),
                             onClick = { SettingsDestination.navigateTo(row.route, row.title) },
                         ) {
                             TextButton(onClick = { confirmKey = row.key }) { Text(stringResource(R.string.vb_yc_revert)) }
@@ -82,7 +94,7 @@ fun YourChangesScreen(onClickBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmKey = null },
             title = { Text(one.title) },
-            text = { Text(stringResource(R.string.vb_yc_revert_confirm, YourChanges.words(ctx, one.key, one.yours), YourChanges.words(ctx, one.key, one.default))) },
+            text = { Text(stringResource(R.string.vb_yc_revert_confirm, YourChanges.words(ctx, one.key, one.yours, choices), YourChanges.words(ctx, one.key, one.default, choices, asDefault = true))) },
             confirmButton = { TextButton(onClick = {
                 confirmKey = null
                 YourChanges.revert(ctx, prefs, listOf(one)); reverts++
