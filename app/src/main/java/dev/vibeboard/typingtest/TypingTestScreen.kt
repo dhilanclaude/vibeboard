@@ -42,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -103,6 +104,7 @@ private fun signed(v: Int, scale: Double) = String.format(Locale.ROOT, "%+.1f", 
 @Composable
 fun TypingTestScreen(onClickBack: () -> Unit) {
     val ctx = LocalContext.current
+    val textColor = MaterialTheme.colorScheme.onSurface.toArgb()
     var phase by remember { mutableIntStateOf(0) }            // 0 start, 1 typing, 2 result
     var length by remember { mutableIntStateOf(2) }           // 0: 10 phrases, 1: 20 phrases, 2: about 5 minutes
     var run by remember { mutableStateOf<TypingTestRun?>(null) }
@@ -164,7 +166,7 @@ fun TypingTestScreen(onClickBack: () -> Unit) {
                         androidx.compose.runtime.key(r.finished) {
                             AndroidView(modifier = Modifier.fillMaxWidth(), factory = { c ->
                                 TestEditText(c).also { e ->
-                                    e.tracker = r.tracker()
+                                    e.setTextColor(textColor); e.tracker = r.tracker()
                                     e.onDone = { r.next(e.text.toString()); advance(r) }
                                     field = e
                                     e.post { e.requestFocus(); (c.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(e, 0) }
