@@ -18,6 +18,8 @@ import helium314.keyboard.settings.screens.createPreferencesSettings
 import helium314.keyboard.settings.screens.createToolbarSettings
 
 class SettingsContainer(private val context: Context) {
+    /** the context the container was built from (a destroyed Settings activity lets go of its container by this) */
+    val builtFrom: Context get() = context
     private val list = createSettings(context)
 
     // vibeboard: the screen of every result is DERIVED from the screens' own row lists (SettingsScreens, see SettingsRows.kt), so that a search result can be opened
