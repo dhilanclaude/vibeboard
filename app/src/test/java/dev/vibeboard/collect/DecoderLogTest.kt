@@ -246,6 +246,6 @@ class DecoderLogTest {
         val back = CollectCodec.fromText(text, { 20779L })
         assertEquals(4, back.tuning.ring.toList().single().decoder!!.cascade!!.modelWhy, "the 14th number of the cascade element")
         assertEquals(text, CollectCodec.toText(back))
-        assertEquals(52, CollectCodec.SCHEMA)
+        assertEquals(53, CollectCodec.SCHEMA)
     }
 }
