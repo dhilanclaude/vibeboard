@@ -141,5 +141,7 @@ class PagesKeyboardTest {
         for (p in pages) { assertTrue(p.page); assertTrue(p.rows.flatten().isNotEmpty()); assertTrue(p.rows.flatten().all { it.fn == null }, "the function keys of a page are not changed yet") }
         val key = pages.first().rows.flatten().first { it.originalLetter != null }
         assertNotNull(key.letter)
+        // the digits (number row) and the keys of the functional row (comma, period, Enter) keep their character in this step: no "Change character" is offered for them
+        for (k in pages.flatMap { it.rows.flatten() }) if (k.label.length == 1 && k.label[0].isDigit() || k.label in listOf(",", ".", PopupEdits.ENTER)) assertNull(k.originalLetter, "key ${k.label}")
     }
 }

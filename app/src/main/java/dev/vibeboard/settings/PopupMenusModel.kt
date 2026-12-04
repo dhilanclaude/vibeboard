@@ -65,7 +65,11 @@ object PopupMenusModel {
         val fnOnly: Boolean get() = fn != null && id.startsWith(FN_PREFIX)
         /** set by [MenuLayout]: the key is on a page (symbols), where any printable character can be changed, not only letters */
         var onPage: Boolean = false
-        private fun editable(s: String): Int? = s.takeIf { it.codePointCount(0, it.length) == 1 && (if (onPage) KeyOverrides.isPageChar(it.codePointAt(0)) else Character.isLetter(it.codePointAt(0))) }?.codePointAt(0)
+        /** a key of a page that comes from the functional row (comma, period, Enter) or from the number row: its character is not changed in this step (the menu is) */
+        var locked: Boolean = false
+        private fun editable(s: String): Int? = s.takeIf {
+            it.codePointCount(0, it.length) == 1 && (if (onPage) !locked && !Character.isDigit(it.codePointAt(0)) && KeyOverrides.isPageChar(it.codePointAt(0)) else Character.isLetter(it.codePointAt(0)))
+        }?.codePointAt(0)
         /** the code point of the letter (on a page: the character) this key has in the layout file, null for a key whose character cannot be changed */
         val originalLetter: Int? get() = editable(id)
         /** the code point of the letter (character) the key shows now */
@@ -152,7 +156,7 @@ object PopupMenusModel {
             // the live keyboard has the same key here, except that a function key made into another one (Function keys) is the stock key's slot: the menu of the stock key stays editable
             if ((keyId(l) != label && fn == null) || !seen.add(id)) continue
             val liveMenu = if (keyId(l) == label) l.popupKeys.specs() else p.popupKeys.specs()
-            keys.add(MenuKey(id, label, p.x, p.y, p.width, p.height, p.popupKeys.specs(), liveMenu, l.hintLabel, p.hintLabel, hintIconOf(l), if (label == PopupEdits.ENTER) "⏎" else label, fn))
+            keys.add(MenuKey(id, label, p.x, p.y, p.width, p.height, p.popupKeys.specs(), liveMenu, l.hintLabel, p.hintLabel, hintIconOf(l), if (label == PopupEdits.ENTER) "⏎" else label, fn).also { it.locked = !onLetters && fnId(p) != null })
         }
         return keys.groupBy { it.y }.toSortedMap().values.map { row -> row.sortedBy { it.x } }
     }
