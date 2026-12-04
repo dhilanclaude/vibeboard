@@ -28,6 +28,7 @@ import kotlin.test.assertTrue
  */
 class DualModelTest {
     private lateinit var model: File
+    private lateinit var cmpModel: File
     private lateinit var live: LlmEngine
     private lateinit var cmp: LlmEngine
     private val liveBackend = FakeBackend()
@@ -37,7 +38,7 @@ class DualModelTest {
     private val settings = CascadeLive.Settings(2.5, 5000)
 
     private fun waitFor(cond: () -> Boolean) {
-        val end = System.currentTimeMillis() + 8000
+        val end = System.currentTimeMillis() + 30_000   // the deadline only decides how long a real failure takes to show
         while (!cond() && System.currentTimeMillis() < end) Thread.sleep(3)
         assertTrue(cond())
     }
@@ -52,21 +53,27 @@ class DualModelTest {
     @BeforeTest fun setUp() {
         Keep.resetForTest(); Quiet.on = false
         DualModel.resetLoadForTest()   // a back-off that an earlier test class left (a late live answer) must not skip this one's comparisons
+        // one file per engine: an engine marks the file of its model while it loads it ("unfinished load" marker next to the file), and a second engine that starts loading the same
+        // file at the same moment (both are preloaded together below) finds the marker, takes the load for an interrupted one and backs off for a minute: the engine that lost was
+        // never loaded (seen under load as "not ready" for the comparison, or as a live decision that was never answered). The two models of the app are two files.
         model = File.createTempFile("vb-dualglue", ".gguf").apply { writeText("GGUF") }
+        cmpModel = File.createTempFile("vb-dualglue-cmp", ".gguf").apply { writeText("GGUF") }
         live = LlmEngine(liveBackend).also { it.setModel(model.path) }
-        cmp = LlmEngine(cmpBackend, threadName = "vb-llm2").also { it.setModel(model.path) }
+        cmp = LlmEngine(cmpBackend, threadName = "vb-llm2").also { it.setModel(cmpModel.path) }
         live.peer = cmp
         waitFor { live.state != LlmEngine.State.NoModel && cmp.state != LlmEngine.State.NoModel }
         val a = java.util.concurrent.CountDownLatch(2)
-        live.preload { _, _ -> a.countDown() }; cmp.preload { _, _ -> a.countDown() }
-        assertTrue(a.await(8, java.util.concurrent.TimeUnit.SECONDS))
+        val loadedOk = java.util.concurrent.atomic.AtomicInteger(0)
+        live.preload { ok, _ -> if (ok) loadedOk.incrementAndGet(); a.countDown() }; cmp.preload { ok, _ -> if (ok) loadedOk.incrementAndGet(); a.countDown() }
+        assertTrue(a.await(30, java.util.concurrent.TimeUnit.SECONDS))
+        assertEquals(2, loadedOk.get(), "both models loaded")
         CascadeLive.resetForTest(); CascadeLive.askEveryWord = true
         DualModel.onForTest = true; DualModel.comparisonEngineForTest = cmp; DualModel.liveEngineForTest = live
         LlmGlue.setCoreForTest(core().also { it.warmForTest() })
     }
 
     @AfterTest fun tearDown() {
-        live.shutdown(); cmp.shutdown(); model.delete()
+        live.shutdown(); cmp.shutdown(); model.delete(); cmpModel.delete()
         CascadeLive.resetForTest(); CascadeLive.askEveryWord = false; LlmGlue.setCoreForTest(null)
         DualModel.onForTest = null; DualModel.comparisonEngineForTest = null; DualModel.liveEngineForTest = null; DualModel.resetLoadForTest()
         Keep.resetForTest(); Quiet.on = false; DualPredict.reset()
@@ -115,7 +122,8 @@ class DualModelTest {
         liveBackend.stepDelayMs = 80
         val keepBusy = Thread { repeat(12) { live.score(ScoreRequest("busy ", listOf("w$it"), 0L)) {}; Thread.sleep(10) } }
         val t2 = CascadeLive.Ticket("k", "teh", listOf("the", "teh"), 40, true)
-        keepBusy.start(); Thread.sleep(30)
+        // the live engine really has work before the comparison is asked (a fixed 30 ms sleep did not wait for the thread to enqueue its first request on a loaded machine)
+        keepBusy.start(); waitFor { !live.idleNow() }
         DualModel.afterLive(t2, "I wrote ")
         waitFor { t2.cmpStatus != DualLog.NO_ANSWER && t2.cmpStatus != 0 }
         assertEquals(DualLog.SKIPPED_BUSY, t2.cmpStatus)

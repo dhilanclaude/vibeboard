@@ -106,6 +106,9 @@ fun SettingsNavHost(
         composable(SettingsDestination.Developer) { // vibeboard
             dev.vibeboard.collect.ui.DeveloperScreen(onClickBack = ::goBack)
         }
+        composable(SettingsDestination.YourChanges) { // vibeboard
+            dev.vibeboard.settings.YourChangesScreen(onClickBack = ::goBack)
+        }
         composable(SettingsDestination.TextCorrection) {
             TextCorrectionScreen(onClickBack = ::goBack)
         }
@@ -179,6 +182,7 @@ object SettingsDestination {
     const val TypingAccuracy = "typing_accuracy" // vibeboard
     const val SwipeTyping = "swipe_typing" // vibeboard
     const val Developer = "developer" // vibeboard
+    const val YourChanges = "vibeboard_your_changes" // vibeboard
     const val PopupMenus = "popup_menus" // vibeboard
     const val TextCorrection = "text_correction"
     const val Preferences = "preferences"
