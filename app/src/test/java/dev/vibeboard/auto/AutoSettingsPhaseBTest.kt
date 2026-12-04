@@ -231,4 +231,15 @@ class AutoSettingsPhaseBTest {
         assertEquals(1, AutoSettings.valueFor(prefs, AutoSettings.K_SPLIT), "the other state is clearly worse: keep")
         assertFalse(AutoSettings.duelWanted(AutoSettings.K_SPLIT))
     }
+
+    @Test fun theNumberRowIsComparedAndChosenLikeTheCommaAndPeriodModel() {
+        dev.vibeboard.engine.KeyPriors.numberRowByTouch = true
+        look(100); assertTrue(AutoSettings.duelWanted(AutoSettings.K_NUMROW))
+        repeat(100) { AutoSettings.onDuel(AutoSettings.K_NUMROW, true, 1) }; repeat(6) { AutoSettings.onDuel(AutoSettings.K_NUMROW, true, 2) }
+        look(200)
+        assertEquals(1, AutoSettings.valueFor(prefs, AutoSettings.K_NUMROW), "the other state is clearly worse: keep")
+        assertFalse(AutoSettings.duelWanted(AutoSettings.K_NUMROW))
+        val src = java.io.File("src/main/java/dev/vibeboard/collect/Collector.kt").readText()
+        assertTrue(src.contains("NumRowShadow.onTap(tap, store, w)"), "the number row shadow sees every collected tap")
+    }
 }

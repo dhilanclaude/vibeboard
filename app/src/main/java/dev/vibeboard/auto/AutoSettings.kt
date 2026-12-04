@@ -64,7 +64,7 @@ object AutoSettings {
         // the two space repairs act on their own and the person can restore what they did: the cases are the repairs made, the restored ones count for the other state (off); one way, off only when clearly harmful
         Duel(K_REPAIR, C_REPAIR, dev.vibeboard.shadow.SpaceRepair.DEFAULT, 60L, 0.6, true) { dev.vibeboard.shadow.SpaceRepair.enabled },
         Duel(K_STRAY, C_STRAY, dev.vibeboard.shadow.StrayJoin.DEFAULT, 60L, 0.6, true) { dev.vibeboard.shadow.StrayJoin.enabled },
-        Duel(K_NUMROW, C_NUMROW, dev.vibeboard.engine.KeyPriors.DEFAULT_NUMBER_ROW_TOUCH, 60L, 0.6, false) { dev.vibeboard.engine.KeyPriors.numberRowByTouch },
+        Duel(K_NUMROW, C_NUMROW, dev.vibeboard.engine.KeyPriors.DEFAULT_NUMBER_ROW_TOUCH, 60L, 0.6, true) { dev.vibeboard.engine.KeyPriors.numberRowByTouch },
     )
     private fun duelOf(key: String): Duel? = DUELS.firstOrNull { it.key == key && it.active }
     val KEYS = listOf(K_WAIT, K_PRESET, K_SPIN, K_SAMPLE, K_LEARN, K_SPELL, K_FN) + DUELS.filter { it.active }.map { it.key }
