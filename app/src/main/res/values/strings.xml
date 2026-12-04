@@ -1948,7 +1948,7 @@ New dictionary:
     <string name="vb_auto_manual_short">Set by you</string>
     <string name="vb_auto_back">Back to automatic</string>
     <string name="vb_auto_back_all">Hand my changes back to automatic</string>
-    <string name="vb_auto_back_all_summary">%1$d settings below are set by you. Tap to let the keyboard choose them again.</string>
+    <string name="vb_auto_back_all_summary">You set %1$d of these yourself. Tap to let the keyboard choose them again.</string>
     <string name="vb_auto_off_title">Turn off automatic settings?</string>
     <string name="vb_auto_off_text">Keep the values the keyboard chose as your own settings, or go back to the standard values?</string>
     <string name="vb_auto_off_keep">Keep what it chose</string>

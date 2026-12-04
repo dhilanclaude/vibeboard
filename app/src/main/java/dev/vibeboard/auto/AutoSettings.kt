@@ -273,11 +273,16 @@ object AutoSettings {
         fun mode(k: String) = if (!enabled(prefs)) 2 else if (prefs.contains(k)) 1 else 0
         val arm = states[C_ARM]
         val armId = if (arm.phase == AutoRules.DECIDED) arm.value else AutoRules.ARMS[0].id
+        // a setting the person set shows the value they set (the value in effect), an automatic one the value the keyboard chose
+        val wait = if (prefs.contains(K_WAIT)) dev.vibeboard.typing.VbTypingSettings.llmWaitMs(prefs) else states[C_WAIT].effective(dev.vibeboard.typing.VbTypingSettings.DEFAULT_LLM_WAIT_MS)
+        val preset = if (prefs.contains(K_PRESET)) LlmPrefs.threadPreset(prefs) else armId / 2
+        val spin = if (prefs.contains(K_SPIN)) (if (LlmPrefs.wait(prefs)) 1 else 0) else armId % 2
+        val sample = (if (prefs.contains(K_SAMPLE)) try { prefs.getString(K_SAMPLE, null)?.toIntOrNull() } catch (_: Throwable) { null } else null) ?: states[C_SAMPLE].effective(AutoRules.SAMPLE_DEFAULT)
         return listOf(
-            RowInfo(K_WAIT, mode(K_WAIT), states[C_WAIT].effective(dev.vibeboard.typing.VbTypingSettings.DEFAULT_LLM_WAIT_MS), states[C_WAIT].phase, states[C_WAIT].changes, evidence[C_WAIT], states[C_WAIT].sinceWords),
-            RowInfo(K_PRESET, mode(K_PRESET), armId / 2, arm.phase, arm.changes, evidence[C_ARM], arm.sinceWords),
-            RowInfo(K_SPIN, mode(K_SPIN), armId % 2, arm.phase, arm.changes, evidence[C_ARM], arm.sinceWords),
-            RowInfo(K_SAMPLE, mode(K_SAMPLE), states[C_SAMPLE].effective(AutoRules.SAMPLE_DEFAULT), states[C_SAMPLE].phase, states[C_SAMPLE].changes, evidence[C_SAMPLE], states[C_SAMPLE].sinceWords),
+            RowInfo(K_WAIT, mode(K_WAIT), wait, states[C_WAIT].phase, states[C_WAIT].changes, evidence[C_WAIT], states[C_WAIT].sinceWords),
+            RowInfo(K_PRESET, mode(K_PRESET), preset, arm.phase, arm.changes, evidence[C_ARM], arm.sinceWords),
+            RowInfo(K_SPIN, mode(K_SPIN), spin, arm.phase, arm.changes, evidence[C_ARM], arm.sinceWords),
+            RowInfo(K_SAMPLE, mode(K_SAMPLE), sample, states[C_SAMPLE].phase, states[C_SAMPLE].changes, evidence[C_SAMPLE], states[C_SAMPLE].sinceWords),
         )
     }
 
@@ -293,7 +298,7 @@ object AutoSettings {
         while (log.size > LOG_MAX) log.removeAt(0)
     }
 
-    /** the export member `auto` (schema 53): numbers only */
+    /** the export member `auto` (schema 52): numbers only */
     @JvmStatic @Synchronized fun exportJson(prefs: SharedPreferences): String {
         ensureLoaded(prefs)
         val sb = StringBuilder()

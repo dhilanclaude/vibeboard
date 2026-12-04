@@ -197,4 +197,12 @@ class AutoSettingsTest {
         // the only settings that may be automatic in phase A
         assertEquals(setOf("vb_llm_wait_ms", "vb_llm_thread_preset", "vb_llm_threads_wait", "vb_shadow_sample_every"), AutoSettings.KEYS.toSet())
     }
+
+    @Test fun aSettingSetByHandShowsTheValueTheySet() {
+        decideWait(120)
+        prefs.edit().putInt(AutoSettings.K_WAIT, 50).putInt(LlmPrefs.THREAD_PRESET, 2).putBoolean(LlmPrefs.WAIT, false).putString(AutoSettings.K_SAMPLE, "2").commit()
+        val r = AutoSettings.rows(prefs).associateBy { it.key }
+        assertEquals(50, r[AutoSettings.K_WAIT]!!.value); assertEquals(2, r[AutoSettings.K_PRESET]!!.value); assertEquals(0, r[AutoSettings.K_SPIN]!!.value); assertEquals(2, r[AutoSettings.K_SAMPLE]!!.value)
+        assertTrue(AutoSettings.rows(prefs).all { it.state == 1 })
+    }
 }
