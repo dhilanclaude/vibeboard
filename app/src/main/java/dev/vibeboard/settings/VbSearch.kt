@@ -96,6 +96,8 @@ object VbSearch {
             "key targets context aware protected free off hit regions decoder touch keyboard moving keys moving key size resize resizing balanced adaptive keys adaptive", VbScreen.TYPING),
         VbEntry(KeyPriors.LABELS_PROTECTED_PREF, R.string.vb_key_labels_title, R.string.vb_key_labels_summary,
             "key targets labels letters move moving draw protected free moving keys", VbScreen.TYPING),
+        VbEntry(dev.vibeboard.engine.KeyLabels.LEARNED_PREF, R.string.vb_key_labels_learned_title, R.string.vb_key_labels_learned_summary,
+            "key labels letters learned centers still static where taps land printed middle", VbScreen.TYPING),
         VbEntry(dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_PREF, R.string.vb_hints_follow_title, R.string.vb_hints_follow_summary,
             "hint symbols letters follow move labels corner long press", VbScreen.TYPING),
         VbEntry(dev.vibeboard.engine.SymbolPos.PREF, R.string.vb_symbol_keys_title, R.string.vb_symbol_keys_summary,

@@ -29,11 +29,16 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * Drawing (main thread): the keyboard view asks [offset] while drawing a key's label; the label jumps to the target in one frame ([FRAMES] = 1) and is kept inside its own printed cell, clear of the hint letters at its top right and the popup hint at its bottom right ([place]):
  * labels can never overlap each other (each stays inside its own cell) and never leave the keyboard.
+ *
+ * Still labels at the learned centers ([learnedStill], "Labels at learned key centers", for when "Move key labels" is off): each label is drawn, still, at the
+ * centroid of the region its key has WITHOUT context (the same decision function with the context term zero, [KeyPriors.zeroFor]: the learned centers, the
+ * posture, the mode), so the letters show where taps land for each key without moving as you type. The same raster and drawing as the moving labels; computed
+ * again only when that function changes (new learned centers, another posture or mode), not at every state.
  */
 object KeyLabels {
     /** the switch of the live mode */
     @Volatile @JvmField var enabled = false
-    /** labels move now: the switch, or the key shapes drive them ([shapeTargets]: "Key borders" with moving shapes puts each label in the middle of its shape) */
+    /** labels are drawn off their printed place now: the switch, the still labels at the learned centers ([learnedStill]), or the key shapes drive them ([shapeTargets]: "Key borders" with moving shapes puts each label in the middle of its shape) */
     @Volatile @JvmField var on = false
     @Volatile private var shaped = false
     /** the raster step: a ninth of a key width (12 px on a phone of 1080 px), at least 3 px */
@@ -44,9 +49,20 @@ object KeyLabels {
 
     @JvmStatic fun setEnabled(on: Boolean) {
         enabled = on
-        this.on = on || shaped
-        if (!on) post { liveSet(null, null) }
+        this.on = on || learnedStill || shaped
+        post { if (!on && !learnedStill) liveSet(null, null) else request() }
     }
+
+    /**
+     * "Labels at learned key centers" (for when "Move key labels" is off; on by default): the labels are drawn still at the centroids of the regions without context.
+     * Set before [setEnabled], which applies it.
+     */
+    const val LEARNED_PREF = "vb_key_labels_learned"
+    const val LEARNED_DEFAULT = true
+    @Volatile @JvmField var learnedStill = LEARNED_DEFAULT
+    /** the function without context the still labels were computed from, and the layout (main thread): computed again only when either changes */
+    private var stillField: TapField? = null
+    private var stillSig: String? = null
 
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private fun post(r: () -> Unit) { try { main.post(r) } catch (_: Throwable) {} }
@@ -74,10 +90,10 @@ object KeyLabels {
     @JvmStatic fun attach(view: MainKeyboardView) { if (viewRef?.get() !== view) viewRef = WeakReference(view) }
 
     /** a state changed or a prior was published (any thread) */
-    @JvmStatic fun changed() { if (enabled || current.isNotEmpty()) post { request() } }
+    @JvmStatic fun changed() { if (enabled || (learnedStill && KeyPriors.enabled) || current.isNotEmpty()) post { request() } }
 
-    /** whether labels may move on [keyboard] now: the switch, a field where the machinery runs (so a prior can exist), an alphabet layout */
-    @JvmStatic fun wanted(keyboard: Keyboard): Boolean = enabled && KeyPriors.wanted() && KeyPriors.applicable(keyboard)
+    /** whether labels may be drawn off their printed place on [keyboard] now: the switch (or the still labels), a field where the machinery runs (so a prior can exist), an alphabet layout */
+    @JvmStatic fun wanted(keyboard: Keyboard): Boolean = (enabled || learnedStill) && KeyPriors.wanted() && KeyPriors.applicable(keyboard)
 
     /** the target offsets for [keyboard] now, recomputed if the state moved on (main thread) */
     private fun request() {
@@ -87,6 +103,8 @@ object KeyLabels {
         if (!wanted(keyboard)) { liveSet(null, null); return }
         val g = try { VbTouch.geometryFor(keyboard) } catch (_: Throwable) { null } ?: run { liveSet(null, null); return }
         val sig = g.profile.signature
+        if (!enabled) { requestStill(view, keyboard, sig); return }
+        stillField = null; stillSig = null
         val st = KeyPriors.currentState()
         var snap = KeyPriors.snapshotFor(st, sig)
         val acroNow = KeyPriors.acroNow(keyboard)
@@ -117,6 +135,26 @@ object KeyLabels {
             dev.vibeboard.collect.Cpu.end(dev.vibeboard.collect.Cpu.Stage.KEY_LABELS, cpu0)
             try { Timing.recordHist("key_label_centroids", (System.nanoTime() - t0) / 1e6f, 1) } catch (_: Throwable) {}
             if (res != null && generation.get() == gen) post { if (generation.get() == gen) { liveCovered = cov; liveSet(sig, res) } }
+        }
+    }
+
+    /**
+     * The still labels ([learnedStill], the switch off): the centroids of the regions without context, the same in every state; nothing is computed while the
+     * function and the layout are the ones of the labels drawn. No function (key targets off, the old rule): the printed places.
+     */
+    private fun requestStill(view: MainKeyboardView, keyboard: Keyboard, sig: String) {
+        computedState = -1L; computedSig = null   // the moving labels compute afresh when the switch is turned on
+        val zf = KeyPriors.zeroFor(keyboard) ?: run { liveSet(null, null); return }
+        if (zf === stillField && sig == stillSig) return
+        stillField = zf; stillSig = sig
+        val gen = generation.incrementAndGet()
+        val dx = view.keyDetectorCorrectionX(); val dy = view.keyDetectorCorrectionY()
+        executor.execute {
+            if (generation.get() != gen) return@execute
+            val t0 = System.nanoTime()
+            val res = try { centroids(keyboard, zf, dx, dy) } catch (_: Throwable) { null }
+            try { Timing.recordHist("key_label_centroids", (System.nanoTime() - t0) / 1e6f, 1) } catch (_: Throwable) {}
+            if (res != null && generation.get() == gen) post { if (generation.get() == gen) { liveCovered = emptySet(); liveSet(sig, res) } }
         }
     }
 
@@ -202,7 +240,7 @@ object KeyLabels {
     /** the live targets are new (main thread): drawn at once unless a long press is showing the rule's picture */
     private fun liveSet(sig: String?, t: HashMap<Int, FloatArray>?) {
         liveSig = sig; liveTarget = t ?: HashMap()
-        if (t == null) liveCovered = emptySet()
+        if (t == null) { liveCovered = emptySet(); stillField = null; stillSig = null }
         if (shaped) return
         if (!holding) { if (t == null) covered = emptySet() else covered = liveCovered; setTargets(sig, t) }
     }
@@ -339,12 +377,15 @@ object KeyLabels {
     /** the shapes no longer drive the labels: the switch's own labels return (or none) */
     @JvmStatic fun shapesGone() {
         if (!shaped) return
-        shaped = false; on = enabled
+        shaped = false; on = enabled || learnedStill
         current.clear(); target = HashMap(); covered = emptySet(); framesLeft = 0; computedState = -1L; computedSig = null
         post { request(); viewRef?.get()?.invalidateAllKeys() }
     }
 
+    /** tests: the offsets the labels are going to (by mapped code) */
+    fun targetsForTest(): Map<Int, FloatArray> = HashMap(target)
+
     /** tests */
-    fun resetForTest() { shaped = false; on = false; holding = false; liveSig = null; liveTarget = HashMap(); liveCovered = emptySet(); enabled = false; hintsFollow = HINTS_FOLLOW_DEFAULT; current.clear(); covered = emptySet(); computedMode = null; target = HashMap(); framesLeft = 0; computedState = -1L; computedSig = null; viewRef = null }
+    fun resetForTest() { shaped = false; on = false; holding = false; liveSig = null; liveTarget = HashMap(); liveCovered = emptySet(); enabled = false; learnedStill = LEARNED_DEFAULT; stillField = null; stillSig = null; hintsFollow = HINTS_FOLLOW_DEFAULT; current.clear(); covered = emptySet(); computedMode = null; target = HashMap(); framesLeft = 0; computedState = -1L; computedSig = null; viewRef = null }
     fun currentForTest(): Map<Int, FloatArray> = current
 }

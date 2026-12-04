@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Unreleased (after 0.3.2-rc10)
+
+- **Labels at learned key centers** (Settings > Typing accuracy, under "Move key labels"; on by default). With Move key labels off, each letter is now drawn still at the middle of the area its key has without context, which is where your learned key centers put it, instead of the middle of the printed key. The letters don't move as you type; they shift only when the keyboard learns new centers. Turn the new switch off for the printed places. Nothing changes with Move key labels on.
+
 ## 0.3.2-rc10 (2026-12-04, pre-release)
 
 Everything that changed since 0.3.2-rc7, the last published build. **0.3.2-rc8 and 0.3.2-rc9 were drafts that were never released**: their changes are part of this section, and there is no rc8 or rc9 build to install. Development builds (`0.3.2-devN`) in between were not published.
