@@ -124,13 +124,13 @@ object SymbolPos {
             val redirect = spaceRedirects(byRule, printed)
             // the general rule: a press that began on a key with a long-press action, whose spot the map in use gives to a key with none, goes to the closest key of that map with one
             val start = KeyDetector.stockKeyAt(keyboard, x, y)
-            // the key the press was decided as at touch-down (the lit key) counts as the key it began on: when it has a menu and the map in use gave a key without one, the long press stays on it
+            // the press began on a key with a menu (the key the tap decided, the lit one, or the printed key) and the map in use gave a key without one: the long press goes to the CLOSEST
+            // key of THAT map with a menu (the map stays the authority; the tap key only where it happens to be the closest, or where the search finds nothing)
             val near = if (redirect || hasAction(byRule)) null
                 else if (start?.code == Constants.CODE_SPACE) null   // inside the space bar's own printed cell nothing changes
-                else if (hasAction(tap)) tap
-                else if (start == null || !hasAction(start)) null
-                else nearestWithAction(x, y, keyboard.mOccupiedWidth, keyboard.mOccupiedHeight, maxOf(keyboard.mMostCommonKeyHeight, 1),
-                    mapOf(c, keyboard, hit))
+                else if (!hasAction(tap) && (start == null || !hasAction(start))) null
+                else nearestWithAction(x, y, keyboard.mOccupiedWidth, keyboard.mOccupiedHeight, maxOf(keyboard.mMostCommonKeyHeight, 1), mapOf(c, keyboard, hit))
+                    ?: tap.takeIf { hasAction(it) }
             Pick(c, if (redirect) printed!! else near ?: byRule, learned, printed, redirect, near != null)
         }
     } catch (_: Throwable) { null }
