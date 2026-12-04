@@ -1702,6 +1702,30 @@ New dictionary:
         <item quantity="other">%d settings will change to the recommended defaults. Everything else, including what the keyboard learned, stays as it is.</item>
     </plurals>
 
+    <!-- vibeboard: "Your changes", the settings that differ from their defaults -->
+    <string name="vb_yc_title">Your changes</string>
+    <string name="vb_yc_summary">Settings that differ from their defaults, each with a Revert button</string>
+    <string name="vb_yc_intro">Every setting that is not at its default now, including values that were kept from an earlier version. Tap a row to see the setting on its screen. This list only shows: nothing changes until you press Revert.</string>
+    <string name="vb_yc_none">Nothing here: every setting is at its default.</string>
+    <string name="vb_yc_on_screen">Screen: %1$s</string>
+    <string name="vb_yc_values">Yours: %1$s. Default: %2$s.</string>
+    <string name="vb_yc_revert">Revert</string>
+    <string name="vb_yc_revert_button">Revert to default</string>
+    <string name="vb_yc_revert_confirm">Your value: %1$s\nDefault: %2$s\n\nRevert this setting to its default? It then follows the recommended default, now and in later versions.</string>
+    <string name="vb_yc_reverted">Back to the default.</string>
+    <string name="vb_yc_revert_all">Revert all (%1$d)</string>
+    <string name="vb_yc_revert_all_title">Revert all to their defaults?</string>
+    <string name="vb_yc_revert_all_button">Revert all</string>
+    <plurals name="vb_yc_revert_all_confirm">
+        <item quantity="one">%d setting goes back to its default and then follows the recommended default, now and in later versions. You cannot undo this. What the keyboard learned stays.</item>
+        <item quantity="other">All %d settings in this list go back to their defaults and then follow the recommended defaults, now and in later versions. You cannot undo this. What the keyboard learned stays.</item>
+    </plurals>
+    <string name="vb_yc_on">On</string>
+    <string name="vb_yc_off">Off</string>
+    <string name="vb_yc_empty">Empty</string>
+    <string name="vb_yc_percent">%1$s%%</string>
+    <string name="vb_yc_dp">%1$s dp</string>
+
     <!-- vibeboard: the language model suggestion (setup step, cards, recommendation, "what was turned on", speed check; docs/models.md) -->
     <string name="vb_model_card_title">Add a language model (recommended)</string>
     <string name="vb_model_card_text">A language model is a small file that lets the keyboard understand the sentence you are writing: it makes corrections smarter, helps the keys aim at the letter you probably mean, and improves next-word suggestions. It runs on this phone only: nothing you type is sent anywhere, and the app cannot download the file itself because it has no internet permission. Download the file in your browser and import it here: the keyboard checks that it is genuine, then turns on the features that use it, and you can undo that.</string>

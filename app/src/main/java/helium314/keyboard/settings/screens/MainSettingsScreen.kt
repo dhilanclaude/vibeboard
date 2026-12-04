@@ -53,6 +53,12 @@ fun MainSettingsScreen(
                 Modifier.verticalScroll(rememberScrollState()).then(Modifier.padding(innerPadding))
             ) {
                 dev.vibeboard.llm.MainModelCard() // vibeboard: suggests a language model until one is installed
+                Preference( // vibeboard: the settings that differ from their defaults (read-only list, a revert per row)
+                    name = stringResource(R.string.vb_yc_title),
+                    description = stringResource(R.string.vb_yc_summary),
+                    onClick = { SettingsDestination.navigateTo(SettingsDestination.YourChanges) },
+                    icon = R.drawable.ic_settings_preferences
+                ) { NextScreenIcon() }
                 Preference(
                     name = stringResource(R.string.language_and_layouts_title),
                     description = enabledSubtypes.joinToString(", ") { it.displayName() },

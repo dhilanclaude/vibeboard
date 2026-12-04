@@ -60,6 +60,8 @@ enum class VbScreen(val route: String, @StringRes val title: Int, @StringRes val
         "long press menu popup keys accents symbols letters entries add remove delete reorder order move reset default each key layout custom characters multi hint edit"),
     MODEL(SettingsDestination.LanguageModel, R.string.vb_llm_title, R.string.vb_llm_no_model_summary,
         "model llm gguf import download neural network predictions suggestions benchmark threads speed"),
+    CHANGES(SettingsDestination.YourChanges, R.string.vb_yc_title, R.string.vb_yc_summary,
+        "your changes changed differ differs default defaults revert reset undo restore original modified customized what i changed list diff"),
     ;
 
     val entryKey get() = "vb_screen_" + name.lowercase()
