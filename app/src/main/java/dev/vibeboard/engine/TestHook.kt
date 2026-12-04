@@ -39,14 +39,54 @@ object TestHook {
     /** [PriorTouch]: the touch was not in play for a prior at all (setting off, popup or another kind of keyboard) */
     const val NOT_IN_PLAY = -1
 
-    @Volatile @JvmField var on = DEFAULT
+    /** when the hook was turned on (wall clock ms, hidden, not restored from a backup); 0 = not stamped. The hook switches itself off [HookClock.LIMIT_MS] later. */
+    const val SINCE_PREF = "vb_test_hook_since"
+
+    @Volatile private var rawOn = DEFAULT
+    @Volatile private var since = 0L
+    @Volatile private var prefs: SharedPreferences? = null
     @Volatile private var dir: File? = null
+
+    /** whether the hook is on: one volatile read and a clock compare per use; at the limit it switches itself off (the pref write is apply(), in memory at once) */
+    @JvmStatic val on: Boolean
+        get() {
+            if (!rawOn) return false
+            val now = System.currentTimeMillis()
+            val s = since
+            if (s > 0L && now >= s && now - s < HookClock.LIMIT_MS) return true
+            return checkSlow(now)
+        }
+
+    private fun checkSlow(now: Long): Boolean {
+        val r = HookClock.step(true, since, now)
+        if (r.on) {
+            if (r.since != since) { since = r.since; prefs?.edit()?.putLong(SINCE_PREF, r.since)?.apply() }
+            return true
+        }
+        set(false)
+        prefs?.edit()?.putBoolean(PREF, false)?.remove(SINCE_PREF)?.apply()
+        return false
+    }
+
+    /** for the unit test: the cached start time */
+    internal fun ageForTest(s: Long) { since = s }
 
     /** read at the start of a field and when the settings are refreshed */
     @JvmStatic fun apply(p: SharedPreferences, filesDir: File?) {
         dir = filesDir
-        set(p.getBoolean(PREF, DEFAULT))
-        if (on) { hapticsOnRequest(); storesOnRequest() }
+        prefs = p
+        val wanted = p.getBoolean(PREF, DEFAULT)
+        val stored = p.getLong(SINCE_PREF, 0L)
+        val r = HookClock.step(wanted, stored, System.currentTimeMillis())
+        set(r.on)
+        since = r.since
+        if (wanted != r.on || r.since != stored) {
+            val e = p.edit()
+            if (wanted != r.on) e.putBoolean(PREF, false)
+            if (r.since == 0L) e.remove(SINCE_PREF) else e.putLong(SINCE_PREF, r.since)
+            e.apply()
+        }
+        if (r.on) { hapticsOnRequest(); storesOnRequest() }
     }
 
     /**
@@ -123,7 +163,8 @@ object TestHook {
     }
 
     @JvmStatic fun set(v: Boolean) {
-        on = v
+        rawOn = v
+        if (!v) since = 0L
         dev.vibeboard.collect.SecureStore.onSaveCall = if (v) ::logSave else null
         dev.vibeboard.collect.SecureStore.onSavePhase = if (v) ::logPhase else null
         if (!v) synchronized(this) { rows = null; table = null; stamp = -1L }

@@ -10,13 +10,17 @@ import kotlin.test.assertTrue
 /** What an Android backup carries in each position of the switch "Include learned data in Android backup". */
 class BackupPolicyTest {
     private val everyWhere = listOf(
-        "shared_prefs/dev.vibeboard.keyboard_preferences.xml", "layouts/custom.1.json", "blacklists/en.txt", "custom_background_image.png",
+        "shared_prefs/dev.vibeboard.keyboard_preferences.xml", "layouts/custom.1.json", "custom_background_image.png",
     )
     private val learnedOnly = listOf(
         "vb_backup/personal.vbt", "vb_backup/stats.vbt", "vb_backup/caps.vbt", "vb_backup/corrections.vbt", "vb_backup/learner.vbt",
-        "UserHistoryDictionary.en_US.dict/UserHistoryDictionary.en_US.body", "dicts/en_US/user.dict", "clipboard/1.png", "heliboard.db", "heliboard.db-journal",
+        "UserHistoryDictionary.en_US.dict/UserHistoryDictionary.en_US.body", "dicts/en_US/user.dict", "blacklists/en.txt",
+        "contacts.en_US.dict/contacts.en_US.body", "userunigram.en_US.dict/x.header", "apps.en_US.dict/x.body",
     )
-    private val neverCarried = listOf("vibeboard/personal.bin", "vibeboard/collect.bin", "llm/model.gguf", "llm/model.gguf.loading", "gesture_data/archive.zip")
+    private val neverCarried = listOf("vibeboard/personal.bin", "vibeboard/collect.bin", "llm/model.gguf", "llm/model.gguf.loading", "gesture_data/archive.zip",
+        "clipboard/1.png", "clipboard/2.txt", "heliboard.db", "heliboard.db-journal", "heliboard.db-wal", "heliboard.db-shm",
+    )
+    private val clipboard = listOf("clipboard/1.png", "heliboard.db", "heliboard.db-journal", "heliboard.db-wal", "heliboard.db-shm")
 
     @Test fun onCarriesEverythingButTheEncryptedStoresAndTheModel() {
         for (p in everyWhere + learnedOnly) assertTrue(BackupPolicy.included(p, true), "on: $p")
@@ -26,6 +30,16 @@ class BackupPolicyTest {
     @Test fun offCarriesTheSettingsOnly() {
         for (p in everyWhere) assertTrue(BackupPolicy.included(p, false), "off: $p")
         for (p in learnedOnly + neverCarried) assertFalse(BackupPolicy.included(p, false), "off: $p")
+    }
+
+    @Test fun theClipboardIsNeverCarried() {
+        for (on in listOf(true, false)) for (p in clipboard) assertFalse(BackupPolicy.included(p, on), "switch $on: $p")
+    }
+
+    @Test fun theSwitchIsReadAtBackupTime() {
+        assertTrue(BackupPolicy.switchOn { true })
+        assertFalse(BackupPolicy.switchOn { false })
+        assertEquals(LearnedBackup.DEFAULT, BackupPolicy.switchOn { throw IllegalStateException("storage not readable") })
     }
 
     @Test fun theFilesAreChosenUnderEachRoot() {
@@ -38,7 +52,7 @@ class BackupPolicyTest {
             File(dbs, "heliboard.db").apply { parentFile.mkdirs(); writeText("x") }
             fun names(on: Boolean, roots: List<File>) = BackupPolicy.select(roots, on).map { it.name }.sorted()
             val roots = listOf(files, prefs, dbs, files)   // a root given twice is read once
-            assertEquals(listOf("UserHistoryDictionary.en.body", "1.txt", "custom.1.json", "heliboard.db", "p.xml", "personal.vbt").sorted(), names(true, roots))
+            assertEquals(listOf("UserHistoryDictionary.en.body", "custom.1.json", "p.xml", "personal.vbt").sorted(), names(true, roots))
             assertEquals(listOf("custom.1.json", "p.xml"), names(false, roots))
             assertEquals(emptyList(), names(true, listOf(File(tmp, "nothing"))))
         } finally { tmp.deleteRecursively() }

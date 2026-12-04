@@ -102,6 +102,7 @@ class KeepGateTest {
         "auto/AutoSetupStep.kt" to "exception: setup step (the switch)",
         "llm/ModelSuggest.kt" to "exception: settings screen (the card dismissal switch; no typed text)",
         "engine/KeyPriors.kt" to "exception: settings (the old key-target switch migrated to the new setting once)",
+        "engine/TestHook.kt" to "exception: the hidden test hook (off by default): its own switch and the time it was turned on, written when it switches itself off after an hour; never anything typed",
         "start/StartSuggestionsScreen.kt" to "exception: settings screen",
         "collect/VbLearner.kt" to "gate:collect/VbLearner.kt",                      // learned decision weights: onWord, onTap, onTaught pass Keep.allowed()
         "personal/VbPersonal.kt" to "gate:personal/VbPersonal.kt",                    // personal word store: recording passes allowed()

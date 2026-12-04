@@ -197,7 +197,7 @@ shows how many kept swipes are behind the current fit (0 below 10: the defaults)
 
 ### touch.counters
 
-Rows `[week, name, count]`. Names: `words.<class>` with class one of `exact, sub1, several, missed_double, missed_other,
+Rows `[week, name, count]`. Week 0 is the older bucket: the counters of every week more than 26 weeks before the newest week the store has seen are summed into it, name by name, so the sum of a name over all rows is the lifetime total, exactly as if nothing had been folded, and the rows stay bounded (names x 27). Week 0 is no ISO week; a reader that windows by week (the last N weeks) must leave it out, a reader of lifetime totals must include it. No schema change: older files have no week 0 rows (or, in test files, a few) and are folded when read. Names: `words.<class>` with class one of `exact, sub1, several, missed_double, missed_other,
 extra_repeat, extra_adjacent, extra_other, transposition_same, transposition_cross, rejected` (labeled words by alignment
 class; `rejected`: cost above max(1, letters/4) or a substitution further than 1.6 P: spelling or word choice, not a slip,
 nothing learned); `words.untracked` (the taps do not spell the composing text: a letter that was not a tap, a popup letter, text

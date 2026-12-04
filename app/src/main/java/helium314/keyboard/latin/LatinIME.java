@@ -664,7 +664,7 @@ public class LatinIME extends InputMethodService implements
         super.onDestroy();
         mHandler.removeCallbacksAndMessages(null);
         deallocateMemory();
-        if (dev.vibeboard.engine.TestHook.on) android.util.Log.d(dev.vibeboard.engine.TestHook.TAG, "destroy ms=" + (android.os.SystemClock.uptimeMillis() - vbT0)); // vibeboard
+        if (dev.vibeboard.engine.TestHook.getOn()) android.util.Log.d(dev.vibeboard.engine.TestHook.TAG, "destroy ms=" + (android.os.SystemClock.uptimeMillis() - vbT0)); // vibeboard
     }
 
     private boolean isImeSuppressedByHardwareKeyboard() {

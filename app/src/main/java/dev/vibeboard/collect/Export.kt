@@ -416,6 +416,7 @@ object CollectCodec {
             }
         }
         require(schema in 1..SCHEMA) { if (schema < 0) "no schema" else "unsupported schema $schema" }
+        stats.foldCounters()   // counters of weeks older than the window are summed into week 0 (the older bucket)
         if (schema < 51) stats.migratePostureUnknownSplit()   // schema 51: the unknown-side part of the per-thumb sums is kept apart
         return CollectData(stats, timing, tuning)
     }

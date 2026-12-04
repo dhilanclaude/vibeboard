@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- vibeboard: the encrypted stores in vibeboard/ and the model in llm/ are never backed up. Learned data goes into a backup only as the plain copy in vb_backup/ (a different, NOT excluded folder), which exists only while the setting "Include learned data in Android backup" is on. -->
+<!-- vibeboard: the encrypted stores in vibeboard/ and the model in llm/ are never backed up, nor is the clipboard history. Learned data goes into a backup only as the plain copy in vb_backup/ (a different, NOT excluded folder), which exists only while the setting "Include learned data in Android backup" is on. -->
 <full-backup-content>
     <exclude domain="file" path="vibeboard/" />
     <exclude domain="device_file" path="vibeboard/" />
@@ -9,4 +9,15 @@
     <!-- upstream's gesture data gathering is off in this fork; should an older version have left archives, they stay on the device -->
     <exclude domain="file" path="gesture_data/" />
     <exclude domain="device_file" path="gesture_data/" />
+    <!-- the clipboard history (database with its journal, wal and shm files, and the clip files) is never backed up or transferred -->
+    <exclude domain="file" path="clipboard/" />
+    <exclude domain="device_file" path="clipboard/" />
+    <exclude domain="database" path="heliboard.db" />
+    <exclude domain="device_database" path="heliboard.db" />
+    <exclude domain="database" path="heliboard.db-journal" />
+    <exclude domain="device_database" path="heliboard.db-journal" />
+    <exclude domain="database" path="heliboard.db-wal" />
+    <exclude domain="device_database" path="heliboard.db-wal" />
+    <exclude domain="database" path="heliboard.db-shm" />
+    <exclude domain="device_database" path="heliboard.db-shm" />
 </full-backup-content>

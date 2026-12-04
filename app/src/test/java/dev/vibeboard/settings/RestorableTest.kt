@@ -11,6 +11,7 @@ class RestorableTest {
     @Test fun testHooksAndDebugSwitchesAreNotRestored() {
         assertFalse(restorable("vb_test_hook"))
         assertFalse(restorable("vb_test_offsets"))
+        assertFalse(restorable("vb_test_hook_since"))
         assertFalse(restorable("vb_debug_editor_trace"))
         assertFalse(restorable("vb_debug_trace_private"))
     }

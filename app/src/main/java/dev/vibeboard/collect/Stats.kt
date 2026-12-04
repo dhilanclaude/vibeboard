@@ -284,7 +284,7 @@ class StatsStore(private val random: Random = Random()) {
 
     /** Guards [counters] only. count() runs on the main thread for every touch and must never wait for a save's copy of the rest of the store, which is taken under the store's own lock (lock order: store, then this one). */
     private val counterLock = Any()
-    /** the newest week count() has seen; the counters of weeks older than [COUNTER_WEEKS] before it are dropped when it moves forward */
+    /** the newest week count() has seen or a load found; the counters of weeks older than [COUNTER_WEEKS] before it are folded into [OLDER_WEEK] when it moves forward */
     private var prunedFor = 0
 
     fun count(week: Int, name: String, by: Long = 1) {
@@ -293,18 +293,28 @@ class StatsStore(private val random: Random = Random()) {
         synchronized(counterLock) {
             val k = CounterKey(week, name)
             counters[k] = (counters[k] ?: 0L) + by
-            if (week > prunedFor) { prunedFor = week; pruneCounters(week) }
+            if (week > prunedFor) { prunedFor = week; foldBefore(week) }
             changes++ // after the update: a save that reads the change count first never sees a count it does not hold
         }
     }
 
-    /** Drops the counters of weeks more than [COUNTER_WEEKS] before [week] (the longest window anything reads is [TypingStats.MAX_WEEKS]). Week 0 and newer weeks stay. */
-    private fun pruneCounters(week: Int) {
+    /** Sums the counters of weeks more than [COUNTER_WEEKS] before [week] into the bucket [OLDER_WEEK], name by name: the totals over all weeks stay exact, the number of keys stays bounded. Idempotent. Caller holds [counterLock]. */
+    private fun foldBefore(week: Int) {
         val cutoff = weeksBefore(week, COUNTER_WEEKS)
-        val it = counters.keys.iterator()
-        var any = false
-        while (it.hasNext()) { val w = it.next().week; if (w in 1 until cutoff) { it.remove(); any = true } }
-        if (any) changes++
+        val old = counters.entries.filter { it.key.week in 1 until cutoff }.map { it.key to it.value }
+        if (old.isEmpty()) return
+        for ((k, n) in old) {
+            counters.remove(k)
+            val o = CounterKey(OLDER_WEEK, k.name)
+            counters[o] = (counters[o] ?: 0L) + n
+        }
+        changes++
+    }
+
+    /** Folds old weeks of counters that arrived by a load or a merge (count() folds as time moves forward). */
+    fun foldCounters() = synchronized(counterLock) {
+        val newest = maxOf(prunedFor, counters.keys.maxOfOrNull { it.week } ?: 0)
+        if (newest > 0) { prunedFor = newest; foldBefore(newest) }
     }
 
     /** A copy of the counters, for readers that walk them. */
@@ -586,6 +596,7 @@ class StatsStore(private val random: Random = Random()) {
             for ((k, n) in o.race) { val nk = k.copy(profile = map[k.profile]); race[nk] = (race[nk] ?: 0L) + n }
             val theirs = o.counterCopy()
             synchronized(counterLock) { for ((k, n) in theirs) counters[k] = (counters[k] ?: 0L) + n }
+            foldCounters()
             for (r in o.swipeLog) swipeLog.add(r.clone())
             for (r in o.bkspLog) bkspLog.add(r.clone())
             while (bkspLog.size > BkspLog.MAX_ROWS) bkspLog.removeAt(0)
@@ -688,8 +699,10 @@ class StatsStore(private val random: Random = Random()) {
         /** taps (of a profile, after the calibration) for the side-unknown sums to halve: the key decision learner's half-life in events */
         const val UNKNOWN_HALF_LIFE = dev.vibeboard.engine.learn.WordLearner.HALF_LIFE
         const val SAMPLE_CAP = 20000
-        /** weeks of counters kept: twice the longest window anything reads (TypingStats.MAX_WEEKS is 12), at least 26 */
+        /** weeks of counters kept one by one: twice the longest window anything reads (TypingStats.MAX_WEEKS is 12), at least 26; older weeks are summed into [OLDER_WEEK] */
         const val COUNTER_WEEKS = 26
+        /** the counter bucket of every week older than the window (week 0 is no ISO week): lifetime sums include it, windows over recent weeks never do */
+        const val OLDER_WEEK = 0
         /** the ISO week (year * 100 + week) [n] weeks before [week]; a 53-week year makes it up to a week later, which only keeps more */
         fun weeksBefore(week: Int, n: Int): Int {
             var y = week / 100; var w = week % 100 - n
