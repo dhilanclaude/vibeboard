@@ -11,6 +11,14 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Unreleased (since 0.3.2-rc7)
+
+- **New: "Your changes" at the top of the settings list.** A read-only list of every setting that is not at its default now, including a value an update kept from an
+  earlier version. Each row shows the setting, the screen it is on, your value and the default in words; a tap on the row shows the setting on its screen, and "Revert"
+  puts that one setting back to its default after a confirmation ("Revert all" does it for the whole list, with a stronger one). A reverted setting follows the recommended
+  default again, now and in later versions (as "Use the recommended defaults" does). Settings of the Developer screen, counters and what the keyboard learned are not listed.
+  The screen is found by the settings search ("changes", "revert", "default"). Nothing was moved or renamed.
+
 ## 0.3.2-rc7 (2026-12-03, pre-release)
 
 Everything that changed since 0.3.2-rc6, the last published build. Development builds (`0.3.2-devN`) in between were not published.
