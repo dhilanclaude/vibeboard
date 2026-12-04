@@ -90,6 +90,19 @@ class Lexicon(val words: Array<String>, val counts: LongArray, val unkMass: Doub
     }
     operator fun contains(word: String) = indexOf(word) >= 0
 
+    /**
+     * The absolute frequency rank of [word] in this lexicon: the number of words with a higher count (0 = the most frequent), -1 if it is not a lexicon word.
+     * A scan of the counts (about a millisecond): for the few words the fix record looks at, never for the typing path.
+     */
+    fun rankOf(word: String): Int {
+        val i = indexOf(word)
+        if (i < 0) return -1
+        val c = counts[i]
+        var r = 0
+        for (x in counts) if (x > c) r++
+        return r
+    }
+
     fun child(node: Int, sym: Int): Int {
         var a = childStart[node]; var b = childStart[node + 1] - 1
         while (a <= b) {
