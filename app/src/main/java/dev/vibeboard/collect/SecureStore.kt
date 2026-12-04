@@ -54,11 +54,13 @@ interface StorePayload {
     fun encodeForTransport(): ByteArray? = null
 }
 
-/** The collected data as a [StorePayload]: gzip of the JSON of [CollectCodec]. */
+/** The collected data as a [StorePayload]: gzip of the JSON of [CollectCodec] (several members, see [CollectCodec.toGzipCached]). */
 class CollectPayload(val data: CollectData, private val day: () -> Long) : StorePayload {
     override fun changeCount() = data.changeCount()
     override fun clear() = data.clear()
-    override fun encode(): ByteArray = CollectCodec.toGzip(data)
+    /** what was compressed at the last save and did not change since is not compressed again (see [PieceCache]); the file is a gzip stream of members, read like any gzip */
+    val pieces = PieceCache()
+    override fun encode(): ByteArray = CollectCodec.toGzipCached(data, pieces)
     override fun mergeOlder(bytes: ByteArray): Boolean {
         val disk = try { CollectCodec.fromGzip(bytes, day) } catch (_: Exception) { return false }
         data.mergeOlder(disk)

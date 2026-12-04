@@ -88,6 +88,15 @@ class VbStrayJoinTest : VbInputHarness() {
         assertEquals(0L, counter(StrayJoin.C_NOT_READY))
     }
 
+    /** The first token's decode is taken over for the letters that follow it (the answer is the same: it is still joined, and the pairs below stay apart). */
+    @Test fun theFirstTokensDecodeIsReusedForTheLettersThatFollowIt() {
+        LiveDecoder.firstHits = 0; LiveDecoder.firstMisses = 0
+        split("keyb", "oard")
+        assertEquals("keyboard ", text)
+        assertEquals(1L, counter(StrayJoin.C_JOINED))
+        assertTrue(LiveDecoder.firstHits > 0, "the memo was used: reused ${LiveDecoder.firstHits}, computed ${LiveDecoder.firstMisses}")
+    }
+
     @Test fun aWordCutByAStraySpaceIsJoinedWithTheDecoderActing() {
         switch(VbTypingSettings.PREF_DECODER_CORRECTS, true)
         split("keyb", "oard")

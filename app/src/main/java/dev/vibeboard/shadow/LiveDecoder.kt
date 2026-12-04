@@ -517,9 +517,34 @@ object LiveDecoder {
             if (d == null || joinDecoderOf !== main) { d = newDecoder(st.lexicon, st.chars, st.touch, st.asset); joinDecoder = d; joinDecoderOf = main }
             d.compounds = st.compounds
             d.userWords = u2.words ?: u1.words
+            val lp1 = if (u1.knownF >= 1) UserWords.lpOf(st.lexicon, u1.knownF) else null
             d.decodeJoin(xs1, ys1, lit1, prev.word.lowercase(), prev.sep.x.toDouble(), prev.sep.y.toDouble(), xs2, ys2, lit2, lit2, ctx,
-                if (u1.knownF >= 1) UserWords.lpOf(st.lexicon, u1.knownF) else null, if (u2.knownF >= 1) UserWords.lpOf(st.lexicon, u2.knownF) else null)
+                lp1, if (u2.knownF >= 1) UserWords.lpOf(st.lexicon, u2.knownF) else null, firstOf(d, xs1, ys1, lit1, ctx, lp1))
         }
+    }
+
+    /**
+     * The decode of the first token of a pair, kept for the calls that follow for the same token (after every letter of the word after it, and the word-end reading):
+     * the same decoder, taps, string, context, probability, user words and personal store (its change count, and no read that found it busy) give the same decode.
+     * Called with [joinLock] held.
+     */
+    private class FirstMemo(val decoder: Decoder, val xs: DoubleArray, val ys: DoubleArray, val lit: String, val context: List<String>, val lp: Double?,
+                            val userWords: Lexicon?, val personal: dev.vibeboard.engine.personal.PersonalModel?, val changes: Long, val result: dev.vibeboard.engine.decode.DecodeResult)
+    private var firstMemo: FirstMemo? = null
+    /** how many first-token decodes were taken over from the memo and how many were computed (numbers for tests) */
+    @Volatile var firstHits = 0; @Volatile var firstMisses = 0
+
+    private fun firstOf(d: Decoder, xs1: DoubleArray, ys1: DoubleArray, lit1: String, ctx: List<String>, lp1: Double?): dev.vibeboard.engine.decode.DecodeResult {
+        val pm = dev.vibeboard.personal.VbPersonal.modelForUse()
+        val ch = pm?.changeCount() ?: -1L
+        val busy = pm?.busyReads ?: 0L
+        val m = firstMemo
+        if (m != null && m.decoder === d && m.userWords === d.userWords && m.personal === pm && m.changes == ch && m.lp == lp1 && m.lit == lit1 && m.context == ctx
+            && m.xs.contentEquals(xs1) && m.ys.contentEquals(ys1)) { firstHits++; return m.result }
+        firstMisses++
+        val r = d.decodeToken(xs1, ys1, ctx, lp1, lit1)
+        firstMemo = if (pm != null && pm.busyReads != busy) null else FirstMemo(d, xs1, ys1, lit1, ctx.toList(), lp1, d.userWords, pm, ch, r)   // a read that found the store busy scored without it: not kept
+        return r
     }
 
     /** Stray spaces at a word's end ([StrayJoin]): the previous token [prev] with the Space tap that ended it read as its last letter, against it and two Spaces. Any thread. */
@@ -534,7 +559,8 @@ object LiveDecoder {
             if (d == null || joinDecoderOf !== main) { d = newDecoder(st.lexicon, st.chars, st.touch, st.asset); joinDecoder = d; joinDecoderOf = main }
             d.compounds = st.compounds
             d.userWords = u1.words
-            d.decodeLetterEnd(xs1, ys1, lit1, prev.word.lowercase(), prev.sep.x.toDouble(), prev.sep.y.toDouble(), ctx, if (u1.knownF >= 1) UserWords.lpOf(st.lexicon, u1.knownF) else null)
+            val lp1 = if (u1.knownF >= 1) UserWords.lpOf(st.lexicon, u1.knownF) else null
+            d.decodeLetterEnd(xs1, ys1, lit1, prev.word.lowercase(), prev.sep.x.toDouble(), prev.sep.y.toDouble(), ctx, lp1, firstOf(d, xs1, ys1, lit1, ctx, lp1))
         }
     }
 
