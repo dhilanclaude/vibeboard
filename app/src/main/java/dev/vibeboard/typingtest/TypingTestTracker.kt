@@ -87,7 +87,13 @@ class TypingTestTracker(target: String, private val now: () -> Long) {
     }
 
     /** the keyboard re-opens text as the composing word (a word the person backspaced into): a commit that follows puts it back, it is not a new word */
-    fun onSetComposingRegion(start: Int, end: Int) { touch(); if (end > start && committed.isNotEmpty() && !away) rewound = true }
+    fun onSetComposingRegion(start: Int, end: Int) {
+        touch()
+        if (end <= start || committed.isEmpty() || away) return
+        rewound = true
+        val last = committed.toString().trimEnd().substringAfterLast(' ')   // the re-opened word is the last committed one: the next shorter composing text is a backspace
+        if (last.length == end - start) composing = last
+    }
 
     /** a delete around the cursor; [deleted] is the text that was before the cursor and is gone now (may be empty when unknown) */
     fun onDelete(before: Int, deleted: String) {
@@ -101,7 +107,7 @@ class TypingTestTracker(target: String, private val now: () -> Long) {
     /** the cursor is at [pos] in a text of [length] characters, in the word with the number [wordIndex] (spaces before it); called before every edit and when the selection changes */
     fun onCursor(pos: Int, length: Int, wordIndex: Int) {
         val nowAway = pos < length
-        if (nowAway && !away) { touch(); cursorMoves++ }
+        if (nowAway && !away) { touch(); cursorMoves++; if (composing.isNotEmpty() && !rewound) committed.append(composing); composing = "" }   // moving the cursor away ends the composing word
         away = nowAway
         curWord = wordIndex
     }

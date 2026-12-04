@@ -229,7 +229,7 @@ class TypingTestTest {
     @Test fun theNormalExportCarriesTheMemberAndReadsBack() {
         val json = TypingTestStore.toJson(sampleData())
         val text = normal(json)
-        assertTrue(text.contains("\"typing_test\":{\"version\":1"))
+        assertTrue(text.contains("\"typing_test\":{\"version\":2"))
         assertEquals(CollectCodec.toText(CollectCodec.fromText(text, { 20779L })), CollectCodec.toText(CollectCodec.fromText(normal(null), { 20779L })))
         assertFalse(normal(null).contains("typing_test"))
     }
@@ -337,12 +337,12 @@ class TypingTestTest {
         val tr = r.tracker()
         word(tr, words[0] + "x")                         // wrong at commit
         tr.onKeyBackspace(); tr.onKeyBackspace(); tr.onSetComposingRegion(0, 1); tr.onCommit(words[0] + " ")   // fixed at once, by hand
-        for (w in words.drop(1)) word(tr, w, if (w == words.last()) w else "$w ")
+        for ((i, w) in words.withIndex().drop(1)) word(tr, w, if (i == words.size - 1) w else "$w ")
         r.next(r.target)
         r.end()
         val row = r.result(null).rows[0]
         fun col(n: String) = row[TypingTestStore.PHRASE_FIELDS.indexOf(n)]
-        assertEquals(1, col("c_words_wrong")); assertTrue(col("c_msd") >= 1)
+        assertEquals("row " + row.toList() + " [" + tr.committedText() + "]", 1, col("c_words_wrong")); assertTrue(col("c_msd") >= 1)
         assertEquals(0, col("words_wrong")); assertEquals(0, col("msd"))
         assertEquals(1, col("hand_fixed")); assertEquals(1, col("fixed_inline")); assertEquals(0, col("fixed_cursor")); assertEquals(0, col("broke_later"))
         assertEquals(2, col("bksp_typo")); assertEquals(col("backspaces"), col("bksp_revert") + col("bksp_typo") + col("bksp_word"))
