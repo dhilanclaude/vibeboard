@@ -660,7 +660,7 @@ words.untracked
         "punct_shadow\\.(off|on)\\.(taps\\.($PKEY)|no_odds|evaluated|agree|dis|expired|dropped|failed)",
         "punct_shadow\\.(off|on)\\.agree\\.($PKEY)\\.(resolved|undone)",
         "punct_shadow\\.(off|on)\\.dis\\.($PKIND)(\\.(resolved|undone))?",
-        // the tap ledger (docs section 160; numbers only): touches and what they ended as; the same for the first tap of a field; lost touches in a word's window against hand fixes
+        // the tap ledger (docs section 156; numbers only): touches and what they ended as; the same for the first tap of a field; lost touches in a word's window against hand fixes
         "ledger\\.(down|down\\.second|out\\.char|out\\.func|lost|unclosed|words|words\\.lost_in_word)",
         "ledger\\.none\\.(unexplained|noise|disabled|longpress|slide_popup|guard_longpress|no_key|cancel|swipe_word|swipe_key|key_disabled)",
         "ledger\\.first\\.(down|lost)",

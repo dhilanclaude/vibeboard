@@ -114,6 +114,8 @@ class FixRecordTest {
         val id = log.begin(0, 3, listOf(TuningCandidate(0, 0, 0, 1, 0, true)), "cts", listOf("cts"))
         log.attachDecoder(id, DecoderEvent(0.2f, 10, false, 3, false, listOf(DecoderCandidate(0f, -9f, 3, 1, true))), listOf("cts"))
         log.attachFixSnap(id, FixSnap(listOf(h("cats", -9.0), h("cts", -10.0, lit = true)), 1, EditClass.QWERTY, 1, 3, 0, 0))
+        now = 0L   // a clock that has no reading: the commit time is unknown
+        log.setCommitted(id, "cts")
         log.finish(id, TuningOutcome(0, CommitKind.SPACE, false, fixedLater = true), "cats", CorrHow.RETYPED)
         val f = log.ring.toList().single().decoder!!.fix!!
         assertEquals(-1, f.timeBand); assertEquals(-1, f.lostIn)
@@ -144,7 +146,7 @@ class FixRecordTest {
         assertEquals(a.rank, older.rank); assertNull(older.gapTop); assertNull(older.finalLm); assertEquals(-1, older.typedDict); assertEquals(-1, older.lostIn)
     }
 
-    @Test fun theExportGrowsByAboutOneHundredBytesPerRecordedFix() {
+    @Test fun theExportGrowsByAboutFortyBytesPerRecordedFix() {
         val a = TuningLog { 20779L }; val b = TuningLog { 20779L }
         a.fixDict = { 1 }; a.fixRank = { 777 }; b.fixDict = { 1 }; b.fixRank = { 777 }
         ledgerEvent(a, 'a', 1); ledgerEvent(b, 'a', 1)
