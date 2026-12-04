@@ -29,7 +29,7 @@ object TestState {
     val SINGLETONS = listOf(
         "dev.vibeboard.collect.Keep", "dev.vibeboard.collect.SaveHub", "dev.vibeboard.collect.VbCollect", "dev.vibeboard.collect.Timing",
         "dev.vibeboard.collect.ModesShadow", "dev.vibeboard.collect.PunctShadow", "dev.vibeboard.collect.VbLearner", "dev.vibeboard.collect.LearnerSeed",
-        "dev.vibeboard.collect.Cpu",
+        "dev.vibeboard.collect.Cpu", "dev.vibeboard.collect.TapLedger",
         "dev.vibeboard.engine.KeyPriors", "dev.vibeboard.engine.KeyViz", "dev.vibeboard.engine.KeyLabels", "dev.vibeboard.engine.KeyBorders",
         "dev.vibeboard.engine.HitEngine", "dev.vibeboard.engine.SymbolPos", "dev.vibeboard.engine.ModelKeyPriors", "dev.vibeboard.engine.FnKeys",
         "dev.vibeboard.engine.ContextWeight", "dev.vibeboard.engine.TestHook",
@@ -71,6 +71,8 @@ object TestState {
     private val EXTRA_RESETS = mapOf(
         "dev.vibeboard.engine.HitEngine" to listOf("reset"),
         "dev.vibeboard.shadow.DecoderShadow" to listOf("awaitBuilderForTest", "resetRetryForTest"),
+        // the emoji strip's memory of the word being typed and of the model's answers (references, so the plain-value reset leaves them): a test that fails before its own forget() leaves them
+        "dev.vibeboard.strip.EmojiWeights" to listOf("forget", "free"),
         // the test doubles keep their state in statics too (the editor's text and input type, the fake dictionary): the keyboard of a test is built from them
         "helium314.keyboard.ShadowInputMethodService" to listOf("reset"),
         "helium314.keyboard.latin.FakeDictionary" to listOf("reset"),

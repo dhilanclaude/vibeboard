@@ -17,11 +17,23 @@ import dev.vibeboard.engine.decode.KeyboardGeometry
  * 1 known, 2 doubted (kept twice or more, not known), 3 vouched; [typedUses], [typedFixes]: its kept uses and fixes against it (0..15). [asked], [inTime]: the model was asked about this word
  * (1 / 0, -1 not recorded) and its answer was in time (1 / 0, -1 not asked). [posture]: the posture the decision used (0 two thumbs, 1 right, 2 left; +3 when one thumb is
  * assumed without knowing which).
+ *
+ * Schema 52 adds the decision record (elements 13 and on; a record of an older export reads them as -1 / null): [gapTop], [gapTyped]: the final word's score minus the best
+ * candidate's and minus the typed string's (nats, 0.25 steps; null: the final word was not a candidate or the ranking has no such entry); [typedDict]: the typed string's
+ * dictionary bits as for [dict]; [finalBand], [typedBand]: the word's absolute unigram frequency rank in the main lexicon as a band, round(4 * log2(rank + 1)) (0 the most frequent word,
+ * 40 about rank 1,000, 68 about 130,000; -1 not a lexicon word); [timeBand]: the time from the word's commit to the moment its record closed, 0 under half a second, else
+ * 1 + floor(log2(seconds * 2)) up to 14 (-1 unknown); [finalTouch], [finalLm]: the final word's touch log-likelihood and n-gram score as the decoder had them (0.25 steps; null as for the gaps),
+ * so that the decoder's own score of a word outside the logged candidates can be rebuilt; and the tap ledger's four numbers ([TapLedger.summarize]): [lostIn], [lostPos], [lostLetter], [lostReason].
  */
 class FixLog(val how: Int, val rank: Int, val lead: Float?, val cls: Int, val corrCls: Int, val dict: Int, val len: Int, val typedStatus: Int,
-             val typedUses: Int, val typedFixes: Int, val asked: Int, val inTime: Int, val posture: Int) {
-    companion object { const val SIZE = 13 }
+             val typedUses: Int, val typedFixes: Int, val asked: Int, val inTime: Int, val posture: Int,
+             val gapTop: Float? = null, val gapTyped: Float? = null, val typedDict: Int = -1, val finalBand: Int = -1, val typedBand: Int = -1, val timeBand: Int = -1,
+             val finalTouch: Float? = null, val finalLm: Float? = null, val lostIn: Int = -1, val lostPos: Int = -1, val lostLetter: Int = -1, val lostReason: Int = -1) {
+    companion object { const val SIZE = 25 }
 }
+
+/** What the collector knows when it closes a word's record, besides the decision: the time since the commit, the lost touches of the word's window, the frequency rank of a word. */
+class FixExtra(val commitToFixMs: Long, val lost: List<TapLedger.Lost>?, val rankOf: (String) -> Int)
 
 /**
  * What a decision leaves in memory for a possible later [FixLog] (never stored, never exported): the decoder's full ranking, which hypothesis was output, the layout's notion of
@@ -66,7 +78,21 @@ object FixLook {
      * The record for a finished word, or null when the word was not changed: [finalWord] the word that finally stands (null: not known), [how] the collector's CorrHow.
      * Pure apart from [dictOf]; the strings are compared here and not kept.
      */
-    fun fill(typed: String?, committed: String?, finalWord: String?, outcome: TuningOutcome, how: Int, snap: FixSnap?, cascade: CascadeLog?, dictOf: (String) -> Int): FixLog? {
+    /** the main lexicon's frequency rank of a word (-1: not in it, or no lexicon yet); the multi-word text of a split has none */
+    val defaultRank: (String) -> Int = { w ->
+        try {
+            val n = norm(w)
+            if (n.isEmpty() || n.contains(' ')) -1 else dev.vibeboard.shadow.DecoderShadow.mainLexicon()?.rankOf(n) ?: -1
+        } catch (_: Throwable) { -1 }
+    }
+
+    /** the band of a frequency rank: round(4 * log2(rank + 1)); -1 for no rank */
+    fun bandOfRank(rank: Int): Int = if (rank < 0) -1 else Math.round(4.0 * Math.log(rank + 1.0) / Math.log(2.0)).toInt()
+
+    /** the band of a time since the commit: 0 under half a second, else 1 + floor(log2(seconds * 2)), at most 14; -1 unknown */
+    fun timeBandOf(ms: Long): Int = if (ms < 0) -1 else if (ms < 500) 0 else minOf(14, 1 + (63 - java.lang.Long.numberOfLeadingZeros(ms / 500)))
+
+    fun fill(typed: String?, committed: String?, finalWord: String?, outcome: TuningOutcome, how: Int, snap: FixSnap?, cascade: CascadeLog?, dictOf: (String) -> Int, extra: FixExtra? = null): FixLog? {
         if (typed == null || committed == null || finalWord == null || snap == null || finalWord.isBlank()) return null
         val fn = norm(finalWord); val cn = norm(committed); val tn = norm(typed)
         if (!outcome.undone && !outcome.fixedLater && fn == cn) return null
@@ -80,7 +106,21 @@ object FixLook {
         val out = snap.ranked.getOrNull(snap.outputIndex)
         val lead = if (rank < 0 || out == null) null else DualLog.round(snap.ranked[rank].score - out.score)
         val dict = dictOf(finalWord) or (if (rank >= 0 && snap.ranked[rank].userWord) 2 else 0)
+        // schema 52: the decision record
+        val fh = if (rank >= 0) snap.ranked[rank] else null
+        val top = snap.ranked.firstOrNull()
+        val lit = snap.ranked.firstOrNull { it.isLiteral }
+        val gapTop = if (fh == null || top == null) null else DualLog.round(fh.score - top.score)
+        val gapTyped = if (fh == null || lit == null) null else DualLog.round(fh.score - lit.score)
+        val typedDict = dictOf(typed) or (if (lit != null && lit.userWord) 2 else 0)
+        val rankOf = extra?.rankOf
+        val finalBand = if (rankOf == null) -1 else bandOfRank(rankOf(finalWord))
+        val typedBand = if (rankOf == null) -1 else bandOfRank(rankOf(typed))
+        val lostNums = if (extra?.lost == null) null else TapLedger.summarize(extra.lost, TapLedger.missingLetter(typed, finalWord))
         return FixLog(kind, rank, lead, EditClass.of(typed, finalWord, snap.near), EditClass.of(typed, committed, snap.near), dict, finalWord.count { it.isLetter() }.coerceAtMost(99),
-            snap.typedStatus, snap.typedUses, snap.typedFixes, cascade?.asked ?: -1, cascade?.inTime ?: -1, snap.posture)
+            snap.typedStatus, snap.typedUses, snap.typedFixes, cascade?.asked ?: -1, cascade?.inTime ?: -1, snap.posture,
+            gapTop, gapTyped, typedDict, finalBand, typedBand, if (extra == null) -1 else timeBandOf(extra.commitToFixMs),
+            DualLog.round(fh?.touchLogLik), DualLog.round(fh?.lmLogProb),
+            lostNums?.get(0) ?: -1, lostNums?.get(1) ?: -1, lostNums?.get(2) ?: -1, lostNums?.get(3) ?: -1)
     }
 }

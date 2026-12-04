@@ -175,6 +175,8 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     // true if a keyswipe gesture is enabled and warranted.
     private boolean mKeySwipeAllowed = false;
     private boolean mVbSlideCandidate = false; // vibeboard: a slide may still open the popup, see SlideOpensPopup
+    private boolean mVbLedgerNoise = false; // vibeboard: the tap ledger (TapLedger): the noise filter ate this touch
+    private boolean mVbLedgerSlide = false; // vibeboard: the tap ledger: the popup of this touch was opened by sliding
     private final dev.vibeboard.swipe.GestureGuard mVbGuard = new dev.vibeboard.swipe.GestureGuard(); // vibeboard: long press or word swipe, never both
     private Key mVbSlideKey = null; // vibeboard: the key the touch went down on
     private boolean mVbBackspaceSent = false; // vibeboard: this touch already sent Backspace at touch-down (vb_backspace_on_press)
@@ -240,6 +242,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     }
 
     public static void cancelAllPointerTrackers() {
+        dev.vibeboard.collect.TapLedger.cancelAll(); // vibeboard: open touches end as cancelled
         sPointerTrackerQueue.cancelAllPointerTrackers();
     }
 
@@ -651,9 +654,12 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         final int x = (int)me.getX(index);
         final int y = (int)me.getY(index);
         final long vbT0 = System.nanoTime(); // vibeboard: main-thread time of a touch event (timing touch_main_down / touch_main_up)
+        final int vbLedgerPrev = dev.vibeboard.collect.TapLedger.enter(mPointerId); // vibeboard: what the input logic gets meanwhile belongs to this finger
         switch (action) {
             case MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 VbTouch.down(mPointerId, me, index); // vibeboard
+                mVbLedgerNoise = false; mVbLedgerSlide = false; // vibeboard
+                dev.vibeboard.collect.TapLedger.down(mPointerId, action == MotionEvent.ACTION_POINTER_DOWN); // vibeboard: the tap ledger
                 keyDetector.vbPointer(mPointerId); // vibeboard: the key prior of this finger
                 if (action == MotionEvent.ACTION_DOWN) keyDetector.vbRefresh(); // vibeboard: the first finger: take over a rebuilt table
                 else keyDetector.vbOtherFinger(); // vibeboard: no key prior for a second finger
@@ -663,6 +669,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             case MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> onUpEvent(x, y, eventTime);
             case MotionEvent.ACTION_CANCEL -> onCancelEvent(x, y, eventTime);
         }
+        dev.vibeboard.collect.TapLedger.leave(vbLedgerPrev); // vibeboard
         dev.vibeboard.engine.HitGuard.touchMainTime(action, System.nanoTime() - vbT0); // vibeboard
     }
 
@@ -681,6 +688,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
                     Log.w(TAG, String.format(Locale.US, "[%d] onDownEvent:"
                             + " ignore potential noise: time=%d distance=%d",
                             mPointerId, deltaT, distance));
+                mVbLedgerNoise = true; // vibeboard: the tap ledger
                 cancelTrackingForAction();
                 return;
             }
@@ -790,6 +798,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             mVbSlideCandidate = SlideOpensPopup.eligible(key, mKeyboard, SlideOpensPopup.inputModeFree(key.getCode(), sGestureEnabler.shouldHandleGesture(), mKeySwipeAllowed)); // vibeboard
         }
         VbTouch.downKey(mPointerId, key, mKeyDetector.vbStockKey(x, y)); // vibeboard
+        if (key != null) dev.vibeboard.collect.TapLedger.downKey(mPointerId, key.getCode()); // vibeboard: the tap ledger
         if (key != null && vbSendBackspaceAtPress(key, x, y, eventTime)) mVbBackspaceSent = true; // vibeboard
     }
 
@@ -1216,6 +1225,19 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     }
 
     private void onUpEventInternal(final int x, final int y, final long eventTime) {
+        // vibeboard: the tap ledger (TapLedger): what this touch ended as, from what the tracker was in when the lift came
+        final int vbPrev = dev.vibeboard.collect.TapLedger.enter(mPointerId);
+        final boolean wGesture = sInGesture, wKeySwipe = mKeySwipeAllowed, wPopup = isShowingPopupKeysPanel(), wDisabled = mIsTrackingForActionDisabled, wGuard = mVbGuard.getLongPressed();
+        final Key wKey = mCurrentKey;
+        try {
+            onUpEventInternalBody(x, y, eventTime);
+        } finally {
+            dev.vibeboard.collect.TapLedger.leave(vbPrev);
+            dev.vibeboard.collect.TapLedger.end(mPointerId, dev.vibeboard.collect.TapLedger.reasonOf(wGesture, wKeySwipe, wPopup, mVbLedgerSlide, mVbLedgerNoise, wDisabled, wGuard, wKey == null, wKey != null && !wKey.isEnabled()));
+        }
+    }
+
+    private void onUpEventInternalBody(final int x, final int y, final long eventTime) {
         // vibeboard: a lift while a deferred long press waits for the allowance is that long press (a deliberate rest of at least the timeout)
         if (mVbGuard.takeDeferPending() && !isShowingPopupKeysPanel() && !mIsTrackingForActionDisabled) onLongPressed();
         vbHoldEnd(); // vibeboard: the long-press picture ends with the finger
@@ -1346,6 +1368,15 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     }
 
     public void onLongPressed() {
+        final int vbPrev = dev.vibeboard.collect.TapLedger.enter(mPointerId); // vibeboard: the tap ledger
+        try {
+            onLongPressedBody();
+        } finally {
+            dev.vibeboard.collect.TapLedger.leave(vbPrev);
+        }
+    }
+
+    private void onLongPressedBody() {
         sTimerProxy.cancelLongPressTimersOf(this);
         if (isShowingPopupKeysPanel()) {
             return;
@@ -1445,6 +1476,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             printTouchEvent("onCancelEvt:", x, y, eventTime);
         }
 
+        dev.vibeboard.collect.TapLedger.cancelAll(); // vibeboard: the tap ledger
         cancelBatchInput();
         cancelAllPointerTrackers();
         sPointerTrackerQueue.releaseAllPointers(eventTime);
@@ -1561,6 +1593,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         mVbSlideCandidate = false;
         onMoveKey(x, y); // updates mLastX / mLastY, which the panel is positioned at
         onLongPressed();
+        mVbLedgerSlide = isShowingPopupKeysPanel(); // vibeboard: the tap ledger
         return isShowingPopupKeysPanel();
     }
 
@@ -1603,6 +1636,15 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     }
 
     public void onKeyRepeat(final int code, final int repeatCount) {
+        final int vbPrev = dev.vibeboard.collect.TapLedger.enter(mPointerId); // vibeboard: the tap ledger
+        try {
+            onKeyRepeatBody(code, repeatCount);
+        } finally {
+            dev.vibeboard.collect.TapLedger.leave(vbPrev);
+        }
+    }
+
+    private void onKeyRepeatBody(final int code, final int repeatCount) {
         final Key key = getKey();
         if (key == null || key.getCode() != code) {
             mCurrentRepeatingKeyCode = Constants.NOT_A_CODE;

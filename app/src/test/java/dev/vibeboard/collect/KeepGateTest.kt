@@ -106,7 +106,7 @@ class KeepGateTest {
     /** in-memory sinks that outlive a field (no file): each passes the gate */
     private val memorySinks = listOf("typing/EditorTrace.kt", "shadow/SpaceRepair.kt", "shadow/CascadeLive.kt")
 
-    private val persistsRe = Regex("""SecureStore\(|FileOutputStream|openFileOutput|AtomicFile|\.writeBytes\(|\.writeText\(|\.edit\(\)|\.edit \{|RandomAccessFile|Files\.write""")
+    private val persistsRe = Regex("""SecureStore\(|FileOutputStream|openFileOutput|AtomicFile|\.writeBytes\(|\.writeText\(|\.edit\(\)|\.edit\s*\{|RandomAccessFile|Files\.write""")
 
     private fun sourceRoot(): File = listOf(File("src/main/java/dev/vibeboard"), File("app/src/main/java/dev/vibeboard")).firstOrNull { it.isDirectory }
         ?: fail("source tree not found from ${File(".").absolutePath}")

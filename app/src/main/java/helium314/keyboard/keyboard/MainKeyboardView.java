@@ -609,7 +609,11 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
     @SuppressLint("ClickableViewAccessibility")
     @Override
     public boolean onTouchEvent(final MotionEvent event) {
+        final int vbAction = event.getActionMasked(); // vibeboard: the tap ledger
+        final boolean vbDown = vbAction == MotionEvent.ACTION_DOWN || vbAction == MotionEvent.ACTION_POINTER_DOWN;
+        if (vbDown) dev.vibeboard.collect.TapLedger.viewDown();
         if (getKeyboard() == null) {
+            if (vbDown) dev.vibeboard.collect.TapLedger.viewNoKeyboard(); // vibeboard
             return false;
         }
         if (mNonDistinctMultitouchHelper != null) {
@@ -632,6 +636,8 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         // other than the finger that is showing the popup keys panel.
         if (isShowingPopupKeysPanel() && !tracker.isShowingPopupKeysPanel()
                 && PointerTracker.getActivePointerTrackerCount() == 1) {
+            final int vbAction = event.getActionMasked(); // vibeboard: the tap ledger
+            if (vbAction == MotionEvent.ACTION_DOWN || vbAction == MotionEvent.ACTION_POINTER_DOWN) dev.vibeboard.collect.TapLedger.viewPopupOtherFinger();
             return true;
         }
         tracker.processMotionEvent(event, mKeyDetector);

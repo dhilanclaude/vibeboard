@@ -109,6 +109,7 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
     }
 
     override fun onCodeInput(primaryCode: Int, x: Int, y: Int, isKeyRepeat: Boolean) {
+        dev.vibeboard.collect.TapLedger.output(primaryCode, false) // vibeboard: the tap ledger: the touch being handled produced this
         dev.vibeboard.engine.FnKeys.onCode(primaryCode, isKeyRepeat) { connection.codePointBeforeCursor } // vibeboard
         when (primaryCode) {
             KeyCode.TOGGLE_AUTOCORRECT -> return settings.toggleAutoCorrect()
@@ -161,6 +162,7 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
     }
 
     override fun onTextInput(text: String?) {
+        dev.vibeboard.collect.TapLedger.output(0, true) // vibeboard: the tap ledger
         dev.vibeboard.engine.FnKeys.onText() // vibeboard
         latinIME.onTextInput(text)
     }
