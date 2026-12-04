@@ -681,6 +681,7 @@ object VbCollect {
         try { ModesShadow.forget() } catch (_: Throwable) {} // vibeboard: the taps waiting for the comparison of key-target modes
         try { NumRowShadow.forget() } catch (_: Throwable) {}
         try { PunctShadow.forget() } catch (_: Throwable) {} // vibeboard: the windows and touches waiting for the shadow counters of the comma and period odds
+        try { dev.vibeboard.auto.AutoSettings.forgetAll(r.app) } catch (_: Throwable) {} // vibeboard: what "Let the keyboard choose" counted and decided from the typing goes too (every automatic setting learns again from its default)
         // first drop what is waiting in memory (it would otherwise be counted after the erase), then erase the data and the file
         r.main.post {
             try { r.collector.reset(); latest = null } catch (_: Throwable) {}

@@ -297,6 +297,7 @@ private fun restoreLauncher(onPassphraseFile: (Uri) -> Unit, onError: (String) -
             }
         }
         wait.await()
+        try { dev.vibeboard.auto.AutoSettings.reloadAfterRestore(ctx) } catch (_: Throwable) {} // vibeboard: the automatic settings' stored list was replaced: read it again, or the old one in memory overwrites it at the next save
         dev.vibeboard.settings.DefaultsMigration.afterRestore(ctx) // vibeboard: a backup of an install made before generations carries no marker: it keeps its old defaults
         checkVersionUpgrade(ctx)
         transferOldPinnedClips(ctx)
