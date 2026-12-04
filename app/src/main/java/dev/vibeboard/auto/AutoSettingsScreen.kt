@@ -219,7 +219,7 @@ fun AutoSettingsScreen(onClickBack: () -> Unit) {
                 val log = AutoSettings.changes()
                 if (log.isEmpty()) Text(stringResource(R.string.vb_auto_no_changes), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
                 else for (e in log.asReversed()) Text(
-                    stringResource(R.string.vb_auto_change_line, AutoText.keyName(ctx, e[0].toInt()), AutoText.valueText(ctx, e[0].toInt(), e[1].toInt()), AutoText.valueText(ctx, e[0].toInt(), e[2].toInt()), e[4]),
+                    stringResource(if (e[3].toInt() == AutoRules.Reason.SAFETY || e[3].toInt() == AutoRules.Reason.CRASH) R.string.vb_auto_change_line_safety else R.string.vb_auto_change_line, AutoText.keyName(ctx, e[0].toInt()), AutoText.valueText(ctx, e[0].toInt(), e[1].toInt()), AutoText.valueText(ctx, e[0].toInt(), e[2].toInt()), e[4]),
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodyMedium,
                 )
             }
