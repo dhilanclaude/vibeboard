@@ -45,7 +45,8 @@ class MiddleCompleteSuggestTest : VbInputHarness() {
     private val lexicon = Lexicon.of(
         "the" to 100000L, "there" to 20000L, "and" to 90000L, "hello" to 20000L, "world" to 20000L, "cat" to 8000L, "hat" to 5000L, "category" to 6000L,
         "tomorrow" to 9000L, "definitely" to 6000L, "because" to 40000L, "friend" to 9000L, "friends" to 3000L, "address" to 7000L,
-        "beautiful" to 5000L, "worry" to 5000L, "to" to 90000L, "on" to 40000L, "i" to 80000L, "is" to 60000L)
+        "beautiful" to 5000L, "worry" to 5000L, "to" to 90000L, "on" to 40000L, "i" to 80000L, "is" to 60000L,
+        "not" to 2L, "noticed" to 100000L)   // "not" is a word, rare here on purpose: the completion would beat it by far if typed words could be replaced
 
     @BeforeTest fun setUp() {
         FakeDictionary.valid["the"] = 5000
@@ -129,6 +130,37 @@ class MiddleCompleteSuggestTest : VbInputHarness() {
         assertEquals("cat", strip[1], "strip $strip")
         type(" ")
         assertEquals("cat ", text)
+    }
+
+    @Test fun aTypedWordIsNeverReplacedByACompletionOnSpace() {
+        // "have you not": "not" is a word, "noticed" is far likelier by the scores, and Space still types "not"
+        switchTo(true)
+        setText("have you ")
+        typeTaps("not")
+        assertEquals("not", strip[1], "strip $strip")
+        assertFalse(suggestedWords.willAutoCorrect)
+        type(" ")
+        assertEquals("have you not ", text)
+    }
+
+    @Test fun anImportedOrDictionaryWordIsNeverReplacedEither() {
+        // "tomo" is no word of the main lexicon (it completes to "tomorrow" in another test) but a word of a dictionary: it stays
+        FakeDictionary.valid["tomo"] = 5000
+        try {
+            switchTo(true)
+            typeTaps("tomo")
+            assertEquals("tomo", strip[1], "strip $strip")
+            type(" ")
+            assertEquals("tomo ", text)
+        } finally { FakeDictionary.valid.remove("tomo") }
+    }
+
+    @Test fun aNonWordPrefixStillCompletes() {
+        switchTo(true)
+        typeTaps("noti")
+        assertEquals("noticed", strip[1], "strip $strip")
+        type(" ")
+        assertEquals("noticed ", text)
     }
 
     @Test fun aFullWordIsNeverReplacedByItself() {

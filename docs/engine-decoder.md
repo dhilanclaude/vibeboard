@@ -5909,7 +5909,7 @@ off the completed word stays, as after any autocorrection. The existing right-sl
 
 **Rule** (`MiddleCompletion.pick`, engine): the list is `Decoder.completions` with no minimum of extra letters (the typed string when it is a word, near words of the same length, longer completions;
 score = log probability of the taps and the word together, n-gram alone, no model table). The best word that begins with the typed string and has at least `MIN_EXTRA` (2) more letters wins the
-middle only if its score is at least `MARGIN` (5.0 nats) above every other entry. A typed prefix that is itself a likely word therefore keeps the slot (its own score is in the list). Never while a
+middle only if its score is at least `MARGIN` (5.0 nats) above every other entry. A typed prefix that is itself a likely word therefore keeps the slot (its own score is in the list); and since the fix after the first report ("have you not" became "have you noticed") a typed string that is any known word (main lexicon, user words, imported dictionaries) is never replaced on Space, whatever the context scores. Never while a
 correction is pending (the decoder's or the keyboard's: `vbWillAutoCorrect`), in handles, numbers, resumed words, a cursor inside a word, batch (swipe) input, incognito, or with auto-correction off.
 The words are cased like the typed string (`CaseUtil.apply`). `LiveDecoder.middleComplete` runs the search on the suggestion thread with the same taps, state and lock as `complete`.
 

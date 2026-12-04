@@ -344,9 +344,10 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         var vbMiddle: String? = null
         if (vb.completeSpace && !vbWillAutoCorrect && typedWordString.length >= 2 && isCorrectionEnabled && !resultsArePredictions && !isNumber && !wordComposer.isResumed
             && !wordComposer.isCursorFrontOrMiddleOfComposingWord && !wordComposer.isBatchMode && !vbHandle && !Settings.getValues().mIncognitoModeEnabled
-            && dev.vibeboard.collect.VbCollect.machinery()) {
+            && dev.vibeboard.collect.VbCollect.machinery()
+            && !mDictionaryFacilitator.isValidSpellingWord(typedWordString) && !mDictionaryFacilitator.isValidSpellingWord(typedWordString.lowercase())) {   // a typed word (any dictionary, imported ones included) stays what Space types
             try {
-                vbMiddle = LiveDecoder.middleComplete(typedWordString, LiveDecoder.contextFrom(ngramContext.extractPrevWordsContextArray()),
+                vbMiddle =LiveDecoder.middleComplete(typedWordString, LiveDecoder.contextFrom(ngramContext.extractPrevWordsContextArray()),
                     FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive))
                 if (vbMiddle != null) {
                     val typedWordAsSuggestion = typedWordFirstOccurrenceWordInfo ?: SuggestedWordInfo(capitalizedTypedWord, "", 0,
