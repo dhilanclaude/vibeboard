@@ -205,4 +205,18 @@ class AutoSettingsTest {
         assertEquals(50, r[AutoSettings.K_WAIT]!!.value); assertEquals(2, r[AutoSettings.K_PRESET]!!.value); assertEquals(0, r[AutoSettings.K_SPIN]!!.value); assertEquals(2, r[AutoSettings.K_SAMPLE]!!.value)
         assertTrue(AutoSettings.rows(prefs).all { it.state == 1 })
     }
+
+    @Test fun backToAutomaticForOneSettingClearsOnlyThatStoredValue() {
+        val app = RuntimeEnvironment.getApplication()
+        prefs.edit().putInt(AutoSettings.K_WAIT, 50).putInt(LlmPrefs.THREAD_PRESET, 2).commit()
+        assertFalse(AutoSettings.backToAutomatic(app, prefs, AutoSettings.K_SPIN), "nothing stored: nothing to clear")
+        assertTrue(AutoSettings.backToAutomatic(app, prefs, AutoSettings.K_WAIT))
+        assertFalse(prefs.contains(AutoSettings.K_WAIT)); assertTrue(prefs.contains(LlmPrefs.THREAD_PRESET), "the other manual setting stays")
+        assertEquals(80, VbTypingSettings.llmWaitMs(prefs))
+        assertEquals(0, AutoSettings.rows(prefs).first { it.key == AutoSettings.K_WAIT }.state)
+        assertFalse(AutoSettings.backToAutomatic(app, prefs, "vb_touch_tail"), "a setting that is never automatic is not handled here")
+        // the model screen places the row under the three settings
+        val src = java.io.File("src/main/java/dev/vibeboard/llm/LanguageModelScreen.kt").readText()
+        for (k in listOf("K_WAIT", "K_SPIN", "K_PRESET")) assertTrue(src.contains("AutoBackRow(dev.vibeboard.auto.AutoSettings.$k)"), "no Back to automatic under $k")
+    }
 }

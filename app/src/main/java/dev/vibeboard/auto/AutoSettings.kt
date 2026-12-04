@@ -253,6 +253,17 @@ object AutoSettings {
         applyArm(prefs); applyEngine(context, prefs)
     }
 
+    /**
+     * "Back to automatic" for ONE setting, where the setting is (its own row on the model screen, or the list on the automatic screen): removes the person's stored value, exactly what Revert in "Your changes" does.
+     * No other setting is touched. True when a stored value was removed.
+     */
+    @JvmStatic @Synchronized fun backToAutomatic(context: Context, prefs: SharedPreferences, key: String): Boolean {
+        if (key !in KEYS || !prefs.contains(key)) return false
+        prefs.edit().remove(key).apply()
+        applyArm(prefs); applyEngine(context, prefs)
+        return true
+    }
+
     /** turning the switch off with "keep what it chose": the values in effect become the person's own (stored) settings */
     @JvmStatic @Synchronized fun keepChosenAsManual(context: Context, prefs: SharedPreferences) {
         val e = prefs.edit()

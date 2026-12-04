@@ -41,7 +41,7 @@ object AutoText {
         /** "Automatic (currently X)" or "Set by you: X" */
         fun title(ctx: Context): String = if (manual) ctx.getString(R.string.vb_auto_manual, current) else ctx.getString(R.string.vb_auto_automatic, current)
         /** the title and the reason in two lines */
-        fun text(ctx: Context): String = title(ctx) + (reason?.let { "\n$it" } ?: "")
+        fun text(ctx: Context): String = title(ctx) + (reason?.let { "\n$it" } ?: "") + (if (manual) "\n" + ctx.getString(R.string.vb_auto_back_hint) else "")
     }
 
     private fun armName(ctx: Context, preset: Int) = ctx.getString(when (preset) { 0 -> R.string.vb_auto_arr_standard; 2 -> R.string.vb_auto_arr_fast; else -> R.string.vb_auto_arr_other })
@@ -149,17 +149,19 @@ fun AutoSettingsScreen(onClickBack: () -> Unit) {
             ) { AutoSettings.refresh(prefs); tick++ }
             val tk = tick
             val on = AutoSettings.enabled(prefs)
+            val manual = AutoSettings.manualKeys(prefs)
+            // always on the screen (a search result must land on it); it does something only while some setting is the person's own
+            Preference(
+                name = stringResource(R.string.vb_auto_back_all),
+                description = stringResource(R.string.vb_auto_back_all_summary, manual.size),
+                enabled = on && manual.isNotEmpty(),
+                onClick = { AutoSettings.backToAutomatic(ctx, prefs); tick++ },
+            )
             if (on) {
-                val manual = AutoSettings.manualKeys(prefs)
-                if (manual.isNotEmpty()) Preference(
-                    name = stringResource(R.string.vb_auto_back_all),
-                    description = stringResource(R.string.vb_auto_back_all_summary, manual.size),
-                    onClick = { AutoSettings.backToAutomatic(ctx, prefs); tick++ },
-                )
                 PreferenceCategory(stringResource(R.string.vb_auto_settings_category))
                 for (key in AutoSettings.KEYS) {
                     val l = AutoText.line(ctx, prefs, key) ?: continue
-                    Preference(name = l.name, description = l.text(ctx), onClick = { if (l.manual) { prefs.edit().remove(key).apply(); AutoSettings.refresh(prefs); tick++ } })
+                    Preference(name = l.name, description = l.text(ctx), onClick = { if (l.manual) { AutoSettings.backToAutomatic(ctx, prefs, key); tick++ } })
                 }
                 PreferenceCategory(stringResource(R.string.vb_auto_changes_category))
                 val log = AutoSettings.changes()

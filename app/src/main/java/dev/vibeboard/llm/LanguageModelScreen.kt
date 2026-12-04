@@ -229,6 +229,7 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                 },
             )
 
+            dev.vibeboard.auto.AutoBackRow(dev.vibeboard.auto.AutoSettings.K_PRESET)   // "Back to automatic" while the preset is the person's own
             var threadChoice by remember { mutableStateOf(LlmPrefs.threadChoice(prefs)) }
             Preference(
                 name = stringResource(R.string.vb_llm_threads),
@@ -251,6 +252,7 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                 shown = LlmPrefs.wait(prefs),   // the thumb shows what is in effect (the automatic arrangement when nothing is stored)
                 description = (dev.vibeboard.auto.AutoText.line(ctx, prefs, dev.vibeboard.auto.AutoSettings.K_SPIN)?.text(ctx)?.plus("\n") ?: "") + stringResource(R.string.vb_llm_threads_wait_summary),
             ) { runtime.engine.setThreadSetup(runtime.engine.threadSetup().withWait(LlmPrefs.wait(prefs))) }
+            dev.vibeboard.auto.AutoBackRow(dev.vibeboard.auto.AutoSettings.K_SPIN)
             // how long the commit at Space waits for the model's answer (docs/engine-decoder.md section 144): always on the screen, grayed with the reason while there is no model
             SliderPreference(
                 name = stringResource(R.string.vb_llm_wait),
@@ -260,6 +262,7 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                 enabled = installed != null,
                 description = { v -> (dev.vibeboard.auto.AutoText.line(ctx, prefs, dev.vibeboard.auto.AutoSettings.K_WAIT)?.text(ctx)?.plus("\n") ?: "") + (if (v == 0) stringResource(R.string.vb_llm_wait_off) else stringResource(R.string.vb_llm_wait_value, v)) + (if (installed == null) "\n" + stringResource(R.string.vb_needs_model) else "") },
             )
+            dev.vibeboard.auto.AutoBackRow(dev.vibeboard.auto.AutoSettings.K_WAIT)
             // last on the screen: how long an idle model stays in memory (a small model stays by default: it costs memory, no processor time while idle)
             PreferenceCategory(stringResource(R.string.vb_llm_category_memory))
             val modelBytes = installed?.sizeBytes ?: 0L

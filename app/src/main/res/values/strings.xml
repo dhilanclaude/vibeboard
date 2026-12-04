@@ -2002,6 +2002,7 @@ New dictionary:
     <string name="vb_auto_manual">Set by you: %1$s</string>
     <string name="vb_auto_manual_short">Set by you</string>
     <string name="vb_auto_back">Back to automatic</string>
+    <string name="vb_auto_back_hint">Tap to go back to automatic.</string>
     <string name="vb_auto_back_all">Hand my changes back to automatic</string>
     <string name="vb_auto_back_all_summary">You set %1$d of these yourself. Tap to let the keyboard choose them again.</string>
     <string name="vb_auto_off_title">Turn off automatic settings?</string>
