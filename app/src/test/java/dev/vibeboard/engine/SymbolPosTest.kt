@@ -241,32 +241,66 @@ class SymbolPosTest {
         }
     }
 
+    /** the key of [map] with a menu that is closest to (x, y), by brute force over the pixels (step 2) */
+    private fun bruteNearest(x: Int, y: Int, map: (Int, Int) -> Key?): Pair<Key, Double>? {
+        var best: Key? = null; var bd = Double.MAX_VALUE
+        for (py in 0 until kb.mOccupiedHeight step 2) for (px in 0 until kb.mOccupiedWidth step 2) {
+            val k = map(px, py) ?: continue
+            if (!hasAction(k)) continue
+            val dd = Math.hypot((px - x).toDouble(), (py - y).toDouble())
+            if (dd < bd) { bd = dd; best = k }
+        }
+        return best?.let { it to bd }
+    }
+
     /**
-     * The owner's case on rc7: learned long-press symbols, key "t" decided for the tap (and lit), the finger held where the key map gives a digit without a menu (the printed
-     * cell of the number row). The long press must be t's: before, the pick named the digit, which has no menu, so nothing opened at all.
+     * The owner's case on rc7, corrected: a press decided as a letter (lit), held where the long-press key map gives a digit without a menu, goes to the CLOSEST key with a menu of THAT map
+     * (not simply to the key that was pressed). Moving keeps the tap's key (it has a menu); learned and printed use their own maps.
      */
-    @Test fun aPressDecidedAsALetterWhoseSpotTheMapGivesToADigitWithoutAMenuStaysOnTheLetter() {
+    @Test fun aPressDecidedAsALetterWhoseSpotTheMapGivesToADigitWithoutAMenuGoesToTheNearestMenuKeyOfThatMap() {
         setUp()
-        val t = kb.getKey('t'.code)!!
-        assertTrue(hasAction(t), "t has a menu")
         val digits = ('0'..'9').mapNotNull { kb.getKey(it.code) }.filter { !hasAction(it) }
         assertTrue(digits.isNotEmpty(), "the layout has digits without a menu")
         val d = KeyDetector().also { it.setKeyboard(kb, 0f, 0f) }
-        for (choice in SymbolKeys.entries) {
-            SymbolPos.choice = choice
-            for (digit in digits) {
-                val x = digit.x + digit.width / 2; val y = digit.y + digit.height / 2
-                val k = assertNotNull(d.vbSymbolPick(x, y, t), "$choice: a pick for t at the centre of ${digit.code.toChar()}")
-                assertSame(t, k.applied, "$choice: the press stays on t (the digit has no menu)")
-                assertTrue(hasAction(k.applied))
-                if (choice != SymbolKeys.MOVING) assertTrue(k.keyRedirect && k.decides(), "$choice: decided by the rule")
+        val hit = HitEngine.keyHitFor(kb); val zero = KeyPriors.zeroFor(kb)
+        val maps = mapOf<SymbolKeys, (Int, Int) -> Key?>(
+            SymbolKeys.LEARNED to { px, py -> KeyDetector.vbDecideAt(kb, hit, null, zero, px, py, null) },
+            SymbolKeys.PRINTED to { px, py -> KeyDetector.stockKeyAt(kb, px, py) })
+        var differs = 0
+        for (tapChar in listOf('t', 'p', 'q', 'z')) {
+            val tap = kb.getKey(tapChar.code)!!
+            assertTrue(hasAction(tap), "$tapChar has a menu")
+            for ((choice, map) in maps) {
+                SymbolPos.choice = choice
+                for (digit in digits) {
+                    val x = digit.x + digit.width / 2; val y = digit.y + digit.height / 2
+                    if (map(x, y)?.let { hasAction(it) } != false) continue   // the map gives a key with a menu here: not the case under test
+                    val k = assertNotNull(d.vbSymbolPick(x, y, tap), "$choice: a pick for $tapChar at ${digit.code.toChar()}")
+                    val (want, dist) = assertNotNull(bruteNearest(x, y, map))
+                    assertTrue(k.keyRedirect && k.decides() && hasAction(k.applied), "$choice: decided by the rule")
+                    val got = nearestPoint(map, k.applied, x, y)?.first ?: 1e9
+                    assertTrue(k.applied === want || got <= dist + 8, "$choice $tapChar at ${digit.code.toChar()}: got ${k.applied.code.toChar()} (${got}px), nearest ${want.code.toChar()} (${dist}px)")
+                    if (k.applied !== tap) differs++
+                }
             }
+            // moving: the map is the tap decision, a key with a menu: unchanged
+            SymbolPos.choice = SymbolKeys.MOVING
+            val dg = digits.first(); val mv = assertNotNull(d.vbSymbolPick(dg.x + dg.width / 2, dg.y + dg.height / 2, tap))
+            assertSame(tap, mv.applied); assertFalse(mv.keyRedirect)
         }
-        // a press decided as a digit without a menu, on that digit's own cell: unchanged
+        assertTrue(differs > 0, "some press whose nearest menu key differs from the tap key")
+        // a press decided as a digit without a menu, on that digit's own cell, printed on a digit: unchanged
         SymbolPos.choice = SymbolKeys.LEARNED
         val five = digits.first()
         val own = assertNotNull(d.vbSymbolPick(five.x + five.width / 2, five.y + five.height / 2, five))
         assertSame(five, own.applied); assertFalse(own.keyRedirect)
+    }
+
+    /** distance (px) from (x, y) to the closest pixel (step 2) where [map] gives [key] */
+    private fun nearestPoint(map: (Int, Int) -> Key?, key: Key, x: Int, y: Int): Pair<Double, Int>? {
+        var bd = Double.MAX_VALUE
+        for (py in 0 until kb.mOccupiedHeight step 2) for (px in 0 until kb.mOccupiedWidth step 2) if (map(px, py) === key) bd = minOf(bd, Math.hypot((px - x).toDouble(), (py - y).toDouble()))
+        return if (bd == Double.MAX_VALUE) null else bd to 0
     }
 
     @Test fun aPopupThatShowsNothingIsNoAction() {
