@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.typingtest
+
+import android.content.Context
+import android.text.InputType
+import android.view.KeyEvent
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputConnectionWrapper
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import helium314.keyboard.latin.R
+import helium314.keyboard.settings.SearchSettingsScreen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.util.Locale
+
+/** the text field of the test: an ordinary field whose input connection reports what the keyboard does to the [TypingTestTracker] (nothing is read from it except at "Next") */
+internal class TestEditText(ctx: Context) : EditText(ctx) {
+    @JvmField var tracker: TypingTestTracker? = null
+    @JvmField var onDone: (() -> Unit)? = null
+    private var depth = 0
+
+    init {
+        setRawInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+        imeOptions = EditorInfo.IME_ACTION_DONE
+        setHorizontallyScrolling(false)
+        maxLines = 3
+        textSize = 20f
+    }
+
+    override fun onEditorAction(actionCode: Int) {
+        if (actionCode == EditorInfo.IME_ACTION_DONE) onDone?.invoke() else super.onEditorAction(actionCode)
+    }
+
+    override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
+        val base = super.onCreateInputConnection(outAttrs) ?: return null
+        return object : InputConnectionWrapper(base, true) {
+            override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean { tracker?.onSetComposing(text.toString()); return super.setComposingText(text, newCursorPosition) }
+            override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean { tracker?.onCommit(text.toString()); return super.commitText(text, newCursorPosition) }
+            override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+                val gone = if (beforeLength > 1) super.getTextBeforeCursor(beforeLength, 0)?.toString().orEmpty() else ""
+                tracker?.onDelete(beforeLength, gone)
+                return super.deleteSurroundingText(beforeLength, afterLength)
+            }
+            override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int): Boolean { tracker?.onDelete(beforeLength, ""); return super.deleteSurroundingTextInCodePoints(beforeLength, afterLength) }
+            override fun sendKeyEvent(event: KeyEvent): Boolean {
+                if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_DEL) tracker?.onKeyBackspace()
+                return super.sendKeyEvent(event)
+            }
+            override fun beginBatchEdit(): Boolean { depth++; return super.beginBatchEdit() }
+            override fun endBatchEdit(): Boolean { if (depth > 0 && --depth == 0) tracker?.onBatchEnd(); return super.endBatchEdit() }
+        }
+    }
+}
+
+private const val PHRASES_SHORT = 10
+private const val PHRASES_LONG = 20
+private const val PHRASES_TIMED = 60
+
+private fun f1(tenths: Int) = String.format(Locale.ROOT, "%.1f", tenths / 10.0)
+private fun pct(thousandths: Int) = String.format(Locale.ROOT, "%.1f", thousandths / 10.0)
+private fun signed(v: Int, scale: Double) = String.format(Locale.ROOT, "%+.1f", v / scale)
+
+@Composable
+fun TypingTestScreen(onClickBack: () -> Unit) {
+    val ctx = LocalContext.current
+    var phase by remember { mutableIntStateOf(0) }            // 0 start, 1 typing, 2 result
+    var length by remember { mutableIntStateOf(2) }           // 0: 10 phrases, 1: 20 phrases, 2: about 5 minutes
+    var run by remember { mutableStateOf<TypingTestRun?>(null) }
+    var stored by remember { mutableStateOf(TypingTestStore.Data()) }
+    var result by remember { mutableStateOf<TypingTestRun.Result?>(null) }
+    var tick by remember { mutableIntStateOf(0) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var field by remember { mutableStateOf<TestEditText?>(null) }
+    LaunchedEffect(phase) {
+        if (phase == 0) stored = withContext(Dispatchers.IO) { TypingTestStore.load(ctx) }
+        while (phase == 1) { delay(500); tick++ }
+    }
+    fun finish(r: TypingTestRun) {
+        val prev = stored.last()
+        val res = r.result(prev)
+        result = res; phase = 2
+        val data = stored
+        if (res.done > 0) Thread { data.add(res.session, res.rows); TypingTestStore.save(ctx, data) }.start()   // a session of only skips says nothing
+    }
+    fun advance(r: TypingTestRun) { tick++; if (r.isOver) finish(r) }
+
+    SearchSettingsScreen(onClickBack = onClickBack, title = stringResource(R.string.vb_tt_title), settings = emptyList()) {
+        Scaffold(contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)) { innerPadding ->
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(innerPadding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                when (phase) {
+                    0 -> {
+                        Text(stringResource(R.string.vb_tt_intro), style = MaterialTheme.typography.bodyMedium)
+                        for ((i, label) in listOf(R.string.vb_tt_len_10, R.string.vb_tt_len_20, R.string.vb_tt_len_time).withIndex()) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(selected = length == i, onClick = { length = i })
+                                Text(stringResource(label))
+                            }
+                        }
+                        Button(onClick = {
+                            val n = stored.nextNumber()
+                            val meta = TypingTestMeta.of(ctx)
+                            val lp = when (length) { 0 -> PHRASES_SHORT; 1 -> PHRASES_LONG; else -> PHRASES_TIMED }
+                            run = TypingTestRun(n, lp, if (length == 2) 5 else 0, meta) { System.currentTimeMillis() }.also { it.start() }
+                            phase = 1
+                        }) { Text(stringResource(R.string.vb_tt_start)) }
+                        if (stored.sessions.isNotEmpty()) {
+                            Text(stringResource(R.string.vb_tt_recent), style = MaterialTheme.typography.titleSmall)
+                            for (s in stored.sessions.takeLast(5).reversed())
+                                Text(stringResource(R.string.vb_tt_recent_row, s[0], s[12], f1(s[TypingTestStore.S_WPM]), pct(s[TypingTestStore.S_CER])), style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = { confirmDelete = true }) { Text(stringResource(R.string.vb_tt_delete)) }
+                        }
+                        Text(stringResource(R.string.vb_tt_privacy), style = MaterialTheme.typography.bodySmall)
+                    }
+                    1 -> {
+                        val r = run!!
+                        if (tick < 0) Text("")   // read so that the time redraws
+                        val left = if (r.limitMinutes > 0) maxOf(0L, r.limitMinutes * 60_000L - r.elapsedMs()) / 1000 else -1L
+                        LinearProgressIndicator(progress = { r.progress() }, modifier = Modifier.fillMaxWidth())
+                        Text(
+                            if (left >= 0) stringResource(R.string.vb_tt_progress_time, r.finished + 1, String.format(Locale.ROOT, "%d:%02d", left / 60, left % 60))
+                            else stringResource(R.string.vb_tt_progress, r.finished + 1, r.planned),
+                            style = MaterialTheme.typography.bodySmall)
+                        Card(Modifier.fillMaxWidth()) { Text(r.target, Modifier.padding(16.dp), style = MaterialTheme.typography.headlineSmall) }
+                        androidx.compose.runtime.key(r.finished) {
+                            AndroidView(modifier = Modifier.fillMaxWidth(), factory = { c ->
+                                TestEditText(c).also { e ->
+                                    e.tracker = r.tracker()
+                                    e.onDone = { r.next(e.text.toString()); advance(r) }
+                                    field = e
+                                    e.post { e.requestFocus(); (c.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(e, 0) }
+                                }
+                            })
+                        }
+                        Text(stringResource(R.string.vb_tt_hint), style = MaterialTheme.typography.bodySmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { r.next(field?.text?.toString().orEmpty()); advance(r) }) { Text(stringResource(R.string.vb_tt_next)) }
+                            OutlinedButton(onClick = { r.skip(); advance(r) }) { Text(stringResource(R.string.vb_tt_skip)) }
+                            TextButton(onClick = { r.end(); finish(r) }) { Text(stringResource(R.string.vb_tt_end)) }
+                        }
+                    }
+                    else -> {
+                        val res = result!!
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(stringResource(R.string.vb_tt_result_title, res.session[0]), style = MaterialTheme.typography.titleMedium)
+                                if (res.done == 0) Text(stringResource(R.string.vb_tt_result_none))
+                                else {
+                                    Text(stringResource(R.string.vb_tt_result_wpm, f1(res.wpm10)), style = MaterialTheme.typography.headlineSmall)
+                                    Text(stringResource(R.string.vb_tt_result_cer, pct(res.cer1000), res.wordsWrong, res.done))
+                                    Text(stringResource(R.string.vb_tt_result_keys, res.corrections, res.session[TypingTestStore.S_SUMS + 13], res.session[TypingTestStore.S_SUMS + 14], res.backspaces))
+                                    val dw = res.wpmChange10; val dc = res.cerChange1000
+                                    if (dw != null && dc != null) Text(stringResource(R.string.vb_tt_result_vs, signed(dw, 10.0), signed(dc, 10.0)), style = MaterialTheme.typography.bodySmall)
+                                    else Text(stringResource(R.string.vb_tt_result_first), style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                        Text(stringResource(R.string.vb_tt_privacy), style = MaterialTheme.typography.bodySmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { phase = 0 }) { Text(stringResource(R.string.vb_tt_again)) }
+                            OutlinedButton(onClick = onClickBack) { Text(stringResource(R.string.vb_tt_done)) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (confirmDelete) AlertDialog(
+        onDismissRequest = { confirmDelete = false },
+        text = { Text(stringResource(R.string.vb_tt_delete_confirm)) },
+        confirmButton = { TextButton(onClick = {
+            confirmDelete = false
+            Thread { TypingTestStore.erase(ctx) }.start()
+            stored = TypingTestStore.Data()
+            Toast.makeText(ctx, R.string.vb_tt_deleted, Toast.LENGTH_SHORT).show()
+        }) { Text(stringResource(android.R.string.ok)) } },
+        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(android.R.string.cancel)) } },
+    )
+}

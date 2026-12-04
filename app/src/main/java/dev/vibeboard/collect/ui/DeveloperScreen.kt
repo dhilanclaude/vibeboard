@@ -112,6 +112,9 @@ fun DeveloperScreen(onClickBack: () -> Unit) {
                 })
                 Preference(name = stringResource(R.string.vb_debug_editor_trace_file), description = null, onClick = { traceLauncher.launch("vibeboard-editor-trace.txt") })
                 Preference(name = stringResource(R.string.vb_debug_editor_trace_clear), description = stringResource(R.string.vb_debug_editor_trace_clear_summary), onClick = { dev.vibeboard.typing.EditorTrace.clear() })
+                PreferenceCategory(stringResource(R.string.vb_dev_cat_testing))
+                Preference(name = stringResource(R.string.vb_tt_open_title), description = stringResource(R.string.vb_tt_open_summary),
+                    onClick = { helium314.keyboard.settings.SettingsDestination.navigateTo(helium314.keyboard.settings.SettingsDestination.TypingTest) })
                 PreferenceCategory(stringResource(R.string.vb_dev_cat_corrlog))
                 // vibeboard: the debug correction log (stores text: default off, its own file, never exported with the data or backed up)
                 SwitchPreference(stringResource(R.string.vb_corrlog_title), key = dev.vibeboard.collect.CorrLog.PREF, default = dev.vibeboard.collect.CorrLog.DEFAULT,

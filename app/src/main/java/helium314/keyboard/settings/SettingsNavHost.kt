@@ -91,6 +91,9 @@ fun SettingsNavHost(
         composable(SettingsDestination.YourTyping) { // vibeboard
             dev.vibeboard.collect.ui.TypingStatsScreen(onClickBack = ::goBack)
         }
+        composable(SettingsDestination.TypingTest) { // vibeboard
+            dev.vibeboard.typingtest.TypingTestScreen(onClickBack = ::goBack)
+        }
         composable(SettingsDestination.CorrectionLog) { // vibeboard
             dev.vibeboard.collect.ui.CorrectionLogScreen(onClickBack = ::goBack)
         }
@@ -171,6 +174,7 @@ object SettingsDestination {
     const val About = "about"
     const val VibeboardData = "vibeboard_data" // vibeboard
     const val CorrectionLog = "vibeboard_correction_log" // vibeboard
+    const val TypingTest = "vibeboard_typing_test" // vibeboard
     const val YourTyping = "vibeboard_your_typing" // vibeboard
     const val ShareStats = "vibeboard_share_stats" // vibeboard
     const val TypingAccuracy = "typing_accuracy" // vibeboard

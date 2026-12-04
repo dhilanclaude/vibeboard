@@ -67,7 +67,8 @@ object CollectCodec {
     /** 49: sampled taps gain kt_acro (0 an ordinary word; otherwise the kind of acronym-like word, 1 caps lock, 2 capitals typed with Shift, 3 the start of a learned all-capitals word, plus 4 when the reduced context weight decided the key and 8 when the other rule would have decided another key; -1 rows of earlier documents); counters acro.* (setting "Trust taps more in acronyms", vb_acronym_trust; docs/vibeboard-collect-schema.md, docs/engine-decoder.md section 125) */
     /** 50: touch.swipe_log gains c<n>_user_lm_100 (at the end of a row) and outcome 6; its rows and the swipe_fit sums wait for two more words, and a corrected swipe is added for the word it was meant for */
     /** 51: touch.posture rows may carry posture 4 and 5: the part of the right-thumb and left-thumb sums that came from taps whose side was unknown (same fields, numbers only); older stores are split when read (docs/engine-decoder.md section 138) */
-    const val SCHEMA = 51
+    /** 52: the top-level typing_test member (sessions and phrases of the known-phrase typing test, numbers only; docs/vibeboard-collect-schema.md) */
+    const val SCHEMA = 52
 
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",
@@ -87,8 +88,8 @@ object CollectCodec {
 
     // ---- writing
 
-    fun toText(data: CollectData, meta: Map<String, String> = emptyMap(), settings: String? = null): String =
-        StringWriter().also { write(data, meta, it, settings) }.toString()
+    fun toText(data: CollectData, meta: Map<String, String> = emptyMap(), settings: String? = null, typingTest: String? = null): String =
+        StringWriter().also { write(data, meta, it, settings, typingTest) }.toString()
 
     /** gzip of the document, as stored on disk and exported. */
     fun toGzip(data: CollectData, meta: Map<String, String> = emptyMap()): ByteArray {
@@ -98,16 +99,16 @@ object CollectCodec {
     }
 
     /** Writes the gzip document to [out] and closes it. */
-    fun writeGzip(data: CollectData, meta: Map<String, String>, out: OutputStream, settings: String? = null) {
-        BufferedWriter(OutputStreamWriter(GZIPOutputStream(out, 16 * 1024), Charsets.UTF_8), 16 * 1024).use { write(data, meta, it, settings) }
+    fun writeGzip(data: CollectData, meta: Map<String, String>, out: OutputStream, settings: String? = null, typingTest: String? = null) {
+        BufferedWriter(OutputStreamWriter(GZIPOutputStream(out, 16 * 1024), Charsets.UTF_8), 16 * 1024).use { write(data, meta, it, settings, typingTest) }
     }
 
-    fun write(data: CollectData, meta: Map<String, String>, out: Writer, settings: String? = null) {
+    fun write(data: CollectData, meta: Map<String, String>, out: Writer, settings: String? = null, typingTest: String? = null) {
         val stats = data.stats.snapshot()
         val stages = synchronized(data.timing) { data.timing.stages.entries.sortedBy { it.key }.map { it.key to it.value.copy() } }
         val timingRing = data.timing.ring.toList()
         val tuningEvents = data.tuning.ring.toList()
-        Enc(out).document(stats, stages, timingRing, tuningEvents, meta, settings)
+        Enc(out).document(stats, stages, timingRing, tuningEvents, meta, settings, typingTest)
     }
 
     private class Enc(val w: Writer) {
@@ -139,7 +140,7 @@ object CollectCodec {
         /** a row of integers */
         fun ints(vararg v: Int) { w.write("["); for (k in v.indices) { if (k > 0) w.write(","); w.write(v[k].toString()) }; w.write("]") }
 
-        fun document(s: StatsStore, stages: List<Pair<String, StageStats>>, timingRing: List<TimingEvent>, tuningEvents: List<TuningEvent>, meta: Map<String, String>, settings: String? = null) {
+        fun document(s: StatsStore, stages: List<Pair<String, StageStats>>, timingRing: List<TimingEvent>, tuningEvents: List<TuningEvent>, meta: Map<String, String>, settings: String? = null, typingTest: String? = null) {
             val keyCodes = sortedSetOf<Int>()
             val cells = s.cells.entries.sortedWith(compareBy({ it.key.week }, { it.key.profile }, { it.key.tier.ordinal }, { it.key.target }, { it.key.ctx.ordinal }, { it.key.speed }))
             val conf = s.confusion.entries.sortedWith(compareBy({ it.key.week }, { it.key.profile }, { it.key.tier.ordinal }, { it.key.target }, { it.key.pressed }))
@@ -329,6 +330,7 @@ object CollectCodec {
             raw("}")
             // schema 44: the settings in effect (SettingsBlock): switches, numbers and choices; the keys of text settings only, in "omitted"
             if (settings != null) { raw(","); name("settings"); raw(settings) }
+            if (typingTest != null) { raw(","); name("typing_test"); raw(typingTest) } // schema 52: the typing test sessions, numbers only
             raw("}")
             w.flush()
         }

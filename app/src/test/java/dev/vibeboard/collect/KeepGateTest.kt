@@ -87,6 +87,7 @@ class KeepGateTest {
         "collect/ui/DeveloperScreen.kt" to "exception: settings screen (the editor trace switch set after its confirmation dialog, the context weight)",
         "collect/ShareFiles.kt" to "exception: the share export: a numbers-only text built by an allowlist (ShareExport) from what the stores hold under their own gates, written to the cache only on the person's tap on Share; the install identifier is a random number",
         "collect/ui/ShareScreen.kt" to "exception: settings screen (writes the share file after a tap on Share, through ShareFiles)",
+        "typingtest/TypingTestStore.kt" to "exception: the known-phrase typing test (Developer > Testing; a person types public phrases into the test screen's own field on purpose): two tables of NUMBERS (scores, counts, times, the week), never a typed or shown text; the app's own fields are not collected from, so no field gate applies; deleted by Erase and by its own button",
         "settings/KeysSetupStep.kt" to "exception: setup screen (writes the key targets preference and the pause button switch after a tap on Continue, never anything typed)",
         "settings/MergedRows.kt" to "exception: settings screen (rows that write the stored preferences of the old switches)",
         "settings/SwipeStartSlider.kt" to "exception: settings screen (the swipe start allowance slider writes its one setting value, never anything typed)",
