@@ -63,6 +63,7 @@ object VbTouch {
         try {
             padLeft = view.paddingLeft; padTop = view.paddingTop
             viewRef = WeakReference(view)
+            dev.vibeboard.research.ResearchHook.onKeyboard(view)
             appContext = view.context.applicationContext
             cachedKeyboard = null; cachedGeometry = null
             (view as? helium314.keyboard.keyboard.KeyboardView)?.keyboard?.let { dev.vibeboard.engine.HitEngine.keyboardShown(it); dev.vibeboard.shadow.DecoderShadow.keyboardShown(it) }

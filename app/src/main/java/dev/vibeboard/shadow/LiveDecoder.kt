@@ -365,6 +365,7 @@ object LiveDecoder {
                 dev.vibeboard.typing.AcroWord.suppressed("decoder")
                 if (dev.vibeboard.typing.AcroWord.trust) r.literal else output0
             } else output0
+            if (dev.vibeboard.research.ResearchHook.recording) dev.vibeboard.research.ResearchHook.onWordDecision(typed, r, cas.status, output, cas.ticket) // research build only: the decision of this computation
             // the edits of the output's reading (and, with the inspector on, of the one-word readings it shows): a small alignment each, under the lock
             val inspect = dev.vibeboard.inspect.DecisionInspector.on
             val editTexts = (if (inspect) r.ranked.filter { !it.isLiteral && it.words == 1 && !it.bksp }.map { it.text }.take(6) else emptyList()).let { l ->

@@ -32,7 +32,7 @@ class ScopeTest {
 
     @Test fun onlyTheMarkedFieldOfThisAppRecords() {
         val r = recorder(); val me = RuntimeEnvironment.getApplication().packageName
-        val t = r.arm()
+        val t = r.arm(1)
         assertTrue(r.armed)
         assertTrue("the recording field", starts(r, field(me, Scope.marker(t))))
         r.onFinishInput(); assertFalse("it ended", r.recording)
@@ -49,7 +49,7 @@ class ScopeTest {
 
     @Test fun passwordAndIncognitoFieldsNeverRecordEvenWithTheRightMarker() {
         val r = recorder(); val me = RuntimeEnvironment.getApplication().packageName
-        val t = r.arm(); val m = Scope.marker(t)
+        val t = r.arm(1); val m = Scope.marker(t)
         for (v in listOf(InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD))
             assertFalse("text password variation $v", starts(r, field(me, m, text or v)))
         assertFalse("number password", starts(r, field(me, m, InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD)))
@@ -59,11 +59,11 @@ class ScopeTest {
 
     @Test fun aSessionsTokenDiesWithTheSession() {
         val r = recorder(); val me = RuntimeEnvironment.getApplication().packageName
-        val t1 = r.arm()
+        val t1 = r.arm(1)
         assertTrue(starts(r, field(me, Scope.marker(t1))))
         r.disarm(); assertFalse(r.recording); assertFalse(r.armed)
         assertFalse("a stale marker after the session", starts(r, field(me, Scope.marker(t1))))
-        val t2 = r.arm()
+        val t2 = r.arm(1)
         assertNotEquals(t1, t2); assertEquals(18, t2.length)
         assertFalse("the old session's marker", starts(r, field(me, Scope.marker(t1))))
         assertTrue(starts(r, field(me, Scope.marker(t2))))
@@ -73,7 +73,7 @@ class ScopeTest {
         val r = recorder(); val me = RuntimeEnvironment.getApplication().packageName
         ResearchHook.recorder = r
         try {
-            val t = r.arm()
+            val t = r.arm(1)
             ResearchHook.onStartInput(field(me, Scope.marker(t)), me); assertTrue(ResearchHook.recording)
             ResearchHook.onFinishInput(); assertFalse(ResearchHook.recording)
             ResearchHook.onStartInput(field(me, null), me); assertFalse(ResearchHook.recording)
