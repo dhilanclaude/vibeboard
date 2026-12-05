@@ -373,6 +373,11 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             dev.vibeboard.inspect.InspectorUi.toggle(this)
             return
         }
+        if (tag == ToolbarKey.FIX_MESSAGE) { // vibeboard: "fix this message": the panel above the strip
+            AudioAndHapticFeedbackManager.getInstance().performHapticAndAudioFeedback(KeyCode.NOT_SPECIFIED, this, HapticEvent.KEY_PRESS)
+            dev.vibeboard.fixmsg.FixMessage.onKey(this)
+            return
+        }
         if (tag == ToolbarKey.KEY_TARGETS_PAUSE) { // vibeboard: pause / resume the context of the key targets (the listener redraws the button)
             AudioAndHapticFeedbackManager.getInstance().performHapticAndAudioFeedback(KeyCode.NOT_SPECIFIED, this, HapticEvent.KEY_PRESS)
             dev.vibeboard.engine.KeyPriors.tapPauseButton()

@@ -43,6 +43,10 @@ object PopupMenusModel {
         "emoji" -> "☺"
         "space" -> "␣"
         "period" -> "."
+        "alpha" -> "abc"
+        "symbol" -> "?123"
+        "numpad" -> "123"
+        "dpad" -> "✥"
         else -> "⏎"
     }
 
@@ -88,6 +92,8 @@ object PopupMenusModel {
         init { if (page) rows.forEach { r -> r.forEach { it.onPage = true } } }
         /** whether this page or layout shows the number row (its digits are one scope for every page: [KeyOverrides.PAGE_NUMBER_ROW]) */
         val hasNumberRow: Boolean get() = rows.any { r -> r.any { it.numberRow } }
+        /** the scope of the function key edits of this page ([FnKeys.Store.editsOf]): the page's own, null for the letter pages */
+        val fnScope: String? get() = if (page) name else null
         /** the scope the character of [key] is stored under */
         fun charScope(key: MenuKey): String = if (key.numberRow) KeyOverrides.PAGE_NUMBER_ROW else name
     }
@@ -162,7 +168,7 @@ object PopupMenusModel {
         for ((i, p) in plain.withIndex()) {
             val l = live.getOrNull(i) ?: continue
             val label = keyId(p)
-            val fn = if (onLetters) fnId(p) else null // the function keys of the other pages are not changed yet
+            val fn = fnId(p) // on every page: the page's own function keys (FnKeys scope of the page)
             if (label == null) {
                 // a function key without a menu here (Shift, Backspace, ?123, language, emoji, space): a tile for its "Function keys" page only
                 if (fn == null || !seen.add(FN_PREFIX + fn)) continue
@@ -245,7 +251,7 @@ object PopupMenusModel {
     fun presentFn(layout: MenuLayout): List<String> = layout.rows.flatten().mapNotNull { it.fn }.distinct()
 
     /** what [store] would take away from [layout]'s letter keyboard that it has now (empty: allowed); see [FnKeys.introduced] */
-    fun fnRefusal(layout: MenuLayout, store: FnKeys.Store): Set<FnKeys.Need> = FnKeys.introduced(presentFn(layout), store)
+    fun fnRefusal(layout: MenuLayout, store: FnKeys.Store): Set<FnKeys.Need> = FnKeys.introducedOn(presentFn(layout), store.editsOf(layout.fnScope))
 
     /** what every letter key of [layout] shows now: the letter of the layout file -> the letter shown (the identity for a key that is not changed) */
     fun shownLetters(layout: MenuLayout, scope: String = layout.name): Map<Int, Int> =

@@ -138,7 +138,7 @@ class PagesKeyboardTest {
         val pages = PopupMenusModel.pages(latinIME)
         if (pages.isEmpty()) return // the settings model needs an enabled subtype; where the test environment has none there is nothing to list
         assertEquals(listOf(KeyOverrides.PAGE_SYMBOLS, KeyOverrides.PAGE_MORE_SYMBOLS, KeyOverrides.PAGE_NUMPAD, KeyOverrides.PAGE_PHONE, KeyOverrides.PAGE_PHONE_SYMBOLS, KeyOverrides.PAGE_NUMBER), pages.map { it.name })
-        for (p in pages) { assertTrue(p.page); assertTrue(p.rows.flatten().isNotEmpty()); assertTrue(p.rows.flatten().all { it.fn == null }, "the function keys of a page are not changed yet") }
+        for (p in pages) { assertTrue(p.page); assertTrue(p.rows.flatten().isNotEmpty()); assertEquals(p.name, p.fnScope, "the function keys of a page are stored under the page's scope") }
         val key = pages.first().rows.flatten().first { it.originalLetter != null }
         assertNotNull(key.letter)
         // the keys of the functional row (comma, period, Enter) keep their character: no "Change character" is offered for them; a digit of the number row is changed in its own scope
