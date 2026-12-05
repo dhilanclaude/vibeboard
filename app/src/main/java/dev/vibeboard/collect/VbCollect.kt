@@ -100,6 +100,7 @@ object VbCollect {
 
     /** Call once when the input method service is created. Cheap: the stored data is read later on a background thread. */
     @JvmStatic fun init(context: Context) {
+        dev.vibeboard.research.ResearchHook.boot(context) // vibeboard: installs the recorder in the research build only; nothing in any other build
         if (rt?.app === context.applicationContext) return
         try {
             val r = Rt(context.applicationContext)

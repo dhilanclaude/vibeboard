@@ -38,6 +38,7 @@ android {
     // the app's build types: the library must offer the same names so that every app variant resolves it
     buildTypes {
         create("nouserlib")
+        create("research")
         create("runTests")
         create("debugNoMinify")
     }
