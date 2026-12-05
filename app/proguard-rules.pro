@@ -12,3 +12,6 @@
 # after upgrading to gradle 8, stack traces contain "unknown source"
 -keepattributes SourceFile,LineNumberTable
 -dontobfuscate
+
+# the research build (build type research) installs its recorder by reflection
+-keep class dev.vibeboard.research.rec.Boot { public static void boot(android.content.Context); }

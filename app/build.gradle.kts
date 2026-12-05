@@ -42,6 +42,10 @@ android {
             isJniDebuggable = false
             applicationIdSuffix = ".debug"
         }
+        create("research") { // the RESEARCH build (scripts/vibeboard_research_build.sh): the public nouserlib build plus the recorder of app/src/research; same applicationId, key and versionCode, versionName suffix -research
+            initWith(getByName("nouserlib"))
+            versionNameSuffix = "-research"
+        }
         create("runTests") { // build variant for running tests on CI that skips tests known to fail
             isMinifyEnabled = false
             isJniDebuggable = false

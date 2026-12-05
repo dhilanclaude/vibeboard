@@ -108,7 +108,7 @@ fun advancedItems(context: Context): List<Any> {
         Settings.PREF_EMOJI_MAX_SDK,
         Settings.PREF_URL_DETECTION,
         Settings.PREF_ENABLE_HARDWARE_KEYBOARD,
-        rowOnlyIf(BuildConfig.BUILD_TYPE != "nouserlib", SettingsWithoutKey.LOAD_GESTURE_LIB),
+        rowOnlyIf(BuildConfig.BUILD_TYPE != "nouserlib" && BuildConfig.BUILD_TYPE != "research", SettingsWithoutKey.LOAD_GESTURE_LIB),
     )
 }
 
