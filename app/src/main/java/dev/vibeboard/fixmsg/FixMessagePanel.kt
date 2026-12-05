@@ -4,6 +4,7 @@ package dev.vibeboard.fixmsg
 import android.content.Context
 import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -16,10 +17,11 @@ import helium314.keyboard.latin.common.ColorType
 import helium314.keyboard.latin.settings.Settings
 
 /**
- * The panel of "fix this message" (docs/engine-decoder.md, "Fix this message"), above the suggestion strip like the inspector's. It has four faces: a progress line while the
- * text is checked (with Cancel), a one-line summary of the fixes after they were applied ("3 fixes: receive, the, ... Tap to review", it goes by itself after a while), a
- * short message, and the REVIEW of the applied changes: one chip per change, a tap on a chip undoes that change, "Undo all" undoes the rest, "Close" leaves them.
- * It draws what [FixMessage] gives it and holds no text of its own beyond the views.
+ * The panel of "fix this message" (docs/engine-decoder.md, "Fix this message"), above the suggestion strip like the inspector's. It has four faces. Three of them are STATUS rows
+ * that all have the SAME FIXED HEIGHT ([statusHeightPx]) so that the keyboard does not change height, and the app behind it does not jump, when one replaces another while a word
+ * flashes: the progress line while the text is checked (with Cancel), the one-line summary after the fixes were applied ("3 fixes: receive, the, ... Tap to review", it goes by itself
+ * after a while), and a short message ("No changes found", with the note about a model it is not tuned for on a second line, cut off if it does not fit). The fourth is the REVIEW of the
+ * applied changes, which the user opens: one chip per change, a tap on a chip undoes that change, "Undo all" undoes the rest. It draws what [FixMessage] gives it and holds no text of its own.
  */
 class FixMessagePanel(context: Context) : LinearLayout(context) {
     enum class Mode { WORKING, MESSAGE, SUMMARY, REVIEW }
@@ -28,23 +30,38 @@ class FixMessagePanel(context: Context) : LinearLayout(context) {
 
     var mode = Mode.MESSAGE
         private set
-    private val fg: Int = Settings.getValues().mColors.get(ColorType.KEY_TEXT)
-    private val bg: Int = Settings.getValues().mColors.get(ColorType.STRIP_BACKGROUND) or -0x1000000
-    private val title = text(15f, bold = true)
+    private val fg: Int = try { Settings.getValues().mColors.get(ColorType.KEY_TEXT) } catch (_: Throwable) { -0x1 }
+    private val bg: Int = (try { Settings.getValues().mColors.get(ColorType.STRIP_BACKGROUND) } catch (_: Throwable) { 0x202020 }) or -0x1000000
+
+    // the status face: one row of a fixed height, the text (two lines at most) and the buttons at its end
+    private val statusRow = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+    private val statusText = text(14f, bold = true).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), 0, dp(8), 0) }
+    private val statusButtons = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+
+    // the review face
+    private val reviewBox = LinearLayout(context).apply { orientation = VERTICAL }
+    private val reviewTitle = text(15f, bold = true).apply { setPadding(dp(12), dp(8), dp(12), dp(4)) }
     private val body = LinearLayout(context).apply { orientation = VERTICAL }
     private val scroll: ScrollView = CappedScroll(context)
-    private val buttons = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.END or Gravity.CENTER_VERTICAL }
+    private val reviewButtons = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.END or Gravity.CENTER_VERTICAL }
+
+    /** the height of every status row, in pixels */
+    fun statusHeightPx() = dp(STATUS_HEIGHT_DP)
 
     init {
         orientation = VERTICAL
         setBackgroundColor(bg)
         tag = TAG
         layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-        title.setPadding(dp(12), dp(8), dp(12), dp(4))
-        addView(title, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        statusRow.addView(statusText, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+        statusRow.addView(statusButtons, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
+        addView(statusRow, LayoutParams(LayoutParams.MATCH_PARENT, statusHeightPx()))
         scroll.addView(body, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        addView(buttons, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        reviewBox.addView(reviewTitle, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        reviewBox.addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        reviewBox.addView(reviewButtons, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(reviewBox, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        reviewBox.visibility = View.GONE
     }
 
     /** the list scrolls; it never takes more than its share of the screen */
@@ -62,49 +79,51 @@ class FixMessagePanel(context: Context) : LinearLayout(context) {
         if (bold) typeface = android.graphics.Typeface.DEFAULT_BOLD
     }
 
-    private fun button(label: String, primary: Boolean, onClick: () -> Unit) = text(14f, bold = true).apply {
+    private fun button(label: String, primary: Boolean, compact: Boolean = false, onClick: () -> Unit) = text(14f, bold = true).apply {
         this.text = label
         gravity = Gravity.CENTER
-        setPadding(dp(16), dp(10), dp(16), dp(10))
+        setPadding(dp(16), if (compact) dp(6) else dp(10), dp(16), if (compact) dp(6) else dp(10))
         background = GradientDrawable().apply {
             cornerRadius = dp(18).toFloat()
             if (primary) setColor((fg and 0x00FFFFFF) or 0x33000000) else setStroke(dp(1), (fg and 0x00FFFFFF) or 0x66000000)
         }
-        val lp = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { setMargins(dp(6), dp(4), dp(6), dp(8)) }
-        layoutParams = lp
+        layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { setMargins(dp(6), dp(4), dp(6), if (compact) dp(4) else dp(8)) }
         isClickable = true; isFocusable = true
         setOnClickListener { onClick() }
     }
 
-    private fun reset(t: String, m: Mode) {
-        mode = m; title.text = t; body.removeAllViews(); buttons.removeAllViews()
-        scroll.visibility = View.VISIBLE; buttons.visibility = View.VISIBLE
-        title.setOnClickListener(null); title.isClickable = false; setOnClickListener(null); isClickable = false
+    private fun status(t: String, m: Mode) {
+        mode = m
+        statusRow.visibility = View.VISIBLE; reviewBox.visibility = View.GONE
+        statusText.text = t
+        statusButtons.removeAllViews()
+        statusRow.setOnClickListener(null); statusRow.isClickable = false
+        contentDescription = null
     }
 
     fun showWorking(onCancel: () -> Unit) {
-        reset(context.getString(R.string.vb_fixmsg_working), Mode.WORKING)
-        buttons.addView(button(context.getString(R.string.vb_fixmsg_cancel), false, onCancel))
+        status(context.getString(R.string.vb_fixmsg_working), Mode.WORKING)
+        statusButtons.addView(button(context.getString(R.string.vb_fixmsg_cancel), false, compact = true, onClick = onCancel))
     }
 
     fun showMessage(message: String, onClose: () -> Unit) {
-        reset(message, Mode.MESSAGE)
-        buttons.addView(button(context.getString(R.string.vb_fixmsg_close), false, onClose))
+        status(message, Mode.MESSAGE)
+        statusButtons.addView(button(context.getString(R.string.vb_fixmsg_close), false, compact = true, onClick = onClose))
     }
 
-    /** the fixes were applied: one line naming them; a tap anywhere on it opens the review */
+    /** the fixes were applied: the same row; a tap anywhere on it opens the review */
     fun showSummary(summary: String, onOpen: () -> Unit) {
-        reset(summary, Mode.SUMMARY)
-        scroll.visibility = View.GONE; buttons.visibility = View.GONE
-        title.setPadding(dp(12), dp(10), dp(12), dp(10))
-        isClickable = true; setOnClickListener { onOpen() }
+        status(summary, Mode.SUMMARY)
+        statusRow.isClickable = true; statusRow.setOnClickListener { onOpen() }
         contentDescription = summary
     }
 
     /** the applied changes: [onUndoOne] gets the id of the chip tapped, [onUndoAll] and [onClose] the buttons */
     fun showReview(rows: List<Row>, onUndoOne: (Int) -> Unit, onUndoAll: () -> Unit, onClose: () -> Unit) {
-        reset(context.resources.getQuantityString(R.plurals.vb_fixmsg_review, rows.size, rows.size), Mode.REVIEW)
-        title.setPadding(dp(12), dp(8), dp(12), dp(4))
+        mode = Mode.REVIEW
+        statusRow.visibility = View.GONE; reviewBox.visibility = View.VISIBLE
+        reviewTitle.text = context.resources.getQuantityString(R.plurals.vb_fixmsg_review, rows.size, rows.size)
+        body.removeAllViews(); reviewButtons.removeAllViews()
         for (r in rows) {
             val row = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(2), dp(10), dp(2)) }
             val chip = text(15f, bold = true).apply {
@@ -121,17 +140,21 @@ class FixMessagePanel(context: Context) : LinearLayout(context) {
             val ctx = text(13f).apply {
                 this.text = if (r.valid) "…" + r.before.trimEnd() + " [" + r.proposed + "] " + r.after.trimStart() + "…" else context.getString(R.string.vb_fixmsg_row_changed)
                 setPadding(dp(8), 0, 0, 0); alpha = 0.7f
-                maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+                maxLines = 2; ellipsize = TextUtils.TruncateAt.END
             }
             row.addView(chip, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
             row.addView(ctx, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
             body.addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         }
-        buttons.addView(button(context.getString(R.string.vb_fixmsg_close), false, onClose))
-        buttons.addView(button(context.getString(R.string.vb_fixmsg_undo_all), true, onUndoAll))
+        reviewButtons.addView(button(context.getString(R.string.vb_fixmsg_close), false, onClick = onClose))
+        reviewButtons.addView(button(context.getString(R.string.vb_fixmsg_undo_all), true, onClick = onUndoAll))
     }
 
-    companion object { const val TAG = "vb_fix_message_panel" }
+    companion object {
+        const val TAG = "vb_fix_message_panel"
+        /** the height of the working, summary and message rows (two lines of 14 sp and a button fit) */
+        const val STATUS_HEIGHT_DP = 56
+    }
 }
 
 /** Where the panel lives: the first child of the strip's frame, above the strip (the inspector's place). */
