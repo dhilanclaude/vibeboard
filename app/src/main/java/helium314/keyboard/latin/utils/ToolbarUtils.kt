@@ -98,6 +98,7 @@ fun getCodeForToolbarKey(key: ToolbarKey) = Settings.getInstance().getCustomTool
     BACKGROUND_GATHERING -> KeyCode.BACKGROUND_GATHERING
     INSPECTOR -> KeyCode.UNSPECIFIED // the strip opens the panel itself
     KEY_TARGETS_PAUSE -> KeyCode.UNSPECIFIED // the strip pauses and resumes the key targets itself
+    FIX_MESSAGE -> KeyCode.UNSPECIFIED // the strip runs the action itself (dev.vibeboard.fixmsg.FixMessage)
 }
 
 fun getCodeForToolbarKeyLongClick(key: ToolbarKey) = Settings.getInstance().getCustomToolbarLongpressCode(key) ?: when (key) {
@@ -125,6 +126,8 @@ enum class ToolbarKey {
     VOICE, CLIPBOARD, NUMPAD, DPAD, UNDO, REDO, SETTINGS, SELECT_ALL, SELECT_WORD, COPY, CUT, PASTE, ONE_HANDED, FLOATING, SPLIT,
     INCOGNITO, AUTOCORRECT, CLEAR_CLIPBOARD, CLOSE_HISTORY, EMOJI, LEFT, RIGHT, UP, DOWN, WORD_LEFT, WORD_RIGHT,
     PAGE_UP, PAGE_DOWN, FULL_LEFT, FULL_RIGHT, PAGE_START, PAGE_END, BACKGROUND_GATHERING,
+    /** vibeboard: "Fix message" (docs/engine-decoder.md, "Fix this message"): reads the text field and proposes corrections with the whole message as context; off until switched on in the toolbar settings */
+    FIX_MESSAGE,
     /** vibeboard: the decision inspector (setting vb_decision_inspector): pinned at the right end of the suggestion strip by the setting, in no list the user edits */
     INSPECTOR,
     /** vibeboard: "Pause key resizing" (setting vb_key_targets_pause_button): pinned at the right end of the suggestion strip next to the inspector key, in no list the user edits */

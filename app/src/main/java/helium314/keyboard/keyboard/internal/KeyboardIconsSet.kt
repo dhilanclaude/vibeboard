@@ -159,6 +159,7 @@ class KeyboardIconsSet private constructor() {
                     ToolbarKey.BACKGROUND_GATHERING -> R.drawable.ic_settings_gesture
                     ToolbarKey.INSPECTOR -> R.drawable.ic_vb_inspector
                     ToolbarKey.KEY_TARGETS_PAUSE -> R.drawable.ic_vb_key_targets
+                    ToolbarKey.FIX_MESSAGE -> R.drawable.ic_vb_fix_message
                 })
             }
         } }
@@ -225,6 +226,7 @@ class KeyboardIconsSet private constructor() {
                     ToolbarKey.BACKGROUND_GATHERING -> R.drawable.ic_settings_gesture
                     ToolbarKey.INSPECTOR -> R.drawable.ic_vb_inspector
                     ToolbarKey.KEY_TARGETS_PAUSE -> R.drawable.ic_vb_key_targets
+                    ToolbarKey.FIX_MESSAGE -> R.drawable.ic_vb_fix_message
                 })
             }
         } }
@@ -291,6 +293,7 @@ class KeyboardIconsSet private constructor() {
                     ToolbarKey.BACKGROUND_GATHERING -> R.drawable.ic_settings_gesture
                     ToolbarKey.INSPECTOR -> R.drawable.ic_vb_inspector
                     ToolbarKey.KEY_TARGETS_PAUSE -> R.drawable.ic_vb_key_targets
+                    ToolbarKey.FIX_MESSAGE -> R.drawable.ic_vb_fix_message
                 })
             }
         } }

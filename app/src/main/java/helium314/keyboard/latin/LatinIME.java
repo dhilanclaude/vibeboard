@@ -533,6 +533,7 @@ public class LatinIME extends InputMethodService implements
         dev.vibeboard.startup.StartupJobs.isolated("learner", () -> dev.vibeboard.collect.VbLearner.init(this)); // vibeboard: the learner of the decision weights (numbers only)
         VbCollect.setNoticeSink((text, destination) -> vbShowStripNotice(text, destination)); // vibeboard
         dev.vibeboard.startup.StartupJobs.isolated("model glue", () -> dev.vibeboard.glue.LlmGlue.init(this)); // vibeboard
+        dev.vibeboard.startup.StartupJobs.isolated("fix message", () -> dev.vibeboard.fixmsg.FixMessage.init(this, () -> getCurrentInputConnection(), () -> getCurrentInputEditorInfo())); // vibeboard
         dev.vibeboard.startup.StartupJobs.isolated("predictions", () -> dev.vibeboard.predict.VbPredict.init(this)); // vibeboard
         mClipboardHistoryManager.onCreate();
         mHandler.onCreate();
@@ -860,6 +861,7 @@ public class LatinIME extends InputMethodService implements
     private boolean mVbStartTryResume = false;
 
     void onStartInputViewInternal(EditorInfo editorInfo, boolean restarting) {
+        dev.vibeboard.fixmsg.FixMessage.fieldChanged(); // vibeboard: a new field: the fix-message panel, text and undo are dropped
         super.onStartInputView(editorInfo, restarting);
 
         setGestureDataGatheringMode(editorInfo, restarting);
@@ -1076,6 +1078,7 @@ public class LatinIME extends InputMethodService implements
     }
 
     void onFinishInputViewInternal(final boolean finishingInput) {
+        dev.vibeboard.fixmsg.FixMessage.fieldChanged(); // vibeboard: the keyboard is hidden: nothing of the fix-message action is kept
         super.onFinishInputView(finishingInput);
         Log.i(TAG, "onFinishInputView");
         cleanupInternalStateForFinishInput();

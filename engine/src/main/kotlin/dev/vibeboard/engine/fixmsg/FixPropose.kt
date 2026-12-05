@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.vibeboard.engine.fixmsg
+
+import dev.vibeboard.engine.decode.Lexicon
+
+/**
+ * Scores strings with the language model, in the context of the text before them: [score] returns, for every string, log P(string | left) (the whole string and
+ * then a word end), -infinity where the model cannot score it; null = no answer (the request was dropped). Blocking; never called on the main thread.
+ */
+fun interface WindowScorer {
+    fun score(left: String, strings: List<String>): DoubleArray?
+}
+
+/** What the fixer proposes for one place of the message. [start] until [end] index the text the fixer was given (the replaced span; for a join, from the first word to the end of the second). */
+class Proposal(
+    val kind: Int, val group: Int, val typed: String, val proposed: String, val start: Int, val end: Int, val score: Double,
+    /** the words around it, for the preview */
+    val before: String, val after: String,
+) {
+    /** the same proposal for text that starts [by] characters later in the field */
+    fun shifted(by: Int) = Proposal(kind, group, typed, proposed, start + by, end + by, score, before, after)
+
+    companion object { const val APOSTROPHE = 0; const val SPELLING = 1; const val SPACE = 2; val GROUP_NAMES = arrayOf("apostrophe", "spelling", "space") }
+}
+
+class FixParams(
+    /** weight of the language-model difference (log P of the string with the change minus without it) */
+    val lambda: Double = 1.0,
+    /** a change is proposed when lambda x difference - typing price > tau */
+    val tau: Double = 2.0,
+    /** the first word of the message may be a name: its threshold is higher by this */
+    val firstWordExtra: Double = 2.0,
+    /** words after the changed one that are scored with it (the right context; three keep almost all of what the whole rest of the message gives) */
+    val rightWords: Int = 3,
+    /** characters of text before the changed word that are given to the model */
+    val leftChars: Int = 600,
+    val cap: Int = 10,
+    val prices: FixPrices = FixPrices(),
+)
+
+/** What a run did, in numbers only. */
+class FixStats { var words = 0; var scored = 0; var unanswered = 0 }
+
+/**
+ * The fix-this-message rule. For every word it may look at ([FixWords.tokenize]: plain words, not capitalized names, not numbers or addresses, not words the caller
+ * [isProtected]), the candidates ([FixCandidates]) are scored together with the next few words after them; a candidate is proposed when
+ * lambda x (log P(candidate and the words after it) - log P(typed word and the words after it)) - the typing price of the candidate is above tau. Per place the best one wins;
+ * overlapping proposals (a join and a change of one of its words) keep the better. No joint search: each place is decided on the text as typed.
+ */
+object MessageFixer {
+    class Result(val proposals: List<Proposal>, val stats: FixStats, val cancelled: Boolean)
+
+    /** about [n] characters before [pos], starting at a word (single line) */
+    fun snippetBefore(s: String, pos: Int, n: Int): String {
+        var a = maxOf(0, pos - n)
+        if (a > 0) { val sp = s.indexOf(' ', a); if (sp in 0 until pos) a = sp + 1 }
+        return s.substring(a, pos).replace('\n', ' ').trimStart()
+    }
+
+    /** about [n] characters after [pos], ending at a word (single line) */
+    fun snippetAfter(s: String, pos: Int, n: Int): String {
+        var b = minOf(s.length, pos + n)
+        if (b < s.length) { val sp = s.lastIndexOf(' ', b); if (sp > pos) b = sp }
+        return s.substring(pos, b).replace('\n', ' ').trimEnd()
+    }
+
+    fun propose(
+        text: String, lex: Lexicon, scorer: WindowScorer, isProtected: (String) -> Boolean = { false },
+        p: FixParams = FixParams(), cancelled: () -> Boolean = { false },
+    ): Result {
+        val stats = FixStats()
+        val toks = FixWords.tokenize(text)
+        val straight = FixWords.straighten(text)
+        val best = ArrayList<Pair<Proposal, IntArray>>()    // proposal and the token indices it uses
+        for ((i, t) in toks.withIndex()) {
+            if (cancelled()) return Result(emptyList(), stats, true)
+            if (!t.editable) continue
+            stats.words++
+            val typed = FixWords.key(t.core)
+            if (isProtected(typed)) continue
+            val nextTok = toks.getOrNull(i + 1)
+            val next = if (nextTok != null && nextTok.editable && t.trail.isEmpty() && nextTok.lead.isEmpty() && straight.substring(t.end, nextTok.start).all { it == ' ' }) FixWords.key(nextTok.core) else null
+            val cands = FixCandidates.generate(lex, typed, next, p.prices, p.cap)
+            if (cands.isEmpty()) continue
+            // the strings: the word (typed, then each candidate) followed by the original text up to the end of the right-context window
+            val last = toks[minOf(toks.size - 1, i + p.rightWords)]
+            val tail = straight.substring(t.coreEnd, last.end)
+            val joinTail = { c: FixCandidate -> if (c.kind == FixCandidate.JOIN) straight.substring(nextTok!!.coreEnd, maxOf(last.end, nextTok.coreEnd)) else tail }
+            val strings = ArrayList<String>(cands.size + 1)
+            strings.add(straight.substring(t.start, t.coreStart) + straight.substring(t.coreStart, t.coreEnd) + tail)
+            for (c in cands) strings.add(straight.substring(t.start, t.coreStart) + c.text + joinTail(c))
+            var leftStart = maxOf(0, t.start - p.leftChars)
+            if (leftStart > 0) { val sp = straight.indexOf(' ', leftStart); if (sp in 0 until t.start) leftStart = sp + 1 }
+            val left = straight.substring(leftStart, t.start).trimEnd().replace('\n', ' ')
+            // the word's own leading punctuation is part of the strings, so the context ends before it
+            val lp = scorer.score(left, strings)
+            stats.scored++
+            if (lp == null || lp.size != strings.size) { stats.unanswered++; continue }
+            val base = lp[0]
+            if (!base.isFinite()) continue
+            val threshold = p.tau + (if (i == 0) p.firstWordExtra else 0.0)
+            var bi = -1; var bs = threshold
+            for ((k, c) in cands.withIndex()) {
+                val v = lp[k + 1]
+                if (!v.isFinite()) continue
+                val s = p.lambda * (v - base) - c.price
+                if (s > bs) { bs = s; bi = k }
+            }
+            if (bi < 0) continue
+            val c = cands[bi]
+            val used: IntArray; val start: Int; val end: Int; val typedShown: String; val proposed: String
+            when (c.kind) {
+                FixCandidate.JOIN -> {
+                    used = intArrayOf(i, i + 1); start = t.coreStart; end = nextTok!!.coreEnd
+                    typedShown = straight.substring(t.coreStart, t.coreEnd) + " " + straight.substring(nextTok.coreStart, nextTok.coreEnd)
+                    proposed = FixWords.applyCase(t.core, c.text)
+                }
+                FixCandidate.SPLIT -> {
+                    used = intArrayOf(i); start = t.coreStart; end = t.coreEnd; typedShown = t.core
+                    val sp = c.text.indexOf(' ')
+                    proposed = FixWords.applyCase(t.core, c.text.substring(0, sp)) + " " + c.text.substring(sp + 1)
+                }
+                else -> { used = intArrayOf(i); start = t.coreStart; end = t.coreEnd; typedShown = t.core; proposed = FixWords.applyCase(t.core, c.text) }
+            }
+            val group = when {
+                c.kind != FixCandidate.SUB -> Proposal.SPACE
+                c.text.replace("'", "") == typed.replace("'", "") -> Proposal.APOSTROPHE
+                else -> Proposal.SPELLING
+            }
+            best.add(Proposal(c.kind, group, typedShown, proposed, start, end, bs, snippetBefore(straight, start, 24), snippetAfter(straight, end, 24)) to used)
+        }
+        // overlapping proposals (a join and a change of one of its words): the better one stays
+        val taken = HashSet<Int>()
+        val kept = ArrayList<Proposal>()
+        for ((pr, used) in best.sortedByDescending { it.first.score }) {
+            if (used.any { it in taken }) continue
+            used.forEach { taken.add(it) }
+            kept.add(pr)
+        }
+        kept.sortBy { it.start }
+        return Result(kept, stats, false)
+    }
+}

@@ -227,7 +227,7 @@ class KeyboardSwitcher private constructor() {
         }
         val stripContainer = inputView.stripContainer
         val stripHeight = if (stripContainer.isShown) stripContainer.height else 0
-        var visibleTopY = inputHeight - (if (visibleKeyboardView.isShown) visibleKeyboardView.height else 0) - stripHeight - dev.vibeboard.inspect.InspectorUi.heightOf(inputView.root) // vibeboard: the decision inspector's panel above the strip is touchable content
+        var visibleTopY = inputHeight - (if (visibleKeyboardView.isShown) visibleKeyboardView.height else 0) - stripHeight - dev.vibeboard.inspect.InspectorUi.heightOf(inputView.root) - dev.vibeboard.fixmsg.FixPanelUi.heightOf(inputView.root) // vibeboard: the decision inspector's panel above the strip is touchable content
         if (Settings.getValues().mIsFloatingKeyboard)
             visibleTopY = themeContext.resources.displayMetrics.heightPixels
 
