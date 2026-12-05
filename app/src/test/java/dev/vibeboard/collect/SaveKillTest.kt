@@ -36,13 +36,14 @@ class SaveKillTest {
         SecureStore.onSavePhase = { _, phase -> snaps[phase] = File(dir.path + "-" + phase).also { copyOf(dir, it) } }
         assertTrue(s.save(force = true))
         SecureStore.onSavePhase = null
-        assertEquals(setOf("tmp_open", "tmp_half", "tmp_full"), snaps.keys)
+        // the statistics are a set of segments named by a manifest, with the complete file as a copy (SegmentedStoreTest has the full-size kill test)
+        assertTrue(snaps.keys.containsAll(setOf("seg_written", "tmp_open", "tmp_half", "tmp_full", "manifest_written")), "${snaps.keys}")
         for ((phase, snap) in snaps) {
             val f = File(snap, "vibeboard/collect.bin")
-            assertContentEquals(old, f.readBytes(), "the real file at $phase")
+            assertContentEquals(old, f.readBytes(), "the complete copy at $phase")
             val d2 = newData(); val s2 = store(d2, f)
             assertEquals(SecureStore.State.READY, s2.load(), phase)
-            assertEquals(30L, taps(d2), "what the old file held, at $phase")
+            assertEquals(if (phase == "manifest_written") 50L else 30L, taps(d2), "the set the manifest names, at $phase")
             assertFalse(File(f.path + ".tmp").exists(), "the leftover temporary file is removed at load ($phase)")
             assertTrue(s2.save(force = true))
             snap.deleteRecursively()

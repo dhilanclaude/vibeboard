@@ -46,11 +46,16 @@ class PieceCache {
 }
 
 /** A Writer that makes a gzip stream of several members: text written to it goes to the current member, [piece] puts a finished member between. The stream is [out]'s; [close] closes it. */
-class MemberWriter(private val out: OutputStream) : Writer() {
+class MemberWriter(private val out: OutputStream? = null) : Writer() {
+    /** the finished members, in order (also written to [out] at [close] when there is one) */
+    val members = ArrayList<ByteArray>()
+    private var cur: ByteArrayOutputStream? = null
     private var gz: GZIPOutputStream? = null
     private var wr: BufferedWriter? = null
     private fun w(): Writer = wr ?: run {
-        val g = GZIPOutputStream(out, 16 * 1024)
+        val c = ByteArrayOutputStream(16 * 1024)
+        cur = c
+        val g = GZIPOutputStream(c, 16 * 1024)
         gz = g
         BufferedWriter(OutputStreamWriter(g, Charsets.UTF_8), 16 * 1024).also { wr = it }
     }
@@ -59,10 +64,13 @@ class MemberWriter(private val out: OutputStream) : Writer() {
     override fun write(c: Int) { w().write(c) }
     override fun flush() { wr?.flush() }
     /** ends the member being written, if any (its trailer is written; [out] stays open) */
-    fun endMember() { wr?.flush(); gz?.finish(); wr = null; gz = null }
+    fun endMember() { wr?.flush(); gz?.finish(); cur?.let { members.add(it.toByteArray()) }; wr = null; gz = null; cur = null }
     /** a whole member that was made earlier */
-    fun piece(member: ByteArray) { endMember(); out.write(member) }
-    override fun close() { endMember(); out.flush(); out.close() }
+    fun piece(member: ByteArray) { endMember(); members.add(member) }
+    override fun close() {
+        endMember()
+        out?.let { o -> for (m in members) o.write(m); o.flush(); o.close() }
+    }
 }
 
 /** What [CollectCodec] needs to write long lists in pieces: the member writer and the cache. */

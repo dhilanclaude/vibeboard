@@ -108,9 +108,9 @@ class CollectPiecesTest {
         SecureStore.onSavePhase = { _, phase -> snaps[phase] = File(dir.path + "-" + phase).also { it.deleteRecursively(); dir.copyRecursively(it) } }
         assertTrue(s.save(force = true))
         SecureStore.onSavePhase = null
-        assertEquals(setOf("tmp_open", "tmp_half", "tmp_full"), snaps.keys)
+        assertTrue(snaps.keys.containsAll(setOf("seg_written", "tmp_open", "tmp_half", "tmp_full", "manifest_written")), "${snaps.keys}")
         for ((phase, snap) in snaps) {
-            assertContentEquals(old, File(snap, "vibeboard/collect.bin").readBytes(), "the real file at $phase")
+            assertContentEquals(old, File(snap, "vibeboard/collect.bin").readBytes(), "the complete copy at $phase")
             val d2 = CollectData(StatsStore(java.util.Random(1)), TimingLog { 20779L }, TuningLog { 20779L })
             assertEquals(SecureStore.State.READY, store(d2, File(snap, "vibeboard/collect.bin")).load(), phase)
             assertEquals(TuningLog.RING_CAPACITY, d2.tuning.ring.size(), phase)

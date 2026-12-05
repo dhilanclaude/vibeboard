@@ -99,9 +99,15 @@ class SecureStoreTest {
         assertFalse(String(a, Charsets.ISO_8859_1).contains("vibeboard-collect"))
         d.stats.count(week, "chars_typed")
         assertTrue(s.save(force = true))
-        val b = file.readBytes()
-        assertNotEquals(a.copyOfRange(5, 17).toList(), b.copyOfRange(5, 17).toList()) // IV
-        assertEquals(2, cipher.encrypts)
+        // the complete copy is not rewritten at every save: the manifest (its wrapped key's IV) and the segments are
+        val m1 = File(file.path + ".m").readBytes()
+        assertTrue(a.contentEquals(file.readBytes()))
+        d.stats.count(week, "chars_typed")
+        assertTrue(s.save(force = true))
+        val m2 = File(file.path + ".m").readBytes()
+        assertNotEquals(m1.copyOfRange(7, 19).toList(), m2.copyOfRange(7, 19).toList()) // IV
+        for (f in file.parentFile.listFiles()!!) assertFalse(String(f.readBytes(), Charsets.ISO_8859_1).contains("vibeboard-collect"), f.name)
+        assertEquals(4, cipher.encrypts)   // copy and manifest at the first save, the manifest at each later one
     }
 
     @Test fun savesAreThrottledAndSkippedWhenNothingChanged() {
@@ -318,6 +324,7 @@ class SecureStoreTest {
         cipher.keys.add(KeyKind.LOCKED)
         file.parentFile.mkdirs()
         file.writeBytes(SecureStore.HEADER_V1 + cipher.encrypt(CollectCodec.toGzip(d0), SecureStore.HEADER_V1, KeyKind.LOCKED))
+        file.setLastModified(1000L)   // an old copy: the first save writes the complete file again, in the new format
         val d = newData(); val s = store(d)
         assertEquals(SecureStore.State.READY, s.load()); assertEquals(KeyKind.LOCKED, s.keyKind)
         assertEquals(CollectCodec.toText(d0), CollectCodec.toText(d))
