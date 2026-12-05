@@ -2116,7 +2116,7 @@ New dictionary:
     <string name="vb_fixmsg_unreadable">This app does not let the keyboard read the whole text.</string>
     <string name="vb_fixmsg_field">Fix message is not available in this kind of field.</string>
     <string name="vb_fixmsg_no_model">Fix message needs the Vibeboard tt38m language model: import it in the language model settings.</string>
-    <string name="vb_fixmsg_wrong_model">Fix message is tuned for the Vibeboard tt38m language model only.</string>
+    <string name="vb_fixmsg_not_tuned">Fix message is not tuned for this model; fewer fixes are proposed.</string>
     <string name="vb_fixmsg_not_ready">The keyboard is still starting up. Try again in a moment.</string>
     <string name="vb_fixmsg_no_answer">The language model did not answer. Try again.</string>
     <string name="vb_fixmsg_changed">The text changed while you looked. Tap Fix message again.</string>
