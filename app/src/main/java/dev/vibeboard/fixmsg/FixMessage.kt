@@ -6,6 +6,9 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.SuggestionSpan
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
@@ -36,13 +39,13 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Numbers-only counters of the "fix this message" action (docs/engine-decoder.md, "Fix this message"; the share allowlist lists them; a test compares).
- * Nothing about the text is counted: how often the key was pressed, how many words were looked at, how many changes were proposed (by kind), applied, turned off
- * in the preview, undone, and how long a run took (buckets).
+ * Nothing about the text is counted: how often the key was pressed, how many words were looked at, how many changes were proposed (by kind) and applied, how often the
+ * review of the applied changes was opened, how many changes were undone, and how long a run took (buckets).
  */
 object FixCounters {
     val COUNTER_NAMES: List<String> = listOf(
         "fixmsg.pressed", "fixmsg.words", "fixmsg.proposed", "fixmsg.proposed.apostrophe", "fixmsg.proposed.spelling", "fixmsg.proposed.space", "fixmsg.none",
-        "fixmsg.applied", "fixmsg.rejected", "fixmsg.undone", "fixmsg.canceled", "fixmsg.stale", "fixmsg.verify_failed", "fixmsg.restore_failed",
+        "fixmsg.applied", "fixmsg.reviewed", "fixmsg.undone", "fixmsg.canceled", "fixmsg.stale", "fixmsg.verify_failed", "fixmsg.restore_failed",
         "fixmsg.refused.field", "fixmsg.refused.unreadable", "fixmsg.refused.too_long", "fixmsg.refused.no_model", "fixmsg.refused.wrong_model", "fixmsg.refused.not_ready",
         "fixmsg.refused.no_answer",
         "fixmsg.ms.lt500", "fixmsg.ms.lt1000", "fixmsg.ms.lt3000", "fixmsg.ms.lt10000", "fixmsg.ms.ge10000",
@@ -78,8 +81,20 @@ object FixGuard {
     }
 }
 
+/**
+ * The visible mark of a fix in a standard text field: the corrected word is committed with a suggestion span flagged as an autocorrection, the word it replaced as its
+ * alternative, so that the field underlines it the way it underlines an autocorrected word and offers the original on a tap.
+ */
+object FixSpans {
+    fun mark(context: Context, text: String, original: String): CharSequence {
+        val s = SpannableString(text)
+        if (text.isNotEmpty()) s.setSpan(SuggestionSpan(context, arrayOf(original), SuggestionSpan.FLAG_AUTO_CORRECTION), 0, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        return s
+    }
+}
+
 /** The editor of the real app: the input connection. Reads the whole text when the app gives it (extracted text, surrounding text, or both sides of the cursor of a short field). */
-class IcEditor(private val ic: InputConnection) : FieldEditor {
+class IcEditor(private val ic: InputConnection, private val context: Context? = null) : FieldEditor {
     override fun read(): FieldSnapshot? {
         try {
             val req = ExtractedTextRequest().apply { hintMaxChars = 200_000; hintMaxLines = 100_000; flags = 0; token = 1 }
@@ -107,29 +122,35 @@ class IcEditor(private val ic: InputConnection) : FieldEditor {
     override fun finishComposing() { try { ic.finishComposingText() } catch (_: Throwable) {} }
     override fun beginBatch() { try { ic.beginBatchEdit() } catch (_: Throwable) {} }
     override fun endBatch() { try { ic.endBatchEdit() } catch (_: Throwable) {} }
-    override fun replace(start: Int, end: Int, text: String): Boolean = try { ic.setSelection(start, end) && ic.commitText(text, 1) } catch (_: Throwable) { false }
+    override fun replace(start: Int, end: Int, text: String, original: String?): Boolean = try {
+        val cs: CharSequence = if (original != null && context != null) FixSpans.mark(context, text, original) else text
+        ic.setSelection(start, end) && ic.commitText(cs, 1)
+    } catch (_: Throwable) { false }
     override fun select(start: Int, end: Int): Boolean = try { ic.setSelection(start, end) } catch (_: Throwable) { false }
 }
 
 /**
- * "Fix this message" (docs/engine-decoder.md): the toolbar key (ToolbarKey.FIX_MESSAGE, off until the user switches it on in the toolbar settings) reads the text field, proposes
- * corrections with the whole message as context, and shows them in a panel above the suggestion strip; nothing is changed before Apply. The state is memory only:
- * the text, the proposals and the applied changes live in this object until Cancel, a field change, the end of the Undo time or the next press, and are never stored or logged;
+ * "Fix this message" (docs/engine-decoder.md): the toolbar key (ToolbarKey.FIX_MESSAGE, off until the user switches it on in the toolbar settings).
+ * First tap: reads the text field, finds the corrections with the whole message as context and APPLIES THEM AT ONCE (no preview), with the verify-and-restore of [FixField.apply];
+ * each corrected word is committed with a suggestion span (underlined, the original offered), and a one-line summary above the suggestion strip names the fixes for a while.
+ * Second tap, or a tap on the summary: the review of the applied changes; tapping a chip undoes that one change, "Undo all" all of them. The review stays available until the
+ * text is changed in a way that makes the positions unsafe: before every undo the field is read again and every change to undo must still hold its text where it was put,
+ * else nothing is written and a message says so. The state is memory only: it goes with a field change, with the last undo, or when the check fails; nothing is stored or logged,
  * only the counters of [FixCounters] are kept.
  */
 object FixMessage {
-    const val UNDO_MS = 10_000L
+    const val SUMMARY_MS = 10_000L
     private const val ANSWER_MS = 20_000L
 
     private var appContext: Context? = null
     private var icSource: () -> InputConnection? = { null }
     private var infoSource: () -> EditorInfo? = { null }
     private val main by lazy { Handler(Looper.getMainLooper()) }
-    private var expireScheduled = false
+    private var hideScheduled = false
     private val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "fixmsg").apply { isDaemon = true } }
     private var stripRef: WeakReference<View>? = null
 
-    enum class State { IDLE, WORKING, PREVIEW, APPLIED }
+    enum class State { IDLE, WORKING, APPLIED }
     @Volatile var state = State.IDLE
         private set
     private var generation = 0
@@ -137,22 +158,20 @@ object FixMessage {
     // memory only
     private var snapshot: FieldSnapshot? = null
     private var regionStart = 0
-    private var proposals: List<Proposal> = emptyList()
-    private var rejected = BooleanArray(0)
     private var startedAt = 0L
     private var applied: List<AppliedChange> = emptyList()
-    private var afterSnapshot: FieldSnapshot? = null
-    private val expire = Runnable { expireScheduled = false; forget(); panel()?.let { FixPanelUi.hide(it) } }
+    private var reverted = HashSet<Int>()
+    private val hideSummary = Runnable { hideScheduled = false; panel()?.takeIf { it.mode == FixMessagePanel.Mode.SUMMARY }?.let { FixPanelUi.hide(it) } }
 
     @JvmStatic fun init(context: Context, ic: () -> InputConnection?, info: () -> EditorInfo?) { appContext = context.applicationContext; icSource = ic; infoSource = info }
 
     private fun panel(): FixMessagePanel? = stripRef?.get()?.let { FixPanelUi.panelOf(it) }
 
     private fun forget() {
-        if (expireScheduled) { expireScheduled = false; main.removeCallbacks(expire) }
+        if (hideScheduled) { hideScheduled = false; main.removeCallbacks(hideSummary) }
         generation++
         state = State.IDLE
-        snapshot = null; proposals = emptyList(); rejected = BooleanArray(0); applied = emptyList(); afterSnapshot = null
+        snapshot = null; applied = emptyList(); reverted = HashSet()
     }
 
     /** a new field, a hidden keyboard: everything goes, panel included (main thread) */
@@ -162,14 +181,19 @@ object FixMessage {
     @JvmStatic fun onKey(strip: View) {
         stripRef = WeakReference(strip)
         val p = FixPanelUi.panelOf(strip)
-        if (p != null) { if (state == State.WORKING) cancel(); forget(); FixPanelUi.hide(p); return }
+        if (p != null) {                                                      // a panel is open: this tap closes it (the review of the applied changes stays available)
+            if (state == State.WORKING) { cancel(); forget() }
+            FixPanelUi.hide(p)
+            return
+        }
+        if (state == State.APPLIED) { openReview(); return }
         forget()
         FixCounters.count("fixmsg.pressed")
         val panel = FixPanelUi.show(strip)
         val why = refusal()
         if (why != null) { panel.showMessage(why) { close() }; return }
         val ic = icSource()
-        val ed = if (ic == null) null else IcEditor(ic)
+        val ed = if (ic == null) null else IcEditor(ic, appContext)
         val snap = ed?.read()
         if (ed == null || snap == null) { FixCounters.count("fixmsg.refused.unreadable"); panel.showMessage(text(R_UNREADABLE)) { close() }; return }
         val reg = FixField.region(snap.text, snap.selStart, snap.selEnd)
@@ -181,7 +205,7 @@ object FixMessage {
         snapshot = snap; regionStart = reg[0]; startedAt = System.nanoTime() / 1_000_000L
         state = State.WORKING
         val gen = ++generation
-        panel.showWorking { cancel(); close() }
+        panel.showWorking { cancel(); forget(); close() }
         val text = snap.text.substring(reg[0], reg[1])
         val ctx = appContext
         executor.execute { try { run(gen, ctx, text) } catch (_: Throwable) { main.post { if (gen == generation) fail(text(R_NO_ANSWER), "fixmsg.refused.no_answer") } } }
@@ -197,11 +221,12 @@ object FixMessage {
     }
 
     private fun cancel() { FixCounters.count("fixmsg.canceled"); generation++ }
-    private fun close() { forget(); panel()?.let { FixPanelUi.hide(it) } }
+    private fun close() { panel()?.let { FixPanelUi.hide(it) } }
 
     private fun fail(message: String, counter: String) {
         FixCounters.count(counter)
-        state = State.IDLE
+        if (state == State.WORKING) state = State.IDLE
+        snapshot = null
         panel()?.showMessage(message) { close() }
     }
 
@@ -217,7 +242,7 @@ object FixMessage {
         val scorer = WindowScorer { left, strings -> score(inst.engine, left, strings, gen) }
         val r = MessageFixer.propose(text, lex, scorer, { w -> isProtected(w) }, FixParams(), { gen != generation })
         if (r.cancelled || gen != generation) return
-        main.post { if (gen == generation) showPreview(r.proposals, r.stats.words, r.stats.scored, r.stats.unanswered) }
+        main.post { if (gen == generation) applyAll(r.proposals, r.stats.words, r.stats.scored, r.stats.unanswered) }
     }
 
     private fun isProtected(word: String): Boolean = try {
@@ -245,37 +270,28 @@ object FixMessage {
         return null
     }
 
-    // ---- main thread: preview, apply, undo
-    private fun showPreview(list: List<Proposal>, words: Int, scored: Int, unanswered: Int) {
+    // ---- main thread: apply at once, the summary, the review, the undo
+    private fun applyAll(list: List<Proposal>, words: Int, scored: Int, unanswered: Int) {
         val ms = System.nanoTime() / 1_000_000L - startedAt
         FixCounters.count("fixmsg.words", words.toLong())
         FixCounters.count(FixCounters.msBucket(ms))
         if (scored > 0 && unanswered == scored) { fail(text(R_NO_ANSWER), "fixmsg.refused.no_answer"); return }
-        proposals = list; rejected = BooleanArray(list.size)
         FixCounters.count("fixmsg.proposed", list.size.toLong())
         for (g in Proposal.GROUP_NAMES.indices) FixCounters.count("fixmsg.proposed." + Proposal.GROUP_NAMES[g], list.count { it.group == g }.toLong())
-        if (list.isEmpty()) { FixCounters.count("fixmsg.none"); state = State.IDLE; panel()?.showMessage(text(R_NONE)) { close() }; return }
-        state = State.PREVIEW
-        panel()?.showPreview(list, rejected, { i -> rejected[i] = !rejected[i] }, { apply() }, { cancel(); close() })
-    }
-
-    private fun apply() {
+        if (list.isEmpty()) { FixCounters.count("fixmsg.none"); state = State.IDLE; snapshot = null; panel()?.showMessage(text(R_NONE)) { close() }; return }
         val snap = snapshot ?: return
-        val keep = proposals.indices.filter { !rejected[it] }
-        val rejectedN = proposals.size - keep.size
-        if (keep.isEmpty()) { FixCounters.count("fixmsg.rejected", rejectedN.toLong()); close(); return }
-        val abs = keep.map { proposals[it].shifted(regionStart) }
+        val abs = list.map { it.shifted(regionStart) }
         val ic = icSource()
         if (ic == null) { fail(text(R_UNREADABLE), "fixmsg.refused.unreadable"); return }
-        val ed = IcEditor(ic)
+        val ed = IcEditor(ic, appContext)
         when (FixField.apply(ed, snap, FixField.replacements(abs))) {
             FixField.Outcome.APPLIED -> {
-                FixCounters.count("fixmsg.applied", abs.size.toLong()); FixCounters.count("fixmsg.rejected", rejectedN.toLong())
-                applied = FixField.appliedList(snap.text, abs)
-                afterSnapshot = ed.read()
+                FixCounters.count("fixmsg.applied", abs.size.toLong())
+                applied = FixField.appliedList(snap.text, abs); reverted = HashSet(); snapshot = null
                 state = State.APPLIED
-                panel()?.showApplied(abs.size, { undo() }, { close() })
-                expireScheduled = true; main.removeCallbacks(expire); main.postDelayed(expire, UNDO_MS)
+                val shown = applied.take(3).joinToString(", ") { it.proposed } + if (applied.size > 3) ", …" else ""
+                panel()?.showSummary(appContext?.resources?.getQuantityString(R.plurals.vb_fixmsg_summary, applied.size, applied.size, shown) ?: shown) { openReview() }
+                hideScheduled = true; main.removeCallbacks(hideSummary); main.postDelayed(hideSummary, SUMMARY_MS)
             }
             FixField.Outcome.CHANGED_BEFORE -> fail(text(R_CHANGED), "fixmsg.stale")
             FixField.Outcome.UNREADABLE -> fail(text(R_UNREADABLE), "fixmsg.refused.unreadable")
@@ -284,14 +300,42 @@ object FixMessage {
         }
     }
 
-    private fun undo() {
-        val after = afterSnapshot ?: return
-        val list = applied
+    /** the review of the applied changes: one chip each, a tap undoes that change (main thread) */
+    private fun openReview() {
+        val ctx = appContext ?: return
+        val strip = stripRef?.get() ?: return
+        if (hideScheduled) { hideScheduled = false; main.removeCallbacks(hideSummary) }
+        FixCounters.count("fixmsg.reviewed")
+        val panel = FixPanelUi.show(strip)
+        val ic = icSource()
+        val now = if (ic == null) null else IcEditor(ic, ctx).read()
+        if (now == null) { forget(); panel.showMessage(text(R_UNREADABLE)) { close() }; return }
+        val ok = FixField.matching(now, applied, reverted)
+        if (ok.isEmpty()) { forget(); panel.showMessage(text(R_REVIEW_GONE)) { close() }; return }
+        val rows = applied.filter { it.id !in reverted }.map { c ->
+            val s = FixField.currentStart(applied, c, reverted)
+            val valid = c.id in ok
+            FixMessagePanel.Row(c.id, c.typed, c.proposed, valid,
+                if (valid) MessageFixer.snippetBefore(now.text, s, 24) else "", if (valid) MessageFixer.snippetAfter(now.text, s + c.proposed.length, 24) else "")
+        }
+        panel.showReview(rows, { id -> undo(setOf(id)) }, { undo(applied.map { it.id }.filter { it !in reverted }.toSet()) }, { close() })
+    }
+
+    private fun undo(which: Set<Int>) {
         val ic = icSource() ?: return
-        if (expireScheduled) { expireScheduled = false; main.removeCallbacks(expire) }
-        val out = FixField.undo(IcEditor(ic), after, list, list.map { it.id }.toSet())
-        if (out == FixField.Outcome.APPLIED) { FixCounters.count("fixmsg.undone", list.size.toLong()); close() }
-        else { state = State.IDLE; panel()?.showMessage(text(R_UNDO_FAILED)) { close() } }
+        val list = applied
+        val out = FixField.undo(IcEditor(ic, appContext), list, which, reverted)
+        when (out) {
+            FixField.Outcome.APPLIED -> {
+                FixCounters.count("fixmsg.undone", which.size.toLong())
+                reverted.addAll(which)
+                if (reverted.size >= list.size) { forget(); close() } else openReview()
+            }
+            FixField.Outcome.CHANGED_BEFORE -> { FixCounters.count("fixmsg.stale"); panel()?.showMessage(text(R_UNDO_FAILED)) { close() } }
+            FixField.Outcome.UNREADABLE -> { FixCounters.count("fixmsg.refused.unreadable"); panel()?.showMessage(text(R_UNREADABLE)) { close() } }
+            FixField.Outcome.VERIFY_FAILED_RESTORED -> { FixCounters.count("fixmsg.verify_failed"); panel()?.showMessage(text(R_VERIFY_RESTORED)) { close() } }
+            else -> { FixCounters.count("fixmsg.restore_failed"); FixCounters.count("fixmsg.verify_failed"); panel()?.showMessage(text(R_VERIFY_NOT_RESTORED)) { close() } }
+        }
     }
 
     // ---- texts
@@ -308,6 +352,7 @@ object FixMessage {
     private val R_VERIFY_RESTORED = R.string.vb_fixmsg_verify_restored
     private val R_VERIFY_NOT_RESTORED = R.string.vb_fixmsg_verify_not_restored
     private val R_UNDO_FAILED = R.string.vb_fixmsg_undo_failed
+    private val R_REVIEW_GONE = R.string.vb_fixmsg_review_gone
 
     private fun text(id: Int): String = appContext?.getString(id) ?: ""
 }

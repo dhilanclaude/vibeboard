@@ -176,8 +176,9 @@ class FixMessageTest {
         override fun beginBatch() { inBatch = true; calls.add("begin") }
         private var appended = false
         override fun endBatch() { inBatch = false; calls.add("end"); if (mode == "app_appends" && !appended) { appended = true; text += "!" } }
-        override fun replace(start: Int, end: Int, t: String): Boolean {
-            calls.add("replace $start $end $t")
+        val marks = ArrayList<String?>()
+        override fun replace(start: Int, end: Int, t: String, original: String?): Boolean {
+            calls.add("replace $start $end $t"); marks.add(original)
             if (mode == "refuse_second" && calls.count { it.startsWith("replace") } == 2) return false
             if (mode == "ignore" || mode == "stuck") return true
             text = text.substring(0, start) + t + text.substring(end); selS = start + t.length; selE = selS; return true
@@ -259,7 +260,7 @@ class FixMessageTest {
             override fun finishComposing() {}
             override fun beginBatch() {}
             override fun endBatch() { t = "garbled" }
-            override fun replace(start: Int, end: Int, text: String) = true
+            override fun replace(start: Int, end: Int, text: String, original: String?) = true
             override fun select(start: Int, end: Int) = true
         }
         val out = FixField.apply(f, f.read()!!, FixField.replacements(listOf(prop(text, "teh", "the"))))
@@ -286,36 +287,105 @@ class FixMessageTest {
         val applied = FixField.appliedList(text, ps)
         val after = f.read()!!
         assertEquals("don't the cat receive", after.text)
-        assertEquals(FixField.Outcome.APPLIED, FixField.undo(f, after, applied, applied.map { it.id }.toSet()))
+        assertEquals(FixField.Outcome.APPLIED, FixField.undo(f, applied, applied.map { it.id }.toSet()))
         assertEquals(text, f.text)
+        assertTrue(f.marks.takeLast(3).all { it == null })                                           // putting the typed text back is not marked as a correction
     }
 
-    @Test fun undoRefusesWhenTheTextChangedSinceApply() {
+    @Test fun everyAppliedChangeIsMarkedWithTheWordItReplaced() {
+        val text = "dont teh cat"
+        val ps = listOf(prop(text, "dont", "don't", Proposal.APOSTROPHE), prop(text, "teh", "the"))
+        val f = Fake(text)
+        FixField.apply(f, f.read()!!, FixField.replacements(ps))
+        assertEquals(listOf<String?>("teh", "dont"), f.marks)                                        // the editor is told the original of each, last change first
+    }
+
+    @Test fun undoRefusesWhenTheTextWasEditedBeforeTheChanges() {
         val text = "dont teh"
         val ps = listOf(prop(text, "dont", "don't", Proposal.APOSTROPHE), prop(text, "teh", "the"))
         val f = Fake(text)
         FixField.apply(f, f.read()!!, FixField.replacements(ps))
-        val after = f.read()!!
-        f.text += " more"
+        f.text = "Hey " + f.text                                                                    // an edit before the changes moves every position
         val before = f.calls.size
-        assertEquals(FixField.Outcome.CHANGED_BEFORE, FixField.undo(f, after, FixField.appliedList(text, ps), setOf(0, 1)))
-        assertEquals(before + 1, f.calls.size)                                                     // only the finishComposing call
+        assertEquals(FixField.Outcome.CHANGED_BEFORE, FixField.undo(f, FixField.appliedList(text, ps), setOf(0, 1)))
+        assertTrue(f.calls.drop(before).none { it.startsWith("replace") })                         // nothing was written
+        assertEquals("Hey don't the", f.text)
     }
 
-    @Test fun oneChangeCanBeUndoneLater() {                                                         // the follow-up the list is shaped for: undo single changes, in any order
+    @Test fun undoRefusesWhenAChangeWasEditedOver() {
+        val text = "dont teh"
+        val ps = listOf(prop(text, "dont", "don't", Proposal.APOSTROPHE), prop(text, "teh", "the"))
+        val f = Fake(text)
+        FixField.apply(f, f.read()!!, FixField.replacements(ps))
+        f.text = "don't tho"                                                                        // the second change was typed over
+        val applied = FixField.appliedList(text, ps)
+        assertEquals(setOf(0), FixField.matching(f.read()!!, applied))                             // only the first is where it was put
+        assertEquals(FixField.Outcome.CHANGED_BEFORE, FixField.undo(f, applied, setOf(1)))
+        assertEquals(FixField.Outcome.CHANGED_BEFORE, FixField.undo(f, applied, setOf(0, 1)))      // all or nothing
+        assertEquals(FixField.Outcome.APPLIED, FixField.undo(f, applied, setOf(0)))
+        assertEquals("dont tho", f.text)
+    }
+
+    @Test fun textTypedAfterTheChangesDoesNotBlockTheUndo() {
+        val text = "dont teh"
+        val ps = listOf(prop(text, "dont", "don't", Proposal.APOSTROPHE), prop(text, "teh", "the"))
+        val f = Fake(text)
+        FixField.apply(f, f.read()!!, FixField.replacements(ps))
+        f.text += " more words"
+        val applied = FixField.appliedList(text, ps)
+        assertEquals(setOf(0, 1), FixField.matching(f.read()!!, applied))
+        assertEquals(FixField.Outcome.APPLIED, FixField.undo(f, applied, setOf(0, 1)))
+        assertEquals("dont teh more words", f.text)
+    }
+
+    @Test fun applyFirstThenUndoOneChangeAtATimeWithPositionsShifting() {
+        val text = "dont go teh way recieve it"
+        val ps = listOf(prop(text, "dont", "don't", Proposal.APOSTROPHE), prop(text, "teh", "the"), prop(text, "recieve", "receive"))
+        val f = Fake(text, 0, 0)
+        assertEquals(FixField.Outcome.APPLIED, FixField.apply(f, f.read()!!, FixField.replacements(ps)))
+        assertEquals("don't go the way receive it", f.text)
+        val applied = FixField.appliedList(text, ps)
+        assertEquals(FixField.Outcome.APPLIED, FixField.undo(f, applied, setOf(2)))                  // the last one first: nothing before it moves
+        assertEquals("don't go the way recieve it", f.text)
+        assertEquals(FixField.Outcome.APPLIED, FixField.undo(f, applied, setOf(0), reverted = setOf(2)))   // the first: it is longer by one, the rest moves back
+        assertEquals("dont go the way recieve it", f.text)
+        assertEquals(FixField.Outcome.APPLIED, FixField.undo(f, applied, setOf(1), reverted = setOf(0, 2)))
+        assertEquals(text, f.text)
+        assertEquals(FixField.Outcome.APPLIED, FixField.undo(f, applied, setOf(1), reverted = setOf(0, 1, 2)))   // nothing left: nothing to do
+    }
+
+    // ---- recieve (the owner's missed typo)
+    @Test fun ieAndEiAreSwappedCheaply() {
+        val p = FixPrices()
+        val r = FixCandidates.generate(lex, "recieve", null).first { it.text == "receive" }
+        assertEquals(p.transpositionIeEi, r.price, 1e-9)
+        assertTrue(p.transpositionIeEi < p.transposition - 2.5)
+        assertEquals(p.transposition, FixCandidates.generate(lex, "teh", null).first { it.text == "the" }.price, 1e-9)   // another swap keeps the usual price
+    }
+
+    @Test fun recieveInASentenceIsProposedWhereTheModelIsOnlyModeratelySure() {
+        val text = "Please let me know when you recieve the package."
+        val moderate = WindowScorer { _, s -> DoubleArray(s.size) { i -> if (s[i].startsWith("receive")) 9.5 else 0.0 } }   // 9.5 nats for "receive": 9.5 - 5.7 > 2, but 9.5 - 8.4 < 2
+        val r = MessageFixer.propose(text, lex, moderate)
+        val p = r.proposals.single()
+        assertEquals("recieve", p.typed); assertEquals("receive", p.proposed)
+        val old = FixPrices(transpositionIeEi = 8.4)                                                    // without the cheaper swap the same sentence gives nothing
+        assertTrue(MessageFixer.propose(text, lex, moderate, p = FixParams(prices = old)).proposals.isEmpty())
+        val unsure = WindowScorer { _, s -> DoubleArray(s.size) { i -> if (s[i].startsWith("receive")) 5.0 else 0.0 } }
+        assertTrue(MessageFixer.propose(text, lex, unsure).proposals.isEmpty())                         // a weak preference still gives nothing
+    }
+
+    @Test fun undoInAnyOrder() {
         val text = "dont teh cat recieve"
         val ps = listOf(prop(text, "dont", "don't", Proposal.APOSTROPHE), prop(text, "teh", "the"), prop(text, "recieve", "receive"))
         val f = Fake(text)
         FixField.apply(f, f.read()!!, FixField.replacements(ps))
         val applied = FixField.appliedList(text, ps)
-        var snap = f.read()!!
-        assertEquals(FixField.Outcome.APPLIED, FixField.undo(f, snap, applied, setOf(0)))          // the first
+        assertEquals(FixField.Outcome.APPLIED, FixField.undo(f, applied, setOf(0)))                 // the first
         assertEquals("dont the cat receive", f.text)
-        snap = f.read()!!
-        assertEquals(FixField.Outcome.APPLIED, FixField.undo(f, snap, applied, setOf(2), reverted = setOf(0)))   // then the last (positions shift by the first)
+        assertEquals(FixField.Outcome.APPLIED, FixField.undo(f, applied, setOf(2), reverted = setOf(0)))   // then the last (positions shift by the first)
         assertEquals("dont the cat recieve", f.text)
-        snap = f.read()!!
-        assertEquals(FixField.Outcome.APPLIED, FixField.undo(f, snap, applied, setOf(1), reverted = setOf(0, 2)))
+        assertEquals(FixField.Outcome.APPLIED, FixField.undo(f, applied, setOf(1), reverted = setOf(0, 2)))
         assertEquals(text, f.text)
     }
 

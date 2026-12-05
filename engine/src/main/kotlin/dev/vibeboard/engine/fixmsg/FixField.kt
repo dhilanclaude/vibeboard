@@ -14,17 +14,20 @@ interface FieldEditor {
     fun finishComposing()
     fun beginBatch()
     fun endBatch()
-    /** replaces [start] until [end] by [text]; false if the editor refused */
-    fun replace(start: Int, end: Int, text: String): Boolean
+    /**
+     * Replaces [start] until [end] by [text]; false if the editor refused. [original] (the text that was there) is given for a correction the user should be able to see:
+     * the Android editor commits the new text with a suggestion span that has [original] as its alternative, so that standard fields underline it and offer it on a tap.
+     */
+    fun replace(start: Int, end: Int, text: String, original: String? = null): Boolean
     fun select(start: Int, end: Int): Boolean
 }
 
-/** One replacement in the coordinates of the text before it is applied: ascending, never overlapping. */
-class Replacement(val start: Int, val end: Int, val text: String)
+/** One replacement in the coordinates of the text before it is applied: ascending, never overlapping. [markOriginal]: tell the editor what was replaced (see [FieldEditor.replace]). */
+class Replacement(val start: Int, val end: Int, val text: String, val markOriginal: Boolean = false)
 
 /**
- * A change that was applied, remembered in memory only (for Undo all now; per-word undo later): where it was in the text as it was ([origStart], [origEnd], [typed]) and
- * where it is in the text as it is after Apply ([newStart], [newEnd], [proposed]). The list is ordered by position; [id] is its index.
+ * A change that was applied, remembered in memory only: where it was in the text as it was ([origStart], [origEnd], [typed]) and where it is in the text as it was after Apply
+ * ([newStart], [newEnd], [proposed]). The list is ordered by position; [id] is its index. Undoing single changes (the review of the applied changes) uses it.
  */
 class AppliedChange(val id: Int, val group: Int, val typed: String, val proposed: String, val origStart: Int, val origEnd: Int, val newStart: Int, val newEnd: Int)
 
@@ -40,8 +43,8 @@ object FixField {
         return b.toString()
     }
 
-    /** the proposals the user kept, as replacements (the text of a split or a join is the proposal's) */
-    fun replacements(accepted: List<Proposal>): List<Replacement> = accepted.sortedBy { it.start }.map { Replacement(it.start, it.end, it.proposed) }
+    /** the proposals as replacements (the text of a split or a join is the proposal's); each tells the editor what it replaced */
+    fun replacements(accepted: List<Proposal>): List<Replacement> = accepted.sortedBy { it.start }.map { Replacement(it.start, it.end, it.proposed, markOriginal = true) }
 
     /** the applied changes with their coordinates before and after */
     fun appliedList(text: String, accepted: List<Proposal>): List<AppliedChange> {
@@ -72,7 +75,7 @@ object FixField {
         var ok = true
         editor.beginBatch()
         try {
-            for (r in sorted.asReversed()) { if (!editor.replace(r.start, r.end, r.text)) { ok = false; break } }
+            for (r in sorted.asReversed()) { if (!editor.replace(r.start, r.end, r.text, if (r.markOriginal) before.text.substring(r.start, r.end) else null)) { ok = false; break } }
             if (ok) {
                 fun mapPos(p: Int): Int { var d = 0; for (r in sorted) { if (r.end <= p) d += r.text.length - (r.end - r.start) else break }; return p + d }
                 editor.select(mapPos(before.selStart), mapPos(before.selEnd))
@@ -104,28 +107,47 @@ object FixField {
         return if (again != null && again.text == before.text) Outcome.VERIFY_FAILED_RESTORED else Outcome.VERIFY_FAILED_NOT_RESTORED
     }
 
-    /**
-     * Undo: puts the typed text back for [which] (indices of [applied]; all of them for Undo all). [expectedNow] is the text the field must hold now (the text after
-     * Apply minus what was reverted before). Same safety as [apply]: the field must still be exactly that, one batch from the end to the start, read again, verify.
-     * [reverted]: ids already reverted earlier (their positions are shifted by their length differences).
-     */
-    fun undo(editor: FieldEditor, expectedNow: FieldSnapshot, applied: List<AppliedChange>, which: Set<Int>, reverted: Set<Int> = emptySet()): Outcome {
-        if (which.isEmpty()) return Outcome.APPLIED
-        editor.finishComposing()
-        val now = editor.read() ?: return Outcome.UNREADABLE
-        if (now.text != expectedNow.text || now.base != expectedNow.base) return Outcome.CHANGED_BEFORE
-        val reps = ArrayList<Replacement>()
-        for (c in applied.sortedBy { it.newStart }) {
-            if (c.id !in which || c.id in reverted) continue
-            var d = 0
-            for (o in applied) if (o.id in reverted && o.newStart < c.newStart) d += (o.proposed.length - (o.origEnd - o.origStart)).let { -it }
-            reps.add(Replacement(c.newStart + d, c.newEnd + d, c.typedText()))
-        }
-        // reps are in the coordinates of the current text: apply them as replacements of it
-        return apply(editor, now, reps)
+    /** where change [c] is in the text now, when the changes in [reverted] have been put back (positions after them shift by the length differences) */
+    fun currentStart(applied: List<AppliedChange>, c: AppliedChange, reverted: Set<Int>): Int {
+        var d = 0
+        for (o in applied) if (o.id in reverted && o.newStart < c.newStart) d += (o.origEnd - o.origStart) - o.proposed.length
+        return c.newStart + d
     }
 
-    private fun AppliedChange.typedText() = typed
+    /**
+     * The ids (of [applied], not in [reverted]) whose proposed text is still exactly where it was put: the positions are only safe for these. A change whose place now holds
+     * something else (the text was edited before it, or over it) is not in the set.
+     */
+    fun matching(now: FieldSnapshot, applied: List<AppliedChange>, reverted: Set<Int> = emptySet()): Set<Int> {
+        val out = HashSet<Int>()
+        for (c in applied) {
+            if (c.id in reverted) continue
+            val s = currentStart(applied, c, reverted)
+            if (s >= 0 && s + c.proposed.length <= now.text.length && now.text.regionMatches(s, c.proposed, 0, c.proposed.length)) out.add(c.id)
+        }
+        return out
+    }
+
+    /**
+     * Undo: puts the typed text back for [which] (indices of [applied]; all of them for Undo all). The field is read first and every change to be undone must still hold its
+     * proposed text at the place where it was put (text edited elsewhere after the fixes, after the change, is fine; text edited before it, or over it, is not): else
+     * [Outcome.CHANGED_BEFORE] and nothing is touched. Then one batch from the end to the start, read again, verify (the safety of [apply]). [reverted]: ids put back earlier.
+     */
+    fun undo(editor: FieldEditor, applied: List<AppliedChange>, which: Set<Int>, reverted: Set<Int> = emptySet()): Outcome {
+        val ids = which.filter { it !in reverted }
+        if (ids.isEmpty()) return Outcome.APPLIED
+        editor.finishComposing()
+        val now = editor.read() ?: return Outcome.UNREADABLE
+        val ok = matching(now, applied, reverted)
+        if (!ids.all { it in ok }) return Outcome.CHANGED_BEFORE
+        val reps = ArrayList<Replacement>()
+        for (c in applied.sortedBy { it.newStart }) {
+            if (c.id !in ids) continue
+            val s = currentStart(applied, c, reverted)
+            reps.add(Replacement(s, s + c.proposed.length, c.typed))
+        }
+        return apply(editor, now, reps)
+    }
 
     /**
      * The part of the field the action works on: the selection if there is one, else the whole text if it is at most [max] characters, else the paragraph around the

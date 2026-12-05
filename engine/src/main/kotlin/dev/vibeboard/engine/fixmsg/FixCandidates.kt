@@ -16,6 +16,12 @@ class FixPrices(
     val missing: Double = 6.8, val missingDouble: Double = 9.1,
     val extra: Double = 10.2, val extraDouble: Double = 9.0,
     val transposition: Double = 8.4, val apostrophe: Double = 2.6,
+    /**
+     * i and e swapped ("recieve", "wierd", "freind", "beleive"): 14.5 times likelier than the average swap among the real misspellings of a public list (the figure of
+     * [dev.vibeboard.engine.decode.SpellingModel.DEFAULT_IE_EI], docs/engine-decoder.md section 10), so cheaper by ln 14.5 nats. Checked on the offline study data: the
+     * fixes do not drop and the new errors do not rise.
+     */
+    val transpositionIeEi: Double = transposition - ln(14.5),
     val split: Double = 6.5, val join: Double = 7.0,
     /** the dearest candidate looked at (two cheap edits fit; an apostrophe and two edits do not) */
     val maxPrice: Double = 15.0,
@@ -98,7 +104,7 @@ object FixCandidates {
                     val b = row[i - 1] + extraCost(t, i - 1, p)
                     if (b < v) v = b
                     if (prev2 != null && i >= 2 && tc == prevG && t[i - 2] == gc && tc != gc) {
-                        val c = prev2[i - 2] + p.transposition
+                        val c = prev2[i - 2] + (if ((gc == 'i' && prevG == 'e') || (gc == 'e' && prevG == 'i')) p.transpositionIeEi else p.transposition)
                         if (c < v) v = c
                     }
                     row[i] = v

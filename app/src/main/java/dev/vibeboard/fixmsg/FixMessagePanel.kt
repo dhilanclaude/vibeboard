@@ -11,17 +11,23 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import dev.vibeboard.engine.fixmsg.Proposal
 import helium314.keyboard.latin.R
 import helium314.keyboard.latin.common.ColorType
 import helium314.keyboard.latin.settings.Settings
 
 /**
- * The panel of "fix this message" (docs/engine-decoder.md, "Fix this message"), above the suggestion strip like the inspector's: a title, the changes as chips in message order
- * (tap a chip to turn that change off, tap again to turn it on; the words around it are shown beside it), and the buttons Apply all and Cancel. After Apply: how many words
- * were fixed and Undo all, for a few seconds. It draws what [FixMessage] gives it and holds no text of its own beyond the views.
+ * The panel of "fix this message" (docs/engine-decoder.md, "Fix this message"), above the suggestion strip like the inspector's. It has four faces: a progress line while the
+ * text is checked (with Cancel), a one-line summary of the fixes after they were applied ("3 fixes: receive, the, ... Tap to review", it goes by itself after a while), a
+ * short message, and the REVIEW of the applied changes: one chip per change, a tap on a chip undoes that change, "Undo all" undoes the rest, "Close" leaves them.
+ * It draws what [FixMessage] gives it and holds no text of its own beyond the views.
  */
 class FixMessagePanel(context: Context) : LinearLayout(context) {
+    enum class Mode { WORKING, MESSAGE, SUMMARY, REVIEW }
+    /** one chip of the review: the change that was applied ([typed] is what was there, [proposed] what is there now), whether it can still be undone, and its words around */
+    class Row(val id: Int, val typed: String, val proposed: String, val valid: Boolean, val before: String, val after: String)
+
+    var mode = Mode.MESSAGE
+        private set
     private val fg: Int = Settings.getValues().mColors.get(ColorType.KEY_TEXT)
     private val bg: Int = Settings.getValues().mColors.get(ColorType.STRIP_BACKGROUND) or -0x1000000
     private val title = text(15f, bold = true)
@@ -70,66 +76,59 @@ class FixMessagePanel(context: Context) : LinearLayout(context) {
         setOnClickListener { onClick() }
     }
 
-    private fun reset(t: String) { title.text = t; body.removeAllViews(); buttons.removeAllViews() }
+    private fun reset(t: String, m: Mode) {
+        mode = m; title.text = t; body.removeAllViews(); buttons.removeAllViews()
+        scroll.visibility = View.VISIBLE; buttons.visibility = View.VISIBLE
+        title.setOnClickListener(null); title.isClickable = false; setOnClickListener(null); isClickable = false
+    }
 
     fun showWorking(onCancel: () -> Unit) {
-        reset(context.getString(R.string.vb_fixmsg_working))
+        reset(context.getString(R.string.vb_fixmsg_working), Mode.WORKING)
         buttons.addView(button(context.getString(R.string.vb_fixmsg_cancel), false, onCancel))
     }
 
     fun showMessage(message: String, onClose: () -> Unit) {
-        reset(message)
+        reset(message, Mode.MESSAGE)
         buttons.addView(button(context.getString(R.string.vb_fixmsg_close), false, onClose))
     }
 
-    fun showApplied(n: Int, onUndo: () -> Unit, onClose: () -> Unit) {
-        reset(context.resources.getQuantityString(R.plurals.vb_fixmsg_fixed, n, n))
-        buttons.addView(button(context.getString(R.string.vb_fixmsg_close), false, onClose))
-        buttons.addView(button(context.getString(R.string.vb_fixmsg_undo_all), true, onUndo))
+    /** the fixes were applied: one line naming them; a tap anywhere on it opens the review */
+    fun showSummary(summary: String, onOpen: () -> Unit) {
+        reset(summary, Mode.SUMMARY)
+        scroll.visibility = View.GONE; buttons.visibility = View.GONE
+        title.setPadding(dp(12), dp(10), dp(12), dp(10))
+        isClickable = true; setOnClickListener { onOpen() }
+        contentDescription = summary
     }
 
-    /** [rejected] is the state of the chips (true = turned off); [onToggle] flips one of them in the owner of the state */
-    fun showPreview(list: List<Proposal>, rejected: BooleanArray, onToggle: (Int) -> Unit, onApply: () -> Unit, onCancel: () -> Unit) {
-        reset("")
-        val applyBtn = button("", true, onApply)
-        fun count() = rejected.count { !it }
-        fun refreshTitle() {
-            title.text = context.resources.getQuantityString(R.plurals.vb_fixmsg_changes, list.size, list.size)
-            applyBtn.text = context.getString(R.string.vb_fixmsg_apply_all, count())
-            applyBtn.isEnabled = count() > 0
-            applyBtn.alpha = if (count() > 0) 1f else 0.4f
-        }
-        for ((i, p) in list.withIndex()) {
+    /** the applied changes: [onUndoOne] gets the id of the chip tapped, [onUndoAll] and [onClose] the buttons */
+    fun showReview(rows: List<Row>, onUndoOne: (Int) -> Unit, onUndoAll: () -> Unit, onClose: () -> Unit) {
+        reset(context.resources.getQuantityString(R.plurals.vb_fixmsg_review, rows.size, rows.size), Mode.REVIEW)
+        title.setPadding(dp(12), dp(8), dp(12), dp(4))
+        for (r in rows) {
             val row = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(2), dp(10), dp(2)) }
             val chip = text(15f, bold = true).apply {
-                this.text = p.typed + " → " + p.proposed
+                this.text = r.proposed + " ← " + r.typed
                 setPadding(dp(12), dp(8), dp(12), dp(8))
-                isClickable = true; isFocusable = true
                 contentDescription = this.text
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(16).toFloat()
+                    if (r.valid) setColor((fg and 0x00FFFFFF) or 0x33000000) else setStroke(dp(1), (fg and 0x00FFFFFF) or 0x66000000)
+                }
+                if (r.valid) { isClickable = true; isFocusable = true; setOnClickListener { onUndoOne(r.id) } }
+                else { alpha = 0.45f; paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG }
             }
             val ctx = text(13f).apply {
-                this.text = "…" + p.before.trimEnd() + " [" + p.typed + "] " + p.after.trimStart() + "…"
+                this.text = if (r.valid) "…" + r.before.trimEnd() + " [" + r.proposed + "] " + r.after.trimStart() + "…" else context.getString(R.string.vb_fixmsg_row_changed)
                 setPadding(dp(8), 0, 0, 0); alpha = 0.7f
                 maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
             }
-            fun style() {
-                val off = rejected[i]
-                chip.alpha = if (off) 0.45f else 1f
-                chip.paintFlags = if (off) chip.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG else chip.paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
-                chip.background = GradientDrawable().apply {
-                    cornerRadius = dp(16).toFloat()
-                    if (off) setStroke(dp(1), (fg and 0x00FFFFFF) or 0x66000000) else setColor((fg and 0x00FFFFFF) or 0x33000000)
-                }
-            }
-            style()
-            chip.setOnClickListener { onToggle(i); style(); refreshTitle() }
             row.addView(chip, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
             row.addView(ctx, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
             body.addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         }
-        buttons.addView(button(context.getString(R.string.vb_fixmsg_cancel), false, onCancel))
-        buttons.addView(applyBtn)
-        refreshTitle()
+        buttons.addView(button(context.getString(R.string.vb_fixmsg_close), false, onClose))
+        buttons.addView(button(context.getString(R.string.vb_fixmsg_undo_all), true, onUndoAll))
     }
 
     companion object { const val TAG = "vb_fix_message_panel" }
