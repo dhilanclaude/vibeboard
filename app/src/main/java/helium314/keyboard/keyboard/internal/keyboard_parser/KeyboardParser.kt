@@ -46,6 +46,7 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
 
     fun parseLayout(): ArrayList<ArrayList<KeyParams>> {
         params.readAttributes(context, null)
+        dev.vibeboard.layout.FnKeys.beginParse() // vibeboard: "Function keys": the slots of the keys the last parse made are forgotten
 
         // todo: maybe determine layoutType earlier, and to less stuff based on elementId
         val layoutType = when (params.mId.element) {
@@ -68,6 +69,8 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
             // the symbols pages, the number pad, the phone pages and the number page: one scope each, for every language (dev.vibeboard.layout.KeyOverrides.scopeOfLayout)
             else -> dev.vibeboard.layout.KeyOverrides.scopeOfLayout(layoutType)?.let { dev.vibeboard.layout.KeyOverrides.apply(it, parsedKeys) } ?: parsedKeys
         }
+        // vibeboard: "Function keys": the number pad, the phone pages and the number page have their function keys (space, Backspace, back to the letters, Enter, ...) inside the layout file
+        if (dev.vibeboard.layout.FnKeys.insideLayout(params.mId.element)) dev.vibeboard.layout.FnKeys.apply(params, baseKeys)
         val keysInRows = createRows(baseKeys)
         val heightRescale: Float
         if (params.mId.element.isBottomRow) {

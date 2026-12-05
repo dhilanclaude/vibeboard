@@ -39,11 +39,22 @@ object FnKeys {
     const val MAX_TEXT = 6
     private const val VERSION = 1
 
-    /** the function keys, named by the label that functional_keys.json gives them (Enter is "action") */
-    val IDS: List<String> = listOf("shift", "delete", "symbol_alpha", "comma", "language_switch", "emoji", "space", "period", "action")
+    /** the function keys of the letter pages, named by the label that functional_keys.json gives them (Enter is "action") */
+    val IDS_LETTERS: List<String> = listOf("shift", "delete", "symbol_alpha", "comma", "language_switch", "emoji", "space", "period", "action")
+
+    /**
+     * every function key of any page: those of the letter pages and the keys that the other pages have as well: "alpha" (back to the letters, the number pad), "symbol" (the ?123 key of the
+     * number pad), "numpad" and "dpad" (the keys that open them, on layouts that have them). The symbols pages use the functional row (as the letter pages), the number pad, the phone pages and
+     * the number page have these keys inside their layout files.
+     */
+    val IDS: List<String> = IDS_LETTERS + listOf("alpha", "symbol", "numpad", "dpad")
 
     /** the code a function key sends when it is not changed */
     fun defaultCode(id: String): Int? = when (id) {
+        "alpha" -> KeyCode.ALPHA
+        "symbol" -> KeyCode.SYMBOL
+        "numpad" -> KeyCode.NUMPAD
+        "dpad" -> KeyCode.DPAD
         "shift" -> KeyCode.SHIFT
         "delete" -> KeyCode.DELETE
         "symbol_alpha" -> KeyCode.SYMBOL_ALPHA
@@ -73,9 +84,31 @@ object FnKeys {
         fun isDefault() = action == null && text == null && icon == null
     }
 
-    class Store(val keys: Map<String, Edit>) {
-        fun isEmpty() = keys.isEmpty()
+    /**
+     * [keys]: the edits of the letter pages (every layout); [pages]: the edits of the other pages, by the page's scope ([KeyOverrides.PAGE_SYMBOLS], [KeyOverrides.PAGE_MORE_SYMBOLS],
+     * [KeyOverrides.PAGE_NUMPAD], [KeyOverrides.PAGE_PHONE], [KeyOverrides.PAGE_PHONE_SYMBOLS], [KeyOverrides.PAGE_NUMBER]).
+     */
+    class Store(val keys: Map<String, Edit>, val pages: Map<String, Map<String, Edit>> = emptyMap()) {
+        fun isEmpty() = keys.isEmpty() && pages.isEmpty()
         fun edit(id: String): Edit? = keys[id]
+        /** the edit of the function key [id] on the page [scope] (null: the letter pages) */
+        fun editOn(scope: String?, id: String): Edit? = if (scope == null) keys[id] else pages[scope]?.get(id)
+        /** the edits of the page [scope] (null: the letter pages) */
+        fun editsOf(scope: String?): Map<String, Edit> = if (scope == null) keys else pages[scope].orEmpty()
+    }
+
+    /** the scopes of the pages other than the letters whose function keys can be changed */
+    val PAGE_SCOPES: List<String> = listOf(KeyOverrides.PAGE_SYMBOLS, KeyOverrides.PAGE_MORE_SYMBOLS, KeyOverrides.PAGE_NUMPAD, KeyOverrides.PAGE_PHONE, KeyOverrides.PAGE_PHONE_SYMBOLS, KeyOverrides.PAGE_NUMBER)
+
+    /** the scope of the page of [element] ([PAGE_SCOPES]); null for the letter pages and the pages that are not editable */
+    @JvmStatic fun scopeOfElement(element: helium314.keyboard.keyboard.KeyboardElement): String? = when (element) {
+        helium314.keyboard.keyboard.KeyboardElement.SYMBOLS -> KeyOverrides.PAGE_SYMBOLS
+        helium314.keyboard.keyboard.KeyboardElement.SYMBOLS_SHIFTED -> KeyOverrides.PAGE_MORE_SYMBOLS
+        helium314.keyboard.keyboard.KeyboardElement.NUMPAD -> KeyOverrides.PAGE_NUMPAD
+        helium314.keyboard.keyboard.KeyboardElement.PHONE -> KeyOverrides.PAGE_PHONE
+        helium314.keyboard.keyboard.KeyboardElement.PHONE_SYMBOLS -> KeyOverrides.PAGE_PHONE_SYMBOLS
+        helium314.keyboard.keyboard.KeyboardElement.NUMBER -> KeyOverrides.PAGE_NUMBER
+        else -> null
     }
 
     val EMPTY = Store(emptyMap())
@@ -117,10 +150,10 @@ object FnKeys {
 
     /** the cells that [store] moves (empty while no action is changed or when the edits would break an invariant and are not in force) */
     fun cellsOf(store: Store): Cells {
-        if (store.isEmpty() || introduced(IDS, store).isNotEmpty()) return NO_CELLS
+        if (store.keys.isEmpty() || introduced(IDS_LETTERS, store).isNotEmpty()) return NO_CELLS // only the letter pages have a touch geometry: the other pages learn nothing per cell
         val other = dev.vibeboard.collect.Keys.OTHER
         val occupant = HashMap<Int, Int>() // cell code -> the statistics code of the key that stands there now
-        val slots = IDS.filter { cellCode(it) != other }
+        val slots = IDS_LETTERS.filter { cellCode(it) != other }
         for (id in slots) {
             val action = store.edit(id)?.action
             occupant[cellCode(id)] = if (action == null || action == id) cellCode(id) else dev.vibeboard.collect.VbTouch.mapKey(codeOf(action) ?: KeyCode.UNSPECIFIED)
@@ -156,14 +189,22 @@ object FnKeys {
 
     enum class Need { SYMBOLS, ENTER, BACKSPACE, SPACE }
 
-    /** the codes the function keys [present] on the letter keyboard send with [store] applied */
-    fun codes(present: Collection<String>, store: Store): List<Int> = present.mapNotNull { id -> store.edit(id)?.action?.let { codeOf(it) } ?: defaultCode(id) }
+    /** the codes the function keys [present] on a page send with the [edits] of the page applied */
+    fun codes(present: Collection<String>, edits: Map<String, Edit>): List<Int> = present.mapNotNull { id -> edits[id]?.action?.let { codeOf(it) } ?: defaultCode(id) }
+
+    fun codes(present: Collection<String>, store: Store): List<Int> = codes(present, store.keys)
 
     /** what the letter keyboard lacks, with the function keys [present] (their ids) made as [store] says */
-    fun violations(present: Collection<String>, store: Store): Set<Need> {
-        val c = codes(present, store)
+    fun violations(present: Collection<String>, store: Store): Set<Need> = violations(present, store.keys)
+
+    /**
+     * What a page lacks, with the function keys [present] made as [edits] says: a way to the other pages (the symbols page from the letters; the letters, or the other symbols page, from a
+     * page: [KeyCode.SYMBOL_ALPHA], [KeyCode.SYMBOL], [KeyCode.ALPHA]), Enter, Backspace, a space bar. What a page never had is not blamed ([introduced]): the number page has no way back.
+     */
+    fun violations(present: Collection<String>, edits: Map<String, Edit>): Set<Need> {
+        val c = codes(present, edits)
         val out = LinkedHashSet<Need>()
-        if (c.none { it == KeyCode.SYMBOL_ALPHA || it == KeyCode.SYMBOL }) out += Need.SYMBOLS
+        if (c.none { it == KeyCode.SYMBOL_ALPHA || it == KeyCode.SYMBOL || it == KeyCode.ALPHA }) out += Need.SYMBOLS
         if (c.none { it == Constants.CODE_ENTER }) out += Need.ENTER
         if (c.none { it == KeyCode.DELETE }) out += Need.BACKSPACE
         if (c.none { it == Constants.CODE_SPACE }) out += Need.SPACE
@@ -171,7 +212,10 @@ object FnKeys {
     }
 
     /** what [store] takes away that the layout has: the needs that are met without edits and not with them (empty: the edits are allowed) */
-    fun introduced(present: Collection<String>, store: Store): Set<Need> = violations(present, store) - violations(present, EMPTY)
+    fun introduced(present: Collection<String>, store: Store): Set<Need> = introducedOn(present, store.keys)
+
+    /** the same for the page whose [edits] are given (the edits of one page: [Store.editsOf]) */
+    fun introducedOn(present: Collection<String>, edits: Map<String, Edit>): Set<Need> = violations(present, edits) - violations(present, emptyMap<String, Edit>())
 
     // ---- applying ---------------------------------------------------------------------------------------------------------------------------------------------
 
@@ -179,7 +223,10 @@ object FnKeys {
     fun idOf(k: KeyData): String? = when {
         k.type == KeyType.PLACEHOLDER -> null
         k.label in IDS -> k.label
+        k.label == "enter" -> "action" // the number page's layout file calls the Enter key enter
+        k.label.endsWith("!code/key_switch_alpha_symbol") -> "symbol_alpha" // the phone pages' switch key (＊＃ and 123)
         k.code == KeyCode.SYMBOL_ALPHA -> "symbol_alpha" // the swiftkey functional row gives the key the label 123 or abc and the code
+        k.code == KeyCode.SHIFT -> "shift" // on the symbols pages the swiftkey functional row's key that switches to the shifted symbols page has the label {&= or 123 and the shift code
         else -> null
     }
     // (a layout that brings its own comma and period, a two-key bottom row, replaces the functional ones: they are not edited there, and the email and web address keys that stand in for the
@@ -191,21 +238,36 @@ object FnKeys {
     /** the slot a key that [apply] made stands in, null for any other key (the callers then go by the key's own label as before) */
     @JvmStatic fun slotOf(k: KeyData): String? = slots.get()?.get(k)
 
-    /** the functional rows [rows] of a letter page with the edits applied, in place; nothing happens for other pages, while nothing is stored, and when the edits would break an invariant */
+    /** whether the function keys of the page of [element] are keys of its layout file (the number pad, the phone pages, the number page), not of the functional row */
+    @JvmStatic fun insideLayout(element: helium314.keyboard.keyboard.KeyboardElement): Boolean = scopeOfElement(element).let { it != null && it != KeyOverrides.PAGE_SYMBOLS && it != KeyOverrides.PAGE_MORE_SYMBOLS }
+
+    /** called at the start of every keyboard parse: the slots of the keys the last one made are forgotten */
+    @JvmStatic fun beginParse() { slots.remove() }
+
+    /**
+     * The rows [rows] of a page with the page's edits applied, in place: the functional rows of the letter pages and of the symbols pages, or the rows of the layout file of the number pad, the
+     * phone pages and the number page (their function keys are inside it). Nothing happens while nothing is stored for the page, for pages that are not editable, and when the edits would
+     * break an invariant that the page itself keeps.
+     */
     @JvmStatic fun apply(params: KeyboardParams, rows: MutableList<MutableList<KeyData>>) {
         val store = if (off.get() == true) EMPTY else parsed
-        if (store.isEmpty() || !params.mId.element.isAlphabet) return
+        if (store.isEmpty()) return
+        val element = params.mId.element
+        val scope = scopeOfElement(element)
+        if (scope == null && !element.isAlphabet) return
+        val edits = store.editsOf(scope)
+        if (edits.isEmpty()) return
         val present = rows.flatten().mapNotNull { idOf(it) }
-        if (introduced(present, store).isNotEmpty()) return
+        if (introducedOn(present, edits).isNotEmpty()) return
         val slotMap = java.util.IdentityHashMap<KeyData, String>()
         for (row in rows) for (i in row.indices) {
             val k = row[i]
             val id = idOf(k) ?: continue
-            val e = store.edit(id)?.takeUnless { it.isDefault() } ?: continue
+            val e = edits[id]?.takeUnless { it.isDefault() } ?: continue
             val m = made(params, k, id, e)
             if (m !== k) { row[i] = m; slotMap[m] = id }
         }
-        slots.set(slotMap)
+        if (slotMap.isNotEmpty()) slots.set((slots.get() ?: java.util.IdentityHashMap()).also { it.putAll(slotMap) })
     }
 
     private fun typeOf(id: String): KeyType = when (id) {
@@ -267,11 +329,20 @@ object FnKeys {
     // ---- editing ----------------------------------------------------------------------------------------------------------------------------------------------
 
     /** [store] with the function key [id] made as [edit] (null or the default: the key is back to its own) */
-    fun with(store: Store, id: String, edit: Edit?): Store {
-        val m = LinkedHashMap(store.keys)
+    fun with(store: Store, id: String, edit: Edit?): Store = withOn(store, null, id, edit)
+
+    /** the same on the page [scope] (null: the letter pages) */
+    fun withOn(store: Store, scope: String?, id: String, edit: Edit?): Store {
+        val m = LinkedHashMap(store.editsOf(scope))
         if (edit == null || edit.isDefault()) m.remove(id) else m[id] = edit
-        return Store(m)
+        if (scope == null) return Store(m, store.pages)
+        val pages = LinkedHashMap(store.pages)
+        if (m.isEmpty()) pages.remove(scope) else pages[scope] = m
+        return Store(store.keys, pages)
     }
+
+    /** [store] without the function key edits of the page [scope] */
+    fun withoutPage(store: Store, scope: String): Store = Store(store.keys, store.pages - scope)
 
     /** whether [text] can be what a key shows: one to [MAX_TEXT] characters, none of them a character the key syntax reads (| ! ,) or a control character */
     fun validText(text: String): Boolean =
@@ -284,32 +355,40 @@ object FnKeys {
         if (text.isNullOrBlank()) return EMPTY
         return try {
             val root = Json.parseToJsonElement(text).jsonObject
-            val out = LinkedHashMap<String, Edit>()
-            for ((id, v) in root["k"]?.jsonObject ?: return EMPTY) {
-                if (id !in IDS) continue
-                val o = v.jsonObject
-                val action = o["a"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content?.takeIf { codeOf(it) != null }
-                val t = o["t"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content?.takeIf { validText(it) }
-                val icon = if (t != null) null else o["i"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content?.takeIf { it.isNotEmpty() && it.none { c -> c == '|' || c == '!' || c == ',' || c == '/' } }
-                val e = Edit(action, t, icon)
-                if (!e.isDefault()) out[id] = e
+            fun edits(obj: kotlinx.serialization.json.JsonObject): Map<String, Edit> {
+                val out = LinkedHashMap<String, Edit>()
+                for ((id, v) in obj) {
+                    if (id !in IDS) continue
+                    val o = v.jsonObject
+                    val action = o["a"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content?.takeIf { codeOf(it) != null }
+                    val t = o["t"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content?.takeIf { validText(it) }
+                    val icon = if (t != null) null else o["i"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content?.takeIf { it.isNotEmpty() && it.none { c -> c == '|' || c == '!' || c == ',' || c == '/' } }
+                    val e = Edit(action, t, icon)
+                    if (!e.isDefault()) out[id] = e
+                }
+                return out
             }
-            if (out.isEmpty()) EMPTY else Store(out)
+            val letters = root["k"]?.jsonObject?.let { edits(it) }.orEmpty()
+            val pages = LinkedHashMap<String, Map<String, Edit>>()
+            for ((scope, obj) in root["p"]?.jsonObject.orEmpty()) if (scope in PAGE_SCOPES) edits(obj.jsonObject).takeIf { it.isNotEmpty() }?.let { pages[scope] = it }
+            if (letters.isEmpty() && pages.isEmpty()) EMPTY else Store(letters, pages)
         } catch (_: Throwable) { EMPTY }
     }
 
     /** null when nothing is stored (the preference is then removed) */
     fun render(store: Store): String? {
         if (store.isEmpty()) return null
+        fun editsJson(obj: Map<String, Edit>) = buildJsonObject {
+            for ((id, e) in obj.toSortedMap()) put(id, buildJsonObject {
+                e.action?.let { put("a", JsonPrimitive(it)) }
+                e.text?.let { put("t", JsonPrimitive(it)) }
+                e.icon?.let { put("i", JsonPrimitive(it)) }
+            })
+        }
         return buildJsonObject {
             put("v", VERSION)
-            put("k", buildJsonObject {
-                for ((id, e) in store.keys.toSortedMap()) put(id, buildJsonObject {
-                    e.action?.let { put("a", JsonPrimitive(it)) }
-                    e.text?.let { put("t", JsonPrimitive(it)) }
-                    e.icon?.let { put("i", JsonPrimitive(it)) }
-                })
-            })
+            put("k", editsJson(store.keys))
+            if (store.pages.isNotEmpty()) put("p", buildJsonObject { for ((scope, m) in store.pages.toSortedMap()) put(scope, editsJson(m)) })
         }.toString()
     }
 }

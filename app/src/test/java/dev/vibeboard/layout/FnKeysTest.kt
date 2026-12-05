@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
 /** "Function keys": the stored form, the invariants (a way to the symbols, Enter, Backspace, a space bar) and what an edit may do. */
 @RunWith(RobolectricTestRunner::class)
 class FnKeysTest {
-    private val all = FnKeys.IDS
+    private val all = FnKeys.IDS_LETTERS // the function keys of a letter page
     private val clipboard = SpecialKeys.all().first { it.id == "clipboard" }.spec
     private val symbols = SpecialKeys.all().first { it.id == "symbols" }.spec
     private val enter = SpecialKeys.all().first { it.id == "enter" }.spec
