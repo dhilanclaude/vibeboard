@@ -332,7 +332,9 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val PREF_SWIPE_START_DISTANCE = "vb_swipe_start_distance"
         /** the swipe start distance, percent of a key width: the guard always used 50 (dev.vibeboard.swipe.GestureGuard.START_KEY_WIDTHS, still the guard own reference); the default is 75 since defaults generation 8, a correction */
         const val OLD_SWIPE_START_DISTANCE = 50
-        const val DEFAULT_SWIPE_START_DISTANCE = 75
+        /** the default of generations 10 to 13 (75); generation 14 makes 100 the default for fresh installs only */
+        const val OLD2_SWIPE_START_DISTANCE = 75
+        const val DEFAULT_SWIPE_START_DISTANCE = 100
         const val SWIPE_START_DISTANCE_MIN = 20
         const val SWIPE_START_DISTANCE_MAX = 150
         const val SWIPE_START_DISTANCE_STEP = 5
@@ -391,7 +393,7 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val DEFAULT_LEARN_ON_RESTORE = true
         const val DEFAULT_LEARN_EMAILS = true
         const val DEFAULT_SHIFT_SUGGESTIONS = true
-        const val DEFAULT_SWIPE_TYPING = false
+        const val DEFAULT_SWIPE_TYPING = true   // on for fresh installs only since generation 14 (not a correction: an install made before keeps its state)
         const val DEFAULT_SWIPE_PERSONAL = true
         const val DEFAULT_SWIPE_PREVIEW_TEXT = false
 

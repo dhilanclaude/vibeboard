@@ -65,10 +65,14 @@ object PopupMenusModel {
         val fnOnly: Boolean get() = fn != null && id.startsWith(FN_PREFIX)
         /** set by [MenuLayout]: the key is on a page (symbols), where any printable character can be changed, not only letters */
         var onPage: Boolean = false
-        /** a key of a page that comes from the functional row (comma, period, Enter) or from the number row: its character is not changed in this step (the menu is) */
+        /** a key of a page that comes from the functional row (comma, period, Enter): its character is not changed in this step (the menu is) */
         var locked: Boolean = false
+        /** a key of the number row (digits on the letter pages and the symbols pages): its character is stored in the scope [KeyOverrides.PAGE_NUMBER_ROW], whatever page it is on */
+        var numberRow: Boolean = false
         private fun editable(s: String): Int? = s.takeIf {
-            it.codePointCount(0, it.length) == 1 && (if (onPage) !locked && !Character.isDigit(it.codePointAt(0)) && KeyOverrides.isPageChar(it.codePointAt(0)) else Character.isLetter(it.codePointAt(0)))
+            it.codePointCount(0, it.length) == 1 && it.codePointAt(0).let { cp ->
+                when { numberRow -> KeyOverrides.isPageChar(cp); onPage -> !locked && KeyOverrides.isPageChar(cp); else -> Character.isLetter(cp) }
+            }
         }?.codePointAt(0)
         /** the code point of the letter (on a page: the character) this key has in the layout file, null for a key whose character cannot be changed */
         val originalLetter: Int? get() = editable(id)
@@ -82,6 +86,10 @@ object PopupMenusModel {
      */
     class MenuLayout(val name: String, val languages: String, val rows: List<List<MenuKey>>, val width: Int, val page: Boolean = false) {
         init { if (page) rows.forEach { r -> r.forEach { it.onPage = true } } }
+        /** whether this page or layout shows the number row (its digits are one scope for every page: [KeyOverrides.PAGE_NUMBER_ROW]) */
+        val hasNumberRow: Boolean get() = rows.any { r -> r.any { it.numberRow } }
+        /** the scope the character of [key] is stored under */
+        fun charScope(key: MenuKey): String = if (key.numberRow) KeyOverrides.PAGE_NUMBER_ROW else name
     }
 
     /** whether [key] is a key of the picture: a key that types its own text (a letter, a digit, comma, period), not a function key or a spacer */
@@ -125,14 +133,23 @@ object PopupMenusModel {
         val width = ResourceUtils.getKeyboardWidth(ctx, sv)
         val height = ResourceUtils.getKeyboardHeight(ctx.resources, sv)
         val out = ArrayList<MenuLayout>()
-        for ((scope, element) in listOf(KeyOverrides.PAGE_SYMBOLS to KeyboardElement.SYMBOLS, KeyOverrides.PAGE_MORE_SYMBOLS to KeyboardElement.SYMBOLS_SHIFTED)) {
-            try { out.add(MenuLayout(scope, "", rowsOf(ctx, sv, subtype, width, height, element), width, page = true)) } catch (_: Throwable) { /* a page that cannot be built is not offered */ }
+        val defs = listOf(
+            Triple(KeyOverrides.PAGE_SYMBOLS, KeyboardElement.SYMBOLS, InputType.TYPE_CLASS_TEXT),
+            Triple(KeyOverrides.PAGE_MORE_SYMBOLS, KeyboardElement.SYMBOLS_SHIFTED, InputType.TYPE_CLASS_TEXT),
+            Triple(KeyOverrides.PAGE_NUMPAD, KeyboardElement.NUMPAD, InputType.TYPE_CLASS_TEXT),
+            Triple(KeyOverrides.PAGE_PHONE, KeyboardElement.PHONE, InputType.TYPE_CLASS_PHONE),
+            Triple(KeyOverrides.PAGE_PHONE_SYMBOLS, KeyboardElement.PHONE_SYMBOLS, InputType.TYPE_CLASS_PHONE),
+            Triple(KeyOverrides.PAGE_NUMBER, KeyboardElement.NUMBER, InputType.TYPE_CLASS_NUMBER),
+        )
+        for ((scope, element, inputType) in defs) {
+            try { out.add(MenuLayout(scope, "", rowsOf(ctx, sv, subtype, width, height, element, inputType), width, page = true)) } catch (_: Throwable) { /* a page that cannot be built is not offered */ }
         }
         return out
     }
 
-    private fun rowsOf(ctx: Context, sv: helium314.keyboard.latin.settings.SettingsValues, subtype: RichInputMethodSubtype, width: Int, height: Int, element: KeyboardElement = KeyboardElement.ALPHABET): List<List<MenuKey>> {
-        val ei = EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT }
+    private fun rowsOf(ctx: Context, sv: helium314.keyboard.latin.settings.SettingsValues, subtype: RichInputMethodSubtype, width: Int, height: Int, element: KeyboardElement = KeyboardElement.ALPHABET,
+                       inputType: Int = InputType.TYPE_CLASS_TEXT): List<List<MenuKey>> {
+        val ei = EditorInfo().apply { this.inputType = inputType }
         val set = KeyboardLayoutSet.Builder(ctx, ei, sv).setKeyboardGeometry(width, height).setSubtype(subtype).build()
         val onLetters = element == KeyboardElement.ALPHABET
         // three keyboards: the layout file's letters (the names of the keys), the letters as changed with the menus as HeliBoard makes them (the defaults an edit is applied to),
@@ -158,7 +175,14 @@ object PopupMenusModel {
             val liveMenu = if (keyId(l) == label) l.popupKeys.specs() else p.popupKeys.specs()
             keys.add(MenuKey(id, label, p.x, p.y, p.width, p.height, p.popupKeys.specs(), liveMenu, l.hintLabel, p.hintLabel, hintIconOf(l), if (label == PopupEdits.ENTER) "⏎" else label, fn).also { it.locked = !onLetters && fnId(p) != null })
         }
-        return keys.groupBy { it.y }.toSortedMap().values.map { row -> row.sortedBy { it.x } }
+        val rows = keys.groupBy { it.y }.toSortedMap().values.map { row -> row.sortedBy { it.x } }
+        // the number row: the top row of the letter pages and of the symbols pages when it is ten digits (it comes from the number row layout, one scope for every page). Not on a layout that has
+        // its digits as keys of its own (pcqwerty), and not on the number pages, whose digits are keys of their layout files
+        val topRow = rows.firstOrNull()
+        val hasRow = element == KeyboardElement.ALPHABET || element == KeyboardElement.SYMBOLS || element == KeyboardElement.SYMBOLS_SHIFTED
+        if (hasRow && topRow != null && topRow.size == 10 && topRow.all { it.id.codePointCount(0, it.id.length) == 1 && Character.isDigit(it.id.codePointAt(0)) } && subtype.mainLayoutName != "pcqwerty")
+            topRow.forEach { it.numberRow = true }
+        return rows
     }
 
     private fun Array<helium314.keyboard.keyboard.internal.PopupKeySpec>?.specs(): List<String> = this?.map { it.mSpec }.orEmpty()
@@ -224,8 +248,8 @@ object PopupMenusModel {
     fun fnRefusal(layout: MenuLayout, store: FnKeys.Store): Set<FnKeys.Need> = FnKeys.introduced(presentFn(layout), store)
 
     /** what every letter key of [layout] shows now: the letter of the layout file -> the letter shown (the identity for a key that is not changed) */
-    fun shownLetters(layout: MenuLayout): Map<Int, Int> =
-        layout.rows.flatten().mapNotNull { k -> k.originalLetter?.let { o -> o to (k.letter ?: o) } }.toMap()
+    fun shownLetters(layout: MenuLayout, scope: String = layout.name): Map<Int, Int> =
+        layout.rows.flatten().filter { layout.charScope(it) == scope }.mapNotNull { k -> k.originalLetter?.let { o -> o to (k.letter ?: o) } }.toMap()
 
     /**
      * The key [key] of [layout] made to show and type [newLetter] (a lower-case letter; the letter it has in the layout file resets the key): the change to store, and what it
@@ -233,7 +257,8 @@ object PopupMenusModel {
      */
     fun changeLetter(store: KeyOverrides.Store, layout: MenuLayout, key: MenuKey, newLetter: Int): KeyOverrides.Change? {
         val o = key.originalLetter ?: return null
-        return KeyOverrides.set(store, layout.name, o, newLetter, shownLetters(layout))
+        val scope = layout.charScope(key)
+        return KeyOverrides.set(store, scope, o, newLetter, shownLetters(layout, scope))
     }
 
     /** whether hints are drawn at all (Preferences > Show hints) */

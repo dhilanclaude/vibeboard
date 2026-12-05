@@ -65,7 +65,7 @@ class VbSuggestTest {
     @BeforeTest fun reset() {
         FakeDictionary.reset()
         TextReplacements.clear()
-        latinIME.prefs().edit { clear() }
+        latinIME.prefs().edit { clear(); putBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_TYPING, false) } // swipe typing is on by default for fresh installs; these tests use the stock glide path
         startField(InputType.TYPE_CLASS_TEXT)
         enableAutocorrect()
     }
