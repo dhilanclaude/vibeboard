@@ -16,6 +16,12 @@ class FixPrices(
     val missing: Double = 6.8, val missingDouble: Double = 9.1,
     val extra: Double = 10.2, val extraDouble: Double = 9.0,
     val transposition: Double = 8.4, val apostrophe: Double = 2.6,
+    /**
+     * i and e swapped ("recieve", "wierd", "freind", "beleive"): 14.5 times likelier than the average swap among the real misspellings of a public list (the figure of
+     * [dev.vibeboard.engine.decode.SpellingModel.DEFAULT_IE_EI], docs/engine-decoder.md section 10), so cheaper by ln 14.5 nats. Checked on the offline study data: the
+     * fixes do not drop and the new errors do not rise.
+     */
+    val transpositionIeEi: Double = transposition - ln(14.5),
     val split: Double = 6.5, val join: Double = 7.0,
     /** the dearest candidate looked at (two cheap edits fit; an apostrophe and two edits do not) */
     val maxPrice: Double = 15.0,
@@ -24,7 +30,7 @@ class FixPrices(
 )
 
 /** One way to change a word. [text] is lower case: one word, or two words separated by a space for [SPLIT]. */
-class FixCandidate(val kind: Int, val text: String, val price: Double, val count: Long) {
+class FixCandidate(val kind: Int, val text: String, val price: Double, val count: Long, /** a known misspelling of this word ([KnownMisspellings]): sure enough to apply unless the model clearly prefers the typed string */ val known: Boolean = false) {
     companion object { const val SUB = 0; const val SPLIT = 1; const val JOIN = 2 }
 }
 
@@ -81,7 +87,7 @@ object FixCandidates {
                 val gc = Sym.char(sym)
                 val child = lex.childNode[k]
                 val prevG = if (depth >= 1) path[depth - 1] else '\u0000'
-                val prev2 = if (depth >= 2) rows[depth - 1] else null
+                val prev2 = if (depth >= 1) rows[depth - 1] else null          // the row before the current one (for a swap of the two letters just taken)
                 val row = if (rows.size > depth + 1) rows[depth + 1] else DoubleArray(n + 1).also { rows.add(it) }
                 val miss = when {
                     gc == '\'' -> p.apostrophe
@@ -98,7 +104,7 @@ object FixCandidates {
                     val b = row[i - 1] + extraCost(t, i - 1, p)
                     if (b < v) v = b
                     if (prev2 != null && i >= 2 && tc == prevG && t[i - 2] == gc && tc != gc) {
-                        val c = prev2[i - 2] + p.transposition
+                        val c = prev2[i - 2] + (if ((gc == 'i' && prevG == 'e') || (gc == 'e' && prevG == 'i')) p.transpositionIeEi else p.transposition)
                         if (c < v) v = c
                     }
                     row[i] = v
@@ -114,6 +120,12 @@ object FixCandidates {
         found.sortByDescending { -it.price + 0.35 * ln((it.count + 1).toDouble()) }
         val out = ArrayList<FixCandidate>(min(found.size, cap) + 3)
         for (c in found) { if (out.size >= cap) break; out.add(c) }
+        // a known misspelling (the typed string is no word, the right word is one): a sure candidate
+        val right = KnownMisspellings.PAIRS[t]
+        if (right != null && lex.indexOf(t) < 0) {
+            val ri = lex.indexOf(right)
+            if (ri >= 0) { out.removeAll { it.kind == FixCandidate.SUB && it.text == right }; out.add(FixCandidate(FixCandidate.SUB, right, KnownMisspellings.PRICE, lex.counts[ri], known = true)) }
+        }
         // a missing space: the typed word is two lexicon words
         if (n >= 4) {
             for (k in 1 until n) {

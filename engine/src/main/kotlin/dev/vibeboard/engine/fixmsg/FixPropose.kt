@@ -30,6 +30,8 @@ class FixParams(
     val tau: Double = 2.0,
     /** the first word of the message may be a name: its threshold is higher by this */
     val firstWordExtra: Double = 2.0,
+    /** the threshold for a known misspelling ([KnownMisspellings]): applied when lambda x difference - its price is above this (the model need only not clearly prefer the typed string) */
+    val knownTau: Double = 0.0,
     /** words after the changed one that are scored with it (the right context; three keep almost all of what the whole rest of the message gives) */
     val rightWords: Int = 3,
     /** characters of text before the changed word that are given to the model */
@@ -99,12 +101,13 @@ object MessageFixer {
             val base = lp[0]
             if (!base.isFinite()) continue
             val threshold = p.tau + (if (i == 0) p.firstWordExtra else 0.0)
-            var bi = -1; var bs = threshold
+            var bi = -1; var bs = 0.0; var bm = Double.NEGATIVE_INFINITY      // the score of the best and its margin over its own threshold
             for ((k, c) in cands.withIndex()) {
                 val v = lp[k + 1]
                 if (!v.isFinite()) continue
                 val s = p.lambda * (v - base) - c.price
-                if (s > bs) { bs = s; bi = k }
+                val margin = s - (if (c.known) p.knownTau else threshold)
+                if (margin > 0 && margin > bm) { bm = margin; bs = s; bi = k }
             }
             if (bi < 0) continue
             val c = cands[bi]

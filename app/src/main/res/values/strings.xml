@@ -2099,7 +2099,16 @@ New dictionary:
     <string name="vb_fixmsg_working">Checking the message…</string>
     <string name="vb_fixmsg_cancel">Cancel</string>
     <string name="vb_fixmsg_close">Close</string>
-    <string name="vb_fixmsg_apply_all">Apply all (%1$d)</string>
+    <string name="vb_fixmsg_review_gone">The text changed since the fixes, so they can no longer be reviewed.</string>
+    <string name="vb_fixmsg_row_changed">changed since</string>
+    <plurals name="vb_fixmsg_summary">
+        <item quantity="one">%1$d fix: %2$s. Tap to review.</item>
+        <item quantity="other">%1$d fixes: %2$s. Tap to review.</item>
+    </plurals>
+    <plurals name="vb_fixmsg_review">
+        <item quantity="one">%d fix applied. Tap one to undo it.</item>
+        <item quantity="other">%d fixes applied. Tap one to undo it.</item>
+    </plurals>
     <string name="vb_fixmsg_undo_all">Undo all</string>
     <string name="vb_fixmsg_none">No changes found.</string>
     <string name="vb_fixmsg_empty">There is no text to check.</string>
@@ -2114,12 +2123,4 @@ New dictionary:
     <string name="vb_fixmsg_verify_restored">The app changed the text while fixing, so nothing was applied.</string>
     <string name="vb_fixmsg_verify_not_restored">The app changed the text while fixing and the original could not be put back completely. Check the message.</string>
     <string name="vb_fixmsg_undo_failed">The text changed after fixing, so nothing was undone.</string>
-    <plurals name="vb_fixmsg_changes">
-        <item quantity="one">%d change found</item>
-        <item quantity="other">%d changes found</item>
-    </plurals>
-    <plurals name="vb_fixmsg_fixed">
-        <item quantity="one">Fixed %d word</item>
-        <item quantity="other">Fixed %d words</item>
-    </plurals>
 </resources>

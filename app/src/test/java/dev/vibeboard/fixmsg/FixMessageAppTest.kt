@@ -77,13 +77,11 @@ class FixMessageAppTest {
         fun set(name: String, v: Any?) { val f = FixMessage::class.java.getDeclaredField(name); f.isAccessible = true; f.set(FixMessage, v) }
         fun get(name: String): Any? { val f = FixMessage::class.java.getDeclaredField(name); f.isAccessible = true; return f.get(FixMessage) }
         set("snapshot", FieldSnapshot("a secret message", 0, 0))
-        set("proposals", listOf(Proposal(0, 1, "secrt", "secret", 0, 5, 3.0, "", "")))
-        set("rejected", BooleanArray(1))
         set("applied", listOf(AppliedChange(0, 1, "secrt", "secret", 0, 5, 0, 6)))
-        set("afterSnapshot", FieldSnapshot("a secret message", 0, 0))
+        set("reverted", hashSetOf(0))
         FixMessage.fieldChanged()
-        assertNull(get("snapshot")); assertNull(get("afterSnapshot"))
-        assertTrue((get("proposals") as List<*>).isEmpty()); assertTrue((get("applied") as List<*>).isEmpty()); assertEquals(0, (get("rejected") as BooleanArray).size)
+        assertNull(get("snapshot"))
+        assertTrue((get("applied") as List<*>).isEmpty()); assertTrue((get("reverted") as Set<*>).isEmpty())
         assertEquals(FixMessage.State.IDLE, FixMessage.state)
     }
 

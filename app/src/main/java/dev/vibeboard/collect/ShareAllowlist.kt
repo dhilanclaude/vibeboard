@@ -667,8 +667,8 @@ words.untracked
         "ledger\\.first\\.(down|lost)",
         "ledger\\.view\\.(down|no_keyboard|popup_other_finger)",
         "ledger\\.fix\\.(missing|missing\\.lost_in_word|missing\\.lost_near|missing\\.lost_same_letter|other|other\\.lost_in_word)",
-        // "fix this message" (docs section 164; numbers only): presses, words looked at, changes proposed (by kind), applied, turned off in the preview, undone, refusals, run time in buckets
-        "fixmsg\\.(pressed|words|proposed|proposed\\.(apostrophe|spelling|space)|none|applied|rejected|undone|canceled|stale|verify_failed|restore_failed)",
+        // "fix this message" (docs section 164; numbers only): presses, words looked at, changes proposed (by kind), applied, reviews opened, undone, refusals, run time in buckets
+        "fixmsg\\.(pressed|words|proposed|proposed\\.(apostrophe|spelling|space)|none|applied|reviewed|undone|canceled|stale|verify_failed|restore_failed)",
         "fixmsg\\.refused\\.(field|unreadable|too_long|no_model|wrong_model|not_ready|no_answer)",
         "fixmsg\\.ms\\.(lt500|lt1000|lt3000|lt10000|ge10000)",
     )
