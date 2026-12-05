@@ -192,9 +192,9 @@ fun PopupMenusScreen(onClickBack: () -> Unit) {
                     // "Function keys": what Shift, Backspace, ?123, language, emoji, comma, period, space and Enter DO and SHOW (never leaves the keyboard without symbols, Enter, Backspace or a space bar)
                     val fn = key.fn
                     if (fn != null) {
-                        val fnEdit = fnStore.edit(fn)
+                        val fnEdit = fnStore.editOn(layout.fnScope, fn)
                         fun saveFn(e: FnKeys.Edit?) {
-                            val next = FnKeys.with(fnStore, fn, e)
+                            val next = FnKeys.withOn(fnStore, layout.fnScope, fn, e)
                             val need = PopupMenusModel.fnRefusal(layout, next)
                             if (need.isNotEmpty()) fnRefused = need else { PopupMenusModel.saveFn(ctx, next); version++ }
                         }
@@ -335,7 +335,7 @@ fun PopupMenusScreen(onClickBack: () -> Unit) {
                     )
                 }
                 FlowRow(Modifier.padding(horizontal = 8.dp)) {
-                    TextButton(enabled = store.layouts.containsKey(layout.name) || overrides.layouts.containsKey(layout.name), onClick = { resetAll = true }) {
+                    TextButton(enabled = store.layouts.containsKey(layout.name) || overrides.layouts.containsKey(layout.name) || (layout.page && fnStore.pages.containsKey(layout.name)), onClick = { resetAll = true }) {
                         Text(stringResource(if (layout.page) R.string.vb_pages_reset_all else R.string.vb_popups_reset_all))
                     }
                     if (!layout.page) TextButton(enabled = !fnStore.isEmpty(), onClick = { PopupMenusModel.saveFn(ctx, FnKeys.EMPTY); version++ }) { Text(stringResource(R.string.vb_fn_reset_all)) }
@@ -348,6 +348,7 @@ fun PopupMenusScreen(onClickBack: () -> Unit) {
                     onDismissRequest = { resetAll = false },
                     onConfirmed = {
                         if (overrides.layouts.containsKey(layout.name)) PopupMenusModel.saveOverrides(ctx, KeyOverrides.withoutLayout(overrides, layout.name))
+                        if (layout.page && fnStore.pages.containsKey(layout.name)) PopupMenusModel.saveFn(ctx, FnKeys.withoutPage(fnStore, layout.name)) // the function keys of the page too
                         PopupMenusModel.save(ctx, PopupEdits.withoutLayout(store, layout.name)); version++
                     },
                     title = { Text(stringResource(if (layout.page) R.string.vb_pages_reset_all else R.string.vb_popups_reset_all)) },
@@ -438,6 +439,10 @@ private fun fnName(ctx: android.content.Context, id: String): String = ctx.getSt
     "delete" -> R.string.vb_fn_name_delete
     "symbol_alpha" -> R.string.vb_fn_name_symbol_alpha
     "comma" -> R.string.vb_fn_name_comma
+    "alpha" -> R.string.vb_fn_name_alpha
+    "symbol" -> R.string.vb_fn_name_symbol
+    "numpad" -> R.string.vb_fn_name_numpad
+    "dpad" -> R.string.vb_fn_name_dpad
     "language_switch" -> R.string.vb_fn_name_language_switch
     "emoji" -> R.string.vb_fn_name_emoji
     "space" -> R.string.vb_fn_name_space
@@ -542,6 +547,7 @@ private fun FnIconDialog(keyName: String, tint: Color, onDismiss: () -> Unit, on
 /** the layout as rows of keys, each as wide as on the keyboard; a tap picks the key; a key whose menu or function was changed has the accent color */
 @Composable
 private fun KeyPicture(layout: PopupMenusModel.MenuLayout, store: PopupEdits.Store, fnStore: FnKeys.Store, selected: String?, onPick: (String) -> Unit) {
+    val fnScope = layout.fnScope
     val total = layout.width.toFloat()
     val hintsOn = PopupMenusModel.hintsOn()
     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp)) {
@@ -551,7 +557,7 @@ private fun KeyPicture(layout: PopupMenusModel.MenuLayout, store: PopupEdits.Sto
                 for (k in row) {
                     val gap = k.x - cursor
                     if (gap > 1f) Spacer(Modifier.weight(gap))
-                    val edited = store.edit(layout.name, k.label) != null || (k.fn != null && fnStore.edit(k.fn) != null)
+                    val edited = store.edit(layout.name, k.label) != null || (k.fn != null && fnStore.editOn(fnScope, k.fn) != null)
                     val bg = when {
                         k.id == selected -> MaterialTheme.colorScheme.primary
                         edited -> MaterialTheme.colorScheme.tertiaryContainer
