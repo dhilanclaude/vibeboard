@@ -114,6 +114,10 @@ android {
         includeInBundle = false
     }
 
+    // unit tests exist only for the test build type (debug); with -Pvb.research=true it is `research`, so that :app:testResearchUnitTest compiles and runs the research source set's tests
+    // (app/src/testResearch) next to every other unit test. Without the property nothing changes: the public gate never sees the research source set.
+    if (providers.gradleProperty("vb.research").isPresent) testBuildType = "research"
+
     namespace = "helium314.keyboard.latin"
     lint {
         abortOnError = true
