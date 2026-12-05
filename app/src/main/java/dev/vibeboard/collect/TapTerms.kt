@@ -73,12 +73,12 @@ object TapTerms {
         if (!field.isCandidate(target)) return null
         val x = Math.floor(t.x.toDouble()); val y = Math.floor(t.y.toDouble())
         val pc = if (t.stockCode != Tap.NO_CODE) t.stockCode else s.geometry.printedKey(x, y).code
-        val tap = gammaTapOf(field, x, y, pc, target) ?: return null
+        val tap = gammaTapOf(field, x, y, pc, target, t.priorWordStart) ?: return null
         return GammaObs(tap, field.params.gamma, mode, tail)
     }
 
     /** the label [target] of a touch at ([x], [y]) printed on [pc] against its touch-nearest plausible competitor under [field] (null: none); the comparison of key-target modes uses it per configuration */
-    fun gammaTapOf(field: dev.vibeboard.engine.decode.TapField, x: Double, y: Double, pc: Int, target: Int): dev.vibeboard.engine.learn.GammaTap? {
+    fun gammaTapOf(field: dev.vibeboard.engine.decode.TapField, x: Double, y: Double, pc: Int, target: Int, first: Boolean = false): dev.vibeboard.engine.learn.GammaTap? {
         if (!field.isCandidate(target)) return null
         val comp = field.competitor(x, y, pc, target)
         if (comp < 0) return null
@@ -88,7 +88,7 @@ object TapTerms {
         val rl = field.lnPrior(target) - mx; val rc = field.lnPrior(comp) - mx
         if (!rl.isFinite() || !rc.isFinite()) return null
         val rp = if (field.isCandidate(pc)) field.lnPrior(pc) - mx else rl
-        return dev.vibeboard.engine.learn.GammaTap(ltT - ltC, rl, rc, if (rp.isFinite()) rp else rl, field.inCore(x, y, pc), target == pc, comp == pc, field.capInEffect)
+        return dev.vibeboard.engine.learn.GammaTap(ltT - ltC, rl, rc, if (rp.isFinite()) rp else rl, field.inCore(x, y, pc), target == pc, comp == pc, field.capInEffect, first)
     }
 
     private fun compute(t: Tap, target: Int): IntArray {
