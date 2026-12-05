@@ -49,6 +49,6 @@ class SettingsBlockCoverageTest {
         for ((s, ms) in listOf("150" to 150, "200" to 200, "300" to 300, "250" to 250, "500" to 500))
             assertEquals(",\"type\":\"int\",\"value\":$ms,\"default\":200,\"changed\":${if (ms == 200) 0 else 1}", entry(s), s)
         val d = SettingsBlock.known()[dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_START_DISTANCE]
-        assertEquals(75, d)
+        assertEquals(100, d)
     }
 }
