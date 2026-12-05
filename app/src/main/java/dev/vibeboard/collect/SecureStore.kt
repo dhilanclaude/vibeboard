@@ -375,9 +375,22 @@ class SecureStore(
      * name are deleted (a kill before this leaves unused files, removed by the next save).
      */
     private fun saveSegments(wanted: KeyKind, previous: KeyKind?, changes: Long) {
+        val written = ArrayList<File>()
+        try { saveSegmentsInner(wanted, previous, changes, written) } catch (e: Throwable) {
+            // a failed save leaves no new segment behind (the ones of the manifest on disk stay)
+            for (f in written) if (f.name.removePrefix(segPrefix) !in segNames) try { f.delete() } catch (_: Exception) {}
+            try { manifestTmp.delete() } catch (_: Exception) {}
+            file.parentFile?.listFiles()?.filter { it.name.startsWith(segPrefix) && it.name.endsWith(".tmp") }?.forEach { try { it.delete() } catch (_: Exception) {} }
+            throw e
+        }
+    }
+
+    private fun saveSegmentsInner(wanted: KeyKind, previous: KeyKind?, changes: Long, written: MutableList<File>) {
         val members = (payload as SegmentedPayload).encodeMembers()
         val key = segKey ?: Segments.newKey()
         val keyId = Segments.keyId(key)
+        val mh = Segments.manifestHeader(wanted)
+        val wrapped = cipher.encrypt(key, mh, wanted)   // first: a key that cannot be used fails the save before a byte is written
         val dir = file.parentFile
         dir?.mkdirs()
         val phase = onSavePhase
@@ -394,6 +407,7 @@ class SecureStore(
             FileOutputStream(t).use { o -> o.write(sealed); o.fd.sync() }
             if (!t.renameTo(f)) { t.delete(); throw IOException("could not write a segment") }
             bytesWritten += sealed.size
+            written.add(f)
             phase?.invoke(file.name, "seg_written")
         }
         val wall = wallNow()
@@ -411,8 +425,6 @@ class SecureStore(
         }
         val gen = segGen + 1
         val mf = Segments.Manifest(gen, wanted, fullAt, fullSha, keyId, entries)
-        val mh = Segments.manifestHeader(wanted)
-        val wrapped = cipher.encrypt(key, mh, wanted)
         val body = Segments.seal(Segments.manifestText(mf), key, mh)
         val blob = mh + byteArrayOf((wrapped.size shr 8).toByte(), wrapped.size.toByte()) + wrapped + body
         writeAtomic(manifestFile, manifestTmp, blob, true)

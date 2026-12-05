@@ -245,6 +245,26 @@ class SegmentedStoreTest {
         }
     }
 
+    @Test fun aKeyThatCannotBeUsedFailsTheSaveBeforeAnyFileIsWritten() {
+        val r = fullData()
+        val s = store(r.data); s.load()
+        cipher.failEncrypt = java.security.GeneralSecurityException("no key")
+        assertFalse(s.save(force = true))
+        assertFalse(File(dir, "vibeboard").exists() && File(dir, "vibeboard").listFiles()!!.isNotEmpty(), "nothing on disk")
+        cipher.failEncrypt = null
+        assertTrue(s.save(force = true), "and the retry works")
+        // a save that fails after some segments were written takes them away again
+        typeSome(r, 5, 7000); wall += 60_000
+        val before = File(dir, "vibeboard").listFiles()!!.map { it.name }.toSet()
+        var n = 0
+        SecureStore.onSavePhase = { _, phase -> if (phase == "seg_written" && ++n == 2) throw java.io.IOException("disk full") }
+        assertFalse(s.save(force = true))
+        SecureStore.onSavePhase = null
+        assertEquals(before, File(dir, "vibeboard").listFiles()!!.map { it.name }.toSet(), "the failed save left nothing new")
+        val d = empty(); store(d).load()
+        assertTrue(d.stats.sample.size > 0)
+    }
+
     @Test fun theTransportCopyIsTheSameWhatEverTheFileLayout() {
         val r = fullData()
         val s = store(r.data); s.load(); s.save(force = true)
