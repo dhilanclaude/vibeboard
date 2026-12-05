@@ -29,11 +29,16 @@ object CellMap {
     private fun maps(layoutName: String?): Maps {
         val m = layoutName?.let { KeyOverrides.current().of(it) }.orEmpty()
         val fn = FnKeys.cells()
-        if (m.isEmpty() && fn.isEmpty()) return none
+        val numbers = KeyOverrides.current().of(KeyOverrides.PAGE_NUMBER_ROW) // the digits of the number row, on every layout
+        if (m.isEmpty() && fn.isEmpty() && numbers.isEmpty()) return none
         val c = cached
         if (layout == layoutName && c !== none) return c
         val to = HashMap<Int, Int>(); val from = HashMap<Int, Int>()
         for ((orig, now) in m) { to[now] = orig; from[orig] = now }
+        // a digit's cell: the key in it types another digit (the two cells swap) or another character (a key the statistics do not follow: the cell's data waits, and is not read as another key's)
+        for ((orig, now) in numbers) if (Character.isDigit(orig)) {
+            if (Character.isDigit(now)) { to[now] = orig; from[orig] = now } else from[orig] = dev.vibeboard.collect.Keys.OTHER
+        }
         to.putAll(fn.toCell); from.putAll(fn.fromCell)
         val made = Maps(to, from)
         cached = made; layout = layoutName
