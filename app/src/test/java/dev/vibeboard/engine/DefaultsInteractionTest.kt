@@ -192,6 +192,7 @@ class DefaultsInteractionTest {
             KeyLabels.HINTS_FOLLOW_PREF to "hint labels follow the key labels; drawing only",
             dev.vibeboard.typing.VbTypingSettings.PREF_COMPLETIONS to "suggestions",
             dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_START_MS to "when a touch becomes a swipe: gesture, not the tap decision",
+            dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_TYPING to "swipe typing is a gesture path, not the tap decision",
             dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_START_DISTANCE to "when a touch becomes a swipe: gesture, not the tap decision",
             dev.vibeboard.collect.CollectPrefs.TUNING to "on-device records",
             dev.vibeboard.collect.CollectPrefs.TIMING to "on-device records",

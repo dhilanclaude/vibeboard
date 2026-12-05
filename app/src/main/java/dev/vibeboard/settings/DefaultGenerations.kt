@@ -100,7 +100,7 @@ object DefaultGenerations {
         )),
         Generation(10, "2026-12-02", listOf(
             // "Swipe start distance" (vb_swipe_start_distance, percent of a key width, a slider): 75 instead of 50, so that a finger that rolls a little when it presses a key is less often taken for a swipe. A CORRECTION: an install that never set the slider follows the new default; an install that stored a value keeps it.
-            Change(dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_START_DISTANCE, dev.vibeboard.typing.VbTypingSettings.OLD_SWIPE_START_DISTANCE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_START_DISTANCE, correction = true),
+            Change(dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_START_DISTANCE, dev.vibeboard.typing.VbTypingSettings.OLD_SWIPE_START_DISTANCE, dev.vibeboard.typing.VbTypingSettings.OLD2_SWIPE_START_DISTANCE, correction = true),   // 75: generation 14 moves it on to the current default
         )),
         Generation(11, "2026-12-02", listOf(
             // "Space bar swipe vibration" (vb_space_swipe_vibration, percent of the strength the cursor swipe's tick had, a slider; 0 = none): 40 instead of the former 100 (softer). A new setting, so "old" is the strength of before (100).
@@ -117,6 +117,15 @@ object DefaultGenerations {
             // for under a millisecond of extra delay at Space on average (docs section 154). A CORRECTION: an install that never set the slider follows the new default; an install that stored a value keeps it.
             // Not a change of the key decision or of the touch term. Same key as generation 8, whose row stays: old is 60 here.
             Change(dev.vibeboard.typing.VbTypingSettings.PREF_LLM_WAIT_MS, dev.vibeboard.typing.VbTypingSettings.OLD2_LLM_WAIT_MS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LLM_WAIT_MS, correction = true),
+        )),
+        Generation(14, "2026-12-04", listOf(
+            // "Swipe typing" (vb_swipe_typing): on for a FRESH install; "old" is the default of before (off). NOT a correction: an install made before keeps its state (nothing stored is frozen at
+            // off, a stored value, on or off, is never touched). "Use the recommended defaults" removes a stored value of this setting too, so after it an existing install gets on, like a fresh one.
+            // Not a change of the key decision or of the touch term; the swipe start distance and delay are unchanged.
+            Change(dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_TYPING, false, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_TYPING),
+            // "Swipe start distance" (vb_swipe_start_distance): 100 percent of a key width instead of 75, for a FRESH install; also NOT a correction: an install that never set the slider is frozen at 75, one that
+            // stored a value keeps it. Same key as generation 10, whose row stays: old is 75 here. The start delay is unchanged.
+            Change(dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_START_DISTANCE, dev.vibeboard.typing.VbTypingSettings.OLD2_SWIPE_START_DISTANCE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_START_DISTANCE),
         )),
     )
 
