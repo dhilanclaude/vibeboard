@@ -69,6 +69,10 @@ object PopupEdits {
         id.element.isAlphabet -> id.subtype.mainLayoutName
         id.element == helium314.keyboard.keyboard.KeyboardElement.SYMBOLS -> KeyOverrides.PAGE_SYMBOLS
         id.element == helium314.keyboard.keyboard.KeyboardElement.SYMBOLS_SHIFTED -> KeyOverrides.PAGE_MORE_SYMBOLS
+        id.element == helium314.keyboard.keyboard.KeyboardElement.NUMPAD -> KeyOverrides.PAGE_NUMPAD
+        id.element == helium314.keyboard.keyboard.KeyboardElement.PHONE -> KeyOverrides.PAGE_PHONE
+        id.element == helium314.keyboard.keyboard.KeyboardElement.PHONE_SYMBOLS -> KeyOverrides.PAGE_PHONE_SYMBOLS
+        id.element == helium314.keyboard.keyboard.KeyboardElement.NUMBER -> KeyOverrides.PAGE_NUMBER
         else -> null
     }
 

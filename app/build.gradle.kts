@@ -13,8 +13,8 @@ android {
         applicationId = "dev.vibeboard.keyboard"
         minSdk = 21
         targetSdk = 37
-        versionCode = 334
-        versionName = "0.3.2-dev123"
+        versionCode = 339
+        versionName = "0.3.2-dev128"
         ndk {
             abiFilters.clear()
             abiFilters.addAll(listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64"))
@@ -41,6 +41,10 @@ android {
             isMinifyEnabled = true
             isJniDebuggable = false
             applicationIdSuffix = ".debug"
+        }
+        create("research") { // the RESEARCH build (scripts/vibeboard_research_build.sh): the public nouserlib build plus the recorder of app/src/research; same applicationId, key and versionCode, versionName suffix -research
+            initWith(getByName("nouserlib"))
+            versionNameSuffix = "-research"
         }
         create("runTests") { // build variant for running tests on CI that skips tests known to fail
             isMinifyEnabled = false
@@ -109,6 +113,10 @@ android {
         includeInApk = false
         includeInBundle = false
     }
+
+    // unit tests exist only for the test build type (debug); with -Pvb.research=true it is `research`, so that :app:testResearchUnitTest compiles and runs the research source set's tests
+    // (app/src/testResearch) next to every other unit test. Without the property nothing changes: the public gate never sees the research source set.
+    if (providers.gradleProperty("vb.research").isPresent) testBuildType = "research"
 
     namespace = "helium314.keyboard.latin"
     lint {

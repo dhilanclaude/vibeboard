@@ -154,9 +154,8 @@ fun PopupMenusScreen(onClickBack: () -> Unit) {
                 if (pages.isNotEmpty()) {
                     Text(stringResource(R.string.vb_pages_title), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleSmall)
                     FlowRow(Modifier.padding(horizontal = 8.dp)) {
-                        val names = listOf(R.string.vb_pages_letters, R.string.vb_pages_symbols, R.string.vb_pages_more_symbols)
+                        val names = listOf(R.string.vb_pages_letters) + pages.map { pageTitle(it.name) }
                         for ((i, n) in names.withIndex()) {
-                            if (i > 0 && pages.getOrNull(i - 1) == null) continue
                             val shown = stringResource(n)
                             TextButton(onClick = { pageIndex = i; selected = null }, modifier = Modifier.semantics { contentDescription = ctx.getString(R.string.vb_pages_button, shown) }) {
                                 Text(shown, fontWeight = if ((pageLayout == null && i == 0) || (pageLayout != null && i == pageIndex)) androidx.compose.ui.text.font.FontWeight.Bold else null)
@@ -193,9 +192,9 @@ fun PopupMenusScreen(onClickBack: () -> Unit) {
                     // "Function keys": what Shift, Backspace, ?123, language, emoji, comma, period, space and Enter DO and SHOW (never leaves the keyboard without symbols, Enter, Backspace or a space bar)
                     val fn = key.fn
                     if (fn != null) {
-                        val fnEdit = fnStore.edit(fn)
+                        val fnEdit = fnStore.editOn(layout.fnScope, fn)
                         fun saveFn(e: FnKeys.Edit?) {
-                            val next = FnKeys.with(fnStore, fn, e)
+                            val next = FnKeys.withOn(fnStore, layout.fnScope, fn, e)
                             val need = PopupMenusModel.fnRefusal(layout, next)
                             if (need.isNotEmpty()) fnRefused = need else { PopupMenusModel.saveFn(ctx, next); version++ }
                         }
@@ -241,13 +240,14 @@ fun PopupMenusScreen(onClickBack: () -> Unit) {
                     if (!key.fnOnly) {
                     // "Key layout": the letter of a letter key (label and output change together; what was learned about the key's place stays with the place)
                     val original = key.originalLetter
+                    val anyChar = layout.page || key.numberRow // any printable character (a page's key, a digit of the number row), not only a letter
                     if (original != null) {
                         val now = key.letter ?: original
                         val changedKey = now != original
                         fun applyLetter(newLetter: Int) {
                             val ch = PopupMenusModel.changeLetter(overrides, layout, key, newLetter) ?: return
                             val gone = ch.removed
-                            if (!layout.page && gone != null && gone in PopupMenusModel.shownLetters(layout).keys) pendingLetter = ch // a letter of the layout is on no key any more: ask first
+                            if (!anyChar && gone != null && gone in PopupMenusModel.shownLetters(layout).keys) pendingLetter = ch // a letter of the layout is on no key any more: ask first
                             else { PopupMenusModel.saveOverrides(ctx, ch.store); version++ }
                         }
                         Text(stringResource(R.string.vb_keyl_title), Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), style = MaterialTheme.typography.titleMedium)
@@ -259,14 +259,14 @@ fun PopupMenusScreen(onClickBack: () -> Unit) {
                             TextButton(onClick = { changingLetter = true }) { Text(stringResource(R.string.vb_keyl_change)) }
                             TextButton(enabled = changedKey, onClick = { applyLetter(original) }) { Text(stringResource(R.string.vb_keyl_reset)) }
                         }
-                        Text(stringResource(if (layout.page) R.string.vb_keyl_note_page else R.string.vb_keyl_note), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(if (key.numberRow) R.string.vb_keyl_note_numbers else if (layout.page) R.string.vb_keyl_note_page else R.string.vb_keyl_note), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
                         if (changingLetter) TextInputDialog(
                             onDismissRequest = { changingLetter = false },
-                            onConfirmed = { text -> applyLetter(if (layout.page) text.codePointAt(0) else Character.toLowerCase(text.codePointAt(0))) },
+                            onConfirmed = { text -> applyLetter(if (anyChar) text.codePointAt(0) else Character.toLowerCase(text.codePointAt(0))) },
                             title = { Text(stringResource(R.string.vb_keyl_dialog_title, key.shown)) },
-                            description = { Text(stringResource(if (layout.page) R.string.vb_keyl_dialog_desc_page else R.string.vb_keyl_dialog_desc)) },
+                            description = { Text(stringResource(if (anyChar) R.string.vb_keyl_dialog_desc_page else R.string.vb_keyl_dialog_desc)) },
                             textInputLabel = { Text(stringResource(R.string.vb_keyl_dialog_hint)) },
-                            checkTextValid = { it.isNotEmpty() && it.codePointCount(0, it.length) == 1 && (if (layout.page) KeyOverrides.isPageChar(it.codePointAt(0)) else Character.isLetter(it.codePointAt(0))) },
+                            checkTextValid = { it.isNotEmpty() && it.codePointCount(0, it.length) == 1 && (if (anyChar) KeyOverrides.isPageChar(it.codePointAt(0)) else Character.isLetter(it.codePointAt(0))) },
                         )
                     }
                     Text(stringResource(R.string.vb_popups_key_menu, key.shown), Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), style = MaterialTheme.typography.titleMedium)
@@ -335,15 +335,20 @@ fun PopupMenusScreen(onClickBack: () -> Unit) {
                     )
                 }
                 FlowRow(Modifier.padding(horizontal = 8.dp)) {
-                    TextButton(enabled = store.layouts.containsKey(layout.name) || overrides.layouts.containsKey(layout.name), onClick = { resetAll = true }) {
+                    TextButton(enabled = store.layouts.containsKey(layout.name) || overrides.layouts.containsKey(layout.name) || (layout.page && fnStore.pages.containsKey(layout.name)), onClick = { resetAll = true }) {
                         Text(stringResource(if (layout.page) R.string.vb_pages_reset_all else R.string.vb_popups_reset_all))
                     }
                     if (!layout.page) TextButton(enabled = !fnStore.isEmpty(), onClick = { PopupMenusModel.saveFn(ctx, FnKeys.EMPTY); version++ }) { Text(stringResource(R.string.vb_fn_reset_all)) }
+                    // the digits of the number row are one scope for every page: their own reset
+                    if (layout.hasNumberRow) TextButton(enabled = overrides.layouts.containsKey(KeyOverrides.PAGE_NUMBER_ROW), onClick = {
+                        PopupMenusModel.saveOverrides(ctx, KeyOverrides.withoutLayout(overrides, KeyOverrides.PAGE_NUMBER_ROW)); version++
+                    }) { Text(stringResource(R.string.vb_pages_reset_number_row)) }
                 }
                 if (resetAll) ConfirmationDialog(
                     onDismissRequest = { resetAll = false },
                     onConfirmed = {
                         if (overrides.layouts.containsKey(layout.name)) PopupMenusModel.saveOverrides(ctx, KeyOverrides.withoutLayout(overrides, layout.name))
+                        if (layout.page && fnStore.pages.containsKey(layout.name)) PopupMenusModel.saveFn(ctx, FnKeys.withoutPage(fnStore, layout.name)) // the function keys of the page too
                         PopupMenusModel.save(ctx, PopupEdits.withoutLayout(store, layout.name)); version++
                     },
                     title = { Text(stringResource(if (layout.page) R.string.vb_pages_reset_all else R.string.vb_popups_reset_all)) },
@@ -418,12 +423,26 @@ private fun SpecialKeyDialog(menu: List<String>, tint: Color, onDismiss: () -> U
     )
 }
 
+/** the title of a page of the page chooser */
+private fun pageTitle(scope: String): Int = when (scope) {
+    KeyOverrides.PAGE_SYMBOLS -> R.string.vb_pages_symbols
+    KeyOverrides.PAGE_MORE_SYMBOLS -> R.string.vb_pages_more_symbols
+    KeyOverrides.PAGE_NUMPAD -> R.string.vb_pages_numpad
+    KeyOverrides.PAGE_PHONE -> R.string.vb_pages_phone
+    KeyOverrides.PAGE_PHONE_SYMBOLS -> R.string.vb_pages_phone_symbols
+    else -> R.string.vb_pages_number
+}
+
 /** the name of a function key ([FnKeys.IDS]) */
 private fun fnName(ctx: android.content.Context, id: String): String = ctx.getString(when (id) {
     "shift" -> R.string.vb_fn_name_shift
     "delete" -> R.string.vb_fn_name_delete
     "symbol_alpha" -> R.string.vb_fn_name_symbol_alpha
     "comma" -> R.string.vb_fn_name_comma
+    "alpha" -> R.string.vb_fn_name_alpha
+    "symbol" -> R.string.vb_fn_name_symbol
+    "numpad" -> R.string.vb_fn_name_numpad
+    "dpad" -> R.string.vb_fn_name_dpad
     "language_switch" -> R.string.vb_fn_name_language_switch
     "emoji" -> R.string.vb_fn_name_emoji
     "space" -> R.string.vb_fn_name_space
@@ -528,6 +547,7 @@ private fun FnIconDialog(keyName: String, tint: Color, onDismiss: () -> Unit, on
 /** the layout as rows of keys, each as wide as on the keyboard; a tap picks the key; a key whose menu or function was changed has the accent color */
 @Composable
 private fun KeyPicture(layout: PopupMenusModel.MenuLayout, store: PopupEdits.Store, fnStore: FnKeys.Store, selected: String?, onPick: (String) -> Unit) {
+    val fnScope = layout.fnScope
     val total = layout.width.toFloat()
     val hintsOn = PopupMenusModel.hintsOn()
     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp)) {
@@ -537,7 +557,7 @@ private fun KeyPicture(layout: PopupMenusModel.MenuLayout, store: PopupEdits.Sto
                 for (k in row) {
                     val gap = k.x - cursor
                     if (gap > 1f) Spacer(Modifier.weight(gap))
-                    val edited = store.edit(layout.name, k.label) != null || (k.fn != null && fnStore.edit(k.fn) != null)
+                    val edited = store.edit(layout.name, k.label) != null || (k.fn != null && fnStore.editOn(fnScope, k.fn) != null)
                     val bg = when {
                         k.id == selected -> MaterialTheme.colorScheme.primary
                         edited -> MaterialTheme.colorScheme.tertiaryContainer
