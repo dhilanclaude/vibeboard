@@ -2085,4 +2085,31 @@ New dictionary:
     <string name="vb_auto_setup_no_text">Every setting keeps its standard value until you change it.</string>
     <string name="vb_auto_setup_later">You can change this later in Settings > Let the keyboard choose.</string>
     <string name="vb_auto_setup_continue">Continue</string>
+    <string name="fix_message" tools:keep="@string/fix_message">Fix message</string>
+    <string name="vb_fixmsg_working">Checking the message…</string>
+    <string name="vb_fixmsg_cancel">Cancel</string>
+    <string name="vb_fixmsg_close">Close</string>
+    <string name="vb_fixmsg_apply_all">Apply all (%1$d)</string>
+    <string name="vb_fixmsg_undo_all">Undo all</string>
+    <string name="vb_fixmsg_none">No changes found.</string>
+    <string name="vb_fixmsg_empty">There is no text to check.</string>
+    <string name="vb_fixmsg_too_long">The selection is too long to check.</string>
+    <string name="vb_fixmsg_unreadable">This app does not let the keyboard read the whole text.</string>
+    <string name="vb_fixmsg_field">Fix message is not available in this kind of field.</string>
+    <string name="vb_fixmsg_no_model">Fix message needs the Vibeboard tt38m language model: import it in the language model settings.</string>
+    <string name="vb_fixmsg_wrong_model">Fix message is tuned for the Vibeboard tt38m language model only.</string>
+    <string name="vb_fixmsg_not_ready">The keyboard is still starting up. Try again in a moment.</string>
+    <string name="vb_fixmsg_no_answer">The language model did not answer. Try again.</string>
+    <string name="vb_fixmsg_changed">The text changed while you looked. Tap Fix message again.</string>
+    <string name="vb_fixmsg_verify_restored">The app changed the text while fixing, so nothing was applied.</string>
+    <string name="vb_fixmsg_verify_not_restored">The app changed the text while fixing and the original could not be put back completely. Check the message.</string>
+    <string name="vb_fixmsg_undo_failed">The text changed after fixing, so nothing was undone.</string>
+    <plurals name="vb_fixmsg_changes">
+        <item quantity="one">%d change found</item>
+        <item quantity="other">%d changes found</item>
+    </plurals>
+    <plurals name="vb_fixmsg_fixed">
+        <item quantity="one">Fixed %d word</item>
+        <item quantity="other">Fixed %d words</item>
+    </plurals>
 </resources>
