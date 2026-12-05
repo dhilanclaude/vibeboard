@@ -257,8 +257,7 @@ object VbSearch {
             "model language llm gguf file import add show all files list picker not listed downloads", VbScreen.MODEL),
         VbEntry("vb_llm_delete", R.string.vb_llm_delete, null,
             "model language llm gguf remove erase", VbScreen.MODEL),
-        VbEntry("vb_llm_interrupted", R.string.vb_llm_interrupted, R.string.vb_llm_interrupted_summary,
-            "model language llm retry load crashed", VbScreen.MODEL),
+        // (the row "The last load of the model did not finish" is shown only while that is true, so it is not a search entry)
         VbEntry("vb_llm_download", R.string.vb_llm_category_download, R.string.vb_llm_download_explainer,
             "model language llm gguf get internet browser licence license", VbScreen.MODEL),
         VbEntry(LlmPrefs.SHADOW, R.string.vb_llm_shadow, R.string.vb_llm_shadow_summary,

@@ -41,11 +41,19 @@ data class InstalledModel(val file: File, val sizeBytes: Long, val sha256: Strin
     val identity: String get() = identityOf(sha256, sizeBytes)
     val profile: ModelProfile get() = ModelProfiles.forFile(sha256, sizeBytes)
     /** the file is one the app has verified to work: in the catalog or in the profile table */
-    val verified: Boolean get() = known != null || ModelProfiles.knownFile(sha256, sizeBytes) != null
+    val verified: Boolean get() = known != null || isVerifiedModel(sha256, sizeBytes)
     /** the name to show: the table's, else the file's own (its header), else null */
     val displayName: String? get() = if (profile.known) profile.title else gguf?.name
 
     companion object {
+        /**
+         * THE ONE CHECK of whether a file (its SHA-256 and size) is a model the project published and verified: in the catalog (hash and size) or in the profile table
+         * ([ModelProfiles.knownFile]: tt38m, distilgpt2, the other known files). The Language model screen, the entry on the main settings screen, the setup step and anything that
+         * identifies a model by its hash use this and nothing else.
+         */
+        @JvmStatic fun isVerifiedModel(sha256: String, sizeBytes: Long): Boolean =
+            ModelCatalog.bySha(sha256)?.let { it.sizeBytes == sizeBytes } == true || ModelProfiles.knownFile(sha256, sizeBytes) != null
+
         /** size and the first 16 hex digits of the SHA-256: enough to tell any two files apart */
         fun identityOf(sha256: String, sizeBytes: Long) = sha256.take(16).lowercase() + "-" + sizeBytes
     }

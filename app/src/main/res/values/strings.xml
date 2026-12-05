@@ -1293,7 +1293,6 @@ New dictionary:
     <string name="vb_needs_setting">Needs \u201c%1$s\u201d</string>
     <string name="vb_needs_haptic_style">Needs the Vibeboard vibration style</string>
     <string name="vb_needs_bigram">Needs \u201cNext-word suggestions\u201d</string>
-    <string name="vb_needs_interrupted_load">Needs a model whose last load did not finish</string>
     <string name="vb_needs_model">Needs an imported model</string>
     <string name="vb_needs_setting_off">Needs “%1$s” turned off</string>
     <string name="vb_needs_haptic_system">Needs the system vibration style</string>

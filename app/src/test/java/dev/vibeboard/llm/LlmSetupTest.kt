@@ -121,4 +121,39 @@ class LlmSetupTest {
         assertTrue(m.downloadUrl.startsWith("https://huggingface.co/") && m.downloadUrl.endsWith(m.fileName))
         assertTrue(m.downloadUrl.contains(ModelCatalog.COMMIT))
     }
+
+    private val tt38mSha = "9f71c06817c84afd99543324c20dd7cc717583f5898417c644cd8c29261c63f1"
+    private val distilSha = "021c0c5d62043f6a0e87397884d973e2d4ac1d2778600d47e4a25132921ecaab"
+
+    @Test fun aPublishedModelWhoseHashMatchesReadsAsVerifiedEverywhere() {
+        val f = File("m.gguf")
+        // tt38m and distilgpt2: not in the download catalog, in the profile table; the summary on the main screen and the Language model screen use the same check
+        for ((sha, size) in listOf(tt38mSha to 40_862_656L, distilSha to 91_293_952L)) {
+            val m = InstalledModel(f, size, sha, null)
+            assertTrue(InstalledModel.isVerifiedModel(sha, size), sha)
+            assertTrue(m.verified, sha)
+            assertEquals(LlmSetup.Summary.KNOWN, LlmSetup.summary(m), "the main settings entry says verified for $sha")
+            assertTrue(m.displayName != null, "a name to show")
+        }
+        // the catalog's own file
+        assertTrue(InstalledModel.isVerifiedModel(ModelCatalog.default.sha256, ModelCatalog.default.sizeBytes))
+        assertEquals(LlmSetup.Summary.KNOWN, LlmSetup.summary(InstalledModel(f, ModelCatalog.default.sizeBytes, ModelCatalog.default.sha256, null)))
+        // a different hash, or the right hash with another size (a cut-off copy), is not verified
+        assertFalse(InstalledModel.isVerifiedModel("c".repeat(64), 91_293_952L))
+        assertFalse(InstalledModel.isVerifiedModel(distilSha, 91_293_951L))
+        assertEquals(LlmSetup.Summary.UNVERIFIED, LlmSetup.summary(InstalledModel(f, 91_293_951L, distilSha, null)))
+        assertEquals(LlmSetup.Summary.UNVERIFIED, LlmSetup.summary(InstalledModel(f, 91_293_952L, "d".repeat(64), null)))
+        // the hash in upper case is the same file
+        assertTrue(InstalledModel.isVerifiedModel(distilSha.uppercase(), 91_293_952L))
+        // screen and summary can no longer disagree: for every combination, summary KNOWN exactly when the screen's verified flag is set
+        for (m in listOf(InstalledModel(f, 40_862_656L, tt38mSha, null), InstalledModel(f, 1, "e".repeat(64), null), InstalledModel(f, 1, "e".repeat(64), ModelCatalog.default)))
+            assertEquals(m.verified, LlmSetup.summary(m) == LlmSetup.Summary.KNOWN)
+    }
+
+    @Test fun theRowAboutAnUnfinishedLoadIsShownOnlyWhileItIsTrue() {
+        assertTrue(LlmSetup.interruptedRowShown(modelInstalled = true, lastLoadDidNotFinish = true))
+        assertFalse(LlmSetup.interruptedRowShown(modelInstalled = true, lastLoadDidNotFinish = false))
+        assertFalse(LlmSetup.interruptedRowShown(modelInstalled = false, lastLoadDidNotFinish = true))
+        assertFalse(LlmSetup.interruptedRowShown(modelInstalled = false, lastLoadDidNotFinish = false))
+    }
 }
