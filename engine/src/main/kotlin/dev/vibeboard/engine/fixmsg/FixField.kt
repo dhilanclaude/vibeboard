@@ -14,16 +14,19 @@ interface FieldEditor {
     fun finishComposing()
     fun beginBatch()
     fun endBatch()
+    /** replaces [start] until [end] by [text]; false if the editor refused */
+    fun replace(start: Int, end: Int, text: String): Boolean
     /**
-     * Replaces [start] until [end] by [text]; false if the editor refused. [original] (the text that was there) is given for a correction the user should be able to see:
-     * the Android editor commits the new text with a suggestion span that has [original] as its alternative, so that standard fields underline it and offer it on a tap.
+     * A correction the user should see was made: [newText] now starts at [offset] (in the coordinates of the text after all the replacements), [oldText] was there.
+     * Called once per applied change after the edit was verified; the Android editor passes it on as InputConnection.commitCorrection, which makes a text field flash the word.
+     * It changes no text.
      */
-    fun replace(start: Int, end: Int, text: String, original: String? = null): Boolean
+    fun correction(offset: Int, oldText: String, newText: String) {}
     fun select(start: Int, end: Int): Boolean
 }
 
-/** One replacement in the coordinates of the text before it is applied: ascending, never overlapping. [markOriginal]: tell the editor what was replaced (see [FieldEditor.replace]). */
-class Replacement(val start: Int, val end: Int, val text: String, val markOriginal: Boolean = false)
+/** One replacement in the coordinates of the text before it is applied: ascending, never overlapping. [flash]: tell the editor about the correction when it is applied (see [FieldEditor.correction]). */
+class Replacement(val start: Int, val end: Int, val text: String, val flash: Boolean = false)
 
 /**
  * A change that was applied, remembered in memory only: where it was in the text as it was ([origStart], [origEnd], [typed]) and where it is in the text as it was after Apply
@@ -43,8 +46,8 @@ object FixField {
         return b.toString()
     }
 
-    /** the proposals as replacements (the text of a split or a join is the proposal's); each tells the editor what it replaced */
-    fun replacements(accepted: List<Proposal>): List<Replacement> = accepted.sortedBy { it.start }.map { Replacement(it.start, it.end, it.proposed, markOriginal = true) }
+    /** the proposals as replacements (the text of a split or a join is the proposal's); each is announced to the editor as a correction when applied */
+    fun replacements(accepted: List<Proposal>): List<Replacement> = accepted.sortedBy { it.start }.map { Replacement(it.start, it.end, it.proposed, flash = true) }
 
     /** the applied changes with their coordinates before and after */
     fun appliedList(text: String, accepted: List<Proposal>): List<AppliedChange> {
@@ -75,14 +78,22 @@ object FixField {
         var ok = true
         editor.beginBatch()
         try {
-            for (r in sorted.asReversed()) { if (!editor.replace(r.start, r.end, r.text, if (r.markOriginal) before.text.substring(r.start, r.end) else null)) { ok = false; break } }
+            for (r in sorted.asReversed()) { if (!editor.replace(r.start, r.end, r.text)) { ok = false; break } }
             if (ok) {
                 fun mapPos(p: Int): Int { var d = 0; for (r in sorted) { if (r.end <= p) d += r.text.length - (r.end - r.start) else break }; return p + d }
                 editor.select(mapPos(before.selStart), mapPos(before.selEnd))
             }
         } finally { editor.endBatch() }
         val after = editor.read()
-        if (ok && after != null && after.text == expected) return Outcome.APPLIED
+        if (ok && after != null && after.text == expected) {
+            // the edit is verified: every correction is announced, with its place in the new text (earlier replacements move the later ones)
+            var shift = 0
+            for (r in sorted) {
+                if (r.flash) editor.correction(r.start + shift, before.text.substring(r.start, r.end), r.text)
+                shift += r.text.length - (r.end - r.start)
+            }
+            return Outcome.APPLIED
+        }
         return restore(editor, before, sorted, after)
     }
 

@@ -30,7 +30,7 @@ class FixPrices(
 )
 
 /** One way to change a word. [text] is lower case: one word, or two words separated by a space for [SPLIT]. */
-class FixCandidate(val kind: Int, val text: String, val price: Double, val count: Long) {
+class FixCandidate(val kind: Int, val text: String, val price: Double, val count: Long, /** a known misspelling of this word ([KnownMisspellings]): sure enough to apply unless the model clearly prefers the typed string */ val known: Boolean = false) {
     companion object { const val SUB = 0; const val SPLIT = 1; const val JOIN = 2 }
 }
 
@@ -87,7 +87,7 @@ object FixCandidates {
                 val gc = Sym.char(sym)
                 val child = lex.childNode[k]
                 val prevG = if (depth >= 1) path[depth - 1] else '\u0000'
-                val prev2 = if (depth >= 2) rows[depth - 1] else null
+                val prev2 = if (depth >= 1) rows[depth - 1] else null          // the row before the current one (for a swap of the two letters just taken)
                 val row = if (rows.size > depth + 1) rows[depth + 1] else DoubleArray(n + 1).also { rows.add(it) }
                 val miss = when {
                     gc == '\'' -> p.apostrophe
@@ -120,6 +120,12 @@ object FixCandidates {
         found.sortByDescending { -it.price + 0.35 * ln((it.count + 1).toDouble()) }
         val out = ArrayList<FixCandidate>(min(found.size, cap) + 3)
         for (c in found) { if (out.size >= cap) break; out.add(c) }
+        // a known misspelling (the typed string is no word, the right word is one): a sure candidate
+        val right = KnownMisspellings.PAIRS[t]
+        if (right != null && lex.indexOf(t) < 0) {
+            val ri = lex.indexOf(right)
+            if (ri >= 0) { out.removeAll { it.kind == FixCandidate.SUB && it.text == right }; out.add(FixCandidate(FixCandidate.SUB, right, KnownMisspellings.PRICE, lex.counts[ri], known = true)) }
+        }
         // a missing space: the typed word is two lexicon words
         if (n >= 4) {
             for (k in 1 until n) {

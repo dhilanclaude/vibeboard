@@ -16,6 +16,8 @@ class FixMessageTest {
         "message" to 70L, "will" to 160L, "you" to 500L, "again" to 90L, "soon" to 80L,
     )
 
+    private val lex2 = Lexicon.of("ceiling" to 30L, "the" to 1000L, "teh" to 1L, "painted" to 20L, "white" to 50L, "we" to 300L)
+
     // ---- words and guards
     private fun editable(text: String) = FixWords.tokenize(text).filter { it.editable }.map { it.core }
 
@@ -115,10 +117,10 @@ class FixMessageTest {
     @Test fun thresholdAndFirstWordBonus() {
         // only "the" gains; the transposition costs 8.4 nats; the threshold is 2 (4 for the first word of the message)
         fun gain(g: Double) = WindowScorer { _, s -> DoubleArray(s.size) { i -> if (s[i].startsWith("the")) g else 0.0 } }
-        assertTrue(MessageFixer.propose("so teh", lex, gain(8.0)).proposals.isEmpty())              // 8 - 8.4 < 2
-        assertTrue(MessageFixer.propose("so teh", lex, gain(11.0)).proposals.isNotEmpty())          // 11 - 8.4 = 2.6 > 2
-        assertTrue(MessageFixer.propose("teh", lex, gain(11.0)).proposals.isEmpty())                // first word: 2.6 < 4
-        assertTrue(MessageFixer.propose("teh", lex, gain(14.0)).proposals.isNotEmpty())             // 5.6 > 4
+        assertTrue(MessageFixer.propose("so hte", lex, gain(8.0)).proposals.isEmpty())              // 8 - 8.4 < 2
+        assertTrue(MessageFixer.propose("so hte", lex, gain(11.0)).proposals.isNotEmpty())          // 11 - 8.4 = 2.6 > 2
+        assertTrue(MessageFixer.propose("hte", lex, gain(11.0)).proposals.isEmpty())                // first word: 2.6 < 4
+        assertTrue(MessageFixer.propose("hte", lex, gain(14.0)).proposals.isNotEmpty())             // 5.6 > 4
     }
 
     @Test fun neverTouchesProtectedNamesNumbersAndWordsTheUserOwns() {
@@ -176,9 +178,10 @@ class FixMessageTest {
         override fun beginBatch() { inBatch = true; calls.add("begin") }
         private var appended = false
         override fun endBatch() { inBatch = false; calls.add("end"); if (mode == "app_appends" && !appended) { appended = true; text += "!" } }
-        val marks = ArrayList<String?>()
-        override fun replace(start: Int, end: Int, t: String, original: String?): Boolean {
-            calls.add("replace $start $end $t"); marks.add(original)
+        val corrections = ArrayList<Triple<Int, String, String>>()
+        override fun correction(offset: Int, oldText: String, newText: String) { corrections.add(Triple(offset, oldText, newText)) }
+        override fun replace(start: Int, end: Int, t: String): Boolean {
+            calls.add("replace $start $end $t")
             if (mode == "refuse_second" && calls.count { it.startsWith("replace") } == 2) return false
             if (mode == "ignore" || mode == "stuck") return true
             text = text.substring(0, start) + t + text.substring(end); selS = start + t.length; selE = selS; return true
@@ -260,7 +263,7 @@ class FixMessageTest {
             override fun finishComposing() {}
             override fun beginBatch() {}
             override fun endBatch() { t = "garbled" }
-            override fun replace(start: Int, end: Int, text: String, original: String?) = true
+            override fun replace(start: Int, end: Int, text: String) = true
             override fun select(start: Int, end: Int) = true
         }
         val out = FixField.apply(f, f.read()!!, FixField.replacements(listOf(prop(text, "teh", "the"))))
@@ -289,15 +292,31 @@ class FixMessageTest {
         assertEquals("don't the cat receive", after.text)
         assertEquals(FixField.Outcome.APPLIED, FixField.undo(f, applied, applied.map { it.id }.toSet()))
         assertEquals(text, f.text)
-        assertTrue(f.marks.takeLast(3).all { it == null })                                           // putting the typed text back is not marked as a correction
+        assertTrue(f.corrections.size == 3)                                                          // the three of the apply; putting the typed text back announces nothing
     }
 
-    @Test fun everyAppliedChangeIsMarkedWithTheWordItReplaced() {
-        val text = "dont teh cat"
-        val ps = listOf(prop(text, "dont", "don't", Proposal.APOSTROPHE), prop(text, "teh", "the"))
+    @Test fun everyAppliedChangeIsAnnouncedOnceWithItsPlaceInTheNewText() {
+        val text = "dont teh cat recieve it"
+        val ps = listOf(prop(text, "dont", "don't", Proposal.APOSTROPHE), prop(text, "teh", "the"), prop(text, "recieve", "receive"))
         val f = Fake(text)
-        FixField.apply(f, f.read()!!, FixField.replacements(ps))
-        assertEquals(listOf<String?>("teh", "dont"), f.marks)                                        // the editor is told the original of each, last change first
+        assertEquals(FixField.Outcome.APPLIED, FixField.apply(f, f.read()!!, FixField.replacements(ps)))
+        assertEquals("don't the cat receive it", f.text)
+        // one call per change, in the order of the text; "dont" grew by one letter, so every later offset is one more than in the old text
+        assertEquals(listOf(Triple(0, "dont", "don't"), Triple(6, "teh", "the"), Triple(14, "recieve", "receive")), f.corrections)
+        for ((offset, _, new) in f.corrections) assertEquals(new, f.text.substring(offset, offset + new.length))     // each offset really is where the corrected word is now
+    }
+
+    @Test fun nothingIsAnnouncedWhenTheEditFailsOrIsRestored() {
+        val text = "teh cat and recieve it"
+        val ps = listOf(prop(text, "teh", "the"), prop(text, "recieve", "receive"))
+        for (mode in listOf("ignore", "app_appends", "refuse_second")) {
+            val f = Fake(text, mode = mode)
+            FixField.apply(f, f.read()!!, FixField.replacements(ps))
+            assertTrue(f.corrections.isEmpty(), mode)
+        }
+        val g = Fake(text)
+        FixField.apply(g, g.read()!!, FixField.replacements(ps).map { Replacement(it.start, it.end, it.text, flash = false) })      // a replacement that is not flagged is not announced
+        assertTrue(g.corrections.isEmpty())
     }
 
     @Test fun undoRefusesWhenTheTextWasEditedBeforeTheChanges() {
@@ -357,22 +376,36 @@ class FixMessageTest {
     // ---- recieve (the owner's missed typo)
     @Test fun ieAndEiAreSwappedCheaply() {
         val p = FixPrices()
-        val r = FixCandidates.generate(lex, "recieve", null).first { it.text == "receive" }
-        assertEquals(p.transpositionIeEi, r.price, 1e-9)
+        val r = FixCandidates.generate(lex2, "cieling", null).first { it.text == "ceiling" }
+        assertEquals(p.transpositionIeEi, r.price, 1e-9)                                                 // not on the list of known misspellings: the swap price decides
+        assertTrue(!r.known)
         assertTrue(p.transpositionIeEi < p.transposition - 2.5)
-        assertEquals(p.transposition, FixCandidates.generate(lex, "teh", null).first { it.text == "the" }.price, 1e-9)   // another swap keeps the usual price
+        assertEquals(p.transposition, FixCandidates.generate(lex, "hte", null).first { it.text == "the" }.price, 1e-9)   // another swap keeps the usual price
+        val text = "We painted the cieling white."
+        val moderate = WindowScorer { _, s -> DoubleArray(s.size) { i -> if (s[i].startsWith("ceiling")) 9.5 else 0.0 } }   // 9.5 - 5.7 > 2, but 9.5 - 8.4 < 2
+        assertEquals("ceiling", MessageFixer.propose(text, lex2, moderate).proposals.single().proposed)
+        assertTrue(MessageFixer.propose(text, lex2, moderate, p = FixParams(prices = FixPrices(transpositionIeEi = 8.4))).proposals.isEmpty())   // without the cheaper swap: nothing
     }
 
-    @Test fun recieveInASentenceIsProposedWhereTheModelIsOnlyModeratelySure() {
-        val text = "Please let me know when you recieve the package."
-        val moderate = WindowScorer { _, s -> DoubleArray(s.size) { i -> if (s[i].startsWith("receive")) 9.5 else 0.0 } }   // 9.5 nats for "receive": 9.5 - 5.7 > 2, but 9.5 - 8.4 < 2
-        val r = MessageFixer.propose(text, lex, moderate)
-        val p = r.proposals.single()
-        assertEquals("recieve", p.typed); assertEquals("receive", p.proposed)
-        val old = FixPrices(transpositionIeEi = 8.4)                                                    // without the cheaper swap the same sentence gives nothing
-        assertTrue(MessageFixer.propose(text, lex, moderate, p = FixParams(prices = old)).proposals.isEmpty())
-        val unsure = WindowScorer { _, s -> DoubleArray(s.size) { i -> if (s[i].startsWith("receive")) 5.0 else 0.0 } }
-        assertTrue(MessageFixer.propose(text, lex, unsure).proposals.isEmpty())                         // a weak preference still gives nothing
+    @Test fun recieveIsAKnownMisspelling() {
+        val c = FixCandidates.generate(lex, "recieve", null).single { it.text == "receive" }
+        assertTrue(c.known); assertEquals(KnownMisspellings.PRICE, c.price, 1e-9)
+        assertTrue(KnownMisspellings.PAIRS.size > 60)
+        for ((typed, right) in KnownMisspellings.PAIRS) { assertTrue(typed != right && typed.all { it in 'a'..'z' } && right.all { it in 'a'..'z' }, typed) }
+        assertTrue(FixCandidates.generate(lex2, "teh", null).none { it.known })                           // a string that IS in the lexicon is never treated as a known misspelling
+    }
+
+    @Test fun recieveInASentenceIsFixedWhereTheModelIsOnlyMildlySure() {
+        val text = "Thanks for the message, I will recieve it tomorrow."
+        fun gain(g: Double) = WindowScorer { _, s -> DoubleArray(s.size) { i -> if (s[i].startsWith("receive")) g else 0.0 } }
+        for (g in listOf(2.0, 3.2, 9.5)) {                                                             // 3.2 nats is what the tt38m model gave for this very word in a real sentence
+            val r = MessageFixer.propose(text, lex, gain(g)).proposals.single { it.typed == "recieve" }
+            assertEquals("receive", r.proposed); assertEquals(text.indexOf("recieve"), r.start)
+        }
+        assertTrue(MessageFixer.propose(text, lex, gain(0.5)).proposals.none { it.typed == "recieve" })    // 0.5 - 1.0 < 0: the model is not for it
+        assertTrue(MessageFixer.propose(text, lex, gain(-4.0)).proposals.none { it.typed == "recieve" })   // the model clearly prefers the typed string: left alone
+        val first = MessageFixer.propose("recieve it now", lex, gain(2.0)).proposals                       // the first word of a message too (no name-extra for a known misspelling)
+        assertEquals(1, first.size)
     }
 
     @Test fun undoInAnyOrder() {

@@ -6,10 +6,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
-import android.text.SpannableString
-import android.text.Spanned
-import android.text.style.SuggestionSpan
 import android.view.View
+import android.view.inputmethod.CorrectionInfo
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
@@ -81,20 +79,14 @@ object FixGuard {
     }
 }
 
-/**
- * The visible mark of a fix in a standard text field: the corrected word is committed with a suggestion span flagged as an autocorrection, the word it replaced as its
- * alternative, so that the field underlines it the way it underlines an autocorrected word and offers the original on a tap.
- */
-object FixSpans {
-    fun mark(context: Context, text: String, original: String): CharSequence {
-        val s = SpannableString(text)
-        if (text.isNotEmpty()) s.setSpan(SuggestionSpan(context, arrayOf(original), SuggestionSpan.FLAG_AUTO_CORRECTION), 0, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        return s
-    }
-}
-
 /** The editor of the real app: the input connection. Reads the whole text when the app gives it (extracted text, surrounding text, or both sides of the cursor of a short field). */
-class IcEditor(private val ic: InputConnection, private val context: Context? = null) : FieldEditor {
+class IcEditor(private val ic: InputConnection, private val schedule: (Long, () -> Unit) -> Unit = defaultSchedule) : FieldEditor {
+    companion object {
+        const val FLASH_STEP_MS = 350L
+        const val FLASH_STEPS = 8
+        val defaultSchedule: (Long, () -> Unit) -> Unit = { ms, r -> val h = Handler(Looper.getMainLooper()); if (ms <= 0) r() else h.postDelayed(r, ms) }
+    }
+
     override fun read(): FieldSnapshot? {
         try {
             val req = ExtractedTextRequest().apply { hintMaxChars = 200_000; hintMaxLines = 100_000; flags = 0; token = 1 }
@@ -122,17 +114,26 @@ class IcEditor(private val ic: InputConnection, private val context: Context? = 
     override fun finishComposing() { try { ic.finishComposingText() } catch (_: Throwable) {} }
     override fun beginBatch() { try { ic.beginBatchEdit() } catch (_: Throwable) {} }
     override fun endBatch() { try { ic.endBatchEdit() } catch (_: Throwable) {} }
-    override fun replace(start: Int, end: Int, text: String, original: String?): Boolean = try {
-        val cs: CharSequence = if (original != null && context != null) FixSpans.mark(context, text, original) else text
-        ic.setSelection(start, end) && ic.commitText(cs, 1)
-    } catch (_: Throwable) { false }
+    override fun replace(start: Int, end: Int, text: String): Boolean = try { ic.setSelection(start, end) && ic.commitText(text, 1) } catch (_: Throwable) { false }
+
+    private var announced = 0
+    /**
+     * The flash of a correction: the same call the keyboard makes for an ordinary autocorrection (InputLogic: CorrectionInfo at the start of the corrected word), which makes a
+     * text field draw a highlight behind the word that fades out. A text view has ONE such highlight at a time, so the flashes of several fixes are staggered by [FLASH_STEP_MS]
+     * (the first at once, at most [FLASH_STEPS] steps) and each fix is seen in turn, in the order of the text.
+     */
+    override fun correction(offset: Int, oldText: String, newText: String) {
+        val delay = FLASH_STEP_MS * minOf(announced++, FLASH_STEPS)
+        schedule(delay) { try { ic.commitCorrection(CorrectionInfo(offset, oldText, newText)) } catch (_: Throwable) {} }
+    }
     override fun select(start: Int, end: Int): Boolean = try { ic.setSelection(start, end) } catch (_: Throwable) { false }
 }
 
 /**
  * "Fix this message" (docs/engine-decoder.md): the toolbar key (ToolbarKey.FIX_MESSAGE, off until the user switches it on in the toolbar settings).
  * First tap: reads the text field, finds the corrections with the whole message as context and APPLIES THEM AT ONCE (no preview), with the verify-and-restore of [FixField.apply];
- * each corrected word is committed with a suggestion span (underlined, the original offered), and a one-line summary above the suggestion strip names the fixes for a while.
+ * each corrected word FLASHES (InputConnection.commitCorrection, the call of the ordinary autocorrection: a text view draws a highlight behind the word that fades out; no underline is left
+ * behind), and a one-line summary above the suggestion strip names the fixes for a while, for the apps that show no flash.
  * Second tap, or a tap on the summary: the review of the applied changes; tapping a chip undoes that one change, "Undo all" all of them. The review stays available until the
  * text is changed in a way that makes the positions unsafe: before every undo the field is read again and every change to undo must still hold its text where it was put,
  * else nothing is written and a message says so. The state is memory only: it goes with a field change, with the last undo, or when the check fails; nothing is stored or logged,
@@ -193,7 +194,7 @@ object FixMessage {
         val why = refusal()
         if (why != null) { panel.showMessage(why) { close() }; return }
         val ic = icSource()
-        val ed = if (ic == null) null else IcEditor(ic, appContext)
+        val ed = if (ic == null) null else IcEditor(ic)
         val snap = ed?.read()
         if (ed == null || snap == null) { FixCounters.count("fixmsg.refused.unreadable"); panel.showMessage(text(R_UNREADABLE)) { close() }; return }
         val reg = FixField.region(snap.text, snap.selStart, snap.selEnd)
@@ -283,7 +284,7 @@ object FixMessage {
         val abs = list.map { it.shifted(regionStart) }
         val ic = icSource()
         if (ic == null) { fail(text(R_UNREADABLE), "fixmsg.refused.unreadable"); return }
-        val ed = IcEditor(ic, appContext)
+        val ed = IcEditor(ic)
         when (FixField.apply(ed, snap, FixField.replacements(abs))) {
             FixField.Outcome.APPLIED -> {
                 FixCounters.count("fixmsg.applied", abs.size.toLong())
@@ -308,7 +309,7 @@ object FixMessage {
         FixCounters.count("fixmsg.reviewed")
         val panel = FixPanelUi.show(strip)
         val ic = icSource()
-        val now = if (ic == null) null else IcEditor(ic, ctx).read()
+        val now = if (ic == null) null else IcEditor(ic).read()
         if (now == null) { forget(); panel.showMessage(text(R_UNREADABLE)) { close() }; return }
         val ok = FixField.matching(now, applied, reverted)
         if (ok.isEmpty()) { forget(); panel.showMessage(text(R_REVIEW_GONE)) { close() }; return }
@@ -324,7 +325,7 @@ object FixMessage {
     private fun undo(which: Set<Int>) {
         val ic = icSource() ?: return
         val list = applied
-        val out = FixField.undo(IcEditor(ic, appContext), list, which, reverted)
+        val out = FixField.undo(IcEditor(ic), list, which, reverted)
         when (out) {
             FixField.Outcome.APPLIED -> {
                 FixCounters.count("fixmsg.undone", which.size.toLong())
