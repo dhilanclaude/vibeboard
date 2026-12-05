@@ -395,6 +395,22 @@ class FixMessageTest {
         assertTrue(FixCandidates.generate(lex2, "teh", null).none { it.known })                           // a string that IS in the lexicon is never treated as a known misspelling
     }
 
+    @Test fun thresholdsOfTheThreeSettings() {
+        fun gain(prefix: String, g: Double) = WindowScorer { _, s -> DoubleArray(s.size) { i -> if (s[i].startsWith(prefix)) g else 0.0 } }
+        fun fixed(g: Double, p: FixParams) = MessageFixer.propose("so hte", lex, gain("the", g), p = p).proposals.isNotEmpty()
+        // a swap costs 8.4 nats. tt38m: 1.0 x gain - 8.4 > 2 (gain above 10.4); distilgpt2: 1.5 x gain - 8.4 > 4 (gain above 8.3); any other model: 1.0 x gain - 8.4 > 8 (gain above 16.4)
+        assertTrue(fixed(11.0, FixParams.tt38m())); assertTrue(!fixed(10.0, FixParams.tt38m()))
+        assertTrue(fixed(9.0, FixParams.distilgpt2())); assertTrue(!fixed(8.0, FixParams.distilgpt2())); assertTrue(!fixed(9.0, FixParams.tt38m()))
+        assertTrue(fixed(17.0, FixParams.cautious())); assertTrue(!fixed(16.0, FixParams.cautious())); assertTrue(!fixed(11.0, FixParams.cautious()))
+        // the cautious setting only ever proposes what the tt38m setting proposes at the same differences, never more
+        for (g in listOf(0.0, 5.0, 10.0, 12.0, 17.0, 25.0)) assertTrue(!fixed(g, FixParams.cautious()) || fixed(g, FixParams.tt38m()), "gain $g")
+        // known misspellings: tt38m and distilgpt2 apply unless the model is against; the cautious setting wants a 2 nat preference after the 1 nat price
+        val text = "I will recieve it."
+        fun known(g: Double, p: FixParams) = MessageFixer.propose(text, lex, gain("receive", g), p = p).proposals.isNotEmpty()
+        assertTrue(known(2.0, FixParams.tt38m())); assertTrue(known(2.0, FixParams.distilgpt2()))
+        assertTrue(!known(2.0, FixParams.cautious())); assertTrue(known(4.0, FixParams.cautious()))
+    }
+
     @Test fun recieveInASentenceIsFixedWhereTheModelIsOnlyMildlySure() {
         val text = "Thanks for the message, I will recieve it tomorrow."
         fun gain(g: Double) = WindowScorer { _, s -> DoubleArray(s.size) { i -> if (s[i].startsWith("receive")) g else 0.0 } }

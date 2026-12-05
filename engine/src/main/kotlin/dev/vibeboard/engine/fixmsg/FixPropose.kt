@@ -38,7 +38,23 @@ class FixParams(
     val leftChars: Int = 600,
     val cap: Int = 10,
     val prices: FixPrices = FixPrices(),
-)
+) {
+    companion object {
+        /** tt38m: the setting measured on the offline study (lambda 1, tau 2: fixes 8.9, new errors 0.36 per 1,000 words) */
+        fun tt38m() = FixParams()
+
+        /** distilgpt2: lambda 1.5, tau 4 (fixes 9.6, new errors 0.58 per 1,000 words on the same data); its differences are smaller, hence the larger weight */
+        fun distilgpt2() = FixParams(lambda = 1.5, tau = 4.0)
+
+        /**
+         * Any other model: fewer and surer fixes, picked so that the new errors stay at or below tt38m's even if the model's scale of differences is up to 1.5 times wider than
+         * those two (the spread between them: lambda 1 and 1.5). On the study data lambda 1, tau 8 gives 4.8 fixes and 0.03 new errors per 1,000 words for tt38m (6.4 and 0.00
+         * for distilgpt2), and at a 1.5 times wider scale (lambda 1.5 on their scale) 0.26 for tt38m and 0.17 for distilgpt2, against 0.36 for tt38m's own setting. A known
+         * misspelling needs a clear (2 nats) preference instead of "not against".
+         */
+        fun cautious() = FixParams(lambda = 1.0, tau = 8.0, knownTau = 2.0)
+    }
+}
 
 /** What a run did, in numbers only. */
 class FixStats { var words = 0; var scored = 0; var unanswered = 0 }

@@ -23,6 +23,7 @@ import dev.vibeboard.engine.fixmsg.WindowScorer
 import dev.vibeboard.llm.LlmEngine
 import dev.vibeboard.llm.LlmOutcome
 import dev.vibeboard.llm.LlmRuntime
+import dev.vibeboard.llm.ModelProfile
 import dev.vibeboard.llm.ModelProfiles
 import dev.vibeboard.llm.Purpose
 import dev.vibeboard.llm.ScoreRequest
@@ -44,7 +45,7 @@ object FixCounters {
     val COUNTER_NAMES: List<String> = listOf(
         "fixmsg.pressed", "fixmsg.words", "fixmsg.proposed", "fixmsg.proposed.apostrophe", "fixmsg.proposed.spelling", "fixmsg.proposed.space", "fixmsg.none",
         "fixmsg.applied", "fixmsg.reviewed", "fixmsg.undone", "fixmsg.canceled", "fixmsg.stale", "fixmsg.verify_failed", "fixmsg.restore_failed",
-        "fixmsg.refused.field", "fixmsg.refused.unreadable", "fixmsg.refused.too_long", "fixmsg.refused.no_model", "fixmsg.refused.wrong_model", "fixmsg.refused.not_ready",
+        "fixmsg.refused.field", "fixmsg.refused.unreadable", "fixmsg.refused.too_long", "fixmsg.refused.no_model", "fixmsg.refused.not_ready", "fixmsg.untuned",
         "fixmsg.refused.no_answer",
         "fixmsg.ms.lt500", "fixmsg.ms.lt1000", "fixmsg.ms.lt3000", "fixmsg.ms.lt10000", "fixmsg.ms.ge10000",
     )
@@ -55,6 +56,22 @@ object FixCounters {
     fun count(name: String, by: Long = 1) { if (by > 0) try { sink(name, by) } catch (_: Throwable) {} }
 
     fun msBucket(ms: Long) = when { ms < 500 -> "fixmsg.ms.lt500"; ms < 1000 -> "fixmsg.ms.lt1000"; ms < 3000 -> "fixmsg.ms.lt3000"; ms < 10000 -> "fixmsg.ms.lt10000"; else -> "fixmsg.ms.ge10000" }
+}
+
+/** The settings of the rule for the model that is installed, and whether they were measured for it. */
+class FixTuning(val params: FixParams, val tuned: Boolean)
+
+/**
+ * Which setting runs with which model. The model is identified by what the app identifies models by everywhere (the SHA-256 and the size of the file, [ModelProfiles]), never
+ * by its name: tt38m and distilgpt2 get the settings measured for them (docs/engine-decoder.md, "Fix this message"); any other model, and a file that is not in the table,
+ * gets the cautious setting (fewer and surer fixes) and the summary says it is not tuned for the model.
+ */
+object FixTunings {
+    fun of(profile: ModelProfile): FixTuning = when (profile.id) {
+        ModelProfiles.TT38M.id -> FixTuning(FixParams.tt38m(), true)
+        ModelProfiles.DISTILGPT2_Q8_0.id -> FixTuning(FixParams.distilgpt2(), true)
+        else -> FixTuning(FixParams.cautious(), false)
+    }
 }
 
 /** The fields the action never works in. Password fields of every kind, address, number, phone and date fields, fields without a text type, and fields that ask for no suggestions. */
@@ -160,6 +177,8 @@ object FixMessage {
     private var snapshot: FieldSnapshot? = null
     private var regionStart = 0
     private var startedAt = 0L
+    /** the model of this run is not one the setting was measured for (its summary says so) */
+    @Volatile private var untuned = false
     private var applied: List<AppliedChange> = emptyList()
     private var reverted = HashSet<Int>()
     private val hideSummary = Runnable { hideScheduled = false; panel()?.takeIf { it.mode == FixMessagePanel.Mode.SUMMARY }?.let { FixPanelUi.hide(it) } }
@@ -237,11 +256,12 @@ object FixMessage {
         val inst = LlmRuntime.get(ctx, ctx.prefs())
         val installed = if (LlmRuntime.modelInstalled(ctx)) inst.store.installed() else null
         if (installed == null) { main.post { if (gen == generation) fail(text(R_NO_MODEL), "fixmsg.refused.no_model") }; return }
-        if (installed.profile != ModelProfiles.TT38M) { main.post { if (gen == generation) fail(text(R_WRONG_MODEL), "fixmsg.refused.wrong_model") }; return }
+        val tuning = FixTunings.of(installed.profile)
+        untuned = !tuning.tuned
         val lex = DecoderShadow.lexiconNow()
         if (lex == null) { main.post { if (gen == generation) fail(text(R_NOT_READY), "fixmsg.refused.not_ready") }; return }
         val scorer = WindowScorer { left, strings -> score(inst.engine, left, strings, gen) }
-        val r = MessageFixer.propose(text, lex, scorer, { w -> isProtected(w) }, FixParams(), { gen != generation })
+        val r = MessageFixer.propose(text, lex, scorer, { w -> isProtected(w) }, tuning.params, { gen != generation })
         if (r.cancelled || gen != generation) return
         main.post { if (gen == generation) applyAll(r.proposals, r.stats.words, r.stats.scored, r.stats.unanswered) }
     }
@@ -279,7 +299,8 @@ object FixMessage {
         if (scored > 0 && unanswered == scored) { fail(text(R_NO_ANSWER), "fixmsg.refused.no_answer"); return }
         FixCounters.count("fixmsg.proposed", list.size.toLong())
         for (g in Proposal.GROUP_NAMES.indices) FixCounters.count("fixmsg.proposed." + Proposal.GROUP_NAMES[g], list.count { it.group == g }.toLong())
-        if (list.isEmpty()) { FixCounters.count("fixmsg.none"); state = State.IDLE; snapshot = null; panel()?.showMessage(text(R_NONE)) { close() }; return }
+        if (untuned) FixCounters.count("fixmsg.untuned")
+        if (list.isEmpty()) { FixCounters.count("fixmsg.none"); state = State.IDLE; snapshot = null; panel()?.showMessage(text(R_NONE) + (if (untuned) "\n" + text(R_NOT_TUNED) else "")) { close() }; return }
         val snap = snapshot ?: return
         val abs = list.map { it.shifted(regionStart) }
         val ic = icSource()
@@ -291,7 +312,7 @@ object FixMessage {
                 applied = FixField.appliedList(snap.text, abs); reverted = HashSet(); snapshot = null
                 state = State.APPLIED
                 val shown = applied.take(3).joinToString(", ") { it.proposed } + if (applied.size > 3) ", …" else ""
-                panel()?.showSummary(appContext?.resources?.getQuantityString(R.plurals.vb_fixmsg_summary, applied.size, applied.size, shown) ?: shown) { openReview() }
+                panel()?.showSummary((appContext?.resources?.getQuantityString(R.plurals.vb_fixmsg_summary, applied.size, applied.size, shown) ?: shown) + (if (untuned) "\n" + text(R_NOT_TUNED) else "")) { openReview() }
                 hideScheduled = true; main.removeCallbacks(hideSummary); main.postDelayed(hideSummary, SUMMARY_MS)
             }
             FixField.Outcome.CHANGED_BEFORE -> fail(text(R_CHANGED), "fixmsg.stale")
@@ -345,7 +366,7 @@ object FixMessage {
     private val R_TOO_LONG = R.string.vb_fixmsg_too_long
     private val R_FIELD = R.string.vb_fixmsg_field
     private val R_NO_MODEL = R.string.vb_fixmsg_no_model
-    private val R_WRONG_MODEL = R.string.vb_fixmsg_wrong_model
+    private val R_NOT_TUNED = R.string.vb_fixmsg_not_tuned
     private val R_NOT_READY = R.string.vb_fixmsg_not_ready
     private val R_NO_ANSWER = R.string.vb_fixmsg_no_answer
     private val R_NONE = R.string.vb_fixmsg_none
