@@ -762,6 +762,7 @@ public class LatinIME extends InputMethodService implements
                 vbPrefs.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_DEBUG_TRACE_PRIVATE, false),
                 editorInfo.packageName, editorInfo.inputType, editorInfo.imeOptions, restarting);
         VbCollect.fieldStarting(this, editorInfo); // vibeboard: a private field closes the gate before its start is timed (dev.vibeboard.collect.Keep)
+        dev.vibeboard.research.ResearchHook.onStartInput(editorInfo, editorInfo == null ? null : editorInfo.packageName); // vibeboard: does nothing outside the research build
         mHandler.onStartInput(editorInfo, restarting);
     }
 
@@ -1086,6 +1087,7 @@ public class LatinIME extends InputMethodService implements
         // Should do the following in onFinishInputInternal but until JB MR2 it's not called :(
         mInputLogic.finishInput();
         VbCollect.fieldEnded(); // vibeboard
+        dev.vibeboard.research.ResearchHook.onFinishInput(); // vibeboard: does nothing outside the research build
         mKeyboardActionListener.resetMetaState();
     }
 

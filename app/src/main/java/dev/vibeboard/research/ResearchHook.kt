@@ -21,12 +21,17 @@ object ResearchHook {
         fun onStartInput(info: EditorInfo?, callingPackage: String?)
         /** the field ended or the keyboard was hidden: recording for that field stops */
         fun onFinishInput()
+        /** true while the focused field is the recording field of an armed session (the keyboard asks before it records anything) */
+        val recording: Boolean get() = false
     }
 
     @Volatile @JvmField var recorder: Recorder? = null
 
     /** true only in a research build that has installed its recorder */
     @JvmStatic val available: Boolean get() = recorder != null
+
+    /** the fast question of the keyboard's hot paths: always false in the public build */
+    @JvmStatic val recording: Boolean get() = recorder?.recording == true
 
     @JvmStatic fun onStartInput(info: EditorInfo?, callingPackage: String?) { try { recorder?.onStartInput(info, callingPackage) } catch (_: Throwable) {} }
     @JvmStatic fun onFinishInput() { try { recorder?.onFinishInput() } catch (_: Throwable) {} }
