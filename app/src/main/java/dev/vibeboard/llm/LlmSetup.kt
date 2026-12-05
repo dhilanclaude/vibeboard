@@ -60,12 +60,15 @@ object LlmSetup {
     fun endBrowserTrip(prefs: SharedPreferences) { if (prefs.contains(PREF_BROWSER_TRIP)) prefs.edit { remove(PREF_BROWSER_TRIP) } }
     fun browserTripPending(prefs: SharedPreferences, modelInstalled: Boolean): Boolean = !modelInstalled && prefs.getBoolean(PREF_BROWSER_TRIP, false)
 
+    /** the row "The last load of the model did not finish" is on the Language model screen only while a model is installed and its last load did not finish (never grayed out) */
+    fun interruptedRowShown(modelInstalled: Boolean, lastLoadDidNotFinish: Boolean): Boolean = modelInstalled && lastLoadDidNotFinish
+
     enum class Summary { NONE, KNOWN, UNVERIFIED }
 
     /** what the entry on the main settings screen shows: nothing imported, a model we know by name, or some GGUF file */
     fun summary(installed: InstalledModel?): Summary = when {
         installed == null -> Summary.NONE
-        installed.known != null -> Summary.KNOWN
+        installed.verified -> Summary.KNOWN   // the same check as the Language model screen (InstalledModel.isVerifiedModel): the catalog and the profile table, tt38m and distilgpt2 included
         else -> Summary.UNVERIFIED
     }
 }
@@ -77,7 +80,7 @@ fun llmEntrySummary(): String {
     val installed = remember { LlmRuntime.installedModel(ctx) }
     return when (LlmSetup.summary(installed)) {
         LlmSetup.Summary.NONE -> stringResource(R.string.vb_llm_no_model)
-        LlmSetup.Summary.KNOWN -> stringResource(R.string.vb_llm_entry_summary_known, installed!!.known!!.title)
+        LlmSetup.Summary.KNOWN -> stringResource(R.string.vb_llm_entry_summary_known, installed!!.known?.title ?: installed.displayName ?: "")
         LlmSetup.Summary.UNVERIFIED -> stringResource(R.string.vb_llm_entry_summary_unverified)
     }
 }

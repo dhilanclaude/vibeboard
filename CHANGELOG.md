@@ -11,6 +11,11 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Unreleased (after 0.3.2-rc11)
+
+- **Fix: the main settings entry says a published model is verified.** "Language model: Model imported (not verified)" was shown for a model whose SHA-256 matches a published one (distilgpt2, tt38m), while the Language model screen said it matched. The entry only knew the catalog of the first model. Both now use one check of the file's hash and size, so a published model reads as verified in both places.
+- **Fix: "The last load of the model did not finish" appears only when that is true.** It was shown grayed out ("Needs a model whose last load did not finish") the rest of the time. The row is now hidden unless the last load really did not finish; it is also no longer a result of the settings search.
+
 ## 0.3.2-rc11 (2026-12-05, pre-release)
 
 Everything that changed since 0.3.2-rc7, the last published build. **0.3.2-rc8, rc9 and rc10 were drafts that were never released**: their changes are part of this section, and there is no rc8, rc9 or rc10 build to install. Development builds (`0.3.2-devN`) in between were not published.

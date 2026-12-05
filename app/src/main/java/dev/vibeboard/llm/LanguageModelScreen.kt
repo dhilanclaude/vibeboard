@@ -151,12 +151,11 @@ fun LanguageModelScreen(onClickBack: () -> Unit) {
                     ) + "\n" + state + notices,
             )
             var retries by remember { mutableStateOf(0) }
-            // always on the screen (the search lists it, "show in settings" lands on it): grayed with the reason while there is nothing to retry
-            val interrupted = inst != null && retries >= 0 && runtime.engine.lastLoadDidNotFinish()
-            Preference(
+            // a row whose title states a condition is shown only while the condition holds (never grayed out: the title would be untrue)
+            val interrupted = retries >= 0 && LlmSetup.interruptedRowShown(inst != null, runtime.engine.lastLoadDidNotFinish())
+            if (interrupted) Preference(
                 name = stringResource(R.string.vb_llm_interrupted),
-                description = stringResource(R.string.vb_llm_interrupted_summary) + if (interrupted) "" else "\n" + stringResource(R.string.vb_needs_interrupted_load),
-                enabled = interrupted,
+                description = stringResource(R.string.vb_llm_interrupted_summary),
                 onClick = { runtime.engine.retryAfterInterruption(); retries++ },
             )
             Preference(

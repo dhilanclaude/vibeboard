@@ -101,7 +101,9 @@ class VbSearchTest {
             val rows = rowTitles.flatMap { re -> re.findAll(text).map { it.groupValues[1] }.toList() }.toSet()
             assertTrue(rows.isNotEmpty() || screen == VbScreen.CORRECTION_LOG || screen == VbScreen.STATS || screen == VbScreen.SWIPE || screen == VbScreen.SHARE || screen == VbScreen.POPUPS || screen == VbScreen.CHANGES || screen == VbScreen.TYPING_TEST, "no rows found on $screen (did the screen's source change?)")
             val searchable = VbSearch.entries.filter { it.screen == screen }.map { resName(it.title) }.toSet()
-            assertTrue((rows - searchable).isEmpty(), "rows of $screen without a search entry (VbSearch.entries): ${rows - searchable}")
+            // rows whose title states a condition are shown only while it holds (never grayed out), so they cannot be search results
+            val conditional = setOf("vb_llm_interrupted")
+            assertTrue((rows - searchable - conditional).isEmpty(), "rows of $screen without a search entry (VbSearch.entries): ${rows - searchable - conditional}")
             // and no entry for something the screen does not show (a stale entry would open a screen without the setting)
             val stale = searchable.filter { !text.contains("R.string.$it") }
             assertTrue(stale.isEmpty(), "entries of $screen that its source does not show: $stale")
