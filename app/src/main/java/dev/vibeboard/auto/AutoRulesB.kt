@@ -61,13 +61,7 @@ object AutoRulesB {
      * key; a letter taken from a function key and kept); [alt]: the other way round (an accidental function-key press the other setting would have given to the neighbor; a taken letter that was deleted at
      * once and the function key pressed). The other state is proposed only on a clear win; null: too few labeled presses (the usual case).
      */
-    @JvmStatic fun proposeFn(curOn: Boolean, cur: Long, alt: Long): Int? {
-        val n = cur + alt
-        if (n < FN_MIN) return null
-        val inEffect = if (curOn) 1 else 0
-        if (wilsonLower(alt, n) >= FN_LOWER) return 1 - inEffect
-        return if (wilsonUpper(alt, n) < KEEP_UPPER) inEffect else null
-    }
+    @JvmStatic fun proposeFn(curOn: Boolean, cur: Long, alt: Long): Int? = proposeDuel(curOn, cur, alt, FN_MIN, FN_LOWER)
 
     // ---- a duel between the two states of a setting (phase C: the same rule for the comma and period model, the run-together split, the space repairs and the number row)
 
@@ -95,11 +89,5 @@ object AutoRulesB {
      * The state (1 on, 0 off) the evidence favors. [cur]: words where the setting in effect decided like the final word and the other one did not; [alt]: the other way round. The channel is
      * proposed in the other state only if that one wins clearly ([SPELL_LOWER]); otherwise the state in effect stays; null: too few words.
      */
-    @JvmStatic fun proposeSpell(curOn: Boolean, cur: Long, alt: Long): Int? {
-        val n = cur + alt
-        if (n < SPELL_MIN) return null
-        val inEffect = if (curOn) 1 else 0
-        if (wilsonLower(alt, n) >= SPELL_LOWER) return 1 - inEffect
-        return if (wilsonUpper(alt, n) < KEEP_UPPER) inEffect else null
-    }
+    @JvmStatic fun proposeSpell(curOn: Boolean, cur: Long, alt: Long): Int? = proposeDuel(curOn, cur, alt, SPELL_MIN, SPELL_LOWER)
 }

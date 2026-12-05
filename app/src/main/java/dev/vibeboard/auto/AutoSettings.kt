@@ -51,13 +51,27 @@ object AutoSettings {
     const val K_GAMMA = "vb_learn_gamma"
     /**
      * One setting decided by a duel: the two states are compared on the person's own typing (the shadow decides each case with the other state while the real one acts) and scored against what they finally kept.
-     * [c] its chooser, [log] its index in the log (chooser + 1), [min] the labeled cases needed, [lower] the lower bound a switch needs.
+     * The one mechanism of the spelling channel, the function-key targets, the comma and period model, the run-together split, the two space repairs and the number row: [c] its chooser, [min] the labeled
+     * cases needed, [lower] the lower bound a switch needs ([AutoRulesB.proposeDuel]), [curOn] the live state. The tally [cur]/[alt] (and [same], the spelling channel's words where both decided alike) restarts
+     * whenever the live state changes under it ([under], 1 on, 0 off, -1 none).
+     * [eager]: the comparison window follows the stored value at every look (the spelling channel and the function keys; the others at each evaluation); [mirror] hears every change of the window.
      */
-    class Duel(val key: String, val c: Int, val default: Boolean, val min: Long, val lower: Double, val curOn: () -> Boolean) {
-        val log: Int get() = c + 1
-        var cur = 0L; var alt = 0L; var under = -1
+    class Duel(val key: String, val c: Int, val default: Boolean, val min: Long, val lower: Double, val hasSame: Boolean = false, val eager: Boolean = false, private val mirror: ((Boolean) -> Unit)? = null, val curOn: () -> Boolean) {
+        var cur = 0L; var alt = 0L; var same = 0L; var under = -1
         @Volatile var wanted = false
+            set(v) { field = v; mirror?.invoke(v) }
+        fun clearTally() { cur = 0; alt = 0; same = 0 }
+        fun forget() { clearTally(); under = -1 }
+        /** the live state is [curOn]: a tally counted under the other state starts again; true when it did */
+        fun countUnder(curOn: Boolean): Boolean { val u = if (curOn) 1 else 0; if (under == u) return false; clearTally(); under = u; return true }
+        /** one labeled case: [result] 0 both states decided alike (only where [hasSame]), 1 the state in effect matched what the person kept, 2 the other did, 3 neither */
+        fun count(result: Int) { when (result) { 0 -> if (hasSame) same++; 1 -> cur++; 2 -> alt++ } }
+        /** the tally as the stored numbers (the stored layout is older than this class: cur, alt, [same], under) and the exact inverse */
+        fun writeTally(out: MutableList<Long>) { out += cur; out += alt; if (hasSame) out += same; out += under.toLong() }
+        fun readTally(next: () -> Long) { cur = next(); alt = next(); if (hasSame) same = next(); under = next().toInt() }
     }
+    private val SPELL = Duel(K_SPELL, C_SPELL, dev.vibeboard.shadow.LiveDecoder.DEFAULT_SPELLING_CHANNEL, AutoRulesB.SPELL_MIN, AutoRulesB.SPELL_LOWER, hasSame = true, eager = true) { dev.vibeboard.shadow.LiveDecoder.spellingChannel }
+    private val FN = Duel(K_FN, C_FN, dev.vibeboard.engine.FnKeys.DEFAULT, AutoRulesB.FN_MIN, AutoRulesB.FN_LOWER, eager = true, mirror = { dev.vibeboard.engine.FnKeys.shadowWanted = it }) { dev.vibeboard.engine.FnKeys.on }
     private val DUELS = listOf(
         Duel(K_PUNCT, C_PUNCT, dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_MODEL, 60L, 0.6) { dev.vibeboard.engine.KeyPriors.punctModel },
         Duel(K_SPLIT, C_SPLIT, dev.vibeboard.shadow.LiveDecoder.DEFAULT_EAGER_SPLIT, 60L, 0.6) { dev.vibeboard.shadow.LiveDecoder.eagerSplit },
@@ -66,7 +80,10 @@ object AutoSettings {
         Duel(K_STRAY, C_STRAY, dev.vibeboard.shadow.StrayJoin.DEFAULT, 60L, 0.6) { dev.vibeboard.shadow.StrayJoin.enabled },
         Duel(K_NUMROW, C_NUMROW, dev.vibeboard.engine.KeyPriors.DEFAULT_NUMBER_ROW_TOUCH, 60L, 0.6) { dev.vibeboard.engine.KeyPriors.numberRowByTouch },
     )
-    private fun duelOf(key: String): Duel? = DUELS.firstOrNull { it.key == key }
+    /** every duel in the order they are looked at (and logged): the spelling channel, the five of phase C, the function keys */
+    private val ALL = listOf(SPELL) + DUELS + listOf(FN)
+    private fun duelOf(key: String): Duel? = ALL.firstOrNull { it.key == key }
+    private fun duelOfChooser(c: Int): Duel? = ALL.firstOrNull { it.c == c }
     val KEYS = listOf(K_WAIT, K_PRESET, K_SPIN, K_SAMPLE, K_LEARN, K_SPELL, K_FN) + DUELS.map { it.key }
 
     /**
@@ -105,15 +122,10 @@ object AutoSettings {
     private val tour = Array(AutoRules.ARMS.size) { ArmAcc() }
     private val log = ArrayList<LongArray>()
     private var loaded = false
-    // phase B: the spelling channel's tally (words where the setting in effect / the other one matched the final word, words where they agreed) and the state it was counted under (1 on, 0 off, -1 none)
-    private var spellCur = 0L; private var spellAlt = 0L; private var spellSame = 0L; private var spellCountedUnder = -1
+    // phase B: the learned-weights check's numbers (the duels keep their own tallies)
     private var learnedSeen = 0L      // differing words seen by the learned-weights check at its last look (memory only)
     private var learnedEvents = 0L    // the learner's judged words at that look (memory only)
     private var lastBEval = -1L
-    @Volatile private var spellWantedFlag = false
-    // the function-key targets' tally (labeled presses where the setting in effect / the other one was right) and the state it was counted under
-    private var fnCur = 0L; private var fnAlt = 0L; private var fnCountedUnder = -1
-    @Volatile private var fnWantedFlag = false
     // the safety fallbacks: the in-time share of the asked decisions since the last choice of the wait or the arrangement (a running window), the share before that choice (x 1000), and the word count until which choosing is paused after a crash
     private var safeAsked = 0; private var safeInTime = 0; private var safeBefore = 1000L
     private var pausedUntil = -1L
@@ -135,8 +147,6 @@ object AutoSettings {
             K_WAIT -> states[C_WAIT].takeIf { it.phase == AutoRules.DECIDED }?.value
             K_SAMPLE -> states[C_SAMPLE].takeIf { it.phase == AutoRules.DECIDED }?.value
             K_LEARN -> states[C_LEARN].takeIf { it.phase == AutoRules.DECIDED }?.value
-            K_SPELL -> states[C_SPELL].takeIf { it.phase == AutoRules.DECIDED }?.value
-            K_FN -> states[C_FN].takeIf { it.phase == AutoRules.DECIDED }?.value
             else -> duelOf(key)?.let { d -> states[d.c].takeIf { it.phase == AutoRules.DECIDED }?.value }   // (the preset and the waiting flag are read through [LlmAuto] by the llm layer)
         }
     }
@@ -221,9 +231,7 @@ object AutoSettings {
         C_ARM -> AutoRules.ARMS[0].id
         C_SAMPLE -> AutoRules.SAMPLE_DEFAULT
         C_LEARN -> 0
-        C_SPELL -> if (dev.vibeboard.shadow.LiveDecoder.DEFAULT_SPELLING_CHANNEL) 1 else 0
-        C_FN -> if (dev.vibeboard.engine.FnKeys.DEFAULT) 1 else 0
-        else -> DUELS.first { it.c == c }.let { if (it.default) 1 else 0 }
+        else -> duelOfChooser(c)!!.let { if (it.default) 1 else 0 }
     }
 
     /** the index of chooser [c] in the log (and in the export's rows) */
@@ -264,8 +272,7 @@ object AutoSettings {
     private fun holdForPause(context: Context, prefs: SharedPreferences): Boolean {
         var ch = false
         if (tourActive) { tourActive = false; tourArm = 0; tourRound = 0; tour.forEach { it.clear() }; ch = true; applyArm(prefs); applyEngine(context, prefs) }
-        spellWantedFlag = false; fnWantedFlag = false; dev.vibeboard.engine.FnKeys.shadowWanted = false
-        for (d in DUELS) d.wanted = false
+        for (d in ALL) d.wanted = false
         return ch
     }
 
@@ -321,18 +328,13 @@ object AutoSettings {
     // ------------------------------------------------------------------ phase B: the typing-based settings
 
     /** whether the decoder's shadow should also decide each word with the other setting of the spelling channel now (a bounded window: only while that chooser has not decided) */
-    @JvmStatic fun spellWanted(): Boolean = on && spellWantedFlag
+    @JvmStatic fun spellWanted(): Boolean = on && SPELL.wanted
 
     /** whether the touch statistics should also decide the presses on function keys with the other setting now (a bounded window: only while that chooser has not decided) */
-    @JvmStatic fun fnWanted(): Boolean = on && fnWantedFlag
+    @JvmStatic fun fnWanted(): Boolean = on && FN.wanted
 
-    /** one labeled press: [result] 1 the setting in effect was right, 2 the other one was (see [AutoRulesB.proposeFn]); counted only while the chooser is looking */
-    @JvmStatic @Synchronized fun onFnPress(curOn: Boolean, result: Int) {
-        if (!on || !fnWantedFlag) return
-        val under = if (curOn) 1 else 0
-        if (fnCountedUnder != under) { fnCur = 0; fnAlt = 0; fnCountedUnder = under }
-        if (result == 1) fnCur++ else if (result == 2) fnAlt++
-    }
+    /** one labeled press: [result] 1 the setting in effect was right, 2 the other one was (see [onDuel]); counted only while the chooser is looking */
+    @JvmStatic @Synchronized fun onFnPress(curOn: Boolean, result: Int) = count(FN, curOn, result)
 
     /** the learned weights' counts for the model in use: (words ended as the learned weights would have decided, words ended as the standard ones would), or null when there is nothing to read */
     /** tests: the counts the learned-weights check reads, instead of the learner's */
@@ -375,17 +377,15 @@ object AutoSettings {
 
     /** tests: one look of the typing-based choosers at [words] typed words */
     @Synchronized internal fun evaluateTypingForTest(prefs: SharedPreferences, words: Long): Boolean { ensureLoaded(prefs); totalWords = words; return evaluateTyping(prefs) }
-    @Synchronized internal fun spellTally(): LongArray = longArrayOf(spellCur, spellAlt, spellSame)
-    @Synchronized internal fun fnTally(): LongArray = longArrayOf(fnCur, fnAlt)
+    @Synchronized internal fun spellTally(): LongArray = longArrayOf(SPELL.cur, SPELL.alt, SPELL.same)
+    @Synchronized internal fun fnTally(): LongArray = longArrayOf(FN.cur, FN.alt)
 
     /** the state a switch shows: what is in effect (the person's stored value, else the automatic one, else [default]); the stored default of the row stays the literal */
     @JvmStatic fun shownFlag(prefs: SharedPreferences, key: String, default: Boolean): Boolean = prefs.getBoolean(key, valueFor(prefs, key)?.let { it == 1 } ?: default)
 
     /** the typing-based choosers, looked at most every [AutoRules.EVAL_EVERY_WORDS] words and only at the start of a field */
     private fun evaluateTyping(prefs: SharedPreferences): Boolean {
-        spellWantedFlag = on && !prefs.contains(K_SPELL) && states[C_SPELL].phase == AutoRules.LEARNING
-        fnWantedFlag = on && !prefs.contains(K_FN) && states[C_FN].phase == AutoRules.LEARNING
-        dev.vibeboard.engine.FnKeys.shadowWanted = fnWantedFlag
+        for (d in ALL) if (d.eager) d.wanted = on && !prefs.contains(d.key) && states[d.c].phase == AutoRules.LEARNING
         if (lastBEval >= 0 && totalWords >= lastBEval && totalWords - lastBEval < AutoRules.EVAL_EVERY_WORDS) return false
         lastBEval = totalWords
         var ch = false
@@ -405,58 +405,20 @@ object AutoSettings {
                 }
             }
         }
-        // the spelling channel: the decoder's shadow decides each word with the setting in effect and with the other one; the final word says which was right
-        if (!prefs.contains(K_SPELL)) {
-            val curOn = dev.vibeboard.shadow.LiveDecoder.spellingChannel
-            if (spellCountedUnder != (if (curOn) 1 else 0)) { spellCur = 0; spellAlt = 0; spellSame = 0; spellCountedUnder = if (curOn) 1 else 0; ch = true }   // the setting changed: the tally starts again
-            var st = states[C_SPELL]
-            if (st.phase == AutoRules.DECIDED && totalWords - st.sinceWords >= SPELL_RETEST_WORDS) { st = ChooserState(); states[C_SPELL] = st; spellCur = 0; spellAlt = 0; spellSame = 0; ch = true }   // measure again after a long time
-            if (st.phase == AutoRules.LEARNING) {
-                val old = st.effective(if (dev.vibeboard.shadow.LiveDecoder.DEFAULT_SPELLING_CHANNEL) 1 else 0)
-                val p = AutoRulesB.proposeSpell(curOn, spellCur, spellAlt)
-                val base = if (dev.vibeboard.shadow.LiveDecoder.DEFAULT_SPELLING_CHANNEL) 1 else 0
-                val o = AutoRules.decide(st, AutoRules.Evidence(p), base, totalWords)
-                states[C_SPELL] = o.state
-                val n = spellCur + spellAlt
-                evidence[C_SPELL] = if (n > 0) spellAlt * 1000 / n else -1L
-                if (o.changedTo != null) addLog(5, old, o.changedTo, o.reason)
-                ch = true
-            }
-            spellWantedFlag = on && states[C_SPELL].phase == AutoRules.LEARNING
-        }
-        // phase C: the duels (comma and period model, split, space repairs, number row)
-        for (d in DUELS) ch = evaluateDuel(prefs, d) or ch
-        // function-key targets: labeled presses (an accidental function-key press the other setting would have given to a neighbor; a neighbor's letter taken from a function key that was kept or taken back)
-        if (!prefs.contains(K_FN)) {
-            val curOn = dev.vibeboard.engine.FnKeys.on
-            if (fnCountedUnder != (if (curOn) 1 else 0)) { fnCur = 0; fnAlt = 0; fnCountedUnder = if (curOn) 1 else 0; ch = true }
-            var st = states[C_FN]
-            if (st.phase == AutoRules.DECIDED && totalWords - st.sinceWords >= SPELL_RETEST_WORDS) { st = ChooserState(); states[C_FN] = st; fnCur = 0; fnAlt = 0; ch = true }
-            if (st.phase == AutoRules.LEARNING) {
-                val base = if (dev.vibeboard.engine.FnKeys.DEFAULT) 1 else 0
-                val old = st.effective(base)
-                val o = AutoRules.decide(st, AutoRules.Evidence(AutoRulesB.proposeFn(curOn, fnCur, fnAlt)), base, totalWords)
-                states[C_FN] = o.state
-                val n = fnCur + fnAlt
-                evidence[C_FN] = if (n > 0) fnAlt * 1000 / n else -1L
-                if (o.changedTo != null) addLog(6, old, o.changedTo, o.reason)
-                ch = true
-            }
-            fnWantedFlag = on && states[C_FN].phase == AutoRules.LEARNING
-            dev.vibeboard.engine.FnKeys.shadowWanted = fnWantedFlag
-        } else dev.vibeboard.engine.FnKeys.shadowWanted = false
+        // the duels: the spelling channel (the decoder's shadow decides each word with both settings), the comma and period model, split, the space repairs, the number row, the function-key targets
+        for (d in ALL) ch = evaluateDuel(prefs, d) or ch
         return ch
     }
 
-    private const val SPELL_RETEST_WORDS = 40_000L
+    private const val DUEL_RETEST_WORDS = 40_000L
 
+    /** one look at one duel: the tally restarts when the live state changed, a decision made long ago is measured again, a chooser still learning decides (or keeps counting), and the window stays open only while it learns */
     private fun evaluateDuel(prefs: SharedPreferences, d: Duel): Boolean {
         if (prefs.contains(d.key)) { d.wanted = false; return false }
-        var ch = false
         val curOn = d.curOn()
-        if (d.under != (if (curOn) 1 else 0)) { d.cur = 0; d.alt = 0; d.under = if (curOn) 1 else 0; ch = true }
+        var ch = d.countUnder(curOn)
         var st = states[d.c]
-        if (st.phase == AutoRules.DECIDED && totalWords - st.sinceWords >= SPELL_RETEST_WORDS) { st = ChooserState(); states[d.c] = st; d.cur = 0; d.alt = 0; ch = true }   // measure again after a long time
+        if (st.phase == AutoRules.DECIDED && totalWords - st.sinceWords >= DUEL_RETEST_WORDS) { st = ChooserState(); states[d.c] = st; d.clearTally(); ch = true }   // measure again after a long time
         if (st.phase == AutoRules.LEARNING) {
             val base = if (d.default) 1 else 0
             val old = st.effective(base)
@@ -464,7 +426,7 @@ object AutoSettings {
             states[d.c] = o.state
             val n = d.cur + d.alt
             evidence[d.c] = if (n > 0) d.alt * 1000 / n else -1L
-            if (o.changedTo != null) addLog(d.log, old, o.changedTo, o.reason)
+            if (o.changedTo != null) addLog(logIndexOf(d.c), old, o.changedTo, o.reason)
             ch = true
         }
         d.wanted = on && states[d.c].phase == AutoRules.LEARNING
@@ -484,7 +446,7 @@ object AutoSettings {
     @JvmStatic @Synchronized fun onDuelCase(key: String) {
         val d = duelOf(key) ?: return
         if (!on || !d.wanted || !d.curOn()) return
-        if (d.under != 1) { d.cur = 0; d.alt = 0; d.under = 1 }
+        d.countUnder(true)
         d.cur++
     }
 
@@ -492,30 +454,25 @@ object AutoSettings {
     @JvmStatic @Synchronized fun onDuelRestored(key: String) {
         val d = duelOf(key) ?: return
         if (!on || !d.wanted || !d.curOn()) return
-        if (d.under != 1) { d.cur = 0; d.alt = 0; d.under = 1 }
+        d.countUnder(true)
         if (d.cur > 0) d.cur--
         d.alt++
     }
 
     /** one labeled case of the duel of [key]: [result] 1 the setting in effect matched what the person kept, 2 the other state did (3 neither: not counted); counted only while the chooser is looking */
-    @JvmStatic @Synchronized fun onDuel(key: String, curOn: Boolean, result: Int) {
-        val d = duelOf(key) ?: return
+    @JvmStatic @Synchronized fun onDuel(key: String, curOn: Boolean, result: Int) { duelOf(key)?.let { count(it, curOn, result) } }
+
+    private fun count(d: Duel, curOn: Boolean, result: Int) {
         if (!on || !d.wanted) return
-        val under = if (curOn) 1 else 0
-        if (d.under != under) { d.cur = 0; d.alt = 0; d.under = under }
-        if (result == 1) d.cur++ else if (result == 2) d.alt++
+        d.countUnder(curOn)
+        d.count(result)
     }
 
     /**
      * One word the decoder decided with the setting of the spelling channel in effect ([curOn]) and, in shadow, with the other one: [result] 0 both decided alike, 1 only the setting in effect
      * matched the final word, 2 only the other one did, 3 neither. Counted only while the chooser is looking ([spellWanted]).
      */
-    @JvmStatic @Synchronized fun onSpellWord(curOn: Boolean, result: Int) {
-        if (!on || !spellWantedFlag) return
-        val under = if (curOn) 1 else 0
-        if (spellCountedUnder != under) { spellCur = 0; spellAlt = 0; spellSame = 0; spellCountedUnder = under }
-        when (result) { 0 -> spellSame++; 1 -> spellCur++; 2 -> spellAlt++ }
-    }
+    @JvmStatic @Synchronized fun onSpellWord(curOn: Boolean, result: Int) = count(SPELL, curOn, result)
 
     /** the thread arrangement: a crossover over typing sessions ([AutoRules.ARMS]), only while a model is installed and neither the preset nor the waiting flag is the person's */
     private fun runTournament(context: Context, prefs: SharedPreferences, modelInstalled: Boolean): Boolean {
@@ -612,9 +569,7 @@ object AutoSettings {
         valueFor(prefs, K_WAIT)?.let { e.putInt(K_WAIT, it) }
         valueFor(prefs, K_SAMPLE)?.let { e.putString(K_SAMPLE, it.toString()) }
         valueFor(prefs, K_LEARN)?.let { e.putBoolean(K_LEARN, it == 1) }
-        valueFor(prefs, K_SPELL)?.let { e.putBoolean(K_SPELL, it == 1) }
-        valueFor(prefs, K_FN)?.let { e.putBoolean(K_FN, it == 1) }
-        for (d in DUELS) valueFor(prefs, d.key)?.let { e.putBoolean(d.key, it == 1) }
+        for (d in ALL) valueFor(prefs, d.key)?.let { e.putBoolean(d.key, it == 1) }
         // (not while a tournament runs: then LlmAuto holds the arm being tried, which the keyboard did not choose)
         if (!tourActive && LlmAuto.preset >= 0 && !prefs.contains(K_PRESET)) e.putInt(K_PRESET, LlmAuto.preset)
         if (!tourActive && LlmAuto.wait >= 0 && !prefs.contains(K_SPIN)) e.putBoolean(K_SPIN, LlmAuto.wait == 1)
@@ -642,22 +597,21 @@ object AutoSettings {
         val preset = if (prefs.contains(K_PRESET)) LlmPrefs.threadPreset(prefs) else armPreset
         val spin = if (prefs.contains(K_SPIN)) (if (LlmPrefs.wait(prefs)) 1 else 0) else armSpin
         val sample = (if (prefs.contains(K_SAMPLE)) try { prefs.getString(K_SAMPLE, null)?.toIntOrNull() } catch (_: Throwable) { null } else null) ?: eff(C_SAMPLE, AutoRules.SAMPLE_DEFAULT)
+        fun row(k: String, c: Int, value: Int) = RowInfo(k, mode(k), value, states[c].phase, states[c].changes, evidence[c], states[c].sinceWords)
+        fun flag(k: String, c: Int, default: Boolean) = row(k, c, if (prefs.contains(k)) (if (prefs.getBoolean(k, false)) 1 else 0) else eff(c, if (default) 1 else 0))
         return listOf(
-            RowInfo(K_WAIT, mode(K_WAIT), wait, states[C_WAIT].phase, states[C_WAIT].changes, evidence[C_WAIT], states[C_WAIT].sinceWords),
+            row(K_WAIT, C_WAIT, wait),
             RowInfo(K_PRESET, mode(K_PRESET), preset, arm.phase, arm.changes, evidence[C_ARM], arm.sinceWords),
             RowInfo(K_SPIN, mode(K_SPIN), spin, arm.phase, arm.changes, evidence[C_ARM], arm.sinceWords),
-            RowInfo(K_SAMPLE, mode(K_SAMPLE), sample, states[C_SAMPLE].phase, states[C_SAMPLE].changes, evidence[C_SAMPLE], states[C_SAMPLE].sinceWords),
-            RowInfo(K_LEARN, mode(K_LEARN), if (prefs.contains(K_LEARN)) (if (prefs.getBoolean(K_LEARN, false)) 1 else 0) else eff(C_LEARN, 0), states[C_LEARN].phase, states[C_LEARN].changes, evidence[C_LEARN], states[C_LEARN].sinceWords),
-            *DUELS.map { d -> RowInfo(d.key, mode(d.key), if (prefs.contains(d.key)) (if (prefs.getBoolean(d.key, d.default)) 1 else 0) else eff(d.c, if (d.default) 1 else 0), states[d.c].phase, states[d.c].changes, evidence[d.c], states[d.c].sinceWords) }.toTypedArray(),
-            RowInfo(K_FN, mode(K_FN), if (prefs.contains(K_FN)) (if (prefs.getBoolean(K_FN, false)) 1 else 0) else eff(C_FN, if (dev.vibeboard.engine.FnKeys.DEFAULT) 1 else 0), states[C_FN].phase, states[C_FN].changes, evidence[C_FN], states[C_FN].sinceWords),
-            RowInfo(K_SPELL, mode(K_SPELL), if (prefs.contains(K_SPELL)) (if (prefs.getBoolean(K_SPELL, false)) 1 else 0) else eff(C_SPELL, if (dev.vibeboard.shadow.LiveDecoder.DEFAULT_SPELLING_CHANNEL) 1 else 0), states[C_SPELL].phase, states[C_SPELL].changes, evidence[C_SPELL], states[C_SPELL].sinceWords),
-        )
+            row(K_SAMPLE, C_SAMPLE, sample),
+            flag(K_LEARN, C_LEARN, false),
+        ) + DUELS.map { flag(it.key, it.c, it.default) } + listOf(FN, SPELL).map { flag(it.key, it.c, it.default) }
     }
 
     /** how far along the evidence is, for the "still learning" line: asked decisions in the window and the tournament's arm */
     @JvmStatic @Synchronized fun progress(): Triple<Int, Int, Boolean> = Triple(asked, AutoRules.WAIT_MIN_ASKED, tourActive)
     /** how many words the typing-based choosers have counted and how many they need: (learned weights seen, needed, spelling words seen, needed) */
-    @JvmStatic @Synchronized fun typingProgress(): IntArray = intArrayOf(learnedSeen.toInt(), AutoRulesB.LEARNED_MIN.toInt(), (spellCur + spellAlt).toInt(), AutoRulesB.SPELL_MIN.toInt(), (fnCur + fnAlt).toInt(), AutoRulesB.FN_MIN.toInt(), learnedEvents.toInt())
+    @JvmStatic @Synchronized fun typingProgress(): IntArray = intArrayOf(learnedSeen.toInt(), AutoRulesB.LEARNED_MIN.toInt(), (SPELL.cur + SPELL.alt).toInt(), AutoRulesB.SPELL_MIN.toInt(), (FN.cur + FN.alt).toInt(), AutoRulesB.FN_MIN.toInt(), learnedEvents.toInt())
     @JvmStatic @Synchronized fun tourPosition(): Pair<Int, Int> = (tourRound * AutoRules.ARMS.size + tourArm) to (AutoRules.ARM_ROUNDS * AutoRules.ARMS.size)
 
     /** the log, newest last: (key index, old, new, reason, word index) */
@@ -704,8 +658,8 @@ object AutoSettings {
         for (c in 0 until NCHOOSERS) { states[c] = ChooserState(); evidence[c] = -1L }
         lag.fill(0); never = 0; asked = 0; inTime = 0; tourActive = false; tourRound = 0; tourArm = 0; tour.forEach { it.clear() }; log.clear()
         slotWords = 0; safeAsked = 0; safeInTime = 0; safeBefore = 1000L; pausedUntil = -1L
-        spellCur = 0; spellAlt = 0; spellSame = 0; spellCountedUnder = -1; learnedSeen = 0; learnedEvents = 0; fnCur = 0; fnAlt = 0; fnCountedUnder = -1
-        for (d in DUELS) { d.cur = 0; d.alt = 0; d.under = -1 }
+        learnedSeen = 0; learnedEvents = 0
+        for (d in ALL) d.forget()
     }
 
     /**
@@ -746,10 +700,9 @@ object AutoSettings {
         n += log.size.toLong(); for (e in log) for (x in e) n += x
         // phase B at the end (an older list simply stops before it)
         for (c in NBASE until C_PUNCT) states[c].write(n, evidence[c])
-        n += spellCur; n += spellAlt; n += spellSame; n += spellCountedUnder.toLong()
-        n += fnCur; n += fnAlt; n += fnCountedUnder.toLong()
+        SPELL.writeTally(n); FN.writeTally(n)   // (their states are the ones just written; the five of phase C carry theirs with their tally)
         // phase C: the duels' choosers and tallies
-        for (d in DUELS) { states[d.c].write(n, evidence[d.c]); n += d.cur; n += d.alt; n += d.under.toLong() }
+        for (d in DUELS) { states[d.c].write(n, evidence[d.c]); d.writeTally(n) }
         // the safety fallbacks (an older list stops before them)
         n += safeAsked.toLong(); n += safeInTime.toLong(); n += safeBefore; n += pausedUntil
         return n.joinToString(",")
@@ -770,10 +723,9 @@ object AutoSettings {
         val ln = nx().toInt(); log.clear(); for (k in 0 until ln.coerceAtMost(LOG_MAX)) log.add(LongArray(5) { nx() })
         if (i + 9 * (C_PUNCT - NBASE) + 4 + 3 <= v.size) {
             for (c in NBASE until C_PUNCT) states[c] = ChooserState.read(::nx) { evidence[c] = it }
-            spellCur = nx(); spellAlt = nx(); spellSame = nx(); spellCountedUnder = nx().toInt()
-            fnCur = nx(); fnAlt = nx(); fnCountedUnder = nx().toInt()
+            SPELL.readTally(::nx); FN.readTally(::nx)
             if (i + 12 * DUELS.size <= v.size) {
-                for (d in DUELS) { states[d.c] = ChooserState.read(::nx) { evidence[d.c] = it }; d.cur = nx(); d.alt = nx(); d.under = nx().toInt() }
+                for (d in DUELS) { states[d.c] = ChooserState.read(::nx) { evidence[d.c] = it }; d.readTally(::nx) }
                 if (i + 4 <= v.size) { safeAsked = nx().toInt(); safeInTime = nx().toInt(); safeBefore = nx(); pausedUntil = nx() }
             }
         }
@@ -786,8 +738,9 @@ object AutoSettings {
         lag.fill(0); never = 0; asked = 0; inTime = 0; tourActive = false; tourRound = 0; tourArm = 0; tour.forEach { it.clear() }; log.clear()
         probe = null; probeRequestedAt = -1L
         lastWordsSeen = -1; lastCpuNs = -1; slotWords = 0; dirtyWords = 0; safeAsked = 0; safeInTime = 0; safeBefore = 1000L; pausedUntil = -1L
-        spellCur = 0; spellAlt = 0; spellSame = 0; spellCountedUnder = -1; learnedSeen = 0; lastBEval = -1; spellWantedFlag = false; fnCur = 0; fnAlt = 0; fnCountedUnder = -1; fnWantedFlag = false; dev.vibeboard.engine.FnKeys.shadowWanted = false
-        for (d in DUELS) { d.cur = 0; d.alt = 0; d.under = -1; d.wanted = false; states[d.c] = ChooserState(); evidence[d.c] = -1L }
+        learnedSeen = 0; lastBEval = -1
+        for (d in ALL) { d.forget(); d.wanted = false; states[d.c] = ChooserState(); evidence[d.c] = -1L }
+        dev.vibeboard.engine.FnKeys.shadowWanted = false
         LlmAuto.preset = -1; LlmAuto.wait = -1
     }
 }
