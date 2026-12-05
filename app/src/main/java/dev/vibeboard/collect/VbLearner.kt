@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.SystemClock
 import dev.vibeboard.engine.learn.Alt
 import dev.vibeboard.engine.learn.GammaEstimator
+import dev.vibeboard.engine.learn.GammaSplit
 import dev.vibeboard.engine.learn.GammaTap
 import dev.vibeboard.engine.learn.SwipeAlt
 import dev.vibeboard.engine.learn.SwipeLearner
@@ -123,6 +124,12 @@ class LearnerModel : StorePayload {
                 for (v in l.w0) o.writeDouble(v)
                 for (v in l.encode()) o.writeDouble(v)
             }
+            // format 6: the shadow split of each context-weight block (a weight for first letters and one for later letters; GammaSplit), with the block's mode, touch term and version
+            o.writeInt(bl.size); o.writeInt(GammaSplit.STORED)
+            for ((m, tail, g) in bl) {
+                o.writeInt(m.ordinal); o.writeInt(if (tail) 1 else 0); o.writeInt(dev.vibeboard.engine.decode.KeyDecision.version(m, tail))
+                for (v in g.split.encode()) o.writeDouble(v)
+            }
         }
         return bo.toByteArray()
     }
@@ -137,12 +144,13 @@ class LearnerModel : StorePayload {
         val blocks = ArrayList<Pair<Int, WordLearner>>()
         val read = ArrayList<Pair<GammaEstimator, GammaEstimator>>()   // (ours, the copy's)
         val readSwipes = ArrayList<Pair<Int, SwipeLearner>>()
+        val readKeyed = HashMap<Pair<Int, Boolean>, Pair<GammaEstimator, Int>>()   // the copy's blocks by (mode, touch term) with their version: the shadow splits of format 6 go to them
         var gammaOld = 0   // blocks of the copy gathered under another version of their key decision, or by the older learner (format 1): dropped
         try {
             DataInputStream(ByteArrayInputStream(bytes)).use { i ->
                 if (i.readInt() != MAGIC) return false
                 val format = i.readInt()
-                if (format != VERSION && format != 4 && format != 3 && format != 2 && format != 1) return false
+                if (format != VERSION && format != 5 && format != 4 && format != 3 && format != 2 && format != 1) return false
                 val n = i.readInt()
                 if (n < 0 || n > 64) return false
                 if (format <= 2) {
@@ -181,7 +189,7 @@ class LearnerModel : StorePayload {
                             if (v != dev.vibeboard.engine.decode.KeyDecision.version(m, tail)) { gammaOld++; return@repeat }
                             val g = GammaEstimator(ours.g0, ours.cap)
                             if (!g.decode(vals)) return false
-                            read.add(ours to g)
+                            read.add(ours to g); readKeyed[mo to tail] = g to v
                         }
                     }
                 }
@@ -194,6 +202,17 @@ class LearnerModel : StorePayload {
                         val l = SwipeLearner(DoubleArray(k) { i.readDouble() })
                         val vals = DoubleArray(SwipeLearner.stored(k)) { i.readDouble() }
                         if (basis == SWIPE_BASIS && l.w0.all { it.isFinite() && it > 0 } && l.decode(vals)) readSwipes.add(key to l)
+                    }
+                }
+                if (format >= 6) {
+                    // the shadow splits: read into the copy's blocks of the same mode and touch term (the same key-decision version); a block that does not fit keeps an empty split
+                    val nb = i.readInt(); val stored = i.readInt()
+                    if (nb < 0 || nb > 16 || stored != GammaSplit.STORED) return false
+                    repeat(nb) {
+                        val mo = i.readInt(); val tail = i.readInt() == 1; val v = i.readInt()
+                        val vals = DoubleArray(stored) { i.readDouble() }
+                        val k = readKeyed[mo to tail]
+                        if (k != null && k.second == v) k.first.split.decode(vals)
                     }
                 }
             }
@@ -210,7 +229,7 @@ class LearnerModel : StorePayload {
         }
         while (swipes.size > MAX_MODELS + 1) swipes.remove(swipes.keys.first())
         if (gammaOld > 0) gammaResets++
-        for ((cur, old) in read) { if (cur.taps == 0L) cur.decode(old.encode()) else cur.add(old) }
+        for ((cur, old) in read) { if (cur.taps == 0L) { cur.decode(old.encode()); cur.split.decode(old.split.encode()) } else cur.add(old) }
         publish()
         while (words.size > MAX_MODELS) words.remove(words.keys.first())
         changes++
@@ -227,8 +246,9 @@ class LearnerModel : StorePayload {
          * are read past (their word statistics are not used; format 1 also drops its gamma statistics). 4: the context weight's blocks each carry their mode,
          * touch term and key-decision version (six blocks: Free, Protected, Balanced with the single Gaussian, then with the tail); format 3 is still read.
          * 5: the swipe learners follow ([SWIPE_BASIS]); format 4 is still read.
+         * 6: the shadow splits of the context weight's blocks follow ([GammaSplit]); formats 5 and 4 are still read (the splits start empty).
          */
-        const val VERSION = 5
+        const val VERSION = 6
         /** the version of what a swipe learner's numbers mean (the shape likelihood and the language-model terms of a candidate): statistics of another one are dropped */
         const val SWIPE_BASIS = 1
         /** the numbers of a word block of formats 1 and 2 */
@@ -448,7 +468,7 @@ object VbLearner {
             for ((k, list) in taps) {
                 val g = model.gamma(k.first, k.second) ?: continue
                 if (g.taps != 0L || list.isEmpty()) continue
-                for ((t, tier) in list) g.observe(t, tier, Double.NaN)
+                for ((t, tier) in list) g.observe(t, tier, Double.NaN, judge = false)
                 g.refresh()
                 model.seeded += list.size
             }
@@ -582,6 +602,7 @@ object VbLearner {
                 if (s.inUse) "1" else "0", s.taps.toString(), s.autoTaps.toString(), s.explicitTaps.toString(), s.fallbacks.toString(), if (s.coolingDown) "1" else "0",
                 f(s.default), f(fw)).joinToString(",")
         }
+        exportSplit(out)
         synchronized(model) {
             out["learner_mode"] = if (liveNow) "live" else "shadow"
             out["learner_fields"] = "ngram,user,model,k_word,k_unknown,k_short"
@@ -605,6 +626,29 @@ object VbLearner {
             val g = model.gammaFree
             out["learner_gamma"] = f(g.applied) + "," + f(g.estimate.value) + "," + f(g.g0)
             out["learner_gamma_counts"] = listOf(g.taps, g.explicitTaps, g.autoTaps, g.fallbacks).joinToString(",")
+        }
+    }
+
+    /**
+     * schema 56, numbers only: the shadow split of the context weight (a weight for first letters and one for later letters, fitted on the same labeled taps; GammaSplit), per mode
+     * `learn_gamma_split_MODE` and for the touch term with the tail `learn_gamma_split_tail_MODE`, the fields named by `learn_gamma_split_fields`. It changes no decision.
+     */
+    private fun exportSplit(out: MutableMap<String, String>) {
+        out["learn_gamma_split_fields"] = "first_estimate,first_lo,first_hi,first_n_eff,first_taps,later_estimate,later_lo,later_hi,later_n_eff,later_taps," +
+            "wrong_single,wrong_split,fewest_single,fewest_first,fewest_later,judged,only_single_wrong,only_split_wrong,judged_first,only_single_wrong_first,only_split_wrong_first," +
+            "gain_per_1000,gain_lo,gain_hi,gain_first_per_1000,gain_first_lo,gain_first_hi,gain_later_per_1000,gain_later_lo,gain_later_hi,on"
+        fun f1(v: Double) = String.format(java.util.Locale.ROOT, "%.1f", v)
+        fun f3(v: Double) = String.format(java.util.Locale.ROOT, "%.3f", v)
+        fun g(t: Triple<Double, Double, Double>?) = if (t == null) "0,0,0" else listOf(t.first, t.second, t.third).joinToString(",") { String.format(java.util.Locale.ROOT, "%.2f", it) }
+        for (tail in listOf(false, true)) for ((name, m) in listOf("free" to TapMode.FREE, "protected" to TapMode.PROTECTED, "balanced" to TapMode.BALANCED)) {
+            val s = synchronized(model) { model.gamma(m, tail)?.split } ?: continue
+            val sw = s.singleWrong(); val pw = s.splitWrong(); val fe = s.first.estimate; val le = s.later.estimate
+            out[if (tail) "learn_gamma_split_tail_$name" else "learn_gamma_split_$name"] = listOf(
+                f3(fe.value), f3(fe.lo), f3(fe.hi), String.format(java.util.Locale.ROOT, "%.0f", fe.nEff), s.first.taps.toString(),
+                f3(le.value), f3(le.lo), f3(le.hi), String.format(java.util.Locale.ROOT, "%.0f", le.nEff), s.later.taps.toString(),
+                f1(sw.first), f1(pw.first), f3(sw.second), f3(pw.second), f3(pw.third),
+                s.judged.toString(), s.onlySingleWrong.toString(), s.onlySplitWrong.toString(), s.judgedFirst.toString(), s.onlySingleWrongFirst.toString(), s.onlySplitWrongFirst.toString(),
+                g(s.gainPer1000()), g(s.gainFirstPer1000()), g(s.gainLaterPer1000()), if (GammaSplit.enabled) "1" else "0").joinToString(",")
         }
     }
 

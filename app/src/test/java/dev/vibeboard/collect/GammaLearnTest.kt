@@ -120,7 +120,8 @@ class GammaLearnTest {
         val bytes = m.encode()
         // numbers only: the header, no word blocks here, then six blocks (Free, Protected, Balanced; the single Gaussian, then the tail), each with its mode, touch term
         // and key-decision version and GammaEstimator.STORED numbers (format 4)
-        assertEquals(12 + 8 + 6 * (12 + 8 * GammaEstimator.STORED) + 4, bytes.size)
+        // format 6 adds the shadow splits after the swipe count: their count and size, then six blocks of mode, touch term, version and GammaSplit.STORED numbers
+        assertEquals(12 + 8 + 6 * (12 + 8 * GammaEstimator.STORED) + 4 + 8 + 6 * (12 + 8 * dev.vibeboard.engine.learn.GammaSplit.STORED), bytes.size)
         val taps = m.gammaFree.taps; val est = m.gammaFree.estimate.value; val resets = m.gammaResets
         m.clear(); assertTrue(m.mergeOlder(bytes))
         assertEquals(taps, m.gammaFree.taps); assertEquals(est, m.gammaFree.estimate.value, 1e-12); assertEquals(resets, m.gammaResets)

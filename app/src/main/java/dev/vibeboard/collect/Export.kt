@@ -71,7 +71,8 @@ object CollectCodec {
     /** 52: the fix element (31st of the decoder row) grows from 13 to 25 numbers: the decision record (the final word's score gaps to the best candidate and to the typed string, the typed string's dictionary bits, the unigram frequency-rank bands of the final and typed words, the time band from commit to the closing of the record, the final word's touch and n-gram scores) and the tap ledger's four numbers (lost touches in the word's window, at its position, on its letter, why); counters ledger.* (docs/vibeboard-collect-schema.md, docs/engine-decoder.md section 156) */
     /** 54: the top-level member auto ("Let the keyboard choose": per controlled setting its mode (0 automatic, 1 set by the person, 2 switch off), phase, value, since_words, changes, evidence; the change log; the thread crossover's position; numbers only, docs/vibeboard-collect-schema.md) */
     /** 55: the typing_test member is version 2: explicit column lists, phrase columns for what stood at commit, hand fixes, cursor moves and the backspace classes (docs/vibeboard-collect-schema.md) */
-    const val SCHEMA = 55
+    /** 56: export-only header fields learn_gamma_split_fields and learn_gamma_split_MODE / learn_gamma_split_tail_MODE (the shadow split of the context weight: a weight for first letters and one for later letters fitted on the same labeled taps, with the paired tallies that judge it; numbers only, no decision reads them; docs/vibeboard-collect-schema.md) */
+    const val SCHEMA = 56
 
 
     val CELL_FIELDS = listOf("n", "sum_dx", "sum_dy", "sum_dxdx", "sum_dydy", "sum_dxdy",

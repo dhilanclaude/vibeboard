@@ -60,7 +60,7 @@ object ShareExport {
     /** the header fields with numbers (the value is a number or a list of numbers) */
     private val HEADER_NUMERIC = Regex(
         "quiet|learned_corrections_(?:automatic|offered|undone)|key_decision_versions?|key_gamma_custom|key_gamma_in_effect|key_table_first_age_edges|key_touch_tail|" +
-            "learn_gamma_(?:balanced|free|protected|on|tail_balanced|tail_free|tail_protected)|learner_gamma|learner_gamma_(?:counts|resets|seeded)|" +
+            "learn_gamma_(?:balanced|free|protected|on|tail_balanced|tail_free|tail_protected)|learn_gamma_split_(?:balanced|free|protected|tail_balanced|tail_free|tail_protected)|learner_gamma|learner_gamma_(?:counts|resets|seeded)|" +
             "learner_word\\d{1,2}_(?:applied|counts|defaults|estimate|evidence|review)|learner_word_resets|mix_margin_in_effect|mix_weights_custom|mix_weights_in_effect|" +
             "compare_modes|compare_modes_(?:cap|gamma|learn|seeded)")
     private const val CFG = "protected_gauss|protected_tail|balanced5_gauss|balanced5_tail|balanced6_gauss|balanced6_tail|free_gauss|free_tail"
