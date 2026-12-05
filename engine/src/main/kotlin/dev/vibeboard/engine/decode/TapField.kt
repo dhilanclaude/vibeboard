@@ -741,6 +741,25 @@ class TapField(
         return best
     }
 
+    /**
+     * Why [decide] chooses what it chooses at ([x], [y]) (printed on [printed]): the candidates within reach, best first, at most [max], each as
+     * [code, total score, touch term, context term (after the mode's limits), reach penalty]; total = touch + context - penalty, the same number [score] gives
+     * (research recordings and tests; nothing in the decision uses it).
+     */
+    fun explain(x: Double, y: Double, printed: Int, max: Int = 5): List<DoubleArray> {
+        val pi = index[printed] ?: return emptyList()
+        val out = ArrayList<DoubleArray>()
+        for (i in 0 until n) {
+            val total = score(codes[i], x, y, printed)
+            if (total == Double.NEGATIVE_INFINITY) continue
+            val touch = logTouchIdx(i, x, y)
+            val pen = if (i == pi) 0.0 else reachPenalty(i, x, y)
+            out.add(doubleArrayOf(codes[i].toDouble(), total, touch, total - touch + pen, pen))
+        }
+        out.sortByDescending { it[1] }
+        return out.take(max)
+    }
+
     /** [decide] by the definition, over every candidate (tests) */
     fun decideBrute(x: Double, y: Double, printed: Int): Int {
         val d = decideBruteWithBar(x, y, printed)

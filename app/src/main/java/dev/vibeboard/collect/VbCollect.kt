@@ -309,7 +309,7 @@ object VbCollect {
     private fun willBePrivate(context: Context, ei: EditorInfo): Boolean {
         if (isPasswordEditor(ei)) return true // before the own-app check: a password field of the keyboard's own app is a password field
         if (context.prefs().getBoolean(helium314.keyboard.latin.settings.Settings.PREF_ALWAYS_INCOGNITO_MODE, helium314.keyboard.latin.settings.Defaults.PREF_ALWAYS_INCOGNITO_MODE)) return true
-        if (ei.packageName == context.packageName) return false
+        if (ei.packageName == context.packageName) return dev.vibeboard.typingtest.TypingTestMarker.isTestField(ei) // the typing test's field is private (nothing kept, nothing learned), the rest of the app is not looked at
         if (ei.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT) {
             val v = ei.inputType and InputType.TYPE_MASK_VARIATION
             if (v == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || v == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS || v == InputType.TYPE_TEXT_VARIATION_URI) return false
@@ -409,7 +409,7 @@ object VbCollect {
         val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
         if (km != null && (km.isKeyguardLocked || km.isDeviceLocked)) return FieldClass.LOCKED
         variationClass(ei.inputType)?.let { return it } // e-mail or address by the declared variation, nothing else (see variationClass)
-        if (ei.packageName == context.packageName) return FieldClass.OWN_APP
+        if (ei.packageName == context.packageName) return dev.vibeboard.typingtest.TypingTestMarker.ownFieldClass(ei) // the typing test's own field has the machinery (nothing kept); every other field of the app is OWN_APP
         // private fields: the machinery runs, nothing is kept (Keep)
         if (ia.mNoLearning) return FieldClass.NO_LEARNING
         if (sv.mIncognitoWithoutOverride) return FieldClass.INCOGNITO

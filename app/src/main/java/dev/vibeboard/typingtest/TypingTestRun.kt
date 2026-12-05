@@ -52,6 +52,8 @@ class TypingTestRun(
     val finished: Int get() = rows.size
     val isOver: Boolean get() = ended >= 0
     val target: String get() = TypingTestPhrases.EN[order[index.coerceAtMost(order.size - 1)]]
+    /** the number of the phrase on show in [TypingTestPhrases.EN] */
+    val currentPhraseId: Int get() = order[index.coerceAtMost(order.size - 1)]
 
     /** the tracker for the phrase on show (made when asked for the first time; its clock starts with the first call on it) */
     fun tracker(): TypingTestTracker = tracker ?: TypingTestTracker(target, now).also { tracker = it }

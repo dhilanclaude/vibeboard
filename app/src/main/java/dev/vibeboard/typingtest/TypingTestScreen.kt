@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import dev.vibeboard.research.ResearchHook
 import helium314.keyboard.latin.R
 import helium314.keyboard.settings.SearchSettingsScreen
 import kotlinx.coroutines.Dispatchers
@@ -58,7 +59,18 @@ import java.util.Locale
 internal class TestEditText(ctx: Context) : EditText(ctx) {
     @JvmField var tracker: TypingTestTracker? = null
     @JvmField var onDone: (() -> Unit)? = null
+    /** the recorded session's text side (research build only; null otherwise): every change of this field and every cursor move, with the text before and after */
+    @JvmField var onTextEvent: ((kind: Int, before: String, after: String, selStart: Int, selEnd: Int) -> Unit)? = null
+    private var lastText = ""
+    private var lastSel = -1 to -1
     private var depth = 0
+
+    override fun onTextChanged(text: CharSequence?, start: Int, lengthBefore: Int, lengthAfter: Int) {
+        super.onTextChanged(text, start, lengthBefore, lengthAfter)
+        val now = text?.toString().orEmpty()
+        if (now != lastText) onTextEvent?.invoke(0, lastText, now, selectionStart, selectionEnd)
+        lastText = now; lastSel = selectionStart to selectionEnd
+    }
 
     init {
         setRawInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
@@ -82,7 +94,12 @@ internal class TestEditText(ctx: Context) : EditText(ctx) {
         t.onCursor(pos, e.length, w)
     }
 
-    override fun onSelectionChanged(selStart: Int, selEnd: Int) { super.onSelectionChanged(selStart, selEnd); sync() }
+    override fun onSelectionChanged(selStart: Int, selEnd: Int) {
+        super.onSelectionChanged(selStart, selEnd)
+        sync()
+        val now = text?.toString().orEmpty()
+        if (onTextEvent != null && now == lastText && (selStart to selEnd) != lastSel) { lastSel = selStart to selEnd; onTextEvent?.invoke(1, now, now, selStart, selEnd) }
+    }
 
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
         val base = super.onCreateInputConnection(outAttrs) ?: return null
@@ -131,10 +148,16 @@ fun TypingTestScreen(onClickBack: () -> Unit) {
         if (phase == 0) stored = withContext(Dispatchers.IO) { TypingTestStore.load(ctx) }
         while (phase == 1) { delay(500); tick++ }
     }
+    val researchUi = ResearchHook.recorder?.ui      // null in the public build
+    var recMarker by remember { mutableStateOf<String?>(null) }   // the marker of the recorded session in progress (research build only)
+    var recNote by remember { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (recMarker != null) Thread { researchUi?.end() }.start() } }   // leaving the screen ends a recorded session too (what was recorded is saved)
+    fun endPhrase(text: String, skipped: Boolean) { if (recMarker != null) researchUi?.phraseEnd(text, skipped) }
     fun finish(r: TypingTestRun) {
         val prev = stored.last()
         val res = r.result(prev)
         result = res; phase = 2
+        if (recMarker != null) { recMarker = null; recNote = null; Thread { recNote = researchUi?.end() }.start() }
         val data = stored
         if (res.done > 0) Thread { data.add(res.session, res.rows); TypingTestStore.save(ctx, data) }.start()   // a session of only skips says nothing
     }
@@ -152,9 +175,11 @@ fun TypingTestScreen(onClickBack: () -> Unit) {
                                 Text(stringResource(label))
                             }
                         }
+                        researchUi?.StartPanel()   // the recorded-session option and its files: the research build only
                         Button(onClick = {
                             val n = stored.nextNumber()
                             val meta = TypingTestMeta.of(ctx)
+                            recMarker = if (researchUi != null && researchUi.chosen) researchUi.begin(n, TypingTestPhrases.SET_ID) else null
                             val lp = when (length) { 0 -> PHRASES_SHORT; 1 -> PHRASES_LONG; else -> PHRASES_TIMED }
                             run = TypingTestRun(n, lp, if (length == 2) 5 else 0, meta) { System.currentTimeMillis() }.also { it.start() }
                             phase = 1
@@ -181,7 +206,13 @@ fun TypingTestScreen(onClickBack: () -> Unit) {
                             AndroidView(modifier = Modifier.fillMaxWidth(), factory = { c ->
                                 TestEditText(c).also { e ->
                                     e.setTextColor(textColor); e.tracker = r.tracker()
-                                    e.onDone = { r.next(e.text.toString()); advance(r) }
+                                    e.privateImeOptions = TypingTestMarker.options()   // the field gets the decoder and key-target machinery, nothing is kept (TypingTestMarker)
+                                    e.onDone = { val t = e.text.toString(); endPhrase(t, false); r.next(t); advance(r) }
+                                    if (recMarker != null && researchUi != null) {
+                                        e.privateImeOptions = TypingTestMarker.options(recMarker)
+                                        researchUi.phraseStart(r.finished, r.currentPhraseId, r.target)
+                                        e.onTextEvent = { k, b, a, s, t -> researchUi.textEvent(k, b, a, s, t) }
+                                    }
                                     field = e
                                     e.post { e.requestFocus(); (c.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(e, 0) }
                                 }
@@ -189,9 +220,9 @@ fun TypingTestScreen(onClickBack: () -> Unit) {
                         }
                         Text(stringResource(R.string.vb_tt_hint), style = MaterialTheme.typography.bodySmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { r.next(field?.text?.toString().orEmpty()); advance(r) }) { Text(stringResource(R.string.vb_tt_next)) }
-                            OutlinedButton(onClick = { r.skip(); advance(r) }) { Text(stringResource(R.string.vb_tt_skip)) }
-                            TextButton(onClick = { r.end(); finish(r) }) { Text(stringResource(R.string.vb_tt_end)) }
+                            Button(onClick = { val t = field?.text?.toString().orEmpty(); endPhrase(t, false); r.next(t); advance(r) }) { Text(stringResource(R.string.vb_tt_next)) }
+                            OutlinedButton(onClick = { endPhrase(field?.text?.toString().orEmpty(), true); r.skip(); advance(r) }) { Text(stringResource(R.string.vb_tt_skip)) }
+                            TextButton(onClick = { endPhrase(field?.text?.toString().orEmpty(), true); r.end(); finish(r) }) { Text(stringResource(R.string.vb_tt_end)) }
                         }
                     }
                     else -> {
@@ -211,6 +242,7 @@ fun TypingTestScreen(onClickBack: () -> Unit) {
                                 }
                             }
                         }
+                        recNote?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                         Text(stringResource(R.string.vb_tt_privacy), style = MaterialTheme.typography.bodySmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = { phase = 0 }) { Text(stringResource(R.string.vb_tt_again)) }

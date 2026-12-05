@@ -147,7 +147,11 @@ object HitGuard {
         try { KeyPriors.touchMainTime(action, ns) } catch (_: Throwable) {}
 
     @JvmStatic fun prior(touch: PriorTouch, keyboard: helium314.keyboard.keyboard.Keyboard?, x: Int, y: Int, decided: helium314.keyboard.keyboard.Key, stock: helium314.keyboard.keyboard.Key): helium314.keyboard.keyboard.Key =
-        try { if (keyboard == null) decided else touch.detect(keyboard, x, y, decided, stock) } catch (_: Throwable) { failed(); decided }
+        try {
+            val out = if (keyboard == null) decided else touch.detect(keyboard, x, y, decided, stock)
+            if (keyboard != null && dev.vibeboard.research.ResearchHook.recording) dev.vibeboard.research.ResearchHook.onKeyDecision(touch.researchField(keyboard), x, y, decided.code, stock.code, out.code)
+            out
+        } catch (_: Throwable) { failed(); decided }
 
     // the same two steps for the key-target view (KeyDetector.vbDecideAt, any thread): the same functions and the same fallbacks, but nothing is counted
     @JvmStatic fun detectQuiet(hit: KeyHit, x: Int, y: Int, stock: helium314.keyboard.keyboard.Key): helium314.keyboard.keyboard.Key =

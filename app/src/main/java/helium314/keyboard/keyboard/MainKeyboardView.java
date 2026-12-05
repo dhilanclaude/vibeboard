@@ -609,6 +609,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
     @SuppressLint("ClickableViewAccessibility")
     @Override
     public boolean onTouchEvent(final MotionEvent event) {
+        if (dev.vibeboard.research.ResearchHook.getRecording()) dev.vibeboard.research.ResearchHook.onMotion(event); // vibeboard: research build only, and only in its recording field
         final int vbAction = event.getActionMasked(); // vibeboard: the tap ledger
         final boolean vbDown = vbAction == MotionEvent.ACTION_DOWN || vbAction == MotionEvent.ACTION_POINTER_DOWN;
         if (vbDown) dev.vibeboard.collect.TapLedger.viewDown();

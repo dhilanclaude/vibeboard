@@ -1459,6 +1459,7 @@ public class LatinIME extends InputMethodService implements
     private void setSuggestedWords(SuggestedWords suggestedWords) {
         suggestedWords = dev.vibeboard.start.VbStart.apply(this, suggestedWords, mSettings.getCurrent(), mInputLogic.mConnection); // vibeboard
         SettingsValues currentSettingsValues = mSettings.getCurrent();
+        if (dev.vibeboard.research.ResearchHook.getRecording()) dev.vibeboard.research.ResearchHook.onSuggestions(suggestedWords); // vibeboard: research build only
         mInputLogic.setSuggestedWords(suggestedWords);
         // TODO: Modify this when we support suggestions with hard keyboard
         if (!hasSuggestionStripView()) {

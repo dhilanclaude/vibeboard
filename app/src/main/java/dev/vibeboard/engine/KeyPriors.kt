@@ -1548,6 +1548,9 @@ class PriorTouch {
         acro = acroKind(keyboard)
     }
 
+    /** the decision function this touch is decided with (the snapshot's, else the one without context), for the research recordings; null when none */
+    fun researchField(keyboard: Keyboard): dev.vibeboard.engine.decode.TapField? = try { snap?.field(KeyPriors.mode, KeyPriors.touchTail, false) ?: KeyPriors.zeroFor(keyboard) } catch (_: Throwable) { null }
+
     fun detect(keyboard: Keyboard, x: Int, y: Int, static: Key, stock: Key): Key {
         val k = kept
         if (k != null) {
