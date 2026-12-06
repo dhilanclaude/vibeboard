@@ -30,4 +30,15 @@ internal object SpellingCounts {
     val AT_ALL = intArrayOf(633, 880, 462, 290)
     /** omissions of the last letter (after the last tap) */
     const val AT_LAST_DEL = 18
+
+    /**
+     * Substitutions by position, from the same pairs (scripts of the evaluation tooling): class 0 = the last letter, 1 = the second, 2 = the third, 3 = a later letter
+     * that is not the last (the first letter has [AT_FIRST]); vowel for vowel ("VV") against every other substitution ("OTHER"), and the letters of the right words
+     * in each class (vowels for VV, all letters for OTHER). A speller's vowel confusions sit in the later syllables of long words, not at the start or end of a short
+     * one (per 1,000 vowels: 0.0, 30, 26, 70; other substitutions per 1,000 letters: 6.5, 8.4, 15.5, 18.7).
+     */
+    val SUB_POS_VV = intArrayOf(0, 34, 14, 314)
+    val OPP_POS_V = intArrayOf(351, 1125, 542, 4519)
+    val SUB_POS_OTHER = intArrayOf(13, 17, 31, 190)
+    val OPP_POS_ALL = intArrayOf(2013, 2013, 2001, 10174)
 }

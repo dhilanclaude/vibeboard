@@ -27,7 +27,8 @@ class LiveDecoderParamsTest {
         DecoderParams(alpha = 1.6, margin = if (ngram) 3.5 else 3.0, apostropheMargin = 2.0, beam = 32, moves = moves, spelling = SpellingModel.default(0.03), channel = channel,
             shortUnknownBonus = 2.5, shortUnknownMaxLen = 3, unknownMargin = if (ngram) 2.0 else null,
             shortMargins = doubleArrayOf(0.0, 2.5, 1.0), chatLetterBonus = 4.0, pOmitHyphen = 0.2, pStraySpace = 0.001, pBkspLetter = 0.9, bkspLive = bkspLive,
-            joinMargin = 4.0, pDoubleSpace = 0.0005, endMargin = 4.0)   // join margin 4 since rule version 31 (was 5)
+            joinMargin = 4.0, pDoubleSpace = 0.0005, endMargin = 4.0,   // join margin 4 since rule version 31 (was 5)
+            realWordMinLp = -12.0)   // rule version 42: a typed lexicon word of at least this unigram log probability is read without the spelling models (spellingOnRealWords stays false)
 
     private fun same(a: Any?, b: Any?, path: String, out: MutableList<String>) {
         if (a === b) { out += path; return }

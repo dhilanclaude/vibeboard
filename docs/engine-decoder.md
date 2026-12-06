@@ -6185,3 +6185,46 @@ The comparison weight is the single estimator's own estimate (not the applied va
 **Cost.** One more pass over the 61 grid weights per labeled tap for two arms' statistics (sums only; the margins are those the single estimator already computed), and 256 more numbers per block in the learner's file. `GammaSplit.enabled = false` stops the arms (used by the tests).
 
 **Tests.** `GammaSplitTest` (engine): arms recover their own weights from a two-place typist, the paired tallies, no clear gain where both places fit alike, the single estimator's numbers identical with the shadow on or off, round trip, add, ready-only judging and seeded taps left out. `GammaSplitShadowTest` (app): identical key decisions on 10,000 random taps with the shadow on and off, the file's format 6 and old copies, the export members.
+
+## 166. Spelling models on real words, and substitutions priced by position (branch spellfix; no setting; rule version 42; export schema unchanged)
+
+**Problem.** A typed dictionary word could be replaced by another dictionary word through a spelling-model substitution: "lake" (typed cleanly) became "like" through the reading
+"a for i (spelling)", priced at about 6 nats against a clean tap, while the language model preferred "like" by far more. A speller's mistake turns a *non-word* into a word; a clean
+tap on a real word is not evidence of a vowel confusion, and real-word confusions are the context model's job, under the full word margin.
+
+**Where the small margin came from.** The inspector's "needed more than 0.5" is not a mislabel and not a leak of another path into the decoder's decision. The decoder's own decision
+uses the word margin (3.5 decoder nats, plus the short-word extras); when the model has scored the readings the cascade's mixture decides instead, and the mixture works in touch
+nats with the language models weighted down (touch 1, n-gram 0.25, model 0.52, user's words 0.5), where one margin of 0.5 stands for every kind of typed string (section 25, rule
+version 16). Its weights and margin were fitted on public text with the model in the loop and a margin of 1.0 is worse there. The hole was upstream of both: the spelling channel
+(and the older flat spelling model, which is on whenever the channel is off) offered the real word "like" as a reading of the taps "lake", so every rule that scores the decoder's
+readings could pick it. The other paths were checked: eager split and the run-together block apply to typed strings that are not words; completions on Space and middle completion never
+replace a typed word; the apostrophe margin applies to readings that differ by apostrophes only; the join and word-end paths have their own margins and decide on two tokens, not on a word.
+
+**Fix.** (a) A typed string that is a lexicon word whose unigram log probability is at least `LiveParams.REAL_WORD_MIN_LP` (-12) is decoded with the spelling models switched off
+(`DecoderParams.spellingOnRealWords` false, `realWordMinLp`): the thumbs' own moves (a swap, a missed or an extra letter, a neighboring key) still apply, so a real word one slip away
+from the typed one is still a reading, under the word margin or the mixture. Below the floor the lexicon's entries are the rare ones, among which are the typos of the corpus the counts
+came from, so those strings keep the spelling models. A word of the user's own (known to the caller by a probability) is not gated: its probability and the margin protect it, and a
+typo the user keeps typing must stay correctable. Nothing changes for a typed string that is not a word.
+(b) The channel's substitutions are priced from the public misspelling list (the one the channel is fitted on) by letter pair and by position: the pair tables as before, times a
+factor for the position class of the tapped letter (last, second, third, later; the first letter has its own factor), estimated for vowel-for-vowel substitutions from the list
+(per 1,000 vowels: 0 at the last letter, 30, 26, 70 at the second, third and later ones). The factors are bounded below by 0.5: the list holds spelling mistakes, and the
+thumbs' own far slips are not rarer at the ends of a word (without the bound the simulation lost fixes of such slips). Only the position counted from the start and the last tap are
+used, so a tap's price does not depend on how many taps follow and the incremental search keeps its checkpoints. The data also show that long words are misspelled far more often than
+short ones (listed misspellings against running text: 0.26 for four letters, 1.2 for eight, 3 for eleven); it is not used: a word-length factor needs the whole word's length in
+the search's early layers.
+
+**Evaluation** (public simulation, 60 typists, 3,000 words of formal and of casual text, and the stress set; J = wrong words + 2 x false corrections per 100 tokens, corrected targets (EG); difference to the
+rule-41 decoder with the channel off, mean over typists [95 % bootstrap]; negative = better):
+
+| system | plain | stress | stress, calibrated |
+|---|---|---|---|
+| channel on, rule 41 | +0.016 [-0.008, +0.042] | -0.294 [-0.340, -0.250] | -0.251 [-0.288, -0.214] |
+| channel off, rule 42 | +0.003 [+0.000, +0.006] | -0.004 [-0.012, +0.002] | |
+| channel on, rule 42 | +0.014 [-0.010, +0.040] | -0.306 [-0.350, -0.262] | -0.258 [-0.292, -0.220] |
+
+Per 1,000 tokens against the same baseline, channel on: wrong words -0.18 and false corrections +0.23 (rule 41) against -0.12 and +0.19 (rule 42) on plain text; on stress -2.94 and
++0.13 against -2.91 and +0.06. The listed misspellings are fixed as before; the false corrections the channel adds halve on stress text. Variants tried: protecting every lexicon word
+(floor off) cost the channel-off decoder +0.011 [+0.004, +0.019] on plain text (the evaluation's lexicon holds typos), floors of -13, -12 and -10 cost +0.007, +0.003 and nothing; position factors for every
+substitution, unbounded, cost plain text +0.021 (they delay fixes of far slips); the bounded vowel-only factors are neutral (+0.014 against +0.017 without them, not significant).
+Tests: `RealWordProtectionTest` ("lake" stays under both spelling models, the old rule turned it into "like"; no reading of a typed word is spelling-priced; the mixture cannot
+buy "like" for "lake"; "teh", "recieve", "seperate", "definately", "tommorow" are still fixed; the floor; the position factors in the search and in the alignment).
