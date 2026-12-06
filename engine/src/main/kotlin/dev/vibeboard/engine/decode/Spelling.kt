@@ -70,15 +70,33 @@ class SpellingChannel(val rate: Double, val sub: DoubleArray, val del: DoubleArr
                       /** the letter-blind component (null: none, the channel alone as in rule version 22/23) */
                       val blind: SpellingModel? = null,
                       /** which edits [blind] prices besides the tables: [SpellEdit] kinds, 'x' extra letter, 's' letter for another, 'o' left out, 'w' swap */
-                      val blindOps: String = BLIND_OPS) {
+                      val blindOps: String = BLIND_OPS,
+                      /**
+                       * factors on a substitution by the position of its tap and which kind it is (null: flat, as in rule version 41 and before): [posVV] vowel for vowel,
+                       * [posOther] every other letter for another, indexed by position class = 0 the last tap, 1 the second, 2 the third, 3 a later one that is not the last
+                       * (the first has [first]); from [SpellingCounts.SUB_POS_VV] and the like. The pair tables [sub] are pooled over positions, so these average about 1.
+                       * Only the position counted from the start and the last tap are used, so that the price of an edit at an earlier tap does not depend on how many taps follow
+                       * (the decoder's incremental search relies on it).
+                       */
+                      val posVV: DoubleArray? = null, val posOther: DoubleArray? = null) {
     companion object {
+        /** the position class of tap [i] of [m] taps for [posVV] / [posOther] (the first tap, class -1, has the factor [first]) */
+        fun posClass(i: Int, m: Int): Int = if (i <= 0) -1 else if (i == m - 1) 0 else minOf(i, 3)
+
         const val SUB = 0; const val DEL = 1; const val INS = 2; const val SWAP = 3
         /** pseudo-events of the shrinkage toward the letter class (per cell of [sub]; per letter of the other tables) */
         const val PRIOR_SUB = 1.0; const val PRIOR_LETTER = 2.0
         private fun vowel(c: Int) = c == 0 || c == 4 || c == 8 || c == 14 || c == 20
 
         /** the channel at [rate] from the counts of [SpellingCounts] (public data) */
-        fun fromCounts(rate: Double, blindRate: Double = BLIND_RATE, blindOps: String = BLIND_OPS): SpellingChannel {
+        /** the factors of a substitution in the four position classes for one kind: its rate there over its pooled rate, shrunk toward 1 by [PRIOR_LETTER] pseudo-events */
+        private fun posFactors(c: IntArray, o: IntArray): DoubleArray {
+            val avg = c.sum().toDouble() / o.sum()
+            return DoubleArray(4) { ((c[it] + PRIOR_LETTER) / (o[it] + PRIOR_LETTER / avg)) / avg }
+        }
+
+        /** [posMode]: 0 no position factors; 1 both kinds, as counted; 2 vowel for vowel only; 3 vowel for vowel only, no factor below [POS_FLOOR] */
+        fun fromCounts(rate: Double, blindRate: Double = BLIND_RATE, blindOps: String = BLIND_OPS, posMode: Int = DEFAULT_POS_MODE): SpellingChannel {
             val C = SpellingCounts
             val opp = C.OPP.map { it.toDouble() }; val oppD = C.OPP_DBL.map { it.toDouble() }
             fun shrink(c: Double, o: Double, classRate: Double, prior: Double) = if (classRate <= 0) 0.0 else (c + prior) / (o + prior / classRate)
@@ -113,8 +131,15 @@ class SpellingChannel(val rate: Double, val sub: DoubleArray, val del: DoubleArr
             val first = DoubleArray(4) { k -> minOf(1.0, ((C.AT_FIRST[k] + 1.0) / C.FIRSTS) / ((C.AT_ALL[k] + 1.0) / allOpp[k])) }
             val lastDel = minOf(1.0, ((C.AT_LAST_DEL + 1.0) / C.FIRSTS) / ((C.AT_ALL[DEL] + 1.0) / letters))
             return SpellingChannel(rate, sub, del, delDbl, ins, insDbl, swap, swapIe, first, lastDel,
-                if (blindRate > 0) SpellingModel.default(blindRate) else null, blindOps)
+                if (blindRate > 0) SpellingModel.default(blindRate) else null, blindOps,
+                if (posMode > 0) posFactors(C.SUB_POS_VV, C.OPP_POS_V).let { f -> if (posMode == 3) DoubleArray(4) { maxOf(f[it], POS_FLOOR) } else f } else null,
+                if (posMode == 1) posFactors(C.SUB_POS_OTHER, C.OPP_POS_ALL) else null)
         }
+
+        /** substitutions priced by position and letter pair (rule version 42, see [posVV]); false: the pair tables alone, as before */
+        const val DEFAULT_POS_MODE = 3
+        /** the lowest position factor: the list holds spelling mistakes, and the thumbs' own far slips (which no list has) are not rarer at the ends of a word */
+        const val POS_FLOOR = 0.5
 
         /** the shipped rate (docs/engine-decoder.md, section "Spelling mistakes as edits of the channel") */
         const val DEFAULT_RATE = 0.2

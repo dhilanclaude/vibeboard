@@ -153,7 +153,9 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
             touchTopK = (o["tk"] ?: "8").toInt(), potentialWeight = (o["pot"] ?: "1.0").toDouble(),
             hiddenSpacePrior = (o["hsprior"] ?: "0.0").toDouble(), spaceGateNats = (o["gate"] ?: "7.0").toDouble(), spelling = (o["spell"] ?: "0").toDouble().let { if (it > 0) SpellingModel.default(it, (o["ieei"] ?: SpellingModel.DEFAULT_IE_EI.toString()).toDouble()) else null }, allowHiddenSpace = (o["hidden"] ?: "1") == "1", shortUnknownBonus = (o["ushort"] ?: "0").toDouble(), shortUnknownMaxLen = (o["ushortlen"] ?: "4").toInt(), apostropheMargin = (o["aposmargin"] ?: "0.0").toDouble(),
             unknownMargin = o["oovmargin"]?.toDouble(),
-            channel = o["chan"]?.toDouble()?.takeIf { it > 0 }?.let { SpellingChannel.fromCounts(it, (o["chblind"] ?: SpellingChannel.BLIND_RATE.toString()).toDouble(), o["chblindops"] ?: SpellingChannel.BLIND_OPS) },
+            // chanreal=1: the spelling models also price a typed string that is a word (rule version 41 and before); chpos=0: the substitution tables without the position factors
+            spellingOnRealWords = o["chanreal"] == "1", realWordMinLp = (o["chrealmin"] ?: "-1000").toDouble(),
+            channel = o["chan"]?.toDouble()?.takeIf { it > 0 }?.let { SpellingChannel.fromCounts(it, (o["chblind"] ?: SpellingChannel.BLIND_RATE.toString()).toDouble(), o["chblindops"] ?: SpellingChannel.BLIND_OPS, (o["chpos"] ?: SpellingChannel.DEFAULT_POS_MODE.toString()).toInt()) },
             // segmentation (SegEval.kt): words=1..4, pomit=P(space never tapped), legacy=1 the earlier two-word extension, splitmargin=class margin of a multi-word reading
             maxWords = (o["words"] ?: "4").toInt(), pOmitSpace = (o["pomit"] ?: "0.001").toDouble(), segBeam = (o["segbeam"] ?: "8").toInt(),
             segCutsPerLayer = (o["segcuts"] ?: "2").toInt(), segTopK = (o["segtopk"] ?: "4").toInt(), segPrune = (o["segprune"] ?: "15").toDouble(), splitMargin = o["splitmargin"]?.toDouble(),

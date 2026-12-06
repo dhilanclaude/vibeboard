@@ -46,6 +46,12 @@ object LiveParams {
      */
     const val EAGER_SPLIT_MARGIN = -8.0
     const val EAGER_SPLIT_MIN_LP = -11.2
+    /**
+     * Rule version 42 (DecoderParams.spellingOnRealWords): a typed lexicon word whose unigram log probability is at least this is read without the spelling models. Below it the
+     * lexicon's entries are the rare ones, among which are the typos of whatever text the counts came from (on the evaluation's lexicon, protecting every word cost the
+     * flat model 0.011 J per 100 tokens, from -13 up 0.007, from -12 up 0.003, from -10 up nothing; a clean dictionary has fewer such entries).
+     */
+    const val REAL_WORD_MIN_LP = -12.0
     const val EAGER_SPLIT_MIX_RELIEF = (UNKNOWN_MARGIN_NGRAM - EAGER_SPLIT_MARGIN) / ALPHA
     /**
      * The second, large vocabulary of the rule (SplitVocab, assets/bigvocab-en.bin; docs section "A second, large dictionary for the run-together rule"): a joined string it knows is not split
@@ -62,7 +68,7 @@ object LiveParams {
      */
     fun decoderParams(ngram: Boolean, moves: MoveModel = MoveModel(), channel: SpellingChannel? = SpellingChannel.DEFAULT, bkspLive: Boolean = false, pBkspLetter: Double = P_BKSP_LETTER, eagerSplit: Boolean = false): DecoderParams =
         DecoderParams(alpha = ALPHA, margin = if (ngram) MARGIN_NGRAM else MARGIN, apostropheMargin = APOSTROPHE_MARGIN, beam = BEAM, moves = moves,
-            spelling = SpellingModel.default(SPELLING_RATE), channel = channel,
+            spelling = SpellingModel.default(SPELLING_RATE), channel = channel, realWordMinLp = REAL_WORD_MIN_LP,
             shortUnknownBonus = SHORT_UNKNOWN_BONUS, shortUnknownMaxLen = SHORT_UNKNOWN_MAX_LEN, unknownMargin = if (ngram) UNKNOWN_MARGIN_NGRAM else null,
             shortMargins = SHORT_MARGINS.copyOf(), chatLetterBonus = CHAT_LETTER_BONUS, pOmitHyphen = P_OMIT_HYPHEN, pStraySpace = P_STRAY_SPACE, pBkspLetter = pBkspLetter, bkspLive = bkspLive,
             joinMargin = JOIN_MARGIN, pDoubleSpace = P_DOUBLE_SPACE, endMargin = END_MARGIN,

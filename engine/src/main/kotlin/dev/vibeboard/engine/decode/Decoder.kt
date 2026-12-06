@@ -88,6 +88,15 @@ class DecoderParams(
      */
     var unknownMargin: Double? = null,
     /**
+     * Rule version 42: a typed string that is a lexicon word of at least [realWordMinLp] is read with the spelling models OFF ([spelling], [channel]): a
+     * speller's mistake turns a non-word into a word, so the channel must never propose another real word for a real one ("lake" is not "like" misspelled; real-word
+     * confusions are for the context model, under the full word margin). The thumbs' own moves (a letter missed, an extra one, two swapped) still apply. true: the models
+     * price every string alike, as up to rule version 41 (for comparisons).
+     */
+    var spellingOnRealWords: Boolean = false,
+    /** a lexicon word counts as a real word for [spellingOnRealWords] when its unigram log probability is at least this (the lexicon's rare entries include typos of the corpus it was counted on) */
+    var realWordMinLp: Double = -1000.0,
+    /**
      * Segmentation (docs/engine-decoder.md, section "One to four words in one search"): the most words one token may be read as (1: one word only). A word
      * boundary inside the token is either a tap aimed at the space bar that landed on a letter (its touch term is the space key's density at the tap) or a
      * space that was never tapped (an omission, probability [pOmitSpace] per intended space). [allowHiddenSpace] false means one word only.
@@ -313,6 +322,8 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
     private val lChSub = DoubleArray(26 * 26); private val lChDel = DoubleArray(26); private val lChDelD = DoubleArray(26)
     private val lChIns = DoubleArray(26); private val lChInsD = DoubleArray(26); private var lChSwap = 0.0; private var lChSwapIe = 0.0
     private val lChFirst = DoubleArray(4); private var lChLastDel = 0.0
+    // substitution factors by position class (SpellingChannel.posVV / posOther, ln); chM: the taps of the search or alignment in progress (the last tap is a class of its own)
+    private val lPosVV = DoubleArray(4); private val lPosOth = DoubleArray(4); private var posOn = false; private var chM = 0
     // the channel's letter-blind component (SpellingChannel.blind) and the edits it prices
     private var bX = false; private var bS = false; private var bO = false; private var bW = false
     private var lBSubV = 0.0; private var lBSubO = 0.0; private var lBOm = 0.0; private var lBOmD = 0.0; private var lBIns = 0.0; private var lBInsD = 0.0; private var lBSwap = 0.0; private var lBSwapIe = 0.0
@@ -481,8 +492,11 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
                 lChSwap = ln(ch.swap); lChSwapIe = ln(ch.swapIe)
                 for (k in 0 until 4) lChFirst[k] = ln(ch.first[k])
                 lChLastDel = ln(ch.lastDel)
+                val pv = ch.posVV; val po = ch.posOther
+                for (k in 0 until 4) { lPosVV[k] = if (pv != null) ln(pv[k]) else 0.0; lPosOth[k] = if (po != null) ln(po[k]) else 0.0 }
                 chOf = ch
             }
+            posOn = ch.posVV != null || ch.posOther != null
             val bl = ch.blind
             bX = bl != null && 'x' in ch.blindOps; bS = bl != null && 's' in ch.blindOps; bO = bl != null && 'o' in ch.blindOps; bW = bl != null && 'w' in ch.blindOps
             if (bl != null) {
@@ -498,7 +512,9 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         var v = subMemo[key]
         if (v.isNaN()) {
             val b = best[t]; var s = 0.0
-            for (y in 0 until 26) if (y != x) s += exp(lChSub[x * 26 + y] + ll[t * 26 + y] - b)
+            val pc = if (posOn) SpellingChannel.posClass(t, chM) else -1
+            if (pc < 0) { for (y in 0 until 26) if (y != x) s += exp(lChSub[x * 26 + y] + ll[t * 26 + y] - b) }
+            else for (y in 0 until 26) if (y != x) s += exp(lChSub[x * 26 + y] + (if (isVowel[x] && isVowel[y]) lPosVV[pc] else lPosOth[pc]) + ll[t * 26 + y] - b)
             v = if (s > 0) b + ln(s) else Double.NEGATIVE_INFINITY; subMemo[key] = v
         }
         return v
@@ -568,6 +584,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         candN = 0
         val m = to - from
         if (m <= 0 || m > maxTouches) return
+        chM = m
         val p = params
         val seg = segOn && lx === lex && p.maxWords > 1 && p.allowHiddenSpace && !p.legacyHiddenSpace && spaceIdx >= 0 && m >= 3
         multiBest.clear()
@@ -1127,6 +1144,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         val litGiven = if (given != null) literalTouchLlOf(given, xs, ys) else null
         val literal = if (litGiven != null) given!! else literalOf(xs, ys)
         if (m == 0) return DecodeResult("", emptyList(), "")
+        gateSpelling(literal, literalLp)
         val litLl = litGiven ?: literalTouchLl(xs, ys)
         // candidate strings and their touch log-likelihoods
         val texts = ArrayList<String>(); val tl = ArrayList<Double>(); val nw = ArrayList<Int>()
@@ -1261,6 +1279,17 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         return DecodeResult(literal, hyps, out, pairs.isNotEmpty() || multiR.isNotEmpty(), unknown)
     }
 
+    /**
+     * Rule version 42 ([DecoderParams.spellingOnRealWords]): called right after [setMoves] of a decode of the typed string [literal]; when that is a lexicon word of at least
+     * [DecoderParams.realWordMinLp] the spelling models are switched off for the searches that follow (the next [setMoves] switches them on again). A word of the user's
+     * own ([literalLp]) is not gated: its probability and the margin protect it, and a typo the user keeps typing must stay correctable.
+     */
+    private fun gateSpelling(literal: String, literalLp: Double?) {
+        if (params.spellingOnRealWords || !spOn) return
+        val j = lex.indexOf(literal)
+        if (j >= 0 && lex.lp[j] >= params.realWordMinLp) { spOn = false; chOn = false }   // a user's own word ([literalLp]) is protected by its probability and the margin, as before
+    }
+
     /** whether a tap at ([x], [y]) px lies within [DecoderParams.bkspReach] letter pitches of some letter key's cell */
     fun bkspInReach(x: Double, y: Double): Boolean {
         val r = params.bkspReach * pitch
@@ -1295,6 +1324,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
             System.arraycopy(xs, b.pos, x2, b.pos + 2, m - b.pos); System.arraycopy(ys, b.pos, y2, b.pos + 2, m - b.pos)
             val typedTerm = touch.logDensity(b.dCode, b.dx, b.dy) + touch.logDensity(BkspTap.CODE, b.bx, b.by)
             setMoves()
+            gateSpelling(literal, null)
             strayRel = b.pos + 1; strayIns = Double.NEGATIVE_INFINITY
             try {
                 for ((t, v) in candidates(x2, y2, 0, n, p.topK, p.touchTopK, p.topK, p.touchTopK, false)) {
@@ -1331,6 +1361,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         val w = word.lowercase().filter { it != '\'' }.map { Sym.of(it) }
         val m = xs.size; val n = w.size; val E = params.maxEdits
         if (m == 0 || m > maxTouches || n == 0 || n > maxDepth || w.any { it < 0 }) return null
+        chM = m
         for (t in 0 until m) {
             val xp = xs[t] / pitch; val yp = ys[t] / pitch
             var b = Double.NEGATIVE_INFINITY; var s = Double.NEGATIVE_INFINITY; var bk = 0
