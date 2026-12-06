@@ -3003,6 +3003,7 @@ public final class InputLogic {
         mWordComposer.setCursorPositionWithinWord(typedWordString.codePointCount(0, numberOfCharsInWordBeforeCursor));
         mConnection.setComposingRegion(expectedCursorPosition - numberOfCharsInWordBeforeCursor,
                 expectedCursorPosition + word.getNumberOfCharsAfterCursor());
+        mVbResumedUnverified = true; // vibeboard: the first key after this checks the editor's selection (see vbVerifyAgainstEditor)
         vbKeyPriorAfterReset(dev.vibeboard.engine.KeyPriors.WHY_MOVED); // vibeboard: the re-opened word is the state now: its prior is asked for at once
         dev.vibeboard.predict.VbPredict.keyTableAfterResume(Settings.getValues(), n -> mConnection.getTextBeforeCursor(n, 0), numberOfCharsInWordBeforeCursor); // vibeboard: and the model's letter table for it (the text before the word)
         dev.vibeboard.typing.LearnedCorrections.onResume(Settings.getValues(), typedWordString, numberOfCharsInWordBeforeCursor, n -> mConnection.getTextBeforeCursor(n, 0)); // vibeboard
@@ -3291,14 +3292,20 @@ public final class InputLogic {
      * Seen in a field the keyboard had finished input on and was shown again without a start the trace could show (see EditorTrace).
      */
     private boolean mVbUnverified = true;
+    private boolean mVbResumedUnverified = false; // a word was resumed (restartSuggestions) and no key has checked it against the live editor yet
     private int mVbVerifyFailures = 0;
     public void vbFieldVerified() { mVbUnverified = false; mVbVerifyFailures = 0; }
     private void vbVerifyAgainstEditor(final SettingsValues settingsValues, final boolean isBackspace) {
         final boolean believesNoText = mConnection.getExpectedSelectionStart() <= 0 || mConnection.vbCachedLength() == 0;
+        // vibeboard: a word the keyboard resumed itself (setComposingRegion over the word at the cursor) is checked on the first key even while composing: an
+        // editor can select text after the keyboard read it, without telling it (Firefox's address bar completes a URL and selects the completion), and
+        // the typed letter would replace the composing region, not the selection, and land after the completion
+        final boolean vbResumed = mVbResumedUnverified;
+        mVbResumedUnverified = false;
         // a composing word over a belief of "no text before the cursor" is itself the contradiction (a word resumed at the wrong place): read on
-        if (mWordComposer.isComposingWord() && !(isBackspace && believesNoText)) return;
-        if (!mVbUnverified && !(isBackspace && believesNoText)) return;
-        final String why = mVbUnverified ? "unverified" : "backspace-believed-empty";
+        if (mWordComposer.isComposingWord() && !(isBackspace && believesNoText) && !vbResumed) return;
+        if (!mVbUnverified && !(isBackspace && believesNoText) && !vbResumed) return;
+        final String why = mVbUnverified ? "unverified" : vbResumed ? "resumed" : "backspace-believed-empty";
         final int[] sel = mConnection.vbLiveSelection();
         if (sel == null) { // no live answer: the dumb but correct behavior (plain key events, no position, no composing state), asked again a few keys later
             mConnection.vbForgetPosition();

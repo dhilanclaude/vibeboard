@@ -782,6 +782,53 @@ class InputLogicTest {
         assertEquals(5, cursor)
     }
 
+    // vibeboard: an editor that selects text after the keyboard read the field, and does not report it (Firefox's address bar completes a URL and selects the
+    // completion; the keyboard had resumed the word at the cursor): the next letter replaces the selection, as with any other keyboard
+    @Test
+    fun typingReplacesSelectionTheAppMadeAfterTheResume() {
+        setText("wiki/dissemble")
+        assertEquals("dissemble", composingText)
+        selectionStart = 5 // silently: no onUpdateSelection reaches the keyboard
+        selectionEnd = 14
+        latinIME.onEvent(Event.createEventForCodePointFromUnknownSource('t'.code))
+        handleMessages()
+        assertEquals("wiki/t", text)
+        assertEquals(6, cursor)
+    }
+
+    @Test
+    fun typingReplacesSelectionTheAppMadeAndReported() {
+        setText("wiki/dissemble")
+        setCursorPosition(5, 14)
+        latinIME.onEvent(Event.createEventForCodePointFromUnknownSource('t'.code))
+        handleMessages()
+        assertEquals("wiki/t", text)
+    }
+
+    @Test
+    fun typingReplacesSelectionTheAppMadeAfterTheResumeAndThenKeepsComposing() {
+        setText("wiki/dissemble")
+        selectionStart = 5
+        selectionEnd = 14
+        chainInputPlain("te")
+        assertEquals("wiki/te", text)
+        assertEquals("te", composingText)
+    }
+
+    @Test
+    fun checkAfterResumeLeavesNormalTypingAlone() {
+        setText("wiki/dis")
+        assertEquals("dis", composingText)
+        chainInputPlain("s")
+        assertEquals("wiki/diss", text)
+        assertEquals("diss", composingText)
+    }
+
+    private fun chainInputPlain(s: String) = s.forEach {
+        latinIME.onEvent(Event.createEventForCodePointFromUnknownSource(it.code))
+        handleMessages()
+    }
+
     // ------- helper functions ---------
 
     // should be called before every test, so the same state is guaranteed
