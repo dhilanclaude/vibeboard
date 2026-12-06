@@ -6238,3 +6238,11 @@ on the minimum-priority label thread (243 ms under load in the emulator, longer 
 directions, and a computation that was already running is voided; (4) a shape picture traced while the hold was toggled could be shown or cached afterwards: it is now
 dropped and asked for again. Also: switching the button's setting off (or key targets off) releases a hold that has no button to end it. Lifetime unchanged: ONE_SHOT ends
 with the next key press or another field, LOCKED survives fields, app switches and rotation, and ends at a keyboard restart (never stored). Tests: KeyLabelPauseTest.
+
+## 169. Moving labels in web-address fields, and a hold keeps a layout without centers as it is (branch labelpause2; no setting; no rule change)
+In an address field with "Use my key centers in address fields" on and "Move keys in address fields" off (both defaults) the taps and the key shapes use the ordinary layout's
+learned centers with no context ([KeyPriors.aliasFor], or the layout's own no-context function when it has data); the moving labels stayed printed there, because they were
+wanted only where the key-target machinery runs. They now follow the same function ([KeyLabels.wanted] also in an address field; [KeyLabels.centroidsAlias] decides only between the
+keys that share their cell on both layouts, as [KeyPriors.decideAlias] does for a tap). With the switch off, in password and e-mail fields: printed, as before. A hold of the key targets
+also freezes a layout that has no centers yet when it begins (the first prior of a fresh process arriving during a hold no longer moves the labels). Tests: KeyLabelUrlTest,
+KeyLabelPauseTest. Checked on an emulator in the test app's address field, Chrome and Firefox (inputType 0x11, the address layout with the slash key).

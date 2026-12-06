@@ -79,7 +79,7 @@ object KeyLabels {
     @JvmStatic fun changed() { if (enabled || current.isNotEmpty()) post { request() } }
 
     /** whether labels may move on [keyboard] now: the switch, a field where the machinery runs (so a prior can exist), an alphabet layout */
-    @JvmStatic fun wanted(keyboard: Keyboard): Boolean = enabled && KeyPriors.wanted() && KeyPriors.applicable(keyboard)
+    @JvmStatic fun wanted(keyboard: Keyboard): Boolean = enabled && (KeyPriors.wanted() || KeyPriors.urlWanted()) && KeyPriors.applicable(keyboard)   // a web-address field: the taps and the shapes follow the learned centers there too (no context), so the labels do
 
     /** the target offsets for [keyboard] now, recomputed if the state moved on (main thread) */
     private fun request(sync: Boolean = false) {
@@ -89,6 +89,7 @@ object KeyLabels {
         if (!wanted(keyboard)) { liveSet(null, null); return }
         val g = try { VbTouch.geometryFor(keyboard) } catch (_: Throwable) { null } ?: run { liveSet(null, null); return }
         val sig = g.profile.signature
+        seenSig = sig
         val st = KeyPriors.currentState()
         var snap = KeyPriors.snapshotFor(st, sig)
         val acroNow = KeyPriors.acroNow(keyboard)
@@ -99,17 +100,22 @@ object KeyLabels {
         snap?.let { if (!stale) lastSnap = it }
         // no prior for this state: one is computing (keep the labels where they are), or none will come: then the same decision function without
         // context (KeyPriors.zeroField), or the printed places if there is none
+        var alias: KeyPriors.AliasField? = null
         val zero = if (snap != null) null else {
-            if (!KeyPriors.paused && KeyPriors.whyNotReady() !in NO_PRIOR_COMING) return   // paused: none will come
+            if (!KeyPriors.paused && KeyPriors.wanted() && KeyPriors.whyNotReady() !in NO_PRIOR_COMING) return   // paused: none will come; an address field has no prior at all
             val tz = android.os.SystemClock.uptimeMillis(); val zf = KeyPriors.zeroFor(keyboard); android.util.Log.d("VbKeyLabels", "zero field in ${android.os.SystemClock.uptimeMillis() - tz} ms on the main thread")
-            zf ?: run { liveSet(null, null); return }
+            // an address field's layout has no data of its own: the ordinary layout's centers decide there (the alias), as for a tap
+            if (zf == null) { alias = KeyPriors.aliasFor(keyboard); if (alias == null) { liveSet(null, null); return } }
+            zf
         }
+        val aliasF = alias
         // the function that is drawn is part of what was computed: a hold toggled, or the context-free function rebuilt (learned centers, posture, touch model), is a new computation
         val paused = KeyPriors.paused
-        if (st == computedState && sig == computedSig && (zero != null) == computedZero && KeyPriors.mode == computedMode && acroNow == computedAcro &&
-            paused == computedPaused && (zero == null || zero === computedZeroRef)) return
-        computedMode = KeyPriors.mode; computedPaused = paused; computedZeroRef = zero
-        computedState = if (stale) -1L else st; computedSig = sig; computedZero = zero != null; computedAcro = acroNow
+        val ctxFree: Any? = zero ?: aliasF
+        if (st == computedState && sig == computedSig && (ctxFree != null) == computedZero && KeyPriors.mode == computedMode && acroNow == computedAcro &&
+            paused == computedPaused && (ctxFree == null || ctxFree === computedZeroRef)) return
+        computedMode = KeyPriors.mode; computedPaused = paused; computedZeroRef = ctxFree
+        computedState = if (stale) -1L else st; computedSig = sig; computedZero = ctxFree != null; computedAcro = acroNow
         val gen = generation.incrementAndGet()
         val mode = KeyPriors.mode
         val dx = view.keyDetectorCorrectionX(); val dy = view.keyDetectorCorrectionY()
@@ -118,8 +124,8 @@ object KeyLabels {
             if (generation.get() != gen) return@Runnable
             val t0 = System.nanoTime()
             val cpu0 = dev.vibeboard.collect.Cpu.begin()
-            val fld = try { zero ?: snap!!.field(mode, KeyPriors.touchTail, acroNow) } catch (_: Throwable) { null }
-            val res = try { if (fld == null) null else centroids(keyboard, fld, dx, dy) } catch (_: Throwable) { null }
+            val fld = try { if (aliasF != null) null else zero ?: snap!!.field(mode, KeyPriors.touchTail, acroNow) } catch (_: Throwable) { null }
+            val res = try { if (aliasF != null) centroidsAlias(keyboard, aliasF, dx, dy) else if (fld == null) null else centroids(keyboard, fld, dx, dy) } catch (_: Throwable) { null }
             val cov = try { if (fld == null || zero != null) emptySet() else coveredOf(keyboard, fld, dx, dy) } catch (_: Throwable) { emptySet<Int>() }
             dev.vibeboard.collect.Cpu.end(dev.vibeboard.collect.Cpu.Stage.KEY_LABELS, cpu0)
             try { Timing.recordHist("key_label_centroids", (System.nanoTime() - t0) / 1e6f, 1) } catch (_: Throwable) {}
@@ -130,6 +136,10 @@ object KeyLabels {
         }
         if (sync) job.run() else executor.execute(job)
     }
+
+    /** the layout the labels were last made for (main thread; [KeyPriors.setPauseState] freezes it with the hold) */
+    @JvmStatic fun lastSignature(): String? = seenSig
+    private var seenSig: String? = null
 
     /** the hold of the key targets was toggled (main thread, [KeyPriors.setPauseState]): whatever was computing is void, the labels of the new state are made now and drawn in the next frame */
     @JvmStatic fun pauseChanged() {
@@ -155,14 +165,24 @@ object KeyLabels {
      * Per mapped key code, the offset (px; x, y) from the centroid of its printed cell to the centroid of its region under [field], on a raster of a ninth of a key width px raster of
      * [keyboard] (view px; the touch is view + ([cx], [cy]), the key detector's correction). Keys whose region is empty keep offset 0. Any thread.
      */
-    fun centroids(keyboard: Keyboard, field: TapField, cx: Int, cy: Int): HashMap<Int, FloatArray> {
+    fun centroids(keyboard: Keyboard, field: TapField, cx: Int, cy: Int): HashMap<Int, FloatArray> =
+        centroidsBy(keyboard, { field.isCandidate(it) }, { x, y, pc -> field.decide(x, y, pc) }, cx, cy)
+
+    /**
+     * [centroids] for the address-field function ([KeyPriors.aliasFor]): the ordinary layout's no-context function decides only between the keys whose cell is the same on both layouts
+     * (the letters and, where it sits alike, the space bar), exactly as a touch is decided there ([KeyPriors.decideAlias]); every other key keeps its cell.
+     */
+    fun centroidsAlias(keyboard: Keyboard, a: KeyPriors.AliasField, cx: Int, cy: Int): HashMap<Int, FloatArray> =
+        centroidsBy(keyboard, { it in a.same }, { x, y, pc -> a.field.decide(x, y, pc, null).let { c -> if (c in a.same) c else pc } }, cx, cy)
+
+    private fun centroidsBy(keyboard: Keyboard, isCand: (Int) -> Boolean, decide: (Double, Double, Int) -> Int, cx: Int, cy: Int): HashMap<Int, FloatArray> {
         val g = gridOf(keyboard, cx, cy)
         // per code: [n, sum x, sum y] of the points the function gives it; the printed sums are the grid's own
         val sums = HashMap<Int, DoubleArray>()
         for (i in 0 until g.n) {
             val pc = g.code[i]
-            if (!field.isCandidate(pc)) continue
-            val d = field.decide((g.x[i] + cx).toDouble(), (g.y[i] + cy).toDouble(), pc)
+            if (!isCand(pc)) continue
+            val d = decide((g.x[i] + cx).toDouble(), (g.y[i] + cy).toDouble(), pc)
             val s = sums[d] ?: DoubleArray(3).also { sums[d] = it }
             s[0] += 1.0; s[1] += g.x[i].toDouble(); s[2] += g.y[i].toDouble()
         }
