@@ -64,6 +64,8 @@ object KeyLabels {
     private var lastSnap: KeyPriors.Snapshot? = null
     private var computedSig: String? = null
     private var computedZero = false
+    private var computedPaused = false
+    private var computedZeroRef: Any? = null
     private var computedMode: dev.vibeboard.engine.decode.TapMode? = null
     /** the keys whose printed middle another key's region covers in the state drawn now (main thread; their labels are dimmed) */
     @Volatile private var covered: Set<Int> = emptySet()
@@ -80,7 +82,7 @@ object KeyLabels {
     @JvmStatic fun wanted(keyboard: Keyboard): Boolean = enabled && KeyPriors.wanted() && KeyPriors.applicable(keyboard)
 
     /** the target offsets for [keyboard] now, recomputed if the state moved on (main thread) */
-    private fun request() {
+    private fun request(sync: Boolean = false) {
         if (shaped) return
         val view = viewRef?.get() ?: return
         val keyboard = view.keyboard ?: return
@@ -92,7 +94,8 @@ object KeyLabels {
         val acroNow = KeyPriors.acroNow(keyboard)
         // the weight flipped (second Shift capital, Caps Lock, the word ended) and the prior of the new state is not there yet: move the labels at once from the last prior; the prior's publication asks again
         var stale = false
-        if (snap == null && acroNow != computedAcro) lastSnap?.let { if (it.signature == sig) { snap = it; stale = true } }
+        // never while the key targets are held still: the last prior is context, and a held layout has none (this moved the labels at a Shift or a Caps Lock while paused)
+        if (snap == null && acroNow != computedAcro && !KeyPriors.paused) lastSnap?.let { if (it.signature == sig) { snap = it; stale = true } }
         snap?.let { if (!stale) lastSnap = it }
         // no prior for this state: one is computing (keep the labels where they are), or none will come: then the same decision function without
         // context (KeyPriors.zeroField), or the printed places if there is none
@@ -101,14 +104,18 @@ object KeyLabels {
             val tz = android.os.SystemClock.uptimeMillis(); val zf = KeyPriors.zeroFor(keyboard); android.util.Log.d("VbKeyLabels", "zero field in ${android.os.SystemClock.uptimeMillis() - tz} ms on the main thread")
             zf ?: run { liveSet(null, null); return }
         }
-        if (st == computedState && sig == computedSig && (zero != null) == computedZero && KeyPriors.mode == computedMode && acroNow == computedAcro) return
-        computedMode = KeyPriors.mode
+        // the function that is drawn is part of what was computed: a hold toggled, or the context-free function rebuilt (learned centers, posture, touch model), is a new computation
+        val paused = KeyPriors.paused
+        if (st == computedState && sig == computedSig && (zero != null) == computedZero && KeyPriors.mode == computedMode && acroNow == computedAcro &&
+            paused == computedPaused && (zero == null || zero === computedZeroRef)) return
+        computedMode = KeyPriors.mode; computedPaused = paused; computedZeroRef = zero
         computedState = if (stale) -1L else st; computedSig = sig; computedZero = zero != null; computedAcro = acroNow
         val gen = generation.incrementAndGet()
         val mode = KeyPriors.mode
         val dx = view.keyDetectorCorrectionX(); val dy = view.keyDetectorCorrectionY()
-        executor.execute {
-            if (generation.get() != gen) return@execute
+        // a toggle of the hold is computed here and now (main thread, one raster) so that the labels are right in the next frame; every other change on the low-priority thread
+        val job = Runnable {
+            if (generation.get() != gen) return@Runnable
             val t0 = System.nanoTime()
             val cpu0 = dev.vibeboard.collect.Cpu.begin()
             val fld = try { zero ?: snap!!.field(mode, KeyPriors.touchTail, acroNow) } catch (_: Throwable) { null }
@@ -116,8 +123,19 @@ object KeyLabels {
             val cov = try { if (fld == null || zero != null) emptySet() else coveredOf(keyboard, fld, dx, dy) } catch (_: Throwable) { emptySet<Int>() }
             dev.vibeboard.collect.Cpu.end(dev.vibeboard.collect.Cpu.Stage.KEY_LABELS, cpu0)
             try { Timing.recordHist("key_label_centroids", (System.nanoTime() - t0) / 1e6f, 1) } catch (_: Throwable) {}
-            if (res != null && generation.get() == gen) post { if (generation.get() == gen) { liveCovered = cov; liveSet(sig, res) } }
+            if (res != null && generation.get() == gen) {
+                if (sync) { liveCovered = cov; liveSet(sig, res) }
+                else post { if (generation.get() == gen) { liveCovered = cov; liveSet(sig, res) } }
+            }
         }
+        if (sync) job.run() else executor.execute(job)
+    }
+
+    /** the hold of the key targets was toggled (main thread, [KeyPriors.setPauseState]): whatever was computing is void, the labels of the new state are made now and drawn in the next frame */
+    @JvmStatic fun pauseChanged() {
+        generation.incrementAndGet(); computedState = -1L
+        if (!enabled && current.isEmpty()) return
+        if (Looper.myLooper() === Looper.getMainLooper()) request(true) else post { request(true) }
     }
 
     private val NO_PRIOR_COMING = intArrayOf(KeyPriors.WHY_FIELD, KeyPriors.WHY_NO_TAPS, KeyPriors.WHY_FAILED, KeyPriors.WHY_GEOMETRY)
@@ -225,11 +243,18 @@ object KeyLabels {
         }
     }
 
+    /** debug line: what the labels are set to (a hash of the offsets) and the hold state; the same offsets give the same hash */
+    private fun logSet(why: String, t: Map<Int, FloatArray>) {
+        var h = 0L; for ((c, v) in t) h += c * 31L + Math.round(v[0]) * 7L + Math.round(v[1])
+        android.util.Log.d("VbKeyLabels", "labels set ($why): n=${t.size} hash=$h hold=${KeyPriors.pauseState}")
+    }
+
     /** main thread: new targets ([sig] null: back to the printed places) */
     private fun setTargets(sig: String?, t: HashMap<Int, FloatArray>?) {
         if (shaped) return
         targetSig = sig
         target = t ?: HashMap()
+        logSet("targets", target)
         if (t == null) { computedState = -1L; computedSig = null }
         framesLeft = FRAMES
         frame()
@@ -345,6 +370,6 @@ object KeyLabels {
     }
 
     /** tests */
-    fun resetForTest() { shaped = false; on = false; holding = false; liveSig = null; liveTarget = HashMap(); liveCovered = emptySet(); enabled = false; hintsFollow = HINTS_FOLLOW_DEFAULT; current.clear(); covered = emptySet(); computedMode = null; target = HashMap(); framesLeft = 0; computedState = -1L; computedSig = null; viewRef = null }
+    fun resetForTest() { shaped = false; on = false; holding = false; liveSig = null; liveTarget = HashMap(); liveCovered = emptySet(); enabled = false; hintsFollow = HINTS_FOLLOW_DEFAULT; current.clear(); covered = emptySet(); computedMode = null; target = HashMap(); framesLeft = 0; computedState = -1L; computedSig = null; viewRef = null; computedPaused = false; computedZeroRef = null }
     fun currentForTest(): Map<Int, FloatArray> = current
 }
