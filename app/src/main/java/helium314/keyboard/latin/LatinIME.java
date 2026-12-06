@@ -748,16 +748,15 @@ public class LatinIME extends InputMethodService implements
         final int vbVariation = editorInfo.inputType & android.text.InputType.TYPE_MASK_VARIATION;
         final boolean vbTextClass = (editorInfo.inputType & android.text.InputType.TYPE_MASK_CLASS) == android.text.InputType.TYPE_CLASS_TEXT;
         final android.app.KeyguardManager vbKm = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
-        // vibeboard: never recorded, whatever the switch says: password, e-mail, address, the keyboard's own app, the lock screen (where the keyboard's machinery is off)
+        // vibeboard: never recorded, whatever the switch says: password, e-mail, the keyboard app itself, the lock screen (where the keyboard's machinery is off)
         final boolean vbHardOff = helium314.keyboard.latin.utils.InputTypeUtils.isPasswordInputType(editorInfo.inputType)
                 || helium314.keyboard.latin.utils.InputTypeUtils.isVisiblePasswordInputType(editorInfo.inputType)
-                || (vbTextClass && (vbVariation == android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || vbVariation == android.text.InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
-                    || vbVariation == android.text.InputType.TYPE_TEXT_VARIATION_URI))
+                || (vbTextClass && (vbVariation == android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || vbVariation == android.text.InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS))
                 || getPackageName().equals(editorInfo.packageName)
                 || (vbKm != null && (vbKm.isKeyguardLocked() || vbKm.isDeviceLocked()));
-        // vibeboard: the keyboard keeps nothing from these fields (see dev.vibeboard.collect.Keep); the trace records them only with its own switch
+        // vibeboard: the keyboard keeps nothing from these fields (see dev.vibeboard.collect.Keep); the trace records them (and address bars, URI fields) only with its own switch
         final boolean vbPrivate = (editorInfo.imeOptions & android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
-                || (editorInfo.inputType & android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
+                || (editorInfo.inputType & android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0 || (vbTextClass && vbVariation == android.text.InputType.TYPE_TEXT_VARIATION_URI)
                 || vbPrefs.getBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, helium314.keyboard.latin.settings.Defaults.PREF_ALWAYS_INCOGNITO_MODE);
         dev.vibeboard.typing.EditorTrace.start(vbTraceOn, vbHardOff, vbPrivate,
                 vbPrefs.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_DEBUG_TRACE_PRIVATE, false),

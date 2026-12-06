@@ -1389,7 +1389,8 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         r.hintMaxChars = 0; r.hintMaxLines = 0; r.token = 1; r.flags = 0;
         final ExtractedText et = mIC.getExtractedText(r, 0);
         if (et != null && et.selectionStart >= 0 && et.selectionEnd >= 0) {
-            return new int[] { et.selectionStart + et.startOffset, et.selectionEnd + et.startOffset };
+            final int a = et.selectionStart + et.startOffset, b = et.selectionEnd + et.startOffset; // an editor may report the anchor after the focus: ordered here
+            return new int[] { Math.min(a, b), Math.max(a, b) };
         }
         final CharSequence before = mIC.getTextBeforeCursor(Constants.EDITOR_CONTENTS_CACHE_SIZE, 0);
         if (before == null) return null;
