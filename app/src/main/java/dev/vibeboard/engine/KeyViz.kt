@@ -720,7 +720,10 @@ object KeyViz {
                       /** a picture of the rule of a long press ([SymbolPos.hold]) instead of the live one */
                       val hold: SymbolKeys? = null,
                       /** "Key borders" with moving shapes: the theme's key look (null: not wanted) and the view's padding (view px = key position + padding) */
-                      val look: KeyBorders.Look? = null, val padL: Int = 0, val padT: Int = 0)
+                      val look: KeyBorders.Look? = null, val padL: Int = 0, val padT: Int = 0) {
+        /** whether the key targets were held still when this was asked: a picture made for the other state is never shown (the toggle asks again) */
+        val pausedAtAsk: Boolean = KeyPriors.paused
+    }
 
     // ---- "Long-press symbols use": while a long press lasts the shapes are those of the rule (the cached static picture, drawn at once), then the live picture returns
 
@@ -936,6 +939,7 @@ object KeyViz {
         val r = pending.getAndSet(null) ?: return
         if (r.gen != fieldGen) return                               // asked for in another field
         if (r.hold != null) { runHold(r); return }                  // the picture of a long press's rule (SymbolPos)
+        if (r.pausedAtAsk != KeyPriors.paused) { try { main.post(requestRunnable) } catch (_: Throwable) {}; return }   // toggled since it was asked: asked again for the state as it is
         try {
             var snap = if (r.signature == null) null else KeyPriors.snapshotFor(r.state, r.signature)
             if (snap == null && r.expected && r.signature != null) {
@@ -1007,6 +1011,8 @@ object KeyViz {
             if (litRegions && fastPic != null && pic.borders == null)   // the lit key's region (a read-only drawing aid: the decision function is only asked, as for the lines)
                 pic.regions = try { pic.lines?.let { litShapesOf(it, r.keyboard, r.padL, r.padT, r.w, r.h, KeyLook.LIT_RADIUS_DP * (r.view.get()?.resources?.displayMetrics?.density ?: 2f)) } } catch (_: Throwable) { null }
             if (r.gen != fieldGen) return                           // the field changed while this was computed: nothing of it is kept or shown
+            beforeCommitForTest?.invoke()
+            if (r.pausedAtAsk != KeyPriors.paused) { last = null; try { main.post(requestRunnable) } catch (_: Throwable) {}; return }   // the hold was toggled while it was traced: a picture of the other state is never shown or cached
             TestHook.shapesOnRequest(r.keyboard, r.cx, r.cy, r.hit, if (r.inEffect) snap else null, r.w, r.h, r.expected)
             last = Made(r.keyboard, r.hit, snap, r.inEffect, r.expected, r.w, r.h, r.cx, r.cy, hitId, cmp0, rule0, acroNow)
             // only the pictures of a field's entry (the first two after it starts: without and with the prior of the empty field), complete and steady ones: the states a field starts in; later ones are words
@@ -1108,6 +1114,8 @@ object KeyViz {
     }
     internal fun publishForTest(p: Picture) { p.gen = fieldGen; picture = p }
     internal fun pictureForTest(): Picture? = picture
+    /** tests: run on the render thread just before a finished picture is committed (a toggle of the hold "while the picture was traced") */
+    @Volatile internal var beforeCommitForTest: (() -> Unit)? = null
     /** tests: one request run on the calling thread, as the render thread would, for a view that is [w] x [h] */
     internal fun runForTest(view: View, kb: Keyboard, snap: KeyPriors.Snapshot?, w: Int, h: Int) {
         pending.set(Req(WeakReference(view), kb, snap?.signature, 0, 0, HitGuard.keyHitFor(kb), snap?.stateId ?: KeyPriors.currentState(), true, false, w, h, !enabled, 0L, fieldGen, null, null, 0, 0))

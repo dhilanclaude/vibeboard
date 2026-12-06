@@ -78,7 +78,7 @@ object KeyPriors {
 
     /** sets the mode ([enabled] follows: on unless [TapMode.OFF]) */
     @JvmStatic fun setMode(m: TapMode) {
-        if (m != TapMode.OFF) mode = m
+        if (m != TapMode.OFF) { if (mode != m) frozenZero.clear(); mode = m }
         enabled = m != TapMode.OFF
         if (m == TapMode.OFF) setPauseState(PauseState.OFF)   // nothing to pause with key targets off: the next time they are on, they start active
     }
@@ -119,8 +119,14 @@ object KeyPriors {
         if (pauseState == s) return
         pausedField = if (s == PauseState.ONE_SHOT) fieldNow else null
         oneShotAtNs = if (s == PauseState.ONE_SHOT) clock() else 0L
+        // held still means STILL: the context-free function is frozen as it is at this moment (a learned-center update, a posture change or a rebuilt touch model must not move
+        // the shapes or the labels until the hold ends), and the labels are recomputed at once, for this very toggle
+        val was = pauseState
+        if (was == PauseState.OFF || s == PauseState.OFF) frozenZero.clear()
         pauseState = s
-        KeyViz.changed(); KeyLabels.changed()
+        if (was == PauseState.OFF) snapshot?.signature?.let { zeroField(it) }
+        android.util.Log.d("VbKeyLabels", "hold -> $s")
+        KeyViz.changed(); KeyLabels.pauseChanged()
         for (l in pauseListeners) try { l.run() } catch (_: Throwable) {}
     }
 
@@ -499,6 +505,17 @@ object KeyPriors {
      */
     @JvmStatic fun zeroField(signature: String): TapField? {
         if (!enabled || oldRule) return null
+        if (paused) {   // held still: the function of the moment the hold began, for every layout (see setPauseState)
+            frozenZero[signature]?.let { return it }
+            val f = zeroLive(signature) ?: return null
+            frozenZero.putIfAbsent(signature, f)
+            return frozenZero[signature]
+        }
+        return zeroLive(signature)
+    }
+    private val frozenZero = java.util.concurrent.ConcurrentHashMap<String, TapField>()
+
+    private fun zeroLive(signature: String): TapField? {
         dev.vibeboard.collect.VbPosture.decidingTable(signature, offsetsFor(signature))?.let { return zeroFieldWith(signature, it) } // vibeboard: posture (on by default since generation 1)
         return zeroFieldPooled(signature)
     }
@@ -1460,7 +1477,7 @@ object KeyPriors {
     /** tests */
     fun resetForTest() {
         oldRule = false; mode = TapMode.PROTECTED
-        pauseState = PauseState.OFF; pausedField = null; fieldNow = null; oneShotAtNs = 0L; pauseListeners.clear(); doubleTapMs = { android.view.ViewConfiguration.getDoubleTapTimeout().toLong() }
+        frozenZero.clear(); pauseState = PauseState.OFF; pausedField = null; fieldNow = null; oneShotAtNs = 0L; pauseListeners.clear(); doubleTapMs = { android.view.ViewConfiguration.getDoubleTapTimeout().toLong() }
         lastAsk = null; snapshot = null; pending.set(null); state.set(0); slotCounter.set(0); lastCtxKey = null; lastTyped = ""; downState = NOT_IN_PLAY
         downStatic = dev.vibeboard.collect.Tap.NO_CODE; downSnap = null; downInfo = 0; downAcro = 0; downAcroAlt = dev.vibeboard.collect.Tap.NO_CODE; downEnd = null; lastRequest = null; keyIndex = null; compute = ::computeLive
         runner = { executor.execute(it) }; clock = { System.nanoTime() }; tapsOf = { VbCollect.composingTaps(it) }; tapsPartsOf = { VbCollect.composingTapsParts(it) }; entriesOf = { VbCollect.composingEntries(it) }

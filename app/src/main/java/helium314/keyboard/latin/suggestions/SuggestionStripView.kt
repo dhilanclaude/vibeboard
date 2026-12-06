@@ -622,6 +622,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         val existing = pinnedKeys.findViewWithTag<ImageButton>(ToolbarKey.KEY_TARGETS_PAUSE)
         if (!want) {
             if (existing != null) pinnedKeys.removeView(existing)
+            dev.vibeboard.engine.KeyPriors.setPauseState(dev.vibeboard.engine.KeyPriors.PauseState.OFF)   // no button to end a hold with: the setting off, or key targets off, releases it
             return
         }
         val button = existing ?: createToolbarKey(context, ToolbarKey.KEY_TARGETS_PAUSE).also {
