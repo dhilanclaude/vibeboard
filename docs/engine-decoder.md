@@ -6228,3 +6228,13 @@ Per 1,000 tokens against the same baseline, channel on: wrong words -0.18 and fa
 substitution, unbounded, cost plain text +0.021 (they delay fixes of far slips); the bounded vowel-only factors are neutral (+0.014 against +0.017 without them, not significant).
 Tests: `RealWordProtectionTest` ("lake" stays under both spelling models, the old rule turned it into "like"; no reading of a typed word is spelling-priced; the mixture cannot
 buy "like" for "lake"; "teh", "recieve", "seperate", "definately", "tommorow" are still fixed; the floor; the position factors in the search and in the alignment).
+
+## 167. Pause key resizing holds the labels and shapes still, and a toggle acts at once (branch labelpause; no setting; no rule change)
+While the strip's button holds the key targets still, nothing moves the shapes or the moving labels until the hold ends. Four paths used to: (1) a Shift or Caps Lock
+(the acronym weight flips) made the labels from the last context prior, because no prior exists for a held state; (2) the labels were recomputed at the next key with
+whatever the context-free function had become (a learned-center update, a posture change, a rebuilt touch model); the held function is now frozen per layout at the moment
+the hold begins ([KeyPriors.zeroField]) and dropped when it ends, so the taps, the shapes and the labels all use the same frozen function; (3) a toggle was computed
+on the minimum-priority label thread (243 ms under load in the emulator, longer on a busy phone): it is now computed on the main thread in the call that toggles, in both
+directions, and a computation that was already running is voided; (4) a shape picture traced while the hold was toggled could be shown or cached afterwards: it is now
+dropped and asked for again. Also: switching the button's setting off (or key targets off) releases a hold that has no button to end it. Lifetime unchanged: ONE_SHOT ends
+with the next key press or another field, LOCKED survives fields, app switches and rotation, and ends at a keyboard restart (never stored). Tests: KeyLabelPauseTest.
