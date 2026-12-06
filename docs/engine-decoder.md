@@ -6229,7 +6229,7 @@ substitution, unbounded, cost plain text +0.021 (they delay fixes of far slips);
 Tests: `RealWordProtectionTest` ("lake" stays under both spelling models, the old rule turned it into "like"; no reading of a typed word is spelling-priced; the mixture cannot
 buy "like" for "lake"; "teh", "recieve", "seperate", "definately", "tommorow" are still fixed; the floor; the position factors in the search and in the alignment).
 
-## 167. Typing over a selection the editor made without telling the keyboard (branch ffsel; no setting)
+## 168. Typing over a selection the editor made without telling the keyboard (branch ffsel; no setting)
 
 Seen in the Firefox address bar: Firefox completes a typed URL inline and selects the completion. After a tap that made it complete another part of the address, the next typed letter went in after the completion instead of replacing it. The keyboard had resumed the word at the cursor (an underlined composing region over the address) before the editor selected the completion, and the editor did not report the new selection: the keyboard believed the cursor was collapsed, and the letter replaced the composing region (the whole word, with the completion in it) instead of the selection.
 
@@ -6237,3 +6237,13 @@ Seen in the Firefox address bar: Firefox completes a typed URL inline and select
 - Tests (InputLogicTest): a selection the editor makes silently after the resume (typed letter replaces it, then keeps composing), the same selection reported (the stock path), and a resumed word without a selection (typing continues the word, nothing is reset).
 - Editor trace: address bars (inputType URI) were never recorded, so an owner's trace of the Firefox address bar held only the page's own view. They are now treated like private fields: recorded with the "also in private fields" switch on (no text, no fingerprints, `priv=1`), absent without it. E-mail fields stay never recorded.
 - Not reproduced on an emulator with Firefox 161 (the editor's selection reached the keyboard in time there); the fix follows from the video (underline over the whole address while the completion is selected) and the unit tests.
+
+## 167. Pause key resizing holds the labels and shapes still, and a toggle acts at once (branch labelpause; no setting; no rule change)
+While the strip's button holds the key targets still, nothing moves the shapes or the moving labels until the hold ends. Four paths used to: (1) a Shift or Caps Lock
+(the acronym weight flips) made the labels from the last context prior, because no prior exists for a held state; (2) the labels were recomputed at the next key with
+whatever the context-free function had become (a learned-center update, a posture change, a rebuilt touch model); the held function is now frozen per layout at the moment
+the hold begins ([KeyPriors.zeroField]) and dropped when it ends, so the taps, the shapes and the labels all use the same frozen function; (3) a toggle was computed
+on the minimum-priority label thread (243 ms under load in the emulator, longer on a busy phone): it is now computed on the main thread in the call that toggles, in both
+directions, and a computation that was already running is voided; (4) a shape picture traced while the hold was toggled could be shown or cached afterwards: it is now
+dropped and asked for again. Also: switching the button's setting off (or key targets off) releases a hold that has no button to end it. Lifetime unchanged: ONE_SHOT ends
+with the next key press or another field, LOCKED survives fields, app switches and rotation, and ends at a keyboard restart (never stored). Tests: KeyLabelPauseTest.

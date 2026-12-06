@@ -182,6 +182,52 @@ class KeyLookTest {
 
     private val modes = listOf(dev.vibeboard.engine.decode.TapMode.FREE to 's', dev.vibeboard.engine.decode.TapMode.BALANCED to 'e', dev.vibeboard.engine.decode.TapMode.PROTECTED to 'y')
 
+    /**
+     * Function keys that take part ("Key targets over function keys"): the lit region of Shift, Backspace, ?123, Enter, the language key, comma, period and the space bar is the region of the
+     * same decision map as the key-shape picture's, not the printed rectangle. The regions come from a trace that also draws the function keys' borders ([KeyViz.litExtraOf] does it for the
+     * app); here every pixel is inside the key's lit outline exactly when the decision map gives the key (within 1 px of the border).
+     */
+    @Test fun theLitRegionOfAFunctionKeyIsItsRegionInTheDecisionMap() {
+        dev.vibeboard.engine.FnKeys.on = true; dev.vibeboard.engine.FnKeys.narrow = false
+        try {
+            var tested = 0
+            for ((mode, sureKey) in listOf(dev.vibeboard.engine.decode.TapMode.FREE to 's', dev.vibeboard.engine.decode.TapMode.BALANCED to 'e')) {
+                val snap = setUp(mode, sureKey)
+                val ki = KeyViz.keyIndex(kb)
+                val fn = KeyViz.fnPlaying(kb, ki)
+                assertTrue(fn.count { it } >= 3, "$mode: several function keys take part (${fn.count { it }})")
+                val w = kb.mOccupiedWidth; val h = kb.mOccupiedHeight
+                val d = KeyDetector().also { it.setKeyboard(kb, 0f, 0f) }
+                val hit = HitEngine.keyHitFor(kb)
+                val lines = assertNotNull(dev.vibeboard.testing.retryRandomSelfCheck { KeyViz.borders(kb, d.getTouchX(0), d.getTouchY(0), hit, snap, w, h, false, fn).takeIf { it.complete && it.sameField } }, "the trace")
+                val lit = assertNotNull(KeyViz.litShapesOf(lines, kb, 0, 0, w, h, 0f, fn), "the lit regions")
+                val map = KeyViz.labels(kb, d.getTouchX(0), d.getTouchY(0), hit, snap, w, h)
+                val keys = ki.keys.indices.filter { fn[it + 1] || VbTouch.mapKey(ki.keys[it].code).let { c -> c == 32 || c == 44 || c == 46 } }
+                for (i in keys) {
+                    val key = ki.keys[i]; val code = VbTouch.mapKey(key.code)
+                    val outs = lit.outlines.filter { VbTouch.mapKey(ki.keys[it.label - 1].code) == code }
+                    fun inRegion(x: Int, y: Int): Boolean { val k = map.keyAt(x, y); return k != null && VbTouch.mapKey(k.code) == code }
+                    fun inLit(x: Int, y: Int): Boolean = outs.count { it.contains(x + 0.5f, y + 0.5f) } % 2 == 1
+                    var bad = 0; var area = 0; var bx0 = 9999; var bx1 = -1; var by0 = 9999; var by1 = -1; var litOnly = 0
+                    for (y in 1 until h - 1) for (x in 1 until w - 1) {
+                        val a = inRegion(x, y); val b = inLit(x, y)
+                        if (a) area++
+                        if (a != b) { var edge = false; for (dy in -1..1) for (dx in -1..1) if (inRegion(x + dx, y + dy) != a) edge = true; if (!edge) { bad++; if (b) litOnly++; bx0 = minOf(bx0, x); bx1 = maxOf(bx1, x); by0 = minOf(by0, y); by1 = maxOf(by1, y) } }
+                    }
+                    if (area > 500) {
+                        assertTrue(outs.isNotEmpty(), "$mode: the key ${key.code} (region $area px) has a lit region")
+                        assertTrue(bad <= area * 0.04, "$mode, key ${key.code}: $bad pixels in the wrong state more than 1 px from the border (region $area px; $litOnly only lit; x $bx0..$bx1, y $by0..$by1; printed x ${key.x}..${key.x + key.width}, y ${key.y}..${key.y + key.height})")
+                        tested++
+                    }
+                }
+            }
+            assertTrue(tested >= 8, "function keys, comma, period and the space bar were compared ($tested)")
+            // switched off: no function key takes part, so no extra region is asked for
+            dev.vibeboard.engine.FnKeys.on = false
+            assertEquals(0, KeyViz.fnPlaying(kb, KeyViz.keyIndex(kb)).count { it })
+        } finally { dev.vibeboard.engine.FnKeys.on = dev.vibeboard.engine.FnKeys.DEFAULT }
+    }
+
     @Test fun theLitRegionHasNoVerticalOffset() {
         // the number row is on in this keyboard (as in the owner's layout). The top and the bottom edge of the lit shape are the top and bottom rows of the key's region,
         // within 1 px (what the lines enclose); the former shape (made like a key background) lost the whole vertical gap at the bottom

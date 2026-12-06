@@ -100,11 +100,11 @@ object KeyViz {
      * pixels, clipped to the keyboard, without the gap between keys, so the lit area IS the region the lines enclose; its outward corners are rounded by [radius] px (0: sharp),
      * shortened where an edge is short, so the shape stays inside the region. No second trace.
      */
-    internal fun litShapesOf(lines: RegionBorders, keyboard: Keyboard, padL: Int, padT: Int, w: Int, h: Int, radius: Float = 0f): LitShapes? {
+    internal fun litShapesOf(lines: RegionBorders, keyboard: Keyboard, padL: Int, padT: Int, w: Int, h: Int, radius: Float = 0f, fn: BooleanArray? = null): LitShapes? {
         val ki = keyIndex(keyboard)
         val n = ki.keys.size
         val bounds = floatArrayOf(padL.toFloat(), padT.toFloat(), (padL + keyboard.mOccupiedWidth).toFloat().coerceAtMost(w.toFloat()), (padT + keyboard.mOccupiedHeight).toFloat().coerceAtMost(h.toFloat()))
-        val res = dev.vibeboard.engine.decode.KeyOutlines.buildFlat(lines, { l -> l > 0 && l <= n && ki.rule[l] }, bounds, radius.toDouble())
+        val res = dev.vibeboard.engine.decode.KeyOutlines.buildFlat(lines, { l -> l > 0 && l <= n && (ki.rule[l] || fn?.get(l) == true) }, bounds, radius.toDouble())
         if (res.outlines.isEmpty()) return null
         val labels = ArrayList<Int>(); for (o in res.outlines) if (o.label !in labels) labels.add(o.label)
         val paths = Array(labels.size) { Path().also { p -> p.fillType = Path.FillType.EVEN_ODD } }
@@ -132,12 +132,50 @@ object KeyViz {
             if (p.borders != null) {      // the keys' backgrounds are drawn from the regions: the lit key is the very shape drawn as its background
                 val sh = borderShapes(view, kb) ?: return null
                 for (j in sh.pathCode.indices) if (sh.pathCode[j] == code) return sh.paths[j]
-                return null
+            } else {
+                val sh = p.regions ?: return null
+                for (j in sh.codes.indices) if (sh.codes[j] == code) return sh.paths[j]
             }
-            val sh = p.regions ?: return null
-            for (j in sh.codes.indices) if (sh.codes[j] == code) return sh.paths[j]
+            // a key those shapes do not cover (a function key that takes part, or under the shapes the space bar, comma and period): its region of the same decision map, made on the first press of
+            // such a key (until it is there the printed key is lit)
+            val ex = p.extra
+            if (ex != null) { for (j in ex.codes.indices) if (ex.codes[j] == code) return ex.paths[j]; return null }
+            if (SymbolPos.hold == null) askLitExtra(view, kb, p, key)
         } catch (_: Throwable) {}
         return null
+    }
+
+    /** the function keys that take part in the decision now (index + 1 into the keys of [ki]): their regions are the printed cell less what other keys took ([FnKeys.plays]) */
+    internal fun fnPlaying(kb: Keyboard, ki: KeyIndex): BooleanArray = BooleanArray(ki.keys.size + 1) { it > 0 && FnKeys.plays(kb, ki.keys[it - 1]) }
+
+    /** the lit regions of the keys the picture's shapes leave out, from a trace of the current state that also draws the borders of the function keys that take part (render thread) */
+    internal fun litExtraOf(m: Any?, padL: Int, padT: Int, radius: Float): LitShapes? {
+        val s = m as? Made ?: return null
+        val ki = keyIndex(s.keyboard)
+        val fn = fnPlaying(s.keyboard, ki)
+        val lines = borders(s.keyboard, s.cx, s.cy, s.hit, if (s.inEffect) s.prior else null, s.w, s.h, false, fn)
+        if (!lines.complete || !lines.sameField) return null
+        return litShapesOf(lines, s.keyboard, padL, padT, s.w, s.h, radius, fn)
+    }
+
+    /** the first press of a key that no shape of the picture covers asks for the extra regions of this picture (once; main thread): made off the main thread, drawn when ready */
+    private fun askLitExtra(view: View, kb: Keyboard, p: Picture, key: Key) {
+        if (p.extraAsked) return
+        val ki = keyIndex(kb)
+        val c = VbTouch.mapKey(key.code)
+        if (!FnKeys.plays(kb, key) && !(p.borders != null && (c == 32 || c == 44 || c == 46))) return   // letters and digits have theirs; nothing else is lit as a region
+        val m = last ?: return
+        if (m.w != p.w || m.h != p.h || (m.keyboard !== p.keyboard && fingerprint(m.keyboard) != fingerprint(p.keyboard))) return
+        p.extraAsked = true
+        val ref = WeakReference(view); val padL = view.paddingLeft; val padT = view.paddingTop
+        val radius = KeyLook.LIT_RADIUS_DP * view.resources.displayMetrics.density
+        executor.execute {
+            val t0 = SystemClock.uptimeMillis()
+            val ex = try { litExtraOf(m, padL, padT, radius) } catch (_: Throwable) { null } ?: LitShapes(IntArray(0), emptyArray())
+            android.util.Log.d("VbKeyViz", "lit regions of the keys the shapes do not cover: ${ex.codes.size} keys in ${SystemClock.uptimeMillis() - t0} ms")
+            p.extra = ex
+            main.post { if (picture === p) ref.get()?.invalidate() }
+        }
     }
 
     /** the setting (read at the start of a field): with it on, the prior is also computed with the key targets off ([KeyPriors.preview]) */
@@ -282,7 +320,10 @@ object KeyViz {
         @JvmField var borders: KeyBorders.Shapes? = null
         /** the keys' regions as shapes, made only for the lit key ([litRegions]) when the keys' backgrounds are not drawn from them ([borders] is null) */
         @JvmField var regions: LitShapes? = null
-        fun withKeyboard(kb: Keyboard) = Picture(kb, w, h, bitmap, summary, effective, text, eff, alt, textBitmap, shapesOnly, eventAt).also { it.gen = gen; it.lines = lines; it.borders = borders; it.regions = regions }
+        /** the regions of the keys the shapes above do not cover (the function keys that take part, and under the shapes the space bar, comma and period), made on the first press of one of them ([askLitExtra]) */
+        @Volatile @JvmField var extra: LitShapes? = null
+        @JvmField var extraAsked = false
+        fun withKeyboard(kb: Keyboard) = Picture(kb, w, h, bitmap, summary, effective, text, eff, alt, textBitmap, shapesOnly, eventAt).also { it.gen = gen; it.lines = lines; it.borders = borders; it.regions = regions; it.extra = extra; it.extraAsked = extraAsked }
     }
 
     /**
@@ -466,14 +507,15 @@ object KeyViz {
     }
 
     /** The borders of the regions of [KeyDetector.vbDecideAt] with [prior] as line work (view px), traced from the decision function itself. Borders against "no key" (the margins of the keyboard) are not drawn. */
-    fun borders(keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, prior: KeyPriors.Snapshot?, w: Int, h: Int, printed: Boolean = false): RegionBorders {
+    fun borders(keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, prior: KeyPriors.Snapshot?, w: Int, h: Int, printed: Boolean = false, fn: BooleanArray? = null): RegionBorders {
         val ki = keyIndex(keyboard)
         val n = ki.keys.size
         val sx = IntArray(n) { (ki.keys[it].hitBox.centerX() - cx).coerceIn(0, maxOf(0, w - 1)) }
         val sy = IntArray(n) { (ki.keys[it].hitBox.centerY() - cy).coerceIn(0, maxOf(0, h - 1)) }
         val dec = decider(keyboard, cx, cy, hit, prior, ki, printed)
         val tap = traceTap
-        return RegionBorders.trace(w, h, sx, sy, { a, b -> a != 0 && b != 0 && (ki.rule[a] || ki.rule[b]) }, (keyboard.mMostCommonKeyWidth * 9 / 20).coerceIn(6, 48),
+        // [fn]: the function keys that take part (every border of such a key is traced too, so that its region closes: the lit key's, [askLitExtra]); the picture's own lines leave them out
+        return RegionBorders.trace(w, h, sx, sy, { a, b -> a != 0 && b != 0 && (ki.rule[a] || ki.rule[b] || (fn != null && (fn[a] || fn[b]))) }, (keyboard.mMostCommonKeyWidth * 9 / 20).coerceIn(6, 48),
             if (tap == null) dec else Decision { x, y -> tap.run(); dec.at(x, y) })
     }
 
@@ -678,7 +720,10 @@ object KeyViz {
                       /** a picture of the rule of a long press ([SymbolPos.hold]) instead of the live one */
                       val hold: SymbolKeys? = null,
                       /** "Key borders" with moving shapes: the theme's key look (null: not wanted) and the view's padding (view px = key position + padding) */
-                      val look: KeyBorders.Look? = null, val padL: Int = 0, val padT: Int = 0)
+                      val look: KeyBorders.Look? = null, val padL: Int = 0, val padT: Int = 0) {
+        /** whether the key targets were held still when this was asked: a picture made for the other state is never shown (the toggle asks again) */
+        val pausedAtAsk: Boolean = KeyPriors.paused
+    }
 
     // ---- "Long-press symbols use": while a long press lasts the shapes are those of the rule (the cached static picture, drawn at once), then the live picture returns
 
@@ -894,6 +939,7 @@ object KeyViz {
         val r = pending.getAndSet(null) ?: return
         if (r.gen != fieldGen) return                               // asked for in another field
         if (r.hold != null) { runHold(r); return }                  // the picture of a long press's rule (SymbolPos)
+        if (r.pausedAtAsk != KeyPriors.paused) { try { main.post(requestRunnable) } catch (_: Throwable) {}; return }   // toggled since it was asked: asked again for the state as it is
         try {
             var snap = if (r.signature == null) null else KeyPriors.snapshotFor(r.state, r.signature)
             if (snap == null && r.expected && r.signature != null) {
@@ -965,6 +1011,8 @@ object KeyViz {
             if (litRegions && fastPic != null && pic.borders == null)   // the lit key's region (a read-only drawing aid: the decision function is only asked, as for the lines)
                 pic.regions = try { pic.lines?.let { litShapesOf(it, r.keyboard, r.padL, r.padT, r.w, r.h, KeyLook.LIT_RADIUS_DP * (r.view.get()?.resources?.displayMetrics?.density ?: 2f)) } } catch (_: Throwable) { null }
             if (r.gen != fieldGen) return                           // the field changed while this was computed: nothing of it is kept or shown
+            beforeCommitForTest?.invoke()
+            if (r.pausedAtAsk != KeyPriors.paused) { last = null; try { main.post(requestRunnable) } catch (_: Throwable) {}; return }   // the hold was toggled while it was traced: a picture of the other state is never shown or cached
             TestHook.shapesOnRequest(r.keyboard, r.cx, r.cy, r.hit, if (r.inEffect) snap else null, r.w, r.h, r.expected)
             last = Made(r.keyboard, r.hit, snap, r.inEffect, r.expected, r.w, r.h, r.cx, r.cy, hitId, cmp0, rule0, acroNow)
             // only the pictures of a field's entry (the first two after it starts: without and with the prior of the empty field), complete and steady ones: the states a field starts in; later ones are words
@@ -1066,6 +1114,8 @@ object KeyViz {
     }
     internal fun publishForTest(p: Picture) { p.gen = fieldGen; picture = p }
     internal fun pictureForTest(): Picture? = picture
+    /** tests: run on the render thread just before a finished picture is committed (a toggle of the hold "while the picture was traced") */
+    @Volatile internal var beforeCommitForTest: (() -> Unit)? = null
     /** tests: one request run on the calling thread, as the render thread would, for a view that is [w] x [h] */
     internal fun runForTest(view: View, kb: Keyboard, snap: KeyPriors.Snapshot?, w: Int, h: Int) {
         pending.set(Req(WeakReference(view), kb, snap?.signature, 0, 0, HitGuard.keyHitFor(kb), snap?.stateId ?: KeyPriors.currentState(), true, false, w, h, !enabled, 0L, fieldGen, null, null, 0, 0))
