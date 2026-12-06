@@ -124,7 +124,9 @@ object KeyPriors {
         val was = pauseState
         if (was == PauseState.OFF || s == PauseState.OFF) frozenZero.clear()
         pauseState = s
-        if (was == PauseState.OFF) snapshot?.signature?.let { zeroField(it) }
+        if (was == PauseState.OFF) {   // the layouts in play now are frozen as they are, even those that have no centers yet (they must not get them in the middle of the hold)
+            for (sig in listOfNotNull(snapshot?.signature, KeyLabels.lastSignature())) frozenZero.putIfAbsent(sig, Frozen(try { zeroLive(sig) } catch (_: Throwable) { null }))
+        }
         android.util.Log.d("VbKeyLabels", "hold -> $s")
         KeyViz.changed(); KeyLabels.pauseChanged()
         for (l in pauseListeners) try { l.run() } catch (_: Throwable) {}
@@ -506,14 +508,16 @@ object KeyPriors {
     @JvmStatic fun zeroField(signature: String): TapField? {
         if (!enabled || oldRule) return null
         if (paused) {   // held still: the function of the moment the hold began, for every layout (see setPauseState)
-            frozenZero[signature]?.let { return it }
-            val f = zeroLive(signature) ?: return null
-            frozenZero.putIfAbsent(signature, f)
-            return frozenZero[signature]
+            frozenZero[signature]?.let { return it.field }
+            val f = zeroLive(signature) ?: return null   // a layout first met during the hold with no data yet: not frozen (null is not remembered), it may get its centers
+            frozenZero.putIfAbsent(signature, Frozen(f))
+            return frozenZero[signature]?.field
         }
         return zeroLive(signature)
     }
-    private val frozenZero = java.util.concurrent.ConcurrentHashMap<String, TapField>()
+    /** the function of one layout as it was when the hold began; [field] null: the layout had no centers yet, and the hold keeps it so (the taps use the hit regions, the labels stay printed) */
+    private class Frozen(val field: TapField?)
+    private val frozenZero = java.util.concurrent.ConcurrentHashMap<String, Frozen>()
 
     private fun zeroLive(signature: String): TapField? {
         dev.vibeboard.collect.VbPosture.decidingTable(signature, offsetsFor(signature))?.let { return zeroFieldWith(signature, it) } // vibeboard: posture (on by default since generation 1)

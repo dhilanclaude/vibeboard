@@ -195,6 +195,20 @@ class KeyLabelPauseTest {
         assertLabels(contextExpected(snap), shown(), "released: moving again")
     }
 
+    @Test fun aLayoutWithoutCentersWhenTheHoldBeginsGetsNoneUntilItIsReleased() {
+        KeyLabels.setEnabled(true); KeyLabels.attach(view)
+        KeyPriors.setTouchForTest(sig, null)                      // a fresh process: no touch model, no centers yet
+        KeyLabels.changed(); settle()
+        assertNull(KeyPriors.zeroFor(kb)); assertTrue(shown().isEmpty(), "printed labels")
+        KeyPriors.setPauseState(KeyPriors.PauseState.LOCKED)
+        KeyPriors.setTouchForTest(sig, touch())                   // the first prior arrives during the hold
+        KeyLabels.changed(); KeyViz.changed(); settle()
+        assertNull(KeyPriors.zeroFor(kb), "held: the layout keeps what it had when the hold began (the taps use the hit regions)")
+        assertTrue(shown().isEmpty(), "held: the labels do not jump to the new centers in the middle of the hold")
+        KeyPriors.setPauseState(KeyPriors.PauseState.OFF)
+        assertNotNull(KeyPriors.zeroFor(kb), "released: the centers are there")
+    }
+
     @Test fun aHeldFunctionIsKeptForOneShotAndLockedAndDroppedWhenReleased() {
         start()
         KeyPriors.setPauseState(KeyPriors.PauseState.ONE_SHOT)
