@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Unreleased (after 0.3.2-rc14)
+
+- **Fix: a lit function key is lit as its resized area.** With "Light up keys while pressed" on the resized area and "Key targets over function keys" on, Shift, Backspace, ?123, Enter, the language key and the like were lit as their printed rectangle, while letters were lit as the area the key targets give them. The lit area of a function key (and, when the key shapes are drawn, of the space bar, comma and period) is now its region in the same decision map as the key-shape picture, found on the first press of such a key and shown as soon as it is ready (the printed key is lit until then). With function-key targets off, or with the printed-key choice, nothing changes.
+
 ## 0.3.2-rc14 (2026-12-06, pre-release)
 
 Everything that changed since 0.3.2-rc7, the last published build. **0.3.2-rc8 to rc13 were drafts that were never released**: their changes are part of this section, and there is no rc8, rc9, rc10, rc11, rc12 or rc13 build to install. Development builds (`0.3.2-devN`) in between were not published.
