@@ -19,6 +19,9 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 - **Fix: a backup zip restored on the phone that made it brings the learned data back.** The learned parts in the zip were taken for the phone's own automatic copy and skipped (for example after "Erase collected data"). They are merged now, like a zip from another phone; the phone's own automatic copy is still never re-imported. Restoring the same zip again after a restart adds its numbers again (the merge adds statistics).
 - **Fix: a damaged settings file in a backup zip no longer wipes your settings.** The file is read first; if it cannot be read the restore stops with an error and your current settings stay.
 - **Fix: Import words.** A file with decomposed accents (e and a separate accent mark) gives the same word as the typed one, a letter with only a mark is not a word, and words with U+200C or U+200D (Persian and other scripts) or a middle dot (Catalan "col·legi") are kept instead of skipped.
+- Deleting the language model and then importing a different one now starts the automatic settings measurement over; before, values measured on the old model stayed in force.
+- Turning the phone while a model file is being imported no longer leaves a hidden full-size copy on the disk; a finished verified copy is installed, any other is removed.
+- The second model folder (the comparison model, or the main model after the roles are swapped) is now left out of Android backup and device transfer like the first one.
 
 ## 0.3.2-rc17 (2026-12-07, pre-release)
 
