@@ -650,6 +650,7 @@ object LlmGlue {
     /** Before the word is committed; [source] reads the text before the cursor, from the connection's cache. */
     @JvmStatic fun onCommit(typed: String, source: TextSource) {
         try { core.onCommit(typed, source) } catch (_: Throwable) {}
+        try { dev.vibeboard.shadow.CascadeLive.wordCommitted() } catch (_: Throwable) {}   // the text before the cursor changed: no answer made before this commit is for the next word
     }
 
     /** Field start and end (from VbCollect): forgets the last word's candidate references. */
