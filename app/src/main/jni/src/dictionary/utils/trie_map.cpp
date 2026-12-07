@@ -39,6 +39,7 @@ const int TrieMap::TERMINAL_LINKED_ENTRY_COUNT = 2; // Value entry and bitmap en
 const uint64_t TrieMap::MAX_VALUE =
         (static_cast<uint64_t>(1) << ((FIELD0_SIZE + FIELD1_SIZE) * CHAR_BIT)) - 1;
 const int TrieMap::MAX_BUFFER_SIZE = TERMINAL_LINK_MASK * ENTRY_SIZE;
+const int TrieMap::MAX_LEVEL_COUNT = 7;
 
 /* static */ int TrieMap::getMinimumBufferSize() {
     return ROOT_BITMAP_ENTRY_POS + ENTRY_SIZE;
@@ -135,7 +136,7 @@ bool TrieMap::remove(const int key, const int bitmapEntryIndex) {
         if (!freeTable(terminalEntry.getValueEntryIndex(), TERMINAL_LINKED_ENTRY_COUNT)) {
             return false;
         }
-        if (!removeInner(nextLevelBitmapEntry)){
+        if (!removeInner(nextLevelBitmapEntry, 0 /* level */)){
             return false;
         }
     }
@@ -150,8 +151,14 @@ bool TrieMap::remove(const int key, const int bitmapEntryIndex) {
  * @return Result instance. mIsValid is false when all entries are iterated.
  */
 const TrieMap::Result TrieMap::iterateNext(std::vector<TableIterationState> *const iterationState,
-        int *const outKey) const {
+        int *const outKey, int *const remainingSteps) const {
     while (!iterationState->empty()) {
+        // A valid map has one entry for each step at most; a damaged one can link a table to
+        // itself (or to a parent), which would make this iteration endless.
+        if (--(*remainingSteps) < 0) {
+            iterationState->clear();
+            break;
+        }
         TableIterationState &state = iterationState->back();
         if (state.mTableSize <= state.mCurrentIndex) {
             // Move to parent.
@@ -162,6 +169,9 @@ const TrieMap::Result TrieMap::iterateNext(std::vector<TableIterationState> *con
             const Entry entry = readEntry(entryIndex);
             if (entry.isBitmapEntry()) {
                 // Move to child.
+                if (static_cast<int>(iterationState->size()) >= MAX_LEVEL_COUNT) {
+                    continue;
+                }
                 iterationState->emplace_back(popCount(entry.getBitmap()), entry.getTableIndex());
             } else if (entry.isValidTerminalEntry()) {
                 if (outKey) {
@@ -254,6 +264,9 @@ int TrieMap::allocateTable(const int entryCount) {
 
 int TrieMap::getTerminalEntryIndex(const uint32_t key, const uint32_t hashedKey,
         const Entry &bitmapEntry, const int level) const {
+    if (level >= MAX_LEVEL_COUNT) {
+        return INVALID_INDEX;
+    }
     const int label = getLabel(hashedKey, level);
     if (!exists(bitmapEntry.getBitmap(), label)) {
         return INVALID_INDEX;
@@ -314,6 +327,9 @@ const TrieMap::Result TrieMap::getInternal(const uint32_t key, const uint32_t ha
  */
 bool TrieMap::putInternal(const uint32_t key, const uint64_t value, const uint32_t hashedKey,
         const int bitmapEntryIndex, const Entry &bitmapEntry, const int level) {
+    if (level >= MAX_LEVEL_COUNT) {
+        return false;
+    }
     const int label = getLabel(hashedKey, level);
     const uint32_t bitmap = bitmapEntry.getBitmap();
     const int mapIndex = bitmapEntry.getTableIndex();
@@ -353,6 +369,9 @@ bool TrieMap::putInternal(const uint32_t key, const uint64_t value, const uint32
 bool TrieMap::addNewEntryByResolvingConflict(const uint32_t key, const uint64_t value,
         const uint32_t hashedKey, const Entry &conflictedEntry, const int conflictedEntryIndex,
         const int level) {
+    if (level + 1 >= MAX_LEVEL_COUNT) {
+        return false;
+    }
     const int conflictedKeyNextLabel =
             getLabel(getBitShuffledKey(conflictedEntry.getKey()), level + 1);
     const int nextLabel = getLabel(hashedKey, level + 1);
@@ -428,7 +447,12 @@ bool TrieMap::addNewEntryByExpandingTable(const uint32_t key, const uint64_t val
     return true;
 }
 
-bool TrieMap::removeInner(const Entry &bitmapEntry) {
+bool TrieMap::removeInner(const Entry &bitmapEntry, const int level) {
+    // Each terminal link starts a map of its own, and a map has MAX_LEVEL_COUNT levels, so the
+    // nesting of a valid trie map is far below this limit. A damaged one can link to itself.
+    if (level > MAX_LEVEL_COUNT * 8) {
+        return false;
+    }
     const int tableSize = popCount(bitmapEntry.getBitmap());
     if (tableSize <= 0) {
         // The table is empty. No need to remove any entries.
@@ -439,7 +463,7 @@ bool TrieMap::removeInner(const Entry &bitmapEntry) {
         const Entry entry = readEntry(entryIndex);
         if (entry.isBitmapEntry()) {
             // Delete next bitmap entry recursively.
-            if (!removeInner(entry)) {
+            if (!removeInner(entry, level + 1)) {
                 return false;
             }
         } else {
@@ -452,7 +476,7 @@ bool TrieMap::removeInner(const Entry &bitmapEntry) {
                 if (!freeTable(entry.getValueEntryIndex(), TERMINAL_LINKED_ENTRY_COUNT)) {
                     return false;
                 }
-                if (!removeInner(nextLevelBitmapEntry)) {
+                if (!removeInner(nextLevelBitmapEntry, level + 1)) {
                     return false;
                 }
             }

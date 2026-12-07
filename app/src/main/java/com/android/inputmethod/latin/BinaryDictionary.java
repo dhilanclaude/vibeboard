@@ -505,8 +505,9 @@ public final class BinaryDictionary extends Dictionary {
         }
         int processedEventCount = 0;
         while (processedEventCount < inputEvents.length) {
-            if (needsToRunGC(true /* mindsBlockByGC */)) {
-                flushWithGC();
+            if (needsToRunGC(true /* mindsBlockByGC */) && !flushWithGC()) {
+                // The dictionary is damaged: do not go on (the caller replaces it).
+                return;
             }
             processedEventCount = updateEntriesForInputEventsNative(mNativeDict, inputEvents,
                     processedEventCount);

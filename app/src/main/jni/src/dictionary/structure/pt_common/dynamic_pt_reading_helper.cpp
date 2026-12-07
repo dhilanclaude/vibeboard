@@ -16,10 +16,28 @@
 
 #include "dictionary/structure/pt_common/dynamic_pt_reading_helper.h"
 
+#include <chrono>
+
 #include "dictionary/structure/pt_common/pt_node_array_reader.h"
 #include "utils/char_utils.h"
 
 namespace latinime {
+
+// Steps of one traversal when the caller sets no budget (a trie of the largest size has far fewer).
+const int64_t DynamicPtReadingHelper::DEFAULT_MAX_TRAVERSAL_STEPS = 64 * 1000 * 1000;
+const int DynamicPtReadingHelper::STEPS_BETWEEN_CLOCK_CHECKS = 2048;
+
+/* static */ int64_t DynamicPtReadingHelper::getNowMillis() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+bool DynamicPtReadingHelper::failTraversal() {
+    AKLOGE("Traversal of the PtNodes does not end (damaged dictionary). Giving up.");
+    mIsError = true;
+    mReadingState.mPos = NOT_A_DICT_POS;
+    return false;
+}
 
 // To avoid infinite loop caused by invalid or malicious forward links.
 const int DynamicPtReadingHelper::MAX_CHILD_COUNT_TO_AVOID_INFINITE_LOOP = 100000;
@@ -41,11 +59,16 @@ bool DynamicPtReadingHelper::TraversePolicyToGetAllTerminalPtNodePositions::onVi
 bool DynamicPtReadingHelper::traverseAllPtNodesInPostorderDepthFirstManner(
         TraversingEventListener *const listener) {
     bool alreadyVisitedChildren = false;
+    mTraversalStepsLeft = mMaxTraversalSteps;
+    mStepsSinceClockCheck = 0;
     // Descend from the root to the root PtNode array.
     if (!listener->onDescend(getPosOfLastPtNodeArrayHead())) {
         return false;
     }
     while (!isEnd()) {
+        if (!consumeTraversalStep()) {
+            return false;
+        }
         const PtNodeParams ptNodeParams(getPtNodeParams());
         if (!ptNodeParams.isValid()) {
             break;
@@ -102,6 +125,8 @@ bool DynamicPtReadingHelper::traverseAllPtNodesInPtNodeArrayLevelPreorderDepthFi
         TraversingEventListener *const listener) {
     bool alreadyVisitedAllPtNodesInArray = false;
     bool alreadyVisitedChildren = false;
+    mTraversalStepsLeft = mMaxTraversalSteps;
+    mStepsSinceClockCheck = 0;
     // Descend from the root to the root PtNode array.
     if (!listener->onDescend(getPosOfLastPtNodeArrayHead())) {
         return false;
@@ -114,6 +139,9 @@ bool DynamicPtReadingHelper::traverseAllPtNodesInPtNodeArrayLevelPreorderDepthFi
     }
     pushReadingStateToStack();
     while (!isEnd()) {
+        if (!consumeTraversalStep()) {
+            return false;
+        }
         const PtNodeParams ptNodeParams(getPtNodeParams());
         if (!ptNodeParams.isValid()) {
             break;

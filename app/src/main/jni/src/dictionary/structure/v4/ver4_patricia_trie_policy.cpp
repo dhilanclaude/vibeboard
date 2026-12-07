@@ -195,6 +195,15 @@ bool Ver4PatriciaTriePolicy::addUnigramEntry(const CodePointArrayView wordCodePo
                 wordCodePoints.size());
         return false;
     }
+    // The file format ends a PtNode's code points with the code point 0x1F and stores nothing from
+    // NOT_A_CODE_POINT on: a word with either one would be written shorter than the trie believes
+    // it is, which damages the trie (a later garbage collection then does not end).
+    for (const int codePoint : wordCodePoints) {
+        if (codePoint == NOT_A_CODE_POINT || codePoint == 0x1F /* terminator of a code point array */) {
+            AKLOGE("The word has a code point that cannot be stored: %d", codePoint);
+            return false;
+        }
+    }
     for (const auto &shortcut : unigramProperty->getShortcuts()) {
         if (shortcut.getTargetCodePoints()->size() > MAX_WORD_LENGTH) {
             AKLOGE("One of shortcut targets is too long to insert to the dictionary, length: %zd",
@@ -591,6 +600,10 @@ int Ver4PatriciaTriePolicy::getNextWordAndNextToken(const int token, int *const 
         DynamicPtReadingHelper::TraversePolicyToGetAllTerminalPtNodePositions traversePolicy(
                 &mTerminalPtNodePositionsForIteratingWords);
         DynamicPtReadingHelper readingHelper(&mNodeReader, &mPtNodeArrayReader);
+        // A damaged trie can make the traversal run without end: budget of steps by buffer size.
+        readingHelper.setTraversalBudget(
+                static_cast<int64_t>(mDictBuffer->getTailPosition()) * 8 + 1024,
+                DynamicPtReadingHelper::getNowMillis() + 2000 /* ms */);
         readingHelper.initWithPtNodeArrayPos(getRootPosition());
         readingHelper.traverseAllPtNodesInPostorderDepthFirstManner(&traversePolicy);
     }

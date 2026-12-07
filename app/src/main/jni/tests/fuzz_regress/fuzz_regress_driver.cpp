@@ -10,6 +10,7 @@
  * or a read or write outside of a buffer. The driver ends with a few direct checks of the small
  * fixes. Exit code 0 means all good.
  */
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -201,7 +202,13 @@ static void sweepWrite(Policy *const policy, const std::vector<std::vector<int> 
         policy->removeUnigramEntry(view);
     }
     const std::string out = tmpDir + "/out.dict";
-    if (policy->flushWithGC(out.c_str())) {
+    // A garbage collection of a damaged trie must give up (false) instead of running on: its
+    // limits are a step budget and about 2 seconds.
+    const std::chrono::steady_clock::time_point gcStart = std::chrono::steady_clock::now();
+    const bool gcDone = policy->flushWithGC(out.c_str());
+    check(std::chrono::steady_clock::now() - gcStart < std::chrono::seconds(10),
+            "garbage collection takes more than 10 seconds");
+    if (gcDone) {
         Policy::StructurePolicyPtr reopened = DictionaryStructureWithBufferPolicyFactory
                 ::newPolicyForExistingDictFile(out.c_str(), 0, 0, true /* isUpdatable */);
         if (reopened) {
@@ -284,6 +291,40 @@ static void runDirectChecks(const std::string &tmpRoot) {
     check(ProximityInfoUtils::getStartIndexFromCoordinates(-1, 5, 10, 10, 4, 3) == -1, "grid left");
     check(ProximityInfoUtils::getStartIndexFromCoordinates(5, 5, 0, 10, 4, 3) == -1, "cell size 0");
 #endif
+
+    // A word with the code point 0x1F (the terminator of a code point array in the file format) or
+    // with -1 cannot be stored: the file would hold fewer code points than the trie believes, and
+    // a garbage collection of such a dictionary did not end. The word is refused.
+    {
+        DictionaryHeaderStructurePolicy::AttributeMap noAttributes;
+        std::vector<int> enUs;
+        HeaderReadWriteUtils::insertCharactersIntoVector("en_US", &enUs);
+        Policy::StructurePolicyPtr memory = DictionaryStructureWithBufferPolicyFactory
+                ::newPolicyForOnMemoryDict(403, enUs, &noAttributes);
+        check(memory != nullptr, "on memory dictionary for the code point check");
+        if (memory) {
+            const int withTerminator[4] = {0x1F, 0x20, 0x20, 0x61};
+            const int withInvalid[3] = {'a', -1, 'b'};
+            const int plain[3] = {'a', 'b', 'c'};
+            const NgramContext emptyContext;
+            const HistoricalInfo info(0, 0, 1);
+            memory->updateEntriesForWordWithNgramContext(&emptyContext,
+                    CodePointArrayView(withTerminator, 4), false /* isValidWord */, info);
+            check(memory->getWordId(CodePointArrayView(withTerminator, 4), false) == NOT_A_WORD_ID,
+                    "a word with the code point 0x1F is not stored");
+            memory->updateEntriesForWordWithNgramContext(&emptyContext,
+                    CodePointArrayView(withInvalid, 3), false /* isValidWord */, info);
+            check(memory->getWordId(CodePointArrayView(withInvalid, 3), false) == NOT_A_WORD_ID,
+                    "a word with the code point -1 is not stored");
+            memory->updateEntriesForWordWithNgramContext(&emptyContext,
+                    CodePointArrayView(plain, 3), true /* isValidWord */, info);
+            check(memory->getWordId(CodePointArrayView(plain, 3), false) != NOT_A_WORD_ID,
+                    "an ordinary word is stored");
+            const std::string out = tmpRoot + "/after_refused_words.dict";
+            removeAll(out);
+            check(memory->flushWithGC(out.c_str()), "garbage collection after refused words");
+        }
+    }
 
     // A default NgramContext is empty and valid() reads its fields.
     const NgramContext emptyContext;
