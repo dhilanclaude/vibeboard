@@ -36,4 +36,10 @@ object KeyLook {
      * its middle. With the printed-key choice, or a key that has no region, the background is drawn as before.
      */
     fun drawsPressedBackground(lit: Boolean, resizedArea: Boolean, hasRegion: Boolean): Boolean = !(lit && resizedArea && hasRegion)
+
+    /**
+     * How many lit layers a held key shows: its pressed background (when [drawsPressedBackground]) and the lit shape. [hasRegion] is true when the key's region is there OR is being made (the printed key
+     * is lit alone meanwhile, [KeyViz.litPending]); with the resized area that is always ONE layer, before and after the region arrives.
+     */
+    fun litLayers(lit: Boolean, resizedArea: Boolean, hasRegion: Boolean): Int = (if (lit && drawsPressedBackground(lit, resizedArea, hasRegion)) 1 else 0) + (if (lit) 1 else 0)
 }

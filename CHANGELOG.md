@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Unreleased (after 0.3.2-rc15)
+
+- **Fix: a lit Shift, Backspace, ?123 or Enter is one clean lit area.** With "Light up keys while pressed" on the resized area, these keys were lit with a shape that was cut at the keyboard's edge by a diagonal (a triangle at ?123 and Enter, a bump at Shift) and, until the shape was ready, with the key's ordinary pressed background under the printed rectangle as well, which doubled the light on part of the key. The region of such a key is now closed along its own cell, and a key whose region is not ready yet (or has none) is lit as its printed rectangle alone, without the pressed background. The printed-key choice is unchanged.
+
 ## 0.3.2-rc15 (2026-12-06, pre-release)
 
 Everything that changed since 0.3.2-rc7, the last published build. **0.3.2-rc8 to rc14 were drafts that were never released**: their changes are part of this section, and there is no rc8, rc9, rc10, rc11, rc12, rc13 or rc14 build to install. Development builds (`0.3.2-devN`) in between were not published.

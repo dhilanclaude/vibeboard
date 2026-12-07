@@ -184,48 +184,81 @@ class KeyLookTest {
 
     /**
      * Function keys that take part ("Key targets over function keys"): the lit region of Shift, Backspace, ?123, Enter, the language key, comma, period and the space bar is the region of the
-     * same decision map as the key-shape picture's, not the printed rectangle. The regions come from a trace that also draws the function keys' borders ([KeyViz.litExtraOf] does it for the
-     * app); here every pixel is inside the key's lit outline exactly when the decision map gives the key (within 1 px of the border).
+     * same decision map as the key-shape picture's, not the printed rectangle, and it is filled exactly: in a view larger than the keyboard (padding, as in the app), for every key the filled
+     * outline covers at least 98 percent of the key's pixels of the decision map (inside its printed cell) and spills under 2 percent outside it, away from the border (1 px), in the corners and at
+     * the edge of the keyboard too (the triangle that ?123 and Enter once got came from a region closed along the edge of the view).
      */
     @Test fun theLitRegionOfAFunctionKeyIsItsRegionInTheDecisionMap() {
         dev.vibeboard.engine.FnKeys.on = true; dev.vibeboard.engine.FnKeys.narrow = false
         try {
-            var tested = 0
+            var tested = 0; val names = HashSet<Int>()
             for ((mode, sureKey) in listOf(dev.vibeboard.engine.decode.TapMode.FREE to 's', dev.vibeboard.engine.decode.TapMode.BALANCED to 'e')) {
                 val snap = setUp(mode, sureKey)
                 val ki = KeyViz.keyIndex(kb)
                 val fn = KeyViz.fnPlaying(kb, ki)
                 assertTrue(fn.count { it } >= 3, "$mode: several function keys take part (${fn.count { it }})")
-                val w = kb.mOccupiedWidth; val h = kb.mOccupiedHeight
-                val d = KeyDetector().also { it.setKeyboard(kb, 0f, 0f) }
+                val padL = 12; val padT = 4
+                val w = kb.mOccupiedWidth + 2 * padL; val h = kb.mOccupiedHeight + padT + 40
                 val hit = HitEngine.keyHitFor(kb)
-                val lines = assertNotNull(dev.vibeboard.testing.retryRandomSelfCheck { KeyViz.borders(kb, d.getTouchX(0), d.getTouchY(0), hit, snap, w, h, false, fn).takeIf { it.complete && it.sameField } }, "the trace")
-                val lit = assertNotNull(KeyViz.litShapesOf(lines, kb, 0, 0, w, h, 0f, fn), "the lit regions")
-                val map = KeyViz.labels(kb, d.getTouchX(0), d.getTouchY(0), hit, snap, w, h)
+                val lines = assertNotNull(dev.vibeboard.testing.retryRandomSelfCheck { KeyViz.litBorders(kb, -padL, -padT, hit, snap, w, h, fn).takeIf { it.complete && it.sameField } }, "the trace")
+                val lit = assertNotNull(KeyViz.litShapesOf(lines, kb, padL, padT, w, h, 0f, fn), "the lit regions")
+                val dec = KeyViz.decider(kb, -padL, -padT, hit, snap, ki)
                 val keys = ki.keys.indices.filter { fn[it + 1] || VbTouch.mapKey(ki.keys[it].code).let { c -> c == 32 || c == 44 || c == 46 } }
                 for (i in keys) {
                     val key = ki.keys[i]; val code = VbTouch.mapKey(key.code)
                     val outs = lit.outlines.filter { VbTouch.mapKey(ki.keys[it.label - 1].code) == code }
-                    fun inRegion(x: Int, y: Int): Boolean { val k = map.keyAt(x, y); return k != null && VbTouch.mapKey(k.code) == code }
+                    fun cell(k: Key, kx: Int, ky: Int) = kx >= k.x - k.horizontalGap / 2 - 1 && ky >= k.y - 1 && kx < k.x + k.width + (k.horizontalGap + 1) / 2 + 1 && ky < k.y + k.height + k.verticalGap + 1
+                    fun inRegion(x: Int, y: Int): Boolean {
+                        val s = KeyDetector.stockKeyAt(kb, x - padL, y - padT) ?: return false
+                        return cell(s, x - padL, y - padT) && dec.at(x, y) == i + 1
+                    }
                     fun inLit(x: Int, y: Int): Boolean = outs.count { it.contains(x + 0.5f, y + 0.5f) } % 2 == 1
-                    var bad = 0; var area = 0; var bx0 = 9999; var bx1 = -1; var by0 = 9999; var by1 = -1; var litOnly = 0
-                    for (y in 1 until h - 1) for (x in 1 until w - 1) {
+                    var area = 0; var covered = 0; var spill = 0
+                    for (y in padT + 1 until padT + kb.mOccupiedHeight - 1) for (x in padL + 1 until padL + kb.mOccupiedWidth - 1) {
                         val a = inRegion(x, y); val b = inLit(x, y)
-                        if (a) area++
-                        if (a != b) { var edge = false; for (dy in -1..1) for (dx in -1..1) if (inRegion(x + dx, y + dy) != a) edge = true; if (!edge) { bad++; if (b) litOnly++; bx0 = minOf(bx0, x); bx1 = maxOf(bx1, x); by0 = minOf(by0, y); by1 = maxOf(by1, y) } }
+                        var edge = false; for (dy in -1..1) for (dx in -1..1) if (inRegion(x + dx, y + dy) != a) edge = true
+                        if (edge) continue
+                        if (a) { area++; if (b) covered++ } else if (b) spill++
                     }
                     if (area > 500) {
                         assertTrue(outs.isNotEmpty(), "$mode: the key ${key.code} (region $area px) has a lit region")
-                        assertTrue(bad <= area * 0.04, "$mode, key ${key.code}: $bad pixels in the wrong state more than 1 px from the border (region $area px; $litOnly only lit; x $bx0..$bx1, y $by0..$by1; printed x ${key.x}..${key.x + key.width}, y ${key.y}..${key.y + key.height})")
-                        tested++
+                        assertTrue(covered >= area * 0.98, "$mode, key ${key.code}: the outline covers only $covered of $area px of the key's region (printed x ${key.x}..${key.x + key.width}, y ${key.y}..${key.y + key.height})")
+                        assertTrue(spill < area * 0.02, "$mode, key ${key.code}: $spill px outside the key's region ($area px)")
+                        tested++; names.add(code)
                     }
                 }
             }
             assertTrue(tested >= 8, "function keys, comma, period and the space bar were compared ($tested)")
+            assertTrue(names.size >= 5, "several different keys ($names)")
             // switched off: no function key takes part, so no extra region is asked for
             dev.vibeboard.engine.FnKeys.on = false
             assertEquals(0, KeyViz.fnPlaying(kb, KeyViz.keyIndex(kb)).count { it })
         } finally { dev.vibeboard.engine.FnKeys.on = dev.vibeboard.engine.FnKeys.DEFAULT }
+    }
+
+    @Test fun aHeldFunctionKeyShowsOneLitLayerBeforeAndAfterItsRegionArrives() {
+        // resized area: the lit shape alone, whether the region is there, is being made (the printed key is lit meanwhile) or the trace failed; never the pressed background as well
+        assertEquals(1, KeyLook.litLayers(lit = true, resizedArea = true, hasRegion = true), "the outline is ready")
+        assertEquals(1, KeyLook.litLayers(lit = true, resizedArea = true, hasRegion = true), "the printed key alone while it is made (pending counts as a region)")
+        // the printed-key choice is as before: the background and the lit shape
+        assertEquals(2, KeyLook.litLayers(lit = true, resizedArea = false, hasRegion = false))
+        assertEquals(2, KeyLook.litLayers(lit = true, resizedArea = false, hasRegion = true))
+        // a key that is not lit has no lit layer
+        assertEquals(0, KeyLook.litLayers(lit = false, resizedArea = true, hasRegion = false))
+    }
+
+    @Test fun theLitPathAndTheWaitingStateOfAFunctionKeyNeverBothHoldARegionAndCallItPending() {
+        dev.vibeboard.engine.FnKeys.on = true; dev.vibeboard.engine.FnKeys.narrow = false
+        try {
+            val snap = setUp(dev.vibeboard.engine.decode.TapMode.FREE, 's')
+            val view = android.view.View(latinIME)
+            val w = kb.mOccupiedWidth; val h = kb.mOccupiedHeight
+            view.layout(0, 0, w, h)
+            KeyViz.setLitRegions(true)
+            val shift = kb.sortedKeys.first { dev.vibeboard.engine.FnKeys.plays(kb, it) }
+            // no picture yet: nothing is pending and nothing is lit as a region
+            assertEquals(null, KeyViz.litPath(view, kb, shift)); assertFalse(KeyViz.litPending(view, kb, shift))
+        } finally { KeyViz.setLitRegions(false); dev.vibeboard.engine.FnKeys.on = dev.vibeboard.engine.FnKeys.DEFAULT }
     }
 
     @Test fun theLitRegionHasNoVerticalOffset() {

@@ -349,7 +349,7 @@ public class KeyboardView extends View {
         final boolean vbLit = dev.vibeboard.engine.KeyLook.INSTANCE.lit(mVbLightUp, key.vbHeld(), key.isSpacer(), key.getBackgroundType() == Key.BACKGROUND_TYPE_SPACEBAR, mVbSpaceBarBackground);
         final android.graphics.Path vbLitRegion = vbLit && mVbLightRegion ? dev.vibeboard.engine.KeyViz.litPath(this, getKeyboard(), key) : null;
         if (!key.isSpacer() && !vbSpaceBarBare && !(this instanceof MainKeyboardView && dev.vibeboard.engine.KeyBorders.owns(key))
-                && dev.vibeboard.engine.KeyLook.INSTANCE.drawsPressedBackground(vbLit, mVbLightRegion, vbLitRegion != null)) { // vibeboard: a key whose background the shapes draw
+                && dev.vibeboard.engine.KeyLook.INSTANCE.drawsPressedBackground(vbLit, mVbLightRegion, vbLitRegion != null || (vbLit && mVbLightRegion && dev.vibeboard.engine.KeyViz.litPending(this, getKeyboard(), key)))) { // vibeboard: a key whose background the shapes draw
             final Drawable background = key.selectBackgroundDrawable(
                     mKeyBackground, mFunctionalKeyBackground, mSpacebarBackground, mActionKeyBackground);
             // vibeboard: "Key targets over function keys": the part of a function key a letter's shape took is left out
