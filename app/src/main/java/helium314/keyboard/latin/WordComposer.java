@@ -37,6 +37,7 @@ public final class WordComposer {
     private SuggestedWordInfo mAutoCorrection;
     private boolean mIsResumed;
     private boolean mVbResumedFromMemory; // vibeboard: resumed with the remembered suggestions and not edited since
+    private String mVbResumedOriginal; // vibeboard: the text of a re-opened word as it was when re-opened (null: not re-opened), to tell whether it was edited in place
     private boolean mIsBatchMode;
     // A memory of the last rejected batch mode suggestion, if any. This goes like this: the user
     // gestures a word, is displeased with the results and hits backspace, then gestures again.
@@ -129,6 +130,7 @@ public final class WordComposer {
         mDigitsCount = 0;
         mIsOnlyFirstCharCapitalized = false;
         mVbResumedFromMemory = false;
+        mVbResumedOriginal = null;
         mVbHandle = false;
         mVbHandlePrefix = null;
         mVbHandleKind = dev.vibeboard.typing.Handles.NONE;
@@ -334,6 +336,7 @@ public final class WordComposer {
             applyProcessedEvent(processedEvent);
         }
         mIsResumed = true;
+        mVbResumedOriginal = getTypedWord();
     }
 
     /**
@@ -473,6 +476,11 @@ public final class WordComposer {
     public void markResumedFromMemory() {
         mIsResumed = true;
         mVbResumedFromMemory = true;
+    }
+
+    // vibeboard: the text this re-opened word had when it was re-opened, null if the composing word was typed
+    public String getVbResumedOriginal() {
+        return mVbResumedOriginal;
     }
 
     // vibeboard

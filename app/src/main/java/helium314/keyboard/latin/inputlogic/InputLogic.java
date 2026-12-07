@@ -2628,6 +2628,31 @@ public final class InputLogic {
         vbLearnWord(settingsValues, word, wasAutoCapitalized, ngramContext, timeStampInSeconds, !vbUriOrEmailField(settingsValues) && vbAfterPeriodSpace(word), mVbRestoring, n -> mConnection.getTextBeforeCursor(n, 0));
     }
 
+    /**
+     * vibeboard: a word that was re-opened and changed in place (Backspace and other letters inside it) and is now left by moving the cursor away is a word the user typed:
+     * it is kept once like any typed word (the personal store, HeliBoard's history), with no words before it (the cursor is no longer next to it) and no sentence start.
+     * The same gating as [performAdditionToUserHistoryDictionary]; a re-opened word that was not changed teaches nothing. Before this, a word fixed in place was never kept at all,
+     * and a fix is where an unknown name or slang word is most likely to come from (docs/engine-decoder.md, "The unknown-word loop").
+     */
+    private void vbLearnEditedResume() {
+        try {
+            final String original = mWordComposer.getVbResumedOriginal();
+            final String typed = mWordComposer.getTypedWord();
+            if (original == null || mWordComposer.isBatchMode() || mWordComposer.isVbHandle()
+                    || mWordComposer.getVbHandleKind() != dev.vibeboard.typing.Handles.NONE || TextUtils.isEmpty(typed) || typed.equals(original)) return;
+            final SettingsValues sv = Settings.getValues();
+            if (!sv.needsToLookupSuggestions() || sv.mSuggestionsOverridden || sv.mIncognitoModeEnabled || mConnection.hasSlowInputConnection()) return;
+            if (typed.codePoints().allMatch(Character::isDigit)) return;
+            final String word = StringUtilsKt.stripTrailingSeparatorsAndConnectors(typed, sv.mSpacingAndPunctuations);
+            if (TextUtils.isEmpty(word)) return;
+            // the string it was before the edit is a fix against it, as when Backspace deletes a committed word (a typo left twice must not become known by being fixed twice)
+            dev.vibeboard.personal.VbPersonal.onFixed(original);
+            unlearnWord(original, sv, DictionaryFacilitator.UnlearnEvent.BACKSPACE);
+            vbLearnWord(sv, word, false, NgramContext.EMPTY_PREV_WORDS_INFO, (int) TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis()), false, false, n -> null);
+            VbCollect.countOnly("unknownword.reopen_learned");
+        } catch (final Throwable ignored) { }
+    }
+
     // vibeboard: the user types in the field with these settings (dev.vibeboard.typing.EmailTokens)
     private void vbEmailTyped(final SettingsValues settingsValues) {
         mVbEmailSv = settingsValues;
@@ -3353,6 +3378,7 @@ public final class InputLogic {
     private void resetEntireInputState(final int newSelStart, final int newSelEnd,
             final boolean clearSuggestionStrip) {
         final boolean shouldFinishComposition = mWordComposer.isComposingWord();
+        if (shouldFinishComposition) vbLearnEditedResume(); // vibeboard
         dev.vibeboard.typing.LearnedCorrections.onFinishComposing(shouldFinishComposition ? mWordComposer.getTypedWord() : ""); // vibeboard
         resetComposingState(true /* alsoResetLastComposedWord */);
         if (clearSuggestionStrip) {
