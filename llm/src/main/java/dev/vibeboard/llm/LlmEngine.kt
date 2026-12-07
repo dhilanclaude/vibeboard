@@ -808,6 +808,16 @@ class LlmEngine(
         settings.memoryProbe()?.let { ModelMemory.decide(File(path).length(), it) }
     } catch (_: Throwable) { null }
 
+    /** the header check of [GgufInfo.crashRisk] for the file at [path], kept while the file stays the same (the header of a large vocabulary is read in a few milliseconds, but not at every retry) */
+    private var riskKey: String? = null
+    private var riskReason: String? = null
+    private fun modelRisk(path: String): String? {
+        val f = File(path)
+        val key = path + "|" + f.length() + "|" + f.lastModified()
+        if (key != riskKey) { riskReason = GgufInfo.crashRisk(f); riskKey = key }
+        return riskReason
+    }
+
     private fun ensureLoaded(): Boolean {
         if (loaded) return true
         val path = modelPath ?: return false
@@ -826,6 +836,8 @@ class LlmEngine(
         if (loadInterrupted) { lastError = "the last load of the model did not finish"; state = State.Unavailable; return false }
         if (nowMs() < blockedUntil) return false
         if (!File(path).isFile) return fail("model file missing")
+        // a model installed by an older build never had its header checked for what makes the model engine abort the whole process: not handed to it
+        modelRisk(path)?.let { return fail(it) }
         // the file against the memory the device has free now: a load that does not fit is killed by the system, at every try. Not tried; asked again after [MEMORY_RETRY_MS]
         memoryVerdict(path)?.let { v ->
             if (v == ModelMemory.Verdict.REFUSE) {

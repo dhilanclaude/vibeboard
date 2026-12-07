@@ -13,6 +13,7 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased
 
+- **Fix: a hand-made model file with a malformed tensor or duplicate vocabulary entries could crash the keyboard at load; such files are now refused at import.** A tensor with a dimension of 0 or too many elements, a vocabulary that lists the same word twice, and impossible layer or expert counts in the header are refused with a reason when the file is chosen; a model installed earlier with such a header is not loaded either and no longer ends the keyboard process.
 - **Fix: the learner of the key and word decisions is read again at the next field start when the keyboard process started while the device was locked.** Before, a start behind a locked screen (an update at night, or the new process right after the first unlock) left it unread for the life of the process: learned weights were not used and nothing was learned.
 - **Fix: the keyboard no longer crashes when the system starts input without an editor description.** The start of an input read the editor description before checking that there was one.
 - **Fix: a restart of the same input that only turns "no personalized learning" on now closes the collection gate.** Before, the keyboard kept using the settings of the previous start, took the field for an ordinary one and collected and learned from it.
