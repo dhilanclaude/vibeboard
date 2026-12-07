@@ -13,6 +13,10 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased
 
+- **Fix: a model job that finishes after the model was replaced no longer delivers the old model's result.** The answer is dropped as superseded instead of being applied to the new model's work.
+- **Fix: a finished model answer is no longer reused for a later word of the same spelling, and a request that ended without an answer is asked again** instead of staying marked as answered.
+- **Fix: a layout without the 26 letters no longer throws an error in the decoder shadow, and the comparison model's counters no longer count a discarded sample twice.**
+- **Fix: health counters.** The cold start is counted once per process, the health counters are kept while a private field is open, and a damaged store is counted once per load attempt instead of repeatedly.
 - **Fix: a hint chosen for a long-press menu no longer removes the key own-letter entry** (Add each key own letter), and no longer freezes the menu order.
 - **Fix: one damaged entry in the stored long-press menus, letters or function keys no longer drops the valid ones next to it.**
 - **Fix: the Reset all keys confirmation also names the changed letters it resets.**
