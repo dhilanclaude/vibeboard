@@ -10,6 +10,7 @@ import dev.vibeboard.llm.LlmAuto
 import dev.vibeboard.llm.LlmPrefs
 import dev.vibeboard.llm.LlmRuntime
 import dev.vibeboard.llm.ThreadCpu
+import helium314.keyboard.latin.utils.prefs
 
 /**
  * "Let the keyboard choose" (docs/engine-decoder.md, "Automatic settings"): which technical settings the keyboard picks for this phone, from this phone's own measurements.
@@ -185,7 +186,8 @@ object AutoSettings {
 
     /** called when a field starts (before the person types in it): the only place a decision is made or applied */
     @JvmStatic @Synchronized fun fieldStarted(context: Context) {
-        val prefs = context.getSharedPreferences(context.packageName + "_preferences", Context.MODE_PRIVATE)
+        val prefs = context.prefs()
+        adoptLegacyState(context, prefs)
         refresh(prefs)
         if (!on) return
         val pr = probeFor(context) ?: return   // the measurements are read off the main thread; the first field of a process only asks for them
@@ -221,6 +223,37 @@ object AutoSettings {
         lag.fill(0); never = 0; asked = 0; inTime = 0; tourActive = false; tourRound = 0; tourArm = 0; tour.forEach { it.clear() }
         safeAsked = 0; safeInTime = 0; safeBefore = 1000L
         LlmAuto.preset = -1; LlmAuto.wait = -1
+    }
+
+    // ------------------------------------------------------------------ where the list is stored
+
+    /**
+     * The list was stored in the credential-encrypted preferences file until 0.3.2-rc16, while every reader (the switch, the manual check, [valueFor], the export) uses the device-protected one
+     * ([prefs], the file of all other settings). A new process read the (empty) device-protected file first and started from zero, and the next save overwrote the old list, so nothing
+     * survived a restart of the keyboard process. Everything now uses [prefs]; this adopts the last list the old code saved (once per process, only while the right file has none).
+     */
+    private fun legacyPrefs(context: Context): SharedPreferences = context.getSharedPreferences(context.packageName + "_preferences", Context.MODE_PRIVATE)
+    private var legacyChecked = false
+
+    private fun adoptLegacyState(context: Context, prefs: SharedPreferences) {
+        if (legacyChecked) return
+        legacyChecked = true
+        try {
+            if (prefs.contains(STATE_PREF)) return
+            val old = legacyPrefs(context)
+            val text = old.getString(STATE_PREF, null) ?: return
+            if (old === prefs) return
+            prefs.edit().putString(STATE_PREF, text).apply()
+            old.edit().remove(STATE_PREF).apply()
+            clearState(); totalWords = 0; lastEvalWords = -1; lastBEval = -1; dirtyWords = 0; deviceHash = 0L; modelMark = 0L
+            loaded = false   // read again from the right file (a process that has not started a field yet may have loaded an empty list)
+        } catch (_: Throwable) {}
+    }
+
+    /** after an erase or a restore the old copy must not come back */
+    private fun dropLegacyState(context: Context, prefs: SharedPreferences) {
+        legacyChecked = true
+        try { val old = legacyPrefs(context); if (old !== prefs) old.edit().remove(STATE_PREF).apply() } catch (_: Throwable) {}
     }
 
     // ------------------------------------------------------------------ the safety fallbacks (act at once, not after the rest)
@@ -282,7 +315,7 @@ object AutoSettings {
      * Values the person stored are not touched (only the chooser's own numbers change). With data collection off the health counters are not kept, so this never fires.
      */
     @JvmStatic @Synchronized fun onCrash(context: Context) {
-        val prefs = context.getSharedPreferences(context.packageName + "_preferences", Context.MODE_PRIVATE)
+        val prefs = context.prefs()
         ensureLoaded(prefs)
         if (!on) return
         for (c in 0 until NCHOOSERS) if (AutoRules.recentChange(states[c], baseOf(c), totalWords)) revertToStandard(c, AutoRules.Reason.CRASH)
@@ -667,8 +700,9 @@ object AutoSettings {
      * the log and the stored list. Values the person set by hand are not touched.
      */
     @JvmStatic @Synchronized fun forgetAll(context: Context) {
-        val prefs = context.getSharedPreferences(context.packageName + "_preferences", Context.MODE_PRIVATE)
+        val prefs = context.prefs()
         loaded = true; lastPrefs = prefs
+        dropLegacyState(context, prefs)
         clearState(); totalWords = 0; lastEvalWords = -1; lastBEval = -1; dirtyWords = 0
         LlmAuto.preset = -1; LlmAuto.wait = -1
         prefs.edit().remove(STATE_PREF).apply()
@@ -677,7 +711,8 @@ object AutoSettings {
 
     /** the preferences were replaced by a restored backup: read the stored list again (the one in memory is the old one and would overwrite it at the next save) */
     @JvmStatic @Synchronized fun reloadAfterRestore(context: Context) {
-        val prefs = context.getSharedPreferences(context.packageName + "_preferences", Context.MODE_PRIVATE)
+        val prefs = context.prefs()
+        dropLegacyState(context, prefs)
         clearState(); totalWords = 0; lastEvalWords = -1; lastBEval = -1; dirtyWords = 0; deviceHash = 0L; modelMark = 0L
         LlmAuto.preset = -1; LlmAuto.wait = -1
         loaded = false
@@ -732,8 +767,11 @@ object AutoSettings {
     }
 
     /** for the tests: forget everything */
+    /** tests: a new process (nothing in memory, the stored list not read yet) */
+    @Synchronized internal fun coldStartForTest() { resetForTest(); loaded = false }
+
     @Synchronized fun resetForTest() {
-        loaded = true; on = DEFAULT_ON; deviceHash = 0; modelMark = 0; totalWords = 0; lastEvalWords = -1
+        loaded = true; legacyChecked = false; on = DEFAULT_ON; deviceHash = 0; modelMark = 0; totalWords = 0; lastEvalWords = -1
         for (c in 0 until NCHOOSERS) { states[c] = ChooserState(); evidence[c] = -1 }
         lag.fill(0); never = 0; asked = 0; inTime = 0; tourActive = false; tourRound = 0; tourArm = 0; tour.forEach { it.clear() }; log.clear()
         probe = null; probeRequestedAt = -1L

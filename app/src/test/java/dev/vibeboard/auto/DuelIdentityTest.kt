@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package dev.vibeboard.auto
 
+import helium314.keyboard.latin.utils.prefs
 import android.content.Context
 import dev.vibeboard.engine.FnKeys
 import dev.vibeboard.engine.KeyPriors
@@ -33,7 +34,7 @@ class DuelIdentityTest {
 
     @Before fun fresh() {
         val ctx = RuntimeEnvironment.getApplication()
-        prefs = ctx.getSharedPreferences(ctx.packageName + "_preferences", Context.MODE_PRIVATE)
+        prefs = ctx.prefs()   // the settings file the keyboard reads (device-protected storage)
         prefs.edit().clear().commit()
         AutoSettings.resetForTest()
         AutoSettings.refresh(prefs)
