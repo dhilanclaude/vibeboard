@@ -97,6 +97,7 @@ object InheritedData {
         dev.vibeboard.typing.EmailTokens.resetAll() // vibeboard: nothing held (EmailTokens) is learned after the erase
         clearHistory(ctx)
         clearClipboard(ctx, true)
+        try { dev.vibeboard.collect.ShareFiles.clean(ctx) } catch (_: Throwable) {} // the share export left in the cache (statistics with the old identifier)
         try { LearnedBackup.of(ctx.applicationContext).deleteAll() } catch (_: Throwable) {}
     }
 

@@ -1834,7 +1834,7 @@ New dictionary:
     <string name="vb_popups_add_hint">Entry</string>
     <string name="vb_popups_reset_key">Reset to default</string>
     <string name="vb_popups_reset_all">Reset all keys of this layout</string>
-    <string name="vb_popups_reset_all_confirm">Reset the long-press menus of all keys of the layout %1$s to their defaults?</string>
+    <string name="vb_popups_reset_all_confirm">Reset the long-press menus and the changed letters of all keys of the layout %1$s to their defaults?</string>
     <string name="vb_popups_no_keyboard">The keyboard has not been shown yet. Open it in any text field once, then come back here.</string>
     <string name="vb_popups_own_note">The switch \"Add each key\'s own letter to its long-press menu\" (Typing accuracy) adds the letter to keys you have not changed. Once you change a key, its menu is exactly what you set here.</string>
     <string name="vb_popups_key_button_hint">Key %1$s, hint %2$s</string>

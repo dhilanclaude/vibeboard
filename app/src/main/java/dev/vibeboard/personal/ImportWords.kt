@@ -42,12 +42,14 @@ object ImportWords {
         if (end > 0 && Character.isHighSurrogate(text[end - 1]) && Character.isLowSurrogate(text[end])) end--
         return text.substring(0, end)
     }
-    private fun isJoiner(c: Char) = c == '\'' || c == '’' || c == '-' || c == '‐' || c == '‑'
+    /** apostrophes and hyphens, and the joiners some scripts and languages write inside a word: U+200C and U+200D (Persian, Indic) and the middle dot (Catalan "col·legi") */
+    private fun isJoiner(c: Char) = c == '\'' || c == '’' || c == '-' || c == '‐' || c == '‑' || c == '‌' || c == '‍' || c == '·'
 
     fun parse(text: String): Parsed {
         val seen = LinkedHashSet<String>()
         var notWords = 0; var tooShort = 0; var tooLong = 0; var dup = 0; var cut = false
-        val src = safePrefix(text, MAX_CHARS)
+        // composed form, as the keyboard types it: a file written with decomposed accents (some systems do) must give the same word, and a letter with its mark is one letter
+        val src = java.text.Normalizer.normalize(safePrefix(text, MAX_CHARS), java.text.Normalizer.Form.NFC)
         var i = 0
         val n = src.length
         while (i < n) {

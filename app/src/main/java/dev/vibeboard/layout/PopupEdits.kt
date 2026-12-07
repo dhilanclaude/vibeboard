@@ -148,6 +148,7 @@ object PopupEdits {
         val w = wanted.distinct().take(MAX_ENTRIES)
         val h = hint?.takeIf { it == HINT_NONE || it in w }
         if (w == defaults && h == null) return null
+        if (w == defaults) return Edit(emptyList(), emptySet(), emptySet(), h) // only the hint is chosen: no order is stored, so the menu keeps following the default
         val dset = defaults.toSet()
         val wset = w.toSet()
         return Edit(w, w.filter { it !in dset }.toSet(), defaults.filter { it !in wset }.toSet(), h)
@@ -187,13 +188,13 @@ object PopupEdits {
             val out = LinkedHashMap<String, Map<String, Edit>>()
             for ((layout, keys) in root["l"]?.jsonObject ?: return EMPTY) {
                 val m = LinkedHashMap<String, Edit>()
-                for ((key, e) in keys.jsonObject) {
+                for ((key, e) in (try { keys.jsonObject } catch (_: Throwable) { continue })) { try {
                     val o = e.jsonObject
                     val order = o["o"]?.jsonArray?.map { it.jsonPrimitive.content }?.filter { it.isNotEmpty() }?.distinct()?.take(MAX_ENTRIES) ?: continue
                     val added = o["a"]?.jsonArray?.map { it.jsonPrimitive.content }?.toSet() ?: emptySet()
                     val removed = o["r"]?.jsonArray?.map { it.jsonPrimitive.content }?.toSet() ?: emptySet()
                     val hint = (o["h"] as? JsonPrimitive)?.takeIf { it.isString }?.content // absent (version 1 data, no choice) = Default
-                    m[key] = Edit(order, added.intersect(order.toSet()), removed, hint)
+                    m[key] = Edit(order, added.intersect(order.toSet()), removed, hint) } catch (_: Throwable) { }
                 }
                 if (m.isNotEmpty()) out[layout] = m
             }

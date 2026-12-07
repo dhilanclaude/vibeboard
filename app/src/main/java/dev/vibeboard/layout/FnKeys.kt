@@ -357,20 +357,20 @@ object FnKeys {
             val root = Json.parseToJsonElement(text).jsonObject
             fun edits(obj: kotlinx.serialization.json.JsonObject): Map<String, Edit> {
                 val out = LinkedHashMap<String, Edit>()
-                for ((id, v) in obj) {
+                for ((id, v) in obj) { try {
                     if (id !in IDS) continue
                     val o = v.jsonObject
                     val action = o["a"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content?.takeIf { codeOf(it) != null }
                     val t = o["t"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content?.takeIf { validText(it) }
                     val icon = if (t != null) null else o["i"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content?.takeIf { it.isNotEmpty() && it.none { c -> c == '|' || c == '!' || c == ',' || c == '/' } }
                     val e = Edit(action, t, icon)
-                    if (!e.isDefault()) out[id] = e
+                    if (!e.isDefault()) out[id] = e } catch (_: Throwable) { }
                 }
                 return out
             }
             val letters = root["k"]?.jsonObject?.let { edits(it) }.orEmpty()
             val pages = LinkedHashMap<String, Map<String, Edit>>()
-            for ((scope, obj) in root["p"]?.jsonObject.orEmpty()) if (scope in PAGE_SCOPES) edits(obj.jsonObject).takeIf { it.isNotEmpty() }?.let { pages[scope] = it }
+            for ((scope, obj) in root["p"]?.jsonObject.orEmpty()) if (scope in PAGE_SCOPES) runCatching { edits(obj.jsonObject) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { pages[scope] = it }
             if (letters.isEmpty() && pages.isEmpty()) EMPTY else Store(letters, pages)
         } catch (_: Throwable) { EMPTY }
     }

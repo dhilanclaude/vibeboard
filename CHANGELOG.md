@@ -11,6 +11,21 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Unreleased
+
+- **Fix: a hint chosen for a long-press menu no longer removes the key own-letter entry** (Add each key own letter), and no longer freezes the menu order.
+- **Fix: one damaged entry in the stored long-press menus, letters or function keys no longer drops the valid ones next to it.**
+- **Fix: the Reset all keys confirmation also names the changed letters it resets.**
+- **Fix: a backup zip restored on the phone that made it brings the learned data back.** The learned parts in the zip were taken for the phone's own automatic copy and skipped (for example after "Erase collected data"). They are merged now, like a zip from another phone; the phone's own automatic copy is still never re-imported. Restoring the same zip again after a restart adds its numbers again (the merge adds statistics).
+- **Fix: a damaged settings file in a backup zip no longer wipes your settings.** The file is read first; if it cannot be read the restore stops with an error and your current settings stay.
+- **Fix: Import words.** A file with decomposed accents (e and a separate accent mark) gives the same word as the typed one, a letter with only a mark is not a word, and words with U+200C or U+200D (Persian and other scripts) or a middle dot (Catalan "col·legi") are kept instead of skipped.
+- Deleting the language model and then importing a different one now starts the automatic settings measurement over; before, values measured on the old model stayed in force.
+- Turning the phone while a model file is being imported no longer leaves a hidden full-size copy on the disk; a finished verified copy is installed, any other is removed.
+- The second model folder (the comparison model, or the main model after the roles are swapped) is now left out of Android backup and device transfer like the first one.
+- **Fix: the automatic settings' old list is not lost when the keyboard first starts before the first unlock.** The list that 0.3.2-rc15 and older kept in the other preferences file is adopted at the first field after the unlock, not given up when the first start happens on the PIN screen after a restart.
+- **Fix: "Erase collected data" and "New identifier" remove the share file.** The file made for the share sheet stays in the app's cache; it holds statistics with the old identifier and is now deleted with them.
+- **Fix: "Undo all" in the review of "Fix this message" works with a struck-through change.** A change you edited over is left as you wrote it, and all the others are put back (before, nothing was undone).
+
 ## 0.3.2-rc17 (2026-12-07, pre-release)
 
 Everything that changed since 0.3.2-rc7, the last published build. **0.3.2-rc8 to rc16 were drafts that were never released**: their changes are part of this section, and there is no rc8 to rc16 build to install. Development builds (`0.3.2-devN`) in between were not published.

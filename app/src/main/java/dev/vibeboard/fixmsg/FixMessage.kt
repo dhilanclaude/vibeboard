@@ -340,13 +340,14 @@ object FixMessage {
             FixMessagePanel.Row(c.id, c.typed, c.proposed, valid,
                 if (valid) MessageFixer.snippetBefore(now.text, s, 24) else "", if (valid) MessageFixer.snippetAfter(now.text, s + c.proposed.length, 24) else "")
         }
-        panel.showReview(rows, { id -> undo(setOf(id)) }, { undo(applied.map { it.id }.filter { it !in reverted }.toSet()) }, { close() })
+        panel.showReview(rows, { id -> undo(setOf(id)) }, { undo(null) }, { close() })
     }
 
-    private fun undo(which: Set<Int>) {
+    /** [which]: the ids to put back; null: Undo all (every change that still holds its text; a struck-through one stays) */
+    private fun undo(which0: Set<Int>?) {
         val ic = icSource() ?: return
         val list = applied
-        val out = FixField.undo(IcEditor(ic), list, which, reverted)
+        val (out, which) = if (which0 == null) FixField.undoAll(IcEditor(ic), list, reverted) else Pair(FixField.undo(IcEditor(ic), list, which0, reverted), which0)
         when (out) {
             FixField.Outcome.APPLIED -> {
                 FixCounters.count("fixmsg.undone", which.size.toLong())
