@@ -14,6 +14,7 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 ## Unreleased
 
 - **Fix: a suggestion you removed with the bin icon no longer comes back** as a completion, as the word the keyboard corrects to, or as a swipe result. Only the keyboard's own dictionary suggestions respected the removal before.
+- **Fix: the close button of the clipboard suggestion stays whole and tappable when the copied item is an image** (with the paste chip setting off). The picture no longer pushes it out of the strip.
 
 ## 0.3.2-rc18 (2026-12-07, pre-release)
 
