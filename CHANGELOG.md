@@ -13,6 +13,10 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased
 
+- **Fix: a model job that finishes after the model was replaced no longer delivers the old model's result.** The answer is dropped as superseded instead of being applied to the new model's work.
+- **Fix: a finished model answer is no longer reused for a later word of the same spelling, and a request that ended without an answer is asked again** instead of staying marked as answered.
+- **Fix: a layout without the 26 letters no longer throws an error in the decoder shadow, and the comparison model's counters no longer count a discarded sample twice.**
+- **Fix: health counters.** The cold start is counted once per process, the health counters are kept while a private field is open, and a damaged store is counted once per load attempt instead of repeatedly.
 - **Fix: a canceled touch (the system takes the touch away) while a long-press menu is open no longer types the menu entry under the finger, and the menu closes even when the system lists the other finger first.** Before, the menu stayed open and ignored the next touches.
 - **Fix: closing or recreating the keyboard in the middle of a long press no longer leaves the long-press picture of the moving letters and key shapes stuck.**
 - **Fix: the moving letters of the letters page are no longer drawn on the symbols page** after a page switch (until the next key).

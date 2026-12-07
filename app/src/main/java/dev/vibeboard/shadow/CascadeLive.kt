@@ -59,7 +59,9 @@ object CascadeLive {
                  /** the wait budget of the decision that made it: an answer within it after the commit counts as in time */
                  val waitMs: Long = 40L,
                  /** made by [shadowEvaluate] (decoder switch off): nothing waits for it and its answer never refreshes the suggestions */
-                 val shadow: Boolean = false) : dev.vibeboard.collect.ModelAnswer {
+                 val shadow: Boolean = false,
+                 /** 0 the first request for this string, 1 the one repeat after a request that ended without an answer ([ticketFor]) */
+                 val attempt: Int = 0) : dev.vibeboard.collect.ModelAnswer {
         @Volatile var lm: DoubleArray? = null
         @Volatile var finished = false
         /** where it was made ([dev.vibeboard.collect.Keep.ticket]): an answer to a private field's word teaches the adaptive wait nothing */
@@ -170,8 +172,10 @@ object CascadeLive {
     private fun ticketFor(typed: String, strings: List<String>, waitMs: Long, shadow: Boolean): Ticket {
         val key = typed + "\u0001" + strings.joinToString("\u0001")
         synchronized(lock) {
-            tickets[key]?.let { return it }
-            val t = Ticket(key, typed, strings, waitMs, shadow)
+            // a request that ended without an answer (replaced by a newer key's request, failed) is asked once more when the same string comes again (backspace, retype)
+            val old = tickets[key]
+            if (old != null && !(old.finished && old.lm == null && old.submittedAt != 0L && old.attempt < 1)) return old
+            val t = Ticket(key, typed, strings, waitMs, shadow, (old?.attempt ?: -1) + 1)
             tickets[key] = t
             while (tickets.size > MAX_TICKETS) { val k = tickets.keys.first(); tickets.remove(k) }
             return t
@@ -392,6 +396,13 @@ object CascadeLive {
         val used = status == USED_READY || status == USED_WAITED
         return CascadeLog(status = status, change = if (used) change else -1, waitMs = if (status == USED_WAITED || status == TIMED_OUT) wait else null)
     }
+
+    /**
+     * A word was committed (main thread, [LlmGlue.onCommit], after the word's own log record took its ticket): the text before the cursor has changed, so every answer in
+     * the tickets was read for text that is no longer the one before the next word. The same string typed again later (a short word, a typo repeated) asks again.
+     * The newest ticket stays as [current] for the word's own record; answers that arrive late for it are still logged.
+     */
+    fun wordCommitted() { synchronized(lock) { tickets.clear() }; pending = null }
 
     /** the decision inspector dropped what it holds: the tickets forget the text the model read (memory only) */
     fun forgetContexts() { synchronized(lock) { for (t in tickets.values) t.context = null } }

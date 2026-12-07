@@ -373,6 +373,7 @@ class LlmEngine(
             val s = backend.scoreWords(request.candidates)
             if (s.status == LlmStatus.CANCELLED) { if (!yieldIfPreempted()) deliver(callback, LlmOutcome.Superseded); return true }
             if (s.status != LlmStatus.OK || s.words.size != request.candidates.size) return failJob(callback, "score", "scoring failed")
+            if (replaced()) { deliver(callback, LlmOutcome.Superseded); return true }
             account(ctx, s)
             deliver(callback, LlmOutcome.Done(ScoreResult(request.eventId, ctx, s)))
             return true
@@ -390,6 +391,7 @@ class LlmEngine(
                 if (ctx.status != LlmStatus.OK) return failJob(callback, "context", "context evaluation failed")
                 val t0 = System.nanoTime()
                 val words = backend.nextWords(k, prefix)
+                if (replaced()) { deliver(callback, LlmOutcome.Superseded); return true }
                 deliver(callback, LlmOutcome.Done(NextWordsResult(ctx, words, (System.nanoTime() - t0) / 1e6)))
                 return true
             }
@@ -411,6 +413,7 @@ class LlmEngine(
                 if (ctx.status != LlmStatus.OK) return failJob(callback, "context", "context evaluation failed")
                 val t0 = System.nanoTime()
                 val words = backend.nextWords(k, prefix)
+                if (replaced()) { deliver(callback, LlmOutcome.Superseded); return true }
                 deliver(callback, LlmOutcome.Done(NextWordsResult(ctx, words, (System.nanoTime() - t0) / 1e6)))
                 return true
             }
@@ -462,6 +465,7 @@ class LlmEngine(
                 val ctx = backend.setContext(textBeforeCursor)
                 if (ctx.status == LlmStatus.CANCELLED) { if (!(isTable && yieldIfPreempted())) deliver(callback, LlmOutcome.Superseded); return true }
                 if (ctx.status != LlmStatus.OK) return failJob(callback, "context", "context evaluation failed")
+                if (replaced()) { deliver(callback, LlmOutcome.Superseded); return true }   // another model now: its distribution is not ours to give to the taps
                 val t1 = System.nanoTime()
                 // the same distribution, read further when the key prior keeps it ([boundaryTap]): one partial sort, no extra decode
                 val emoji = emojiTap
@@ -469,6 +473,7 @@ class LlmEngine(
                 val tap = boundaryTap
                 val all = backend.topTokens(if (tap != null) maxOf(topK, boundaryTokens) else topK, true)
                 val top = if (all.size > topK) all.subList(0, topK) else all
+                if (replaced()) { deliver(callback, LlmOutcome.Superseded); return true }
                 if (top.isEmpty()) return failJob(callback, "no_tokens", "no next tokens")
                 if (tap != null) try {
                     val nm = boundaryMarks
@@ -481,6 +486,7 @@ class LlmEngine(
                 val s = if (words.isEmpty()) ScoreInfo(LlmStatus.OK) else backend.scoreWords(words)
                 if (s.status == LlmStatus.CANCELLED) { if (!(isTable && yieldIfPreempted())) deliver(callback, LlmOutcome.Superseded); return true }
                 if (s.status != LlmStatus.OK || s.words.size != words.size) return failJob(callback, "score", "scoring failed")
+                if (replaced()) { deliver(callback, LlmOutcome.Superseded); return true }
                 val t3 = System.nanoTime()
                 account(ctx, s)
                 deliver(callback, LlmOutcome.Done(PredictResult(ctx, top, words, s, (t1 - t0) / 1e6, (t2 - t1) / 1e6, (t3 - t2) / 1e6)))
@@ -501,6 +507,7 @@ class LlmEngine(
             val ctx = backend.setContext(textBeforeCursor)
             if (ctx.status == LlmStatus.CANCELLED) { deliver(done, null); return true }
             if (ctx.status != LlmStatus.OK) { jobFailure = "prefetch"; deliver(done, null); return false }
+            if (replaced()) { deliver(done, null); return true }
             account(ctx, null)
             deliver(done, ctx)
             return true
@@ -611,6 +618,9 @@ class LlmEngine(
         if (refused) job.drop(refusedWhy)
         replaced.forEach { it.drop("superseded") }
     }
+
+    /** the model was replaced after this job was queued (setModel): what the job computed belongs to a model that is gone, it is answered "superseded" */
+    private fun Job.replaced(): Boolean = epoch != generation
 
     /** The running job saw a cancellation: true if it came from a job of a higher priority and the job must stop without answering (it is put back). */
     private fun yieldIfPreempted(): Boolean = lock.withLock { if (preempting) { yielded = true; true } else false }
