@@ -84,7 +84,9 @@ object DecoderShadow : DecoderHook {
     private class Entry(val kg: KeyboardGeometry?, val touch: ShadowTouchModel?)
     private val touchModels = ConcurrentHashMap<String, Entry>()
     private val touchRequested = ConcurrentHashMap<String, Long>()
-    private val usable = ConcurrentHashMap<String, KeyboardGeometry?>()
+    private val usable = ConcurrentHashMap<String, KeyboardGeometry>()
+    /** signatures of layouts without the 26 letters (symbols, numbers): a ConcurrentHashMap cannot hold a null, so they are remembered here */
+    private val unusable = ConcurrentHashMap.newKeySet<String>()
 
     // decoder thread only
     private var decoder: Decoder? = null
@@ -473,7 +475,10 @@ object DecoderShadow : DecoderHook {
     @JvmStatic fun touchModelCountForTest() = touchModels.size
 
     private fun usableGeometry(g: KeyGeometry): KeyboardGeometry? =
-        usable.getOrPut(g.profile.signature) { ShadowTouch.keyboardGeometry(g).takeIf { ShadowTouch.usable(it) } }
+        g.profile.signature.let { sig ->
+            if (sig in unusable) null
+            else usable[sig] ?: ShadowTouch.keyboardGeometry(g).let { kg -> if (ShadowTouch.usable(kg)) (usable.putIfAbsent(sig, kg) ?: kg) else { unusable.add(sig); null } }
+        }
 
 
     /** For the live decision (main thread): null while there is no lexicon or the layout is not usable. */
@@ -699,7 +704,7 @@ object DecoderShadow : DecoderHook {
 
     /** Forgets the models and the lexicon (tests, and when the setting is switched off and memory should go). */
     @JvmStatic fun reset() {
-        userLex = null; lastWalkStartMs = 0L; userStale = false; userMain = null; userSource = null; lastKeyMs = 0L; idlePosted.set(false); lex = null; forgetTouchModels(); usable.clear(); lastCheckMs = 0L
+        userLex = null; lastWalkStartMs = 0L; userStale = false; userMain = null; userSource = null; lastKeyMs = 0L; idlePosted.set(false); lex = null; forgetTouchModels(); usable.clear(); unusable.clear(); lastCheckMs = 0L
         decoder = null; decoderLex = null; decoderTouch = null; decoderAsset = null; shadowUni = null
         KeyTargetShadow.reset()
     }
