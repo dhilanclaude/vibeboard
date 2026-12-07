@@ -253,17 +253,16 @@ private fun restoreLauncher(onPassphraseFile: (Uri) -> Unit, onError: (String) -
 
                 Database.copyFromDb(restoredDb, ctx)
                 // vibeboard: what the file does not carry stays: the encrypted learned data and the imported model (restoring replaced the whole files folder before)
-                for (keep in listOf("vibeboard", "llm")) { val old = File(filesDir2, keep); if (old.exists() && !File(filesDir, keep).exists()) old.renameTo(File(filesDir, keep)) }
+                for (keep in listOf("vibeboard", "llm")) carryBackFolder(filesDir2, filesDir, keep)
                 filesDir2.deleteRecursively()
                 deviceProtectedFilesDir2.deleteRecursively()
                 if (Looper.myLooper() == null)
                     Looper.prepare()
                 Toast.makeText(ctx, ctx.getString(R.string.backup_restored), Toast.LENGTH_LONG).show()
             } catch (t: Throwable) {
-                filesDir.deleteRecursively()
-                filesDir2.renameTo(filesDir)
-                deviceProtectedFilesDir.deleteRecursively()
-                deviceProtectedFilesDir2.renameTo(deviceProtectedFilesDir)
+                // vibeboard: only a folder that was really set aside is put back (the device-protected one never is, see above: deleting it here lost the user's dictionaries and blocked words)
+                rollBackFolder(filesDir, filesDir2)
+                rollBackFolder(deviceProtectedFilesDir, deviceProtectedFilesDir2)
                 ctx.prefs().edit {
                     clear()
                     oldPrefs.forEach { (key, value) ->
@@ -366,6 +365,28 @@ private fun restoreEntryToDir(zip: ZipInputStream, baseDir: File, entryName: Str
     ) return false
     FileUtils.copyStreamToNewFile(zip, file)
     return true
+}
+
+/**
+ * After a failed restore: [aside] (the folder as it was before the restore began) becomes [dir] again. When nothing was set aside, [dir] stays as it is: it holds the user's own
+ * files (the device-protected folder is never set aside, and the first rename can fail), and deleting it would lose them.
+ */
+internal fun rollBackFolder(dir: File, aside: File) {
+    if (!aside.exists()) return
+    dir.deleteRecursively()
+    aside.renameTo(dir)
+}
+
+/**
+ * After a restore replaced the files folder: the sub folder [keep] of the old one ([oldDir]) comes back into [newDir]. It wins over a folder of that name that a store made in
+ * the meantime (a save during the restore creates it with only its own file: keeping that one and dropping the old one lost every other store's data).
+ */
+internal fun carryBackFolder(oldDir: File, newDir: File, keep: String) {
+    val old = File(oldDir, keep)
+    if (!old.exists()) return
+    val target = File(newDir, keep)
+    if (target.exists()) target.deleteRecursively()
+    old.renameTo(target)
 }
 
 private const val PREFS_FILE_NAME = "preferences.json"
