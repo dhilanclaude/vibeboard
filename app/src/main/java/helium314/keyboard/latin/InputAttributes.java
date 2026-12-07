@@ -141,9 +141,11 @@ public final class InputAttributes {
         return InputType.TYPE_NULL == mInputType;
     }
 
+    private static final int SAME_INPUT_FLAGS = EditorInfo.IME_FLAG_FORCE_ASCII | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
+
     public boolean isSameInputType(final EditorInfo editorInfo) {
         return editorInfo.inputType == mInputType && mEditorInfo != null
-                && (mEditorInfo.imeOptions & EditorInfo.IME_FLAG_FORCE_ASCII) == (editorInfo.imeOptions & EditorInfo.IME_FLAG_FORCE_ASCII);
+                && (mEditorInfo.imeOptions & SAME_INPUT_FLAGS) == (editorInfo.imeOptions & SAME_INPUT_FLAGS); // vibeboard: a restart that only turns "no personalized learning" on or off is another input: the settings are read again (the field class of the collection comes from them)
     }
 
     private boolean hasNoMicrophoneKeyOption() {
