@@ -38,6 +38,9 @@ class GestureGuard {
     /** the long press's popup is open but not final yet (swipe start allowance, see [longPressFired]); [longPressed] is true meanwhile */
     var tentative = false; private set
     private var settleAt = 0L
+    /** PROTOTYPE (swipe floor): the time of the newest sample, and how the swipe was marked started (0 none, 1 moved, 2 timer: rest limit, 3 timer: speed only, 4 popup closed) */
+    private var lastTime = 0L
+    var how = 0; private set
     /** where the finger was when the popup opened */
     var pressX = 0; private set
     var pressY = 0; private set
@@ -52,12 +55,13 @@ class GestureGuard {
         deferPending = false; deferDone = false; timerCounted = false
         longPressed = false; swipeStarted = false; downX = x; downY = y; downCode = code
         guarded = code > 0 && Character.isLetterOrDigit(code)
-        maxDistSq = 0.0; n = 0; at = 0
+        maxDistSq = 0.0; n = 0; at = 0; how = 0
         sample(x, y, time)
     }
 
     private fun sample(x: Int, y: Int, time: Long) {
         xs[at] = x; ys[at] = y; ts[at] = time; at = (at + 1) % RING; if (n < RING) n++
+        lastTime = time
         val dx = (x - downX).toDouble(); val dy = (y - downY).toDouble()
         maxDistSq = maxOf(maxDistSq, dx * dx + dy * dy)
         if (longPressed) { lpMaxDown = maxOf(lpMaxDown, y - lpY); lpMaxDist = maxOf(lpMaxDist, Math.hypot((x - lpX).toDouble(), (y - lpY).toDouble())) }
@@ -92,7 +96,7 @@ class GestureGuard {
         val slop = slopKeyWidths() * keyWidth
         if (maxDistSq < slop * slop && !fast(time, keyWidth)) return false
         if (heading) { tentative = false; return false }
-        tentative = false; longPressed = false; swipeStarted = true; atTimer = true; atPopup = true
+        tentative = false; longPressed = false; swipeStarted = true; atTimer = true; atPopup = true; how = 4
         count(C_POPUP_TO_SWIPE)
         return true
     }
@@ -127,6 +131,7 @@ class GestureGuard {
      * distance or a smaller one (the move that is long enough starts the swipe by itself, see [moved]); with a larger one, only once the finger has gone that far.
      */
     fun distanceMet(keyWidth: Int): Boolean {
+        if (tooEarly()) return false
         if (!guarded || keyWidth <= 0 || startKw <= START_KEY_WIDTHS) return true
         val lim = startKw * keyWidth
         return maxDistSq >= lim * lim
@@ -186,7 +191,7 @@ class GestureGuard {
         if (swipeStarted || longPressed || !guarded || !gestures || keyWidth <= 0) return false
         val lim = startKw * keyWidth
         if (maxDistSq < lim * lim) return false
-        swipeStarted = true
+        swipeStarted = true; how = 1
         return true
     }
 
@@ -200,8 +205,11 @@ class GestureGuard {
         if (!guarded || !gestures || keyWidth <= 0 || longPressed) return true
         if (swipeStarted) return false
         val slop = slopKeyWidths() * keyWidth
-        val moving = maxDistSq >= slop * slop || fast(now, keyWidth)
-        if (moving) { swipeStarted = true; atTimer = true }
+        val byRest = maxDistSq >= slop * slop
+        val minTravel = FIX_SPEED_MIN_KW * keyWidth
+        val bySpeed = !byRest && maxDistSq >= minTravel * minTravel && fast(now, keyWidth)
+        val moving = byRest || bySpeed
+        if (moving) { swipeStarted = true; atTimer = true; how = if (byRest) 2 else 3 }
         if (!timerCounted) { timerCounted = true; count(if (moving) C_TIMER_MOVING else C_TIMER_RESTING) } // a deferred long press asks twice
         return !moving
     }
@@ -213,7 +221,15 @@ class GestureGuard {
     fun mayStartSwipe(): Boolean = !longPressed
 
     /** whether the word swipe starts now without HeliBoard's fast-move detection: the swipe has clearly started and the finger is on another key [code] */
-    fun forceStart(code: Int): Boolean = swipeStarted && !longPressed && code != downCode
+    @JvmOverloads fun forceStart(code: Int, keyWidth: Int = 0): Boolean {
+        if (!swipeStarted || longPressed || code == downCode) return false
+        if (tooEarly()) return false
+        if (FIX_FORCE_DIST && keyWidth > 0) { val lim = startKw * keyWidth; if (maxDistSq < lim * lim) return false } // PROTOTYPE: the same distance test as the detected start
+        return true
+    }
+
+    /** PROTOTYPE: no word swipe starts before [FIX_MIN_START_MS] after the touch-down (the points are kept; it starts at the next move after that) */
+    private fun tooEarly() = FIX_MIN_START_MS > 0 && lastTime - downTime < FIX_MIN_START_MS
 
     /**
      * The word swipe started at [time] ([forced]: by [forceStart], else by HeliBoard's own detection); [longPressMs] the configured long-press timeout.
@@ -237,6 +253,10 @@ class GestureGuard {
         /** At the timer: this fast over [SPEED_WINDOW_MS] = still moving (HeliBoard's own fast-move speed for a gesture start, 1.5 key widths a second) */
         const val SPEED_KEY_WIDTHS_PER_S = 1.5
         const val SPEED_WINDOW_MS = 40L
+        // PROTOTYPE knobs (swipe floor; the harness sets them, the shipped values would be constants): all off = main's behavior
+        @JvmField var FIX_FORCE_DIST = false
+        @JvmField var FIX_MIN_START_MS = 0
+        @JvmField var FIX_SPEED_MIN_KW = 0.0
         private const val RING = 16
         /** popup keys: a finger within this share of a popup key's size from its rectangle is on it */
         const val HEAD_MARGIN = 0.25
