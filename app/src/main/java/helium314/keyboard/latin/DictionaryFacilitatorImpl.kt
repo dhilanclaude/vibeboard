@@ -890,8 +890,7 @@ private class DictionaryGroup(
         scope.launch {
             synchronized(this) {
                 try {
-                    val newLines = blacklistFile.readLines().filterNot { it == word }
-                    dev.vibeboard.collect.AtomicFiles.writeText(blacklistFile, newLines.joinToString("\n"))
+                    dev.vibeboard.collect.AtomicFiles.removeLine(blacklistFile, word) // vibeboard: under the same lock as the adds (the synchronized(this) here locks nothing)
                 } catch (e: IOException) {
                     Log.e(TAG, "Exception while trying to remove a word (length ${word.length}) from blacklist ${blacklistFile.name}", e)
                 }
