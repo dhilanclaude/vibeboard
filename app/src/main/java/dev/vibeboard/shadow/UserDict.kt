@@ -13,10 +13,13 @@ interface UserDict {
     fun frequency(word: String): Int
     /** every word of the personal, history and contacts dictionaries with its frequency; a background thread only */
     fun forEach(sink: (String, Int) -> Unit)
+    /** whether the user removed the word from the strip (blacklisted): the decoder's lexicon still has it, so its words are checked */
+    fun blocked(word: String): Boolean = false
 }
 
 /** The facilitator's user dictionaries; [blockOffensive] is HeliBoard's own "block possibly offensive words" setting. */
 class FacilitatorUserDict(private val facilitator: DictionaryFacilitator, private val blockOffensive: Boolean) : UserDict {
     override fun frequency(word: String): Int = facilitator.getUserFrequency(word, blockOffensive)
     override fun forEach(sink: (String, Int) -> Unit) = facilitator.forEachUserWord(blockOffensive) { w, f -> sink(w, f) }
+    override fun blocked(word: String): Boolean = try { facilitator.isBlockedWord(word) } catch (_: Throwable) { false }
 }

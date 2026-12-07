@@ -359,7 +359,7 @@ object LiveDecoder {
             // the cascade: where the decoder is unsure and the on-device model has answered for exactly this word and these candidates, the model's decision stands in for the decoder's
             val cas = if (cascade != null) CascadeLive.evaluate(typed, r, st.asset != null, cascade) else CascadeLive.Eval(-2, null, null)
             // a correction the user blocked on the review screen (or a protected typed string): the typed string stays
-            val output0 = (cas.output ?: r.output).let { o -> if (o != r.literal && dev.vibeboard.typing.LearnedCorrections.blocks(typed, o, "decoder")) r.literal else o }
+            val output0 = (cas.output ?: r.output).let { o -> if (o != r.literal && (dev.vibeboard.typing.LearnedCorrections.blocks(typed, o, "decoder") || user?.blocked(o) == true)) r.literal else o }
             // "Trust taps more in acronyms": an acronym-like typed word is replaced only by a learned all-capitals word, or when the typed string is far from any key-plausible reading
             val output = if (acroWord && output0 != r.literal && !dev.vibeboard.engine.decode.AcronymLike.mayReplace(!output0.contains(' ') && dev.vibeboard.typing.LearnedCapitals.isAllCapsLearned(output0),
                     r.ranked.firstOrNull { it.isLiteral }?.touchLogLik ?: Double.NaN, typed.count { it.isLetter() })) {
@@ -378,7 +378,7 @@ object LiveDecoder {
                 spell)
             // the decision inspector (setting off: this line is one volatile read): the decision's own objects, no copy, no arithmetic
             if (dev.vibeboard.inspect.DecisionInspector.on) decoder?.params?.let { dev.vibeboard.inspect.DecisionInspector.noteLive(typed, r, xs, ys, context, st, uw, it, cas, output, false, edits) }
-            val others = r.ranked.filter { !it.isLiteral && it.text != output }.map { it.text }.take(ALTERNATIVES)
+            val others = r.ranked.filter { !it.isLiteral && it.text != output && user?.blocked(it.text) != true }.map { it.text }.take(ALTERNATIVES)
             val shares = others.map { r.share(it) }
             if (output == r.literal) return LiveDecision(true, null, others, shares)
             return LiveDecision(false, CaseUtil.apply(typed, output), others.map { CaseUtil.apply(typed, it) }, shares)
@@ -414,7 +414,7 @@ object LiveDecoder {
             }
             Timing.record("complete", (System.nanoTime() - t0) / 1e6f, taps.size)
             val ordered = if (minExtra == 0) dev.vibeboard.engine.decode.CompletionRank.byBenefit(found, taps.size, lower) else found
-            return ordered.map { CaseUtil.apply(typed, it.word) }
+            return ordered.map { CaseUtil.apply(typed, it.word) }.filter { user?.blocked(it) != true }   // a word the user removed from the strip stays out
         } catch (_: Throwable) {
             VbCollect.countOnly("complete.failed")
             return emptyList()
@@ -446,7 +446,7 @@ object LiveDecoder {
                 d.completions(xs, ys, if (st.asset != null) context else emptyList(), mass, null,
                     dev.vibeboard.engine.decode.CompletionParams(results = MIDDLE_ASKED, modelWeight = 0.0, minExtra = 0))
             }
-            val pick = dev.vibeboard.engine.decode.MiddleCompletion.pick(found, lower) ?: return null
+            val pick = dev.vibeboard.engine.decode.MiddleCompletion.pick(found.filter { user?.blocked(it.word) != true }, lower) ?: return null
             return CaseUtil.apply(typed, pick.word)
         } catch (_: Throwable) {
             return null
@@ -634,7 +634,7 @@ object LiveDecoder {
                 if (o != r.literal && (!Compounds.keepsHyphens(r.literal, o) || dev.vibeboard.typing.LearnedCorrections.blocks(typed, o, "decoder"))) r.literal else o }
             last = Last(typed, LiveWhy.DECIDED, context, if (st.asset != null) 1 else 0, allKnown, output, cas.status, cas.ticket, cas.ticket?.change ?: -1)
             VbCollect.countOnly(if (allKnown) "hyphen.kept_known" else if (output != r.literal) "hyphen.corrected" else "hyphen.kept")
-            val others = r.ranked.filter { !it.isLiteral && it.text != output }.map { it.text }.take(ALTERNATIVES)
+            val others = r.ranked.filter { !it.isLiteral && it.text != output && user?.blocked(it.text) != true }.map { it.text }.take(ALTERNATIVES)
             val shares = others.map { r.share(it) }
             if (output == r.literal) return LiveDecision(true, null, others.map { caseLike(typed, it) }, shares)
             return LiveDecision(false, caseLike(typed, output), others.map { caseLike(typed, it) }, shares)
