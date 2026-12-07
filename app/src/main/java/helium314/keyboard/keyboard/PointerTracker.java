@@ -275,6 +275,11 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         }
     }
 
+    // vibeboard: the long-press picture ends for every finger (the view is closed or recreated: no lift or cancel may come to end it)
+    public static void vbHoldEndAll() {
+        for (int i = 0; i < sTrackers.size(); ++i) sTrackers.get(i).vbHoldEnd();
+    }
+
     public static void dismissAllPopupKeysPanels() {
         final int trackersSize = sTrackers.size();
         for (int i = 0; i < trackersSize; ++i) {
@@ -1477,6 +1482,8 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         }
 
         dev.vibeboard.collect.TapLedger.cancelAll(); // vibeboard: the tap ledger
+        dismissAllPopupKeysPanels(); // vibeboard: a canceled touch types nothing: close every menu before the trackers are released (a menu that is still open takes the phantom lift as a choice)
+        vbHoldEndAll(); // vibeboard
         cancelBatchInput();
         cancelAllPointerTrackers();
         sPointerTrackerQueue.releaseAllPointers(eventTime);

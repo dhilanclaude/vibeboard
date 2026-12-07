@@ -312,6 +312,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
                 keyboard, -getPaddingLeft(), -getPaddingTop() + getVerticalCorrection());
         PointerTracker.setKeyDetector(mKeyDetector);
         VbTouch.onKeyboardSet(this); // vibeboard
+        dev.vibeboard.engine.KeyLabels.changed(); // vibeboard: the moved labels belong to the keyboard they were computed for
         // vibeboard: the key prior needs the geometry of the MAIN keyboard at a word start. Only this view tells it: the detectors of the long-press popups and of the
         // more-suggestions panel also pass through KeyDetector.setKeyboard, and each long press used to make the geometry unknown until the main keyboard was set again
         dev.vibeboard.engine.HitGuard.keyboardSet(keyboard);
@@ -636,7 +637,8 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         // When a popup keys panel is showing, we should ignore other fingers' single touch events
         // other than the finger that is showing the popup keys panel.
         if (isShowingPopupKeysPanel() && !tracker.isShowingPopupKeysPanel()
-                && PointerTracker.getActivePointerTrackerCount() == 1) {
+                && PointerTracker.getActivePointerTrackerCount() == 1
+                && event.getActionMasked() != MotionEvent.ACTION_CANCEL /* vibeboard: a cancel is for every finger, whichever is listed first: it must close the menu */) {
             final int vbAction = event.getActionMasked(); // vibeboard: the tap ledger
             if (vbAction == MotionEvent.ACTION_DOWN || vbAction == MotionEvent.ACTION_POINTER_DOWN) dev.vibeboard.collect.TapLedger.viewPopupOtherFinger();
             return true;
@@ -647,6 +649,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
 
     public void cancelAllOngoingEvents() {
         mTimerHandler.cancelAllMessages();
+        PointerTracker.vbHoldEndAll(); // vibeboard
         PointerTracker.setReleasedKeyGraphicsToAllKeys();
         mGestureFloatingTextDrawingPreview.dismissGestureFloatingPreviewText();
         mSlidingKeyInputDrawingPreview.dismissSlidingKeyInputPreview();
