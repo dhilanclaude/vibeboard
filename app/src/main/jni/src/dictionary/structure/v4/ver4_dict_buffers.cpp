@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "dictionary/utils/byte_array_utils.h"
+#include "dictionary/header/header_read_write_utils.h"
 #include "dictionary/utils/dict_file_writing_utils.h"
 #include "dictionary/utils/file_utils.h"
 #include "utils/byte_array_view.h"
@@ -38,6 +39,10 @@ namespace latinime {
         AKLOGE("The header buffer must be valid to open ver4 dict buffers.");
         return Ver4DictBuffersPtr(nullptr);
     }
+    if (!HeaderReadWriteUtils::isHeaderValid(headerBuffer->getReadOnlyByteArrayView())) {
+        AKLOGE("The dict header file is corrupted.");
+        return Ver4DictBuffersPtr(nullptr);
+    }
     // TODO: take only dictDirPath, and open both header and trie files in the constructor below
     const bool isUpdatable = headerBuffer->isUpdatable();
     MmappedBuffer::MmappedBufferPtr bodyBuffer = MmappedBuffer::openBuffer(dictPath,
@@ -49,14 +54,18 @@ namespace latinime {
     const ReadWriteByteArrayView buffer = bodyBuffer->getReadWriteByteArrayView();
     int position = 0;
     while (position < static_cast<int>(buffer.size())) {
-        const int bufferSize = ByteArrayUtils::readUint32AndAdvancePosition(
-                buffer.data(), &position);
-        buffers.push_back(buffer.subView(position, bufferSize));
-        position += bufferSize;
-        if (bufferSize < 0 || position < 0 || position > static_cast<int>(buffer.size())) {
+        if (position + 4 > static_cast<int>(buffer.size())) {
             AKLOGE("The dict body file is corrupted.");
             return Ver4DictBuffersPtr(nullptr);
         }
+        const int bufferSize = ByteArrayUtils::readUint32AndAdvancePosition(
+                buffer.data(), &position);
+        if (bufferSize < 0 || bufferSize > static_cast<int>(buffer.size()) - position) {
+            AKLOGE("The dict body file is corrupted.");
+            return Ver4DictBuffersPtr(nullptr);
+        }
+        buffers.push_back(buffer.subView(position, bufferSize));
+        position += bufferSize;
     }
     if (buffers.size() != Ver4DictConstants::NUM_OF_CONTENT_BUFFERS_IN_BODY_FILE) {
         AKLOGE("The dict body file is corrupted.");

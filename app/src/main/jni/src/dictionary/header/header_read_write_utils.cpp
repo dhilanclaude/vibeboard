@@ -66,37 +66,103 @@ typedef DictionaryHeaderStructurePolicy::AttributeMap AttributeMap;
     return NO_FLAGS;
 }
 
+/* static */ bool HeaderReadWriteUtils::isHeaderValid(const ReadOnlyByteArrayView dictBuf) {
+    const int optionsPos = getHeaderOptionsPosition();
+    if (dictBuf.size() < static_cast<size_t>(optionsPos)) {
+        return false;
+    }
+    const uint32_t headerSize = static_cast<uint32_t>(getHeaderSize(dictBuf.data()));
+    if (headerSize < static_cast<uint32_t>(optionsPos) || headerSize > dictBuf.size()) {
+        return false;
+    }
+    return readAttributes(ReadOnlyByteArrayView(dictBuf.data(), headerSize),
+            nullptr /* headerAttributes */);
+}
+
+// Reads one {terminated string} of at most maxLength code points the same way as
+// ByteArrayUtils::readStringAndAdvancePosition() but returns false if the buffer ends first.
+static bool readAttributeString(const ReadOnlyByteArrayView buffer, const int maxLength,
+        int *const outBuffer, int *const outLength, int *const pos) {
+    const uint8_t terminator = 0x1F;
+    const uint8_t minimumOneByteCharacter = 0x20;
+    int length = 0;
+    while (true) {
+        if (!ByteArrayUtils::canRead(buffer, *pos, 1)) {
+            return false;
+        }
+        const uint8_t firstByte = buffer.data()[*pos];
+        int codePoint;
+        if (firstByte == terminator) {
+            ++(*pos);
+            codePoint = NOT_A_CODE_POINT;
+        } else if (firstByte < minimumOneByteCharacter) {
+            if (!ByteArrayUtils::canRead(buffer, *pos, 3)) {
+                return false;
+            }
+            codePoint = ByteArrayUtils::readUint24AndAdvancePosition(buffer.data(), pos);
+        } else {
+            ++(*pos);
+            codePoint = firstByte;
+        }
+        if (codePoint == NOT_A_CODE_POINT || length >= maxLength) {
+            break;
+        }
+        outBuffer[length++] = codePoint;
+    }
+    *outLength = length;
+    return true;
+}
+
+/* static */ bool HeaderReadWriteUtils::readAttributes(const ReadOnlyByteArrayView headerView,
+        AttributeMap *const headerAttributes) {
+    int pos = getHeaderOptionsPosition();
+    int keyBuffer[MAX_ATTRIBUTE_KEY_LENGTH];
+    std::unique_ptr<int[]> valueBuffer(new int[MAX_ATTRIBUTE_VALUE_LENGTH]);
+    while (pos < static_cast<int>(headerView.size())) {
+        // The values in the header don't use the code point table for their encoding.
+        int keyLength = 0;
+        int valueLength = 0;
+        if (!readAttributeString(headerView, MAX_ATTRIBUTE_KEY_LENGTH, keyBuffer, &keyLength,
+                &pos)) {
+            return false;
+        }
+        if (!readAttributeString(headerView, MAX_ATTRIBUTE_VALUE_LENGTH, valueBuffer.get(),
+                &valueLength, &pos)) {
+            return false;
+        }
+        if (headerAttributes) {
+            std::vector<int> key(keyBuffer, keyBuffer + keyLength);
+            std::vector<int> value(valueBuffer.get(), valueBuffer.get() + valueLength);
+            headerAttributes->insert(AttributeMap::value_type(key, value));
+        }
+    }
+    return true;
+}
+
 /* static */ void HeaderReadWriteUtils::fetchAllHeaderAttributes(const uint8_t *const dictBuf,
         AttributeMap *const headerAttributes) {
-    const int headerSize = getHeaderSize(dictBuf);
-    int pos = getHeaderOptionsPosition();
-    if (pos == NOT_A_DICT_POS) {
+    // The header size has been checked against the buffer size by isHeaderValid().
+    const uint32_t headerSize = static_cast<uint32_t>(getHeaderSize(dictBuf));
+    if (headerSize < static_cast<uint32_t>(getHeaderOptionsPosition())) {
         // The header doesn't have header options.
         return;
     }
-    int keyBuffer[MAX_ATTRIBUTE_KEY_LENGTH];
-    std::unique_ptr<int[]> valueBuffer(new int[MAX_ATTRIBUTE_VALUE_LENGTH]);
-    while (pos < headerSize) {
-        // The values in the header don't use the code point table for their encoding.
-        const int keyLength = ByteArrayUtils::readStringAndAdvancePosition(dictBuf,
-                MAX_ATTRIBUTE_KEY_LENGTH, nullptr /* codePointTable */, keyBuffer, &pos);
-        std::vector<int> key;
-        key.insert(key.end(), keyBuffer, keyBuffer + keyLength);
-        const int valueLength = ByteArrayUtils::readStringAndAdvancePosition(dictBuf,
-                MAX_ATTRIBUTE_VALUE_LENGTH, nullptr /* codePointTable */, valueBuffer.get(), &pos);
-        std::vector<int> value;
-        value.insert(value.end(), valueBuffer.get(), valueBuffer.get() + valueLength);
-        headerAttributes->insert(AttributeMap::value_type(key, value));
-    }
+    readAttributes(ReadOnlyByteArrayView(dictBuf, headerSize), headerAttributes);
 }
 
 /* static */ const int *HeaderReadWriteUtils::readCodePointTable(
         AttributeMap *const headerAttributes) {
     AttributeMap::key_type keyVector;
     insertCharactersIntoVector(CODE_POINT_TABLE_KEY, &keyVector);
-    AttributeMap::const_iterator it = headerAttributes->find(keyVector);
+    AttributeMap::iterator it = headerAttributes->find(keyVector);
     if (it == headerAttributes->end()) {
         return nullptr;
+    }
+    // A one byte code point of a dictionary indexes the table with 0 to 0xDF. Pad a short table
+    // from a damaged file so that no index is out of range; the padding ends a string.
+    const size_t maxIndexCount = 0x100 - 0x20;
+    if (it->second.size() < maxIndexCount) {
+        it->second.resize(maxIndexCount, NOT_A_CODE_POINT);
     }
     return it->second.data();
 }
@@ -241,7 +307,8 @@ typedef DictionaryHeaderStructurePolicy::AttributeMap AttributeMap;
 /* static */ void HeaderReadWriteUtils::insertCharactersIntoVector(const char *const characters,
         std::vector<int> *const vector) {
     for (int i = 0; characters[i]; ++i) {
-        vector->push_back(characters[i]);
+        // Unsigned: a byte above 0x7F must not become a negative code point.
+        vector->push_back(static_cast<unsigned char>(characters[i]));
     }
 }
 
