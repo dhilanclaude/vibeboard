@@ -13,6 +13,7 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased
 
+- **Fix: the learned capitals and corrections are read again at the next field start when the keyboard process started while the device was locked.** Before, they stayed unread (not applied) until the first change forced a load, like the learner before the previous fix.
 - **Fix: the learner of the key and word decisions is read again at the next field start when the keyboard process started while the device was locked.** Before, a start behind a locked screen (an update at night, or the new process right after the first unlock) left it unread for the life of the process: learned weights were not used and nothing was learned.
 - **Fix: the keyboard no longer crashes when the system starts input without an editor description.** The start of an input read the editor description before checking that there was one.
 - **Fix: a restart of the same input that only turns "no personalized learning" on now closes the collection gate.** Before, the keyboard kept using the settings of the previous start, took the field for an ordinary one and collected and learned from it.
