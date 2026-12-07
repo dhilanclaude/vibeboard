@@ -473,6 +473,8 @@ class SecureStore(
         try { file.delete(); tmp.delete() } catch (_: Exception) {}
         keyLostFile?.let { try { it.delete() } catch (_: Exception) {} }
         keyLostFile = null
+        // the files set aside earlier (unreadable ones, ones whose key is lost) are statistics too: "erase" leaves nothing of the store on the phone
+        file.parentFile?.listFiles()?.forEach { f -> if (f.name.startsWith(file.name + BAD) || f.name.startsWith(file.name + ".lost-")) try { f.delete() } catch (_: Exception) {} }
         savedChanges = -1; fileBytes = 0; keyKind = null
         if (state != State.LOCKED) state = State.READY
     }

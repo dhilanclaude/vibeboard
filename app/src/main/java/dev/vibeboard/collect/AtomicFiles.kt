@@ -14,7 +14,7 @@ object AtomicFiles {
     fun tmpOf(file: File) = File(file.path + ".tmp")
 
     /** writes [bytes] as the whole content of [file]; throws [IOException] if it cannot (the old file is then untouched) */
-    @JvmStatic @JvmOverloads fun write(file: File, bytes: ByteArray, sync: Boolean = false) {
+    @Synchronized @JvmStatic @JvmOverloads fun write(file: File, bytes: ByteArray, sync: Boolean = false) {
         val tmp = tmpOf(file)
         try {
             file.parentFile?.mkdirs()
@@ -42,8 +42,18 @@ object AtomicFiles {
     @JvmStatic fun writeText(file: File, text: String) = write(file, text.toByteArray(Charsets.UTF_8))
 
     /** adds [line] and a newline to the text of [file] (a missing newline at the end, from an older cut-off write, is completed first) */
-    @JvmStatic fun appendLine(file: File, line: String) {
+    @Synchronized @JvmStatic fun appendLine(file: File, line: String) {
         val old = if (file.isFile) file.readText() else ""
         writeText(file, (if (old.isEmpty() || old.endsWith("\n")) old else old + "\n") + line + "\n")
+    }
+
+    /**
+     * removes every line equal to [line] from [file] (nothing to do when there is no such line). Like [appendLine] this reads and rewrites the file, and both run under the one lock
+     * of this object together with [write]: two changes at once (the lock the callers held was a new object each time) used to lose one of them, and shared one temporary file.
+     */
+    @Synchronized @JvmStatic fun removeLine(file: File, line: String) {
+        val lines = if (file.isFile) file.readLines() else return
+        if (lines.none { it == line }) return
+        writeText(file, lines.filterNot { it == line }.joinToString("\n"))
     }
 }

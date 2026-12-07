@@ -6256,7 +6256,17 @@ keys that share their cell on both layouts, as [KeyPriors.decideAlias] does for 
 also freezes a layout that has no centers yet when it begins (the first prior of a fresh process arriving during a hold no longer moves the labels). Tests: KeyLabelUrlTest,
 KeyLabelPauseTest. Checked on an emulator in the test app's address field, Chrome and Firefox (inputType 0x11, the address layout with the slash key).
 
-## 170. The unknown-word loop: a word no dictionary has, fixed by hand (branch p3-unknownword; no setting; no rule change; counters only, no schema change)
+
+## 170. The forced swipe start obeys the start distance (branch p3-swipefloor; no setting; no rule change)
+Cause of the floor of accidental swipe starts that stayed at about 8 per 1,000 taps at a start distance of 100 percent (replay of public typing and swipe data): `GestureGuard.forceStart` (a swipe the guard started at the long-press timer, taken up on the first move over another letter key) did not test the distance, only `distanceMet` (HeliBoard's own start) did. The timer marks a finger "moving" when it is 0.2 key off (0.4 at 100 percent) or moves 0.06 key in 40 ms, so a long touch (250 ms or more at the default long press) that wandered onto a neighbor key started a swipe at any distance.
+Fix: `forceStart(code, keyWidth)` also requires that the finger has gone `startKw` of a key from where it went down; `PointerTracker` passes the key width. No new setting, no change for taps shorter than the long press, no change for the unit tests that call the old one-argument form.
+Replay (starts that type a wrong word per 1,000 letter taps, public touches as recorded, long press 300 ms, delay 200 ms): 50 percent 30.2 to 29.7, 75 percent 18.2 to 13.8, 90 percent 11.3 to 5.65, 100 percent 7.25 to 0.01. Real swipes that still start (public swipes): 50 percent 96.48 to 96.48, 75 percent 96.06 to 96.05, 100 percent 95.72 to 95.65. A minimum touch time (100 ms before any start) would also zero quick touches at 75 percent but is not built (not needed at 90 to 100 percent).
+Test: `GestureGuardForcedStartTest`.
+
+## 171. "Let the keyboard choose" keeps its list in the settings file (branch p3-exportfix; no setting, no rule change, no new stored key)
+
+The list `vb_auto_state` was written at a field start through the credential-encrypted preferences file, and read (by the first reader of a new process: the readers of the automatic values, the switch, the export) from the device-protected settings file, which holds every other setting. A new process therefore started from zero and the next save overwrote the old list; the word count and every tally restarted with each restart of the keyboard process (0.3.2-dev102 to dev143). The field start also asked the wrong file whether a setting was stored by hand and whether the switch was on. Now `AutoSettings` uses `Context.prefs()` everywhere (field start, crash, erase, restore). `adoptLegacyState` copies the last list of the old place into the settings file once, at the first field, only while the settings file has none, and removes it from the old place; an erase or a restore calls `dropLegacyState`. Tests: `AutoSettingsStorageTest` (a new process reads the last list back; the switch and the manual check read the settings file; adoption once; an erase does not bring an old copy back). Older auto tests had used the old file and now use `ctx.prefs()`.
+## 172. The unknown-word loop: a word no dictionary has, fixed by hand (branch p3-unknownword; no setting; no rule change; counters only, no schema change)
 
 Question: when the user fixes a word to something that is in no dictionary (a name, slang, a local term), does the keyboard learn it promptly and offer it the next time a near-miss of it is typed?
 

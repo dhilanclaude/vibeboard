@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package dev.vibeboard.auto
 
+import helium314.keyboard.latin.utils.prefs
 import android.content.Context
 import dev.vibeboard.llm.LlmAuto
 import dev.vibeboard.settings.YourChanges
@@ -28,7 +29,7 @@ class AutoSafetyTest {
 
     @Before fun setUp() {
         ctx = RuntimeEnvironment.getApplication()
-        prefs = ctx.getSharedPreferences(ctx.packageName + "_preferences", Context.MODE_PRIVATE)
+        prefs = ctx.prefs()   // the settings file the keyboard reads (device-protected storage)
         prefs.edit().clear().commit()
         AutoSettings.resetForTest()
         AutoSettings.refresh(prefs)
