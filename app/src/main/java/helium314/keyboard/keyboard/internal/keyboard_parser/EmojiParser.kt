@@ -116,7 +116,7 @@ private fun loadEmojiDefaultVersionsAndPopupSpecs(context: Context, category2Emo
         if (defaultSkinTone != "") {
             // adjust PEOPLE_AND_BODY if we have a non-yellow default skin tone
             // find the line containing the skin tone, and swap with first
-            val foundIndex = split.indexOfFirst { it.contains(defaultSkinTone!!) }
+            val foundIndex = split.indexOfFirst { isDefaultToneVersion(it, defaultSkinTone!!) }
             if (foundIndex > 0) {
                 emojiDefaultVersions[split[0]] = split[foundIndex]
                 emojiNeutralVersions[split[foundIndex]] = split[0]
@@ -156,3 +156,7 @@ private val emojiPopupSpecs: MutableMap<String, String> = mutableMapOf()
 fun getEmojiDefaultVersion(emoji: String): String = emojiDefaultVersions[emoji] ?: emoji
 fun getEmojiNeutralVersion(emoji: String): String = emojiNeutralVersions[emoji] ?: emoji
 fun getEmojiPopupSpec(emoji: String): String? = emojiPopupSpecs[emoji]
+
+// the version with the default tone only (not a mix like light and medium-light) that the font can draw
+private fun isDefaultToneVersion(emoji: String, tone: String) = emoji.contains(tone) && !SupportedEmojis.isUnsupported(emoji)
+    && emoji.replace(tone, "").none { it in '\uDFFB'..'\uDFFF' }

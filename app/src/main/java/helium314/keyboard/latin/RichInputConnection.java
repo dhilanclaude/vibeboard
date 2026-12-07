@@ -1285,7 +1285,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
 
     public int getGraphemeLengthBeforeCursor() {
         int lastCodePoint = getCodePointBeforeCursor();
-        if (StringUtils.mightBeEmoji(lastCodePoint) || Character.isSupplementaryCodePoint(lastCodePoint) || ConstantsKt.getCombiningRange().contains(lastCodePoint)) {
+        if (StringUtils.mightBeEmoji(lastCodePoint) || (lastCodePoint >= 0xFE00 && lastCodePoint <= 0xFE0F) || Character.isSupplementaryCodePoint(lastCodePoint) || ConstantsKt.getCombiningRange().contains(lastCodePoint)) {
             CharSequence text = getTextBeforeCursor(NUM_CHARS_TO_GET_BEFORE_CURSOR, 0);
             if (TextUtils.isEmpty(text)) return 1;
             return StringUtilsKt.getLastGraphemeLength(text);
