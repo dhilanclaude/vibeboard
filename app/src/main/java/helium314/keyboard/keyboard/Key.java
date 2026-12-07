@@ -1154,7 +1154,7 @@ public class Key implements Comparable<Key> {
                 }
             }
             // vibeboard: "Add each key's own letter to its long-press menu" (SelfPopup): entry 1 of the popup (the only entry of a key without one); a popup in fixed order is left alone
-            if (!vbIsEdited && params.mId.getElement().isAlphabet() && (vbColumnAndFlags & POPUP_KEYS_FLAGS_FIXED_ORDER) == 0 && dev.vibeboard.layout.SelfPopup.enabled()) {
+            if (!vbMenuChanged && params.mId.getElement().isAlphabet() && (vbColumnAndFlags & POPUP_KEYS_FLAGS_FIXED_ORDER) == 0 && dev.vibeboard.layout.SelfPopup.enabled()) {
                 final String vbOwn = dev.vibeboard.layout.SelfPopup.ownSpec(label, code, mIconName != null, KeySpecParser.getOutputText(keySpec, code) != null);
                 if (vbOwn != null) {
                     finalPopupKeys = dev.vibeboard.layout.SelfPopup.insert(finalPopupKeys, vbOwn);

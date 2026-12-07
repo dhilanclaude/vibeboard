@@ -11,6 +11,12 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Unreleased
+
+- **Fix: a hint chosen for a long-press menu no longer removes the key own-letter entry** (Add each key own letter), and no longer freezes the menu order.
+- **Fix: one damaged entry in the stored long-press menus, letters or function keys no longer drops the valid ones next to it.**
+- **Fix: the Reset all keys confirmation also names the changed letters it resets.**
+
 ## 0.3.2-rc17 (2026-12-07, pre-release)
 
 Everything that changed since 0.3.2-rc7, the last published build. **0.3.2-rc8 to rc16 were drafts that were never released**: their changes are part of this section, and there is no rc8 to rc16 build to install. Development builds (`0.3.2-devN`) in between were not published.

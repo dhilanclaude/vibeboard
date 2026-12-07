@@ -157,11 +157,11 @@ object KeyOverrides {
             for ((layout, keys) in root["l"]?.jsonObject ?: return EMPTY) {
                 val m = LinkedHashMap<Int, Int>()
                 val page = isPage(layout)
-                for ((from, to) in keys.jsonObject) {
+                for ((from, to) in (try { keys.jsonObject } catch (_: Throwable) { continue })) { try {
                     val f = from.takeIf { it.isNotEmpty() && it.codePointCount(0, it.length) == 1 }?.codePointAt(0) ?: continue
                     val t = to.jsonPrimitive.content.takeIf { it.isNotEmpty() && it.codePointCount(0, it.length) == 1 }?.codePointAt(0) ?: continue
                     if (f == t) continue
-                    if (if (page) isPageChar(f) && isPageChar(t) else Character.isLetter(f) && Character.isLetter(t)) m[f] = t // letters on a layout, any printable character on a page
+                    if (if (page) isPageChar(f) && isPageChar(t) else Character.isLetter(f) && Character.isLetter(t)) m[f] = t } catch (_: Throwable) { } // letters on a layout, any printable character on a page
                 }
                 if (m.isNotEmpty() && m.values.toSet().size == m.size) out[layout] = m
             }
