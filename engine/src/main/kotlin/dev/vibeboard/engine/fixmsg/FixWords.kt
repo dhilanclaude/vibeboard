@@ -32,11 +32,32 @@ object FixWords {
 
     private fun isAsciiLetter(c: Char) = c in 'a'..'z' || c in 'A'..'Z'
 
-    /** Splits [text] into tokens (whitespace separates them; offsets index [text]). */
-    fun tokenize(text: String): List<MsgToken> {
+    /**
+     * Whether text that follows [before] starts a sentence: nothing before it (or only white space), a new line, or a sentence end (a period, "!" or "?", quotes and brackets allowed)
+     * as the last thing before it. A selection in the middle of a sentence does not start one.
+     */
+    fun startsSentenceAfter(before: String): Boolean {
+        var k = before.length - 1
+        while (k >= 0 && before[k].isWhitespace()) { if (before[k] == '\n') return true; k-- }
+        if (k < 0) return true
+        return endsSentence(before.substring(0, k + 1).takeLastWhile { !it.isWhitespace() })      // the last piece before the selection, as the tokenizer sees it
+    }
+
+    /** The apostrophe the text itself uses between letters: the typographic one (U+2019) if it is the more frequent, else the straight one; none of either: [default], what the keyboard types. */
+    fun apostropheOf(text: String, default: Char = '\''): Char {
+        var curly = 0; var straight = 0
+        for (i in 1 until text.length - 1) {
+            if (!text[i - 1].isLetter() || !text[i + 1].isLetter()) continue
+            if (text[i] == '\u2019') curly++ else if (text[i] == '\'') straight++
+        }
+        return if (curly > straight) '\u2019' else if (straight > 0) '\'' else default
+    }
+
+    /** Splits [text] into tokens (whitespace separates them; offsets index [text]). [startsSentence]: whether the text begins a sentence (false for a selection in the middle of one). */
+    fun tokenize(text: String, startsSentence: Boolean = true): List<MsgToken> {
         val out = ArrayList<MsgToken>()
         var i = 0
-        var sentenceStart = true
+        var sentenceStart = startsSentence
         val n = text.length
         while (i < n) {
             while (i < n && text[i].isWhitespace()) {
