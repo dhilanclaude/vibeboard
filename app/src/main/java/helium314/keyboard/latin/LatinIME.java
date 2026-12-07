@@ -742,6 +742,7 @@ public class LatinIME extends InputMethodService implements
     public void onStartInput(final EditorInfo editorInfo, final boolean restarting) {
         dev.vibeboard.typing.EditorTrace.lifeInput = true; // vibeboard
         mInputLogic.mConnection.vbForgetHiddenSelection(); // vibeboard: a new input brings a new initial selection
+        if (editorInfo == null) { mHandler.onStartInput(null, restarting); return; } // vibeboard: the system may start input without an EditorInfo (the start itself handles it): nothing of the field is known
         // vibeboard: editor trace, see EditorTrace (numbers only, never in password, no-learning, no-suggestion or incognito fields)
         final android.content.SharedPreferences vbPrefs = helium314.keyboard.latin.utils.KtxKt.prefs(this);
         final boolean vbTraceOn = !vbPrefs.getBoolean(dev.vibeboard.collect.Quiet.PREF, false) && vbPrefs.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_DEBUG_EDITOR_TRACE, false); // "Only what typing needs" stops the trace

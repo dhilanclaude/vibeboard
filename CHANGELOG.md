@@ -13,6 +13,9 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased
 
+- **Fix: the learner of the key and word decisions is read again at the next field start when the keyboard process started while the device was locked.** Before, a start behind a locked screen (an update at night, or the new process right after the first unlock) left it unread for the life of the process: learned weights were not used and nothing was learned.
+- **Fix: the keyboard no longer crashes when the system starts input without an editor description.** The start of an input read the editor description before checking that there was one.
+- **Fix: a restart of the same input that only turns "no personalized learning" on now closes the collection gate.** Before, the keyboard kept using the settings of the previous start, took the field for an ordinary one and collected and learned from it.
 - **Fix: a suggestion you removed with the bin icon no longer comes back** as a completion, as the word the keyboard corrects to, or as a swipe result. Only the keyboard's own dictionary suggestions respected the removal before.
 - **Fix: the close button of the clipboard suggestion stays whole and tappable when the copied item is an image** (with the paste chip setting off). The picture no longer pushes it out of the strip.
 - Clipboard history: a clip that was copied again after the keyboard restarted no longer moves an older entry back in time (an entry you had just unpinned could be deleted at once), a copied text is no longer mistaken for a saved picture that has the same name, and a huge text (over 500,000 characters) is no longer saved to the history, where it could make the whole history unreadable. It can still be pasted from the system clipboard.
