@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Unreleased
+
+- **Fix: swipe typing no longer starts from a long, drifting touch (start distance now applies to every start).** A finger that stayed down past the long-press time and drifted a little (or twitched) onto a neighboring key could start a swipe whatever the "Swipe start distance" setting said, which turned a tap into a wrong word: about 8 times in 1,000 taps even at 100 percent in the replay of public typing data. That start now needs the finger to go the whole start distance, like every other start. Taps and quick touches are unchanged; real swipes that start are 0.07 points fewer at 100 percent (95.72 to 95.65 percent) and no fewer at 50 percent.
+
 ## 0.3.2-rc16 (2026-12-07, pre-release)
 
 Everything that changed since 0.3.2-rc7, the last published build. **0.3.2-rc8 to rc15 were drafts that were never released**: their changes are part of this section, and there is no rc8, rc9, rc10, rc11, rc12, rc13, rc14 or rc15 build to install. Development builds (`0.3.2-devN`) in between were not published.
