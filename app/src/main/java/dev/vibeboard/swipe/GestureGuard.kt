@@ -216,6 +216,18 @@ class GestureGuard {
     fun forceStart(code: Int): Boolean = swipeStarted && !longPressed && code != downCode
 
     /**
+     * [forceStart] with the start distance: the finger must also have gone [startKw] of a key from where it went down, the same test as [distanceMet] applies to HeliBoard's own start.
+     * Without it a long touch that drifted onto a neighbor key (marked "moving" at the timer by the rest limit or by a tiny speed) started a swipe at any setting, about 8 per
+     * 1,000 taps at 100 percent (docs/engine-decoder.md). [keyWidth] 0 (unknown): no distance test.
+     */
+    fun forceStart(code: Int, keyWidth: Int): Boolean {
+        if (!forceStart(code)) return false
+        if (keyWidth <= 0) return true
+        val lim = startKw * keyWidth
+        return maxDistSq >= lim * lim
+    }
+
+    /**
      * The word swipe started at [time] ([forced]: by [forceStart], else by HeliBoard's own detection); [longPressMs] the configured long-press timeout.
      * Noted for the swipe's row of numbers ([SwipeLog]): how it started, how long after the touch-down, whether the key under the touch-down has a popup.
      */
