@@ -17,6 +17,14 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 - **Fix: closing or recreating the keyboard in the middle of a long press no longer leaves the long-press picture of the moving letters and key shapes stuck.**
 - **Fix: the moving letters of the letters page are no longer drawn on the symbols page** after a page switch (until the next key).
 - **Fix: Erase collected data also drops the key targets held still (pause) and no longer lets a function built from the erased statistics decide taps.** The shared key geometry cache can no longer pair a keyboard with another keyboard geometry when two threads ask at once.
+- **Fix: Fix this message no longer makes a correction you blocked on the review screen.** A blocked pair is skipped and the next best correction can still be proposed.
+- **Fix: Fix this message leaves the name after Dr., Mr., Mrs., Ms., Prof., St., Jr., Sr., vs., etc., e.g. and i.e. alone.**
+- **Fix: Fix this message leaves words with a capital inside (iPhone, camelCase, eBay, PDFs) alone.**
+- **Fix: Fix this message no longer changes the piece of a word that a selection cuts.**
+- **Fix: Automatic settings: a tournament of thread arrangements that could not decide no longer starts again at once.** It now rests for 10,000 typed words before the next one.
+- **Fix: Automatic settings: the words typed in the first field after the keyboard starts are counted.**
+- **Fix: Automatic settings: a crash right after the keyboard starts no longer loses the learned list.**
+- **Fix: Turning Automatic off puts the standard thread arrangement back in the running keyboard at once.**
 - **Fix: a hint chosen for a long-press menu no longer removes the key own-letter entry** (Add each key own letter), and no longer freezes the menu order.
 - **Fix: one damaged entry in the stored long-press menus, letters or function keys no longer drops the valid ones next to it.**
 - **Fix: the Reset all keys confirmation also names the changed letters it resets.**

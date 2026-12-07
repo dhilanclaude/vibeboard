@@ -82,12 +82,18 @@ object MessageFixer {
         return s.substring(pos, b).replace('\n', ' ').trimEnd()
     }
 
+    private fun fragment(t: MsgToken) = MsgToken(t.start, t.end, t.lead, t.core, t.trail, false, t.sentenceStart)
+
     fun propose(
         text: String, lex: Lexicon, scorer: WindowScorer, isProtected: (String) -> Boolean = { false },
-        p: FixParams = FixParams(), cancelled: () -> Boolean = { false },
+        p: FixParams = FixParams(), cancelled: () -> Boolean = { false }, isBlocked: (String, String) -> Boolean = { _, _ -> false },
+        cutStart: Boolean = false, cutEnd: Boolean = false,
     ): Result {
         val stats = FixStats()
-        val toks = FixWords.tokenize(text)
+        val toks = FixWords.tokenize(text).toMutableList()
+        // a selection that cuts a word: the piece at that edge is a fragment, never fixed
+        if (cutStart && toks.isNotEmpty() && toks[0].start == 0) toks[0] = fragment(toks[0])
+        if (cutEnd && toks.isNotEmpty() && toks.last().end == text.length) toks[toks.size - 1] = fragment(toks.last())
         val straight = FixWords.straighten(text)
         val best = ArrayList<Pair<Proposal, IntArray>>()    // proposal and the token indices it uses
         for ((i, t) in toks.withIndex()) {
@@ -98,7 +104,9 @@ object MessageFixer {
             if (isProtected(typed)) continue
             val nextTok = toks.getOrNull(i + 1)
             val next = if (nextTok != null && nextTok.editable && t.trail.isEmpty() && nextTok.lead.isEmpty() && straight.substring(t.end, nextTok.start).all { it == ' ' }) FixWords.key(nextTok.core) else null
-            val cands = FixCandidates.generate(lex, typed, next, p.prices, p.cap)
+            val nextKey = nextTok?.let { FixWords.key(it.core) }
+            // the pairs the user blocked are dropped before scoring, so the next best candidate can still win
+            val cands = FixCandidates.generate(lex, typed, next, p.prices, p.cap).filter { c -> !isBlocked(if (c.kind == FixCandidate.JOIN) typed + " " + nextKey else typed, c.text) }
             if (cands.isEmpty()) continue
             // the strings: the word (typed, then each candidate) followed by the original text up to the end of the right-context window
             val last = toks[minOf(toks.size - 1, i + p.rightWords)]

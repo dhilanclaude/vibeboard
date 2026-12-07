@@ -162,7 +162,19 @@ object AutoSettings {
     @JvmStatic @Synchronized fun refresh(prefs: SharedPreferences) {
         val e = enabled(prefs)
         on = e
-        if (!e) { LlmAuto.preset = -1; LlmAuto.wait = -1 } else { ensureLoaded(prefs); applyArm(prefs) }
+        if (!e) {
+            if (LlmAuto.preset != -1 || LlmAuto.wait != -1) engineStale = true   // the running engine still has the automatic arrangement: put the standard back (see [fieldStarted], [refresh] with a context)
+            LlmAuto.preset = -1; LlmAuto.wait = -1
+        } else { ensureLoaded(prefs); applyArm(prefs) }
+    }
+
+    /** the engine was told an automatic arrangement that is no longer in effect (the switch went off) and has not been told the standard yet */
+    private var engineStale = false
+
+    /** [refresh], and when the switch went off, the running engine gets the standard thread arrangement back at once */
+    @JvmStatic @Synchronized fun refresh(context: Context, prefs: SharedPreferences) {
+        refresh(prefs)
+        if (!on && engineStale) { engineStale = false; applyEngine(context, prefs) }
     }
 
     // ------------------------------------------------------------------ evidence (called from the typing path: cheap, no allocation beyond a few ints)
@@ -190,7 +202,8 @@ object AutoSettings {
         adoptLegacyState(context, prefs)
         if (legacyFailed) return
         refresh(prefs)
-        if (!on) return
+        if (!on) { if (engineStale) { engineStale = false; applyEngine(context, prefs) }; return }
+        if (lastWordsSeen < 0) lastWordsSeen = 0   // the word count of a process starts at 0: the words of the first field are counted too
         val pr = probeFor(context) ?: return   // the measurements are read off the main thread; the first field of a process only asks for them
         val w = Cpu.wordsNow(); val cpu = pr.cpuNs
         val dWords = if (lastWordsSeen < 0 || w < lastWordsSeen) 0L else w - lastWordsSeen
@@ -321,6 +334,8 @@ object AutoSettings {
      */
     @JvmStatic @Synchronized fun onCrash(context: Context) {
         val prefs = context.prefs()
+        adoptLegacyState(context, prefs)   // before the first field start: the old list must be adopted before anything is saved into the settings file
+        if (legacyFailed) return
         ensureLoaded(prefs)
         if (!on) return
         for (c in 0 until NCHOOSERS) if (AutoRules.recentChange(states[c], baseOf(c), totalWords)) revertToStandard(c, AutoRules.Reason.CRASH)
@@ -523,7 +538,8 @@ object AutoSettings {
         val st = states[C_ARM]
         if (!tourActive) {
             val retest = st.phase == AutoRules.DECIDED && totalWords - st.sinceWords >= RETEST_WORDS
-            val fresh = st.phase == AutoRules.LEARNING && totalWords >= START_WORDS
+            // a learning state that has had a tournament without a decision rests (its sinceWords is then the word count at the end); 0 is a state that never had one
+            val fresh = st.phase == AutoRules.LEARNING && totalWords >= START_WORDS && (st.sinceWords <= 0L || totalWords - st.sinceWords >= TOURNAMENT_REST_WORDS)
             if (!(retest || fresh)) { applyArm(prefs); return false }
             tourActive = true; tourRound = 0; tourArm = 0; tour.forEach { it.clear() }; slotWords = 0
             applyEngineArm(context, prefs, AutoRules.ARMS[0])
@@ -540,7 +556,7 @@ object AutoSettings {
         tourArm++
         if (tourArm >= AutoRules.ARMS.size) { tourArm = 0; tourRound++ }
         if (tourRound >= AutoRules.ARM_ROUNDS) {
-            tourActive = false
+            tourActive = false; tourRound = 0; tourArm = 0
             val stats = tour.map { t ->
                 if (t.bad) AutoRules.ArmStats(AutoRules.ARM_WORDS * AutoRules.ARM_ROUNDS, AutoRules.ARM_MIN_ASKED * AutoRules.ARM_ROUNDS, 0, Long.MAX_VALUE / 4, IntArray(NANS).also { h -> h[NANS - 1] = 1 })
                 else AutoRules.ArmStats(t.words, t.asked, t.inTime, t.cpuUs, t.hist.copyOf())
@@ -549,7 +565,8 @@ object AutoSettings {
             val base = AutoRules.ARMS[0].id
             val old = st.effective(base)
             val o = AutoRules.decide(st, AutoRules.Evidence(p), base, totalWords)
-            states[C_ARM] = o.state
+            // no decision (an arm with too few asked decisions): the chooser rests like after a decision, or the next field start would begin another tournament at once
+            states[C_ARM] = if (p == null) o.state.copy(sinceWords = totalWords) else o.state
             evidence[C_ARM] = stats.getOrNull(0)?.let { AutoRules.p90(it.hist).toLong() } ?: -1L
             if (o.changedTo != null) { addLog(1, old, o.changedTo, o.reason) ; addLog(2, if (old and 1 == 1) 1 else 0, if (o.changedTo and 1 == 1) 1 else 0, o.reason); safetyWindowRestarts() }
             tour.forEach { it.clear() }
@@ -578,6 +595,7 @@ object AutoSettings {
 
     private const val START_WORDS = 150L
     private const val RETEST_WORDS = 30_000L
+    private const val TOURNAMENT_REST_WORDS = 10_000L   // the rest after a tournament that gave no proposal (same size as the pause after a crash)
 
     // ------------------------------------------------------------------ back to automatic, and turning it off
 

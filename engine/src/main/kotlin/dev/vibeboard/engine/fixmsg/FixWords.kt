@@ -17,6 +17,9 @@ object FixWords {
     private const val LEAD_OK = "\"'([{“‘*_~-"
     private const val TRAIL_OK = ".,!?;:)]}\"'”’…*_~-"
 
+    /** words whose period does not end a sentence: the capitalized word after them is a name, not a sentence start */
+    private val ABBREVIATIONS = setOf("dr.", "mr.", "mrs.", "ms.", "prof.", "st.", "jr.", "sr.", "vs.", "etc.", "e.g.", "i.e.")
+
     /** the apostrophes and quotes that look alike: the text is scored with straight ones (one character each, so offsets stay the same) */
     fun straighten(s: String): String {
         var needs = false
@@ -53,7 +56,12 @@ object FixWords {
     private fun endsSentence(raw: String): Boolean {
         var k = raw.length - 1
         while (k >= 0 && (raw[k] == '"' || raw[k] == '\'' || raw[k] == ')' || raw[k] == ']' || raw[k] == '”' || raw[k] == '’')) k--
-        return k >= 0 && (raw[k] == '.' || raw[k] == '!' || raw[k] == '?')
+        if (k < 0) return false
+        if (raw[k] == '!' || raw[k] == '?') return true
+        if (raw[k] != '.') return false
+        var a = 0
+        while (a < k && !raw[a].isLetter()) a++
+        return raw.substring(a, k + 1).lowercase() !in ABBREVIATIONS
     }
 
     private fun token(raw: String, s: Int, e: Int, sentenceStart: Boolean): MsgToken {
@@ -70,6 +78,7 @@ object FixWords {
         if (ok) for (c in trail) if (TRAIL_OK.indexOf(c) < 0) { ok = false; break }   // also: any letter or digit after the core (an accent, "b2b", "end.The")
         if (ok && core[0].isUpperCase() && !sentenceStart) ok = false        // a capitalized word in the middle of a sentence: a name
         if (ok && core.length >= 2 && core.all { !it.isLowerCase() || it == '\'' }) ok = false   // ALL CAPS
+        if (ok && core.length >= 2 && core.substring(1).any { it.isUpperCase() }) ok = false        // mixed case (iPhone, camelCase, PDFs): a brand, an identifier or an acronym
         if (ok && (core.contains("''") || core.contains("'’") || core.contains("’'") || core.contains("’’"))) ok = false
         return MsgToken(s, e, lead, core, trail, ok, sentenceStart)
     }

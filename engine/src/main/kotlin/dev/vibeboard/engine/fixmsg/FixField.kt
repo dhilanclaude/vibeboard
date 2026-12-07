@@ -176,6 +176,15 @@ object FixField {
      * The part of the field the action works on: the selection if there is one, else the whole text if it is at most [max] characters, else the paragraph around the
      * cursor (or a window of [max] characters around it when the paragraph is longer). Returns start and end, or null when there is nothing to work on or the selection is too long.
      */
+    private fun continuesWord(c: Char) = c.isLetterOrDigit() || "'’".indexOf(c) >= 0
+
+    /** Whether the region [a] until [b] of [text] cuts a word at its start (first element) or at its end (second): the word goes on just outside the region, so the piece inside is a fragment. */
+    fun cutEdges(text: String, a: Int, b: Int): BooleanArray {
+        val s = a > 0 && a < text.length && continuesWord(text[a - 1]) && continuesWord(text[a])
+        val e = b > 0 && b < text.length && continuesWord(text[b - 1]) && continuesWord(text[b])
+        return booleanArrayOf(s, e)
+    }
+
     fun region(text: String, selStart: Int, selEnd: Int, max: Int = MAX_CHARS): IntArray? {
         val a = minOf(selStart, selEnd).coerceIn(0, text.length); val b = maxOf(selStart, selEnd).coerceIn(0, text.length)
         if (b > a) return if (b - a > max) null else intArrayOf(a, b)
