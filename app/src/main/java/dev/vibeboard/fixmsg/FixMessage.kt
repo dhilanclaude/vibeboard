@@ -17,6 +17,7 @@ import dev.vibeboard.engine.fixmsg.FieldEditor
 import dev.vibeboard.engine.fixmsg.FieldSnapshot
 import dev.vibeboard.engine.fixmsg.FixField
 import dev.vibeboard.engine.fixmsg.FixParams
+import dev.vibeboard.engine.fixmsg.FixWords
 import dev.vibeboard.engine.fixmsg.MessageFixer
 import dev.vibeboard.engine.fixmsg.Proposal
 import dev.vibeboard.engine.fixmsg.WindowScorer
@@ -229,7 +230,8 @@ object FixMessage {
         val text = snap.text.substring(reg[0], reg[1])
         val cut = FixField.cutEdges(snap.text, reg[0], reg[1])
         val ctx = appContext
-        executor.execute { try { run(gen, ctx, text, cut[0], cut[1]) } catch (_: Throwable) { main.post { if (gen == generation) fail(text(R_NO_ANSWER), "fixmsg.refused.no_answer") } } }
+        val sentenceStart = FixWords.startsSentenceAfter(snap.text.substring(0, reg[0])); val apos = FixWords.apostropheOf(snap.text)     // the text before a selection decides the sentence start; the whole field the apostrophe
+        executor.execute { try { run(gen, ctx, text, cut[0], cut[1], sentenceStart, apos) } catch (_: Throwable) { main.post { if (gen == generation) fail(text(R_NO_ANSWER), "fixmsg.refused.no_answer") } } }
     }
 
     private fun refusal(): String? {
@@ -252,7 +254,7 @@ object FixMessage {
     }
 
     // ---- the run (background thread)
-    private fun run(gen: Int, ctx: Context?, text: String, cutStart: Boolean, cutEnd: Boolean) {
+    private fun run(gen: Int, ctx: Context?, text: String, cutStart: Boolean, cutEnd: Boolean, startsSentence: Boolean, apostrophe: Char) {
         if (ctx == null) return
         val inst = LlmRuntime.get(ctx, ctx.prefs())
         val installed = if (LlmRuntime.modelInstalled(ctx)) inst.store.installed() else null
@@ -262,7 +264,7 @@ object FixMessage {
         val lex = DecoderShadow.lexiconNow()
         if (lex == null) { main.post { if (gen == generation) fail(text(R_NOT_READY), "fixmsg.refused.not_ready") }; return }
         val scorer = WindowScorer { left, strings -> score(inst.engine, left, strings, gen) }
-        val r = MessageFixer.propose(text, lex, scorer, { w -> isProtected(w) }, tuning.params, { gen != generation }, { t, o -> isBlocked(t, o) }, cutStart, cutEnd)
+        val r = MessageFixer.propose(text, lex, scorer, { w -> isProtected(w) }, tuning.params, { gen != generation }, { t, o -> isBlocked(t, o) }, cutStart, cutEnd, startsSentence, apostrophe)
         if (r.cancelled || gen != generation) return
         main.post { if (gen == generation) applyAll(r.proposals, r.stats.words, r.stats.scored, r.stats.unanswered) }
     }
