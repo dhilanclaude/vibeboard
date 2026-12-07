@@ -11,6 +11,12 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Unreleased
+
+- **Fix: a backup zip restored on the phone that made it brings the learned data back.** The learned parts in the zip were taken for the phone's own automatic copy and skipped (for example after "Erase collected data"). They are merged now, like a zip from another phone; the phone's own automatic copy is still never re-imported. Restoring the same zip again after a restart adds its numbers again (the merge adds statistics).
+- **Fix: a damaged settings file in a backup zip no longer wipes your settings.** The file is read first; if it cannot be read the restore stops with an error and your current settings stay.
+- **Fix: Import words.** A file with decomposed accents (e and a separate accent mark) gives the same word as the typed one, a letter with only a mark is not a word, and words with U+200C or U+200D (Persian and other scripts) or a middle dot (Catalan "col·legi") are kept instead of skipped.
+
 ## 0.3.2-rc17 (2026-12-07, pre-release)
 
 Everything that changed since 0.3.2-rc7, the last published build. **0.3.2-rc8 to rc16 were drafts that were never released**: their changes are part of this section, and there is no rc8 to rc16 build to install. Development builds (`0.3.2-devN`) in between were not published.
