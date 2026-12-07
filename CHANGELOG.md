@@ -11,7 +11,11 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
-## Unreleased
+## 0.3.2-rc19 (2026-12-07, pre-release)
+
+Everything that changed since 0.3.2-rc7, the last published build. **0.3.2-rc8 to rc18 were drafts that were never released**: their changes are part of this section, and there is no rc8 to rc18 build to install. Development builds (`0.3.2-devN`) in between were not published.
+Updating keeps your settings and everything the keyboard learned. A value you set yourself is kept in every case.
+**Default that changes for existing installs: "Let the keyboard choose" is on** (a new setting; the setup also asks, with Yes preselected). The keyboard may then pick a few speed and correction settings itself, but only settings you never changed (a value stored by hand, or kept for you by an earlier update, stays as it is). It never touches the key target mode, the touch tail or the swipe start. A "Wait for the model" you never set (80 ms since rc7) may then move between 60 and 120 ms. **Only for new installs:** swipe typing is on and a swipe starts after 100 percent of a key's width; an install made before keeps what it has. Everything else that is new is off or changes nothing until you use it. (The statistics counters older than 26 weeks are folded into one older entry: no visible effect.)
 
 - **Fix: a damaged learned-words file no longer hangs or crashes the keyboard.** Reading a damaged file of learned words could read outside its data, and a file whose internal links led in a circle (also possible after a word with a control character was learned) made the clean-up of the file run on without end. Both are now detected: the damaged file is dropped and a new, empty one is started, and a word with a control character that cannot be stored is not learned.
 - **Fix: a hand-made model file with a malformed tensor or duplicate vocabulary entries could crash the keyboard at load; such files are now refused at import.** A tensor with a dimension of 0 or too many elements, a vocabulary that lists the same word twice, and impossible layer or expert counts in the header are refused with a reason when the file is chosen; a model installed earlier with such a header is not loaded either and no longer ends the keyboard process.
@@ -26,43 +30,6 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 - **Fix: with a default skin tone chosen, couples and kisses (for example the couple with heart) are no longer shown in two different tones**, and an emoji the system font cannot draw in that tone is no longer missing from the emoji panel; it is shown in its neutral tone instead.
 - **Fix: Backspace over an emoji written in text style (with the text variation selector) deletes the whole emoji in one press** instead of first removing an invisible character.
 - **Fix: an emoji picked from the suggestion strip is no longer added to the recent emojis while incognito.**
-
-## 0.3.2-rc18 (2026-12-07, pre-release)
-
-Everything that changed since 0.3.2-rc7, the last published build. **0.3.2-rc8 to rc17 were drafts that were never released**: their changes are part of this section, and there is no rc8 to rc17 build to install. Development builds (`0.3.2-devN`) in between were not published.
-Updating keeps your settings and everything the keyboard learned. A value you set yourself is kept in every case.
-**Default that changes for existing installs: "Let the keyboard choose" is on** (a new setting; the setup also asks, with Yes preselected). The keyboard may then pick a few speed and correction settings itself, but only settings you never changed (a value stored by hand, or kept for you by an earlier update, stays as it is). It never touches the key target mode, the touch tail or the swipe start. A "Wait for the model" you never set (80 ms since rc7) may then move between 60 and 120 ms. **Only for new installs:** swipe typing is on and a swipe starts after 100 percent of a key's width; an install made before keeps what it has. Everything else that is new is off or changes nothing until you use it. (The statistics counters older than 26 weeks are folded into one older entry: no visible effect.)
-
-- **Fix: a model job that finishes after the model was replaced no longer delivers the old model's result.** The answer is dropped as superseded instead of being applied to the new model's work.
-- **Fix: a finished model answer is no longer reused for a later word of the same spelling, and a request that ended without an answer is asked again** instead of staying marked as answered.
-- **Fix: a layout without the 26 letters no longer throws an error in the decoder shadow, and the comparison model's counters no longer count a discarded sample twice.**
-- **Fix: health counters.** The cold start is counted once per process, the health counters are kept while a private field is open, and a damaged store is counted once per load attempt instead of repeatedly.
-- **Fix: a canceled touch (the system takes the touch away) while a long-press menu is open no longer types the menu entry under the finger, and the menu closes even when the system lists the other finger first.** Before, the menu stayed open and ignored the next touches.
-- **Fix: closing or recreating the keyboard in the middle of a long press no longer leaves the long-press picture of the moving letters and key shapes stuck.**
-- **Fix: the moving letters of the letters page are no longer drawn on the symbols page** after a page switch (until the next key).
-- **Fix: Erase collected data also drops the key targets held still (pause) and no longer lets a function built from the erased statistics decide taps.** The shared key geometry cache can no longer pair a keyboard with another keyboard geometry when two threads ask at once.
-- **Fix: Fix this message no longer makes a correction you blocked on the review screen.** A blocked pair is skipped and the next best correction can still be proposed.
-- **Fix: Fix this message leaves the name after Dr., Mr., Mrs., Ms., Prof., St., Jr., Sr., vs., etc., e.g. and i.e. alone.**
-- **Fix: Fix this message leaves words with a capital inside (iPhone, camelCase, eBay, PDFs) alone.**
-- **Fix: Fix this message no longer changes the piece of a word that a selection cuts.**
-- **Fix: Automatic settings: a tournament of thread arrangements that could not decide no longer starts again at once.** It now rests for 10,000 typed words before the next one.
-- **Fix: Automatic settings: the words typed in the first field after the keyboard starts are counted.**
-- **Fix: Automatic settings: a crash right after the keyboard starts no longer loses the learned list.**
-- **Fix: Turning Automatic off puts the standard thread arrangement back in the running keyboard at once.**
-- **Fix: the Long-press menus screen no longer offers a "Function key" page for an ordinary comma or period key.** Keys that only type a comma or a period (the top row of the dvorak layout, the keys of the phone and number pages) got a "Function key: Comma/Period" page whose edits changed nothing, and their character could not be changed. The page is now offered only for the keys a function key edit really reaches; the other keys are ordinary keys. Stored edits are unchanged. No setting or default changed.
-
-- **Fix: a hint chosen for a long-press menu no longer removes the key own-letter entry** (Add each key own letter), and no longer freezes the menu order.
-- **Fix: one damaged entry in the stored long-press menus, letters or function keys no longer drops the valid ones next to it.**
-- **Fix: the Reset all keys confirmation also names the changed letters it resets.**
-- **Fix: a backup zip restored on the phone that made it brings the learned data back.** The learned parts in the zip were taken for the phone's own automatic copy and skipped (for example after "Erase collected data"). They are merged now, like a zip from another phone; the phone's own automatic copy is still never re-imported. Restoring the same zip again after a restart adds its numbers again (the merge adds statistics).
-- **Fix: a damaged settings file in a backup zip no longer wipes your settings.** The file is read first; if it cannot be read the restore stops with an error and your current settings stay.
-- **Fix: Import words.** A file with decomposed accents (e and a separate accent mark) gives the same word as the typed one, a letter with only a mark is not a word, and words with U+200C or U+200D (Persian and other scripts) or a middle dot (Catalan "col·legi") are kept instead of skipped.
-- Deleting the language model and then importing a different one now starts the automatic settings measurement over; before, values measured on the old model stayed in force.
-- Turning the phone while a model file is being imported no longer leaves a hidden full-size copy on the disk; a finished verified copy is installed, any other is removed.
-- The second model folder (the comparison model, or the main model after the roles are swapped) is now left out of Android backup and device transfer like the first one.
-- **Fix: the automatic settings' old list is not lost when the keyboard first starts before the first unlock.** The list that 0.3.2-rc15 and older kept in the other preferences file is adopted at the first field after the unlock, not given up when the first start happens on the PIN screen after a restart.
-- **Fix: "Erase collected data" and "New identifier" remove the share file.** The file made for the share sheet stays in the app's cache; it holds statistics with the old identifier and is now deleted with them.
-- **Fix: "Undo all" in the review of "Fix this message" works with a struck-through change.** A change you edited over is left as you wrote it, and all the others are put back (before, nothing was undone).
 
 - **Fix: Fix message keeps the apostrophe style of your text and treats the start of a selection as the start of a sentence.** When the text around a fix uses curly apostrophes, the fix is written with curly ones too (and straight with straight). When you select part of the text, the first word of the selection is checked as the start of a sentence, as it is when the whole box is checked.
 
