@@ -66,6 +66,8 @@ object VbCollect {
                 storeObj = it
             }
         @Volatile var saveScheduled = false
+        /** the health counters of the last process and this start were counted (HealthLog.fold; once per process) */
+        @Volatile var healthFolded = false
         @Volatile var overlay = false
         /** the debug correction log (see [CorrLog]): its own file and keys; logging only while its switch is on */
         val corrStore by lazy { CorrLogStore(File(credentialFilesDir(app), CorrLog.FILE), corrCipherForTest ?: KeystoreCipher(app, "vb_corrlog_v1", "vb_corrlog_open_v1")) }
@@ -266,7 +268,9 @@ object VbCollect {
                 r.store().load()
                 // health counters (HealthLog): what the last process left, and this start; after the load so that the numbers merge with the stored ones, and saved at once (a process killed in the next seconds must not lose them)
                 // saved at once only when something other than the start itself was counted (a crash, a guard trip); the start alone waits for the ordinary round
-                try {
+                // once per process, and only when the file has been read: every field start while the phone is locked (or the file unreadable) and the first field's own request before this delayed load ask for a load again, and each round counted another start
+                if (!r.healthFolded && r.store().state == SecureStore.State.READY) try {
+                    r.healthFolded = true
                     val left = HealthLog.fold(r.app, r.config.touch) { n, by -> r.collector.countHealth(n, by) }.keys
                     // "Let the keyboard choose": a crash or an ANR of the last process puts its recent choices back to the standard and pauses choosing
                     if (left.any { it == "crash_java" || it == "crash_native" || it == "anr" }) try { dev.vibeboard.auto.AutoSettings.onCrash(r.app) } catch (_: Throwable) {}
