@@ -21,10 +21,13 @@
 
 namespace latinime {
 
-NgramContext::NgramContext() : mPrevWordCount(0) {}
+NgramContext::NgramContext() : mPrevWordCount(0) {
+    clear();
+}
 
 NgramContext::NgramContext(const NgramContext &ngramContext)
         : mPrevWordCount(ngramContext.mPrevWordCount) {
+    clear();
     for (size_t i = 0; i < mPrevWordCount; ++i) {
         mPrevWordCodePointCount[i] = ngramContext.mPrevWordCodePointCount[i];
         memmove(mPrevWordCodePoints[i], ngramContext.mPrevWordCodePoints[i],
