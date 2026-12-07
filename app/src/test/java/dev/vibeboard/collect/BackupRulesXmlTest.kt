@@ -29,10 +29,12 @@ class BackupRulesXmlTest {
 
     private val cloud by lazy { excludes("vb_data_extraction_rules.xml", "cloud-backup") }
     private val transfer by lazy { excludes("vb_data_extraction_rules.xml", "device-transfer") }
+    private val modelFolders = setOf("file", "device_file").flatMap { d -> listOf("llm/", "llm2/", "llm-swapped").map { d to it } }.toSet()
     private val old by lazy { excludes("vb_backup_rules.xml", "full-backup-content") }
 
     @Test fun theThreeSectionsAgree() {
-        assertEquals(cloud, transfer, "cloud backup and device transfer")
+        assertEquals(cloud - modelFolders, transfer, "cloud backup and device transfer differ only by the model folders")
+        assertEquals(modelFolders, cloud - transfer)
         assertEquals(cloud, old, "Android 12+ rules and the older full backup rules")
     }
 
@@ -48,10 +50,15 @@ class BackupRulesXmlTest {
     }
 
     @Test fun theEncryptedStoresAndTheModelStayExcluded() {
-        for (set in listOf(cloud, transfer, old)) for (d in listOf("vibeboard/", "llm/", "gesture_data/")) {
+        for (set in listOf(cloud, transfer, old)) for (d in listOf("vibeboard/", "gesture_data/")) {
             assertTrue("file" to d in set, d)
             assertTrue("device_file" to d in set, d)
         }
+    }
+
+    @Test fun theModelStaysOutOfTheCloudAndOfTheOlderRulesButGoesInADeviceTransfer() {
+        for (set in listOf(cloud, old)) for (d in listOf("llm/", "llm2/")) { assertTrue("file" to d in set, d); assertTrue("device_file" to d in set, d) }
+        for (d in listOf("llm/", "llm2/", "llm-swapped")) { assertTrue("file" to d !in transfer, d); assertTrue("device_file" to d !in transfer, d) }
     }
 
     @Test fun theLearnedFilesAreNotExcludedByXml() {
