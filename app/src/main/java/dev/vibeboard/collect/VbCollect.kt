@@ -340,6 +340,8 @@ object VbCollect {
         maybeWarn(r, cls)
         val st = r.storeIfCreated()
         if (st == null || st.state != SecureStore.State.READY) scheduleLoad(r) // retry after unlocking
+        try { dev.vibeboard.typing.CapsStore.retryLoad() } catch (_: Throwable) {} // the learned capitals and corrections too
+        try { dev.vibeboard.typing.CorrStore.retryLoad() } catch (_: Throwable) {}
         try { VbLearner.retryLoad() } catch (_: Throwable) {} // the learner's file is read again too when the start found the device locked
         latest = null
         forgetWordState()
