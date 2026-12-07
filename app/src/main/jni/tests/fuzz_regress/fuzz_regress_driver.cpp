@@ -320,6 +320,9 @@ static void runDirectChecks(const std::string &tmpRoot) {
                     CodePointArrayView(plain, 3), true /* isValidWord */, info);
             check(memory->getWordId(CodePointArrayView(plain, 3), false) != NOT_A_WORD_ID,
                     "an ordinary word is stored");
+            char unigramCount[64] = "";
+            memory->getProperty("UNIGRAM_COUNT", 13, unigramCount, sizeof(unigramCount));
+            check(strcmp(unigramCount, "1") == 0, "only the ordinary word is counted");
             const std::string out = tmpRoot + "/after_refused_words.dict";
             removeAll(out);
             check(memory->flushWithGC(out.c_str()), "garbage collection after refused words");
