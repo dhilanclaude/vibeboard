@@ -80,7 +80,7 @@ static void sweepChildNodes(const Policy *const policy) {
         std::vector<DicNode> next;
         for (size_t i = 0; i < level.size() && i < 30; ++i) {
             DicNodeVector children;
-            policy->createAndGetAllChildDicNodes(&level[i], &children);
+            DicNodeUtils::getAllChildDicNodes(&level[i], policy, &children);
             for (size_t j = 0; j < static_cast<size_t>(children.getSizeAndLock()) && j < 30; ++j) {
                 next.push_back(*children[static_cast<int>(j)]);
             }
