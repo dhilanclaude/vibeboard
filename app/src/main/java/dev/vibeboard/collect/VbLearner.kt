@@ -314,6 +314,9 @@ object VbLearner {
         run { load(r) }
     }
 
+    /** A field starts: a learner that found the device locked at start (a start behind a locked screen, or right after the first unlock) is read again; cheap once loaded. */
+    @JvmStatic fun retryLoad() { val r = rt ?: return; if (loaded) return; run { load(r) } }
+
     private fun load(r: Rt) {
         val st = r.store()
         if (st.load() != SecureStore.State.READY) return

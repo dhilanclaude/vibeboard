@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Unreleased
+
+- **Fix: the learner of the key and word decisions is read again at the next field start when the keyboard process started while the device was locked.** Before, a start behind a locked screen (an update at night, or the new process right after the first unlock) left it unread for the life of the process: learned weights were not used and nothing was learned.
+
 ## 0.3.2-rc18 (2026-12-07, pre-release)
 
 Everything that changed since 0.3.2-rc7, the last published build. **0.3.2-rc8 to rc17 were drafts that were never released**: their changes are part of this section, and there is no rc8 to rc17 build to install. Development builds (`0.3.2-devN`) in between were not published.

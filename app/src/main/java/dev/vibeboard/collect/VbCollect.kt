@@ -340,6 +340,7 @@ object VbCollect {
         maybeWarn(r, cls)
         val st = r.storeIfCreated()
         if (st == null || st.state != SecureStore.State.READY) scheduleLoad(r) // retry after unlocking
+        try { VbLearner.retryLoad() } catch (_: Throwable) {} // the learner's file is read again too when the start found the device locked
         latest = null
         forgetWordState()
         // the model is woken now (it may have been unloaded while idle) and its context primed, so that the first word of the field is decided with it; off the main thread,
