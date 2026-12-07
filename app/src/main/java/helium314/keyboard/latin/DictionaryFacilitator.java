@@ -152,6 +152,9 @@ public interface DictionaryFacilitator {
     /** vibeboard: whether [word] is a word of the main dictionary in exactly this spelling (the acronym-plural rule of the learned capitals) */
     default boolean isMainDictionaryWord(final String word) { return isValidSpellingWord(word); }
 
+    /** vibeboard: whether the user removed [word] from the strip (it is blacklisted, in any case): the word decoder reads its own lexicon, so it asks */
+    default boolean isBlockedWord(final String word) { return false; }
+
     /** vibeboard: receives the words of the user's own dictionaries (see [#forEachUserWord]) */
     interface UserWordSink { void word(String word, int frequency); }
 

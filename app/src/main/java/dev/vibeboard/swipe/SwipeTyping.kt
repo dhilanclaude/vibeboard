@@ -213,12 +213,14 @@ object SwipeTyping {
         val out = ArrayList<SuggestedWordInfo>(d.words.size)
         val raw = ArrayList<String>(d.words.size)
         for (w in d.words) {
+            if (user?.blocked(w) == true) continue   // a word the user removed from the strip stays out
             val shown = form(w, capsMode, locale, SwipeLanguage.autoI(sv.mVbTyping.autoIActive, locale), sv.mVbTyping.learnedCapitalsActive)
             if (out.any { it.word == shown }) continue
             out += SuggestedWordInfo(shown, "", SuggestedWordInfo.MAX_SCORE - out.size, SuggestedWordInfo.KIND_CORRECTION, Dictionary.DICTIONARY_USER_TYPED,
                 SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
             raw += w
         }
+        if (out.isEmpty()) { count(C_NO_RESULT); return SuggestedWords.emptyInstance }
         noResult = false
         // the strip's words in strip order, for the outcome; the row's strip columns follow what is shown
         d.row?.let { r -> for (c in 0 until minOf(SwipeLog.CANDS, d.all.size)) r[SwipeLog.HEAD.size + c * SwipeLog.CAND.size + 4] = raw.indexOf(d.all[c].word) }
