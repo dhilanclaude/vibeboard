@@ -15,6 +15,7 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 - **Fix: a suggestion you removed with the bin icon no longer comes back** as a completion, as the word the keyboard corrects to, or as a swipe result. Only the keyboard's own dictionary suggestions respected the removal before.
 - **Fix: the close button of the clipboard suggestion stays whole and tappable when the copied item is an image** (with the paste chip setting off). The picture no longer pushes it out of the strip.
+- Clipboard history: a clip that was copied again after the keyboard restarted no longer moves an older entry back in time (an entry you had just unpinned could be deleted at once), a copied text is no longer mistaken for a saved picture that has the same name, and a huge text (over 500,000 characters) is no longer saved to the history, where it could make the whole history unreadable. It can still be pasted from the system clipboard.
 
 ## 0.3.2-rc18 (2026-12-07, pre-release)
 

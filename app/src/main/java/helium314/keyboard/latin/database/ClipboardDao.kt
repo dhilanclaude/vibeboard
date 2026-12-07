@@ -95,8 +95,11 @@ class ClipboardDao private constructor(private val db: Database) {
 
     fun addClip(timestamp: Long, pinned: Boolean, text: String) = synchronized(this) {
         clearOldClips()
-        val existingIndex = cache.indexOfFirst { it.text == text }
-        if (existingIndex >= 0 && cache[existingIndex].timeStamp == timestamp)
+        // vibeboard: a huge text is not kept (a database row of more than 2 MB can not be read back, which would leave the history unusable); it can still be pasted from the system clipboard
+        if (text.length > MAX_TEXT_CHARS) return@synchronized
+        // vibeboard: only text clips (an image clip's label is not a text clip), and a clip read again with an older stamp (the keyboard restarts, the clip is still on the clipboard) never moves an entry back in time
+        val existingIndex = cache.indexOfFirst { it.filename == null && it.text == text }
+        if (existingIndex >= 0 && cache[existingIndex].timeStamp >= timestamp)
             return@synchronized // nothing to do
         if (existingIndex >= 0) {
             updateTimestampAt(existingIndex, timestamp)
@@ -292,6 +295,7 @@ class ClipboardDao private constructor(private val db: Database) {
 
     companion object {
         private const val TAG = "ClipboardDao"
+        const val MAX_TEXT_CHARS = 500_000
 
         private const val TABLE = "CLIPBOARD"
         // it's possible timestamp is not unique, so we use a separate ID
