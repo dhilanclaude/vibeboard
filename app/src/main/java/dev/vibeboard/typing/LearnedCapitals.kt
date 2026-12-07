@@ -372,11 +372,16 @@ object CapsStore {
         private var storeObj: SecureStore? = null
         @Synchronized fun store(): SecureStore = storeObj ?: SecureStore(File(VbCollect.credentialFilesDir(app), "vibeboard/caps.bin"),
             KeystoreCipher(app, "vb_caps_v1", "vb_caps_open_v1"), LearnedCapitals.model, { SystemClock.uptimeMillis() },
-            { !KeystoreCipher.isDeviceLocked(app) }).also { storeObj = it }
+            { !(lockedForTest ?: KeystoreCipher.isDeviceLocked(app)) }).also { storeObj = it }
         @Volatile var saveScheduled = false
     }
 
     @Volatile private var rt: Rt? = null
+    @Volatile @JvmField var lockedForTest: Boolean? = null
+    @JvmStatic fun resetForTest() { rt = null; lockedForTest = null }
+    @JvmStatic fun stateForTest(): SecureStore.State? = rt?.store()?.state
+    /** A field starts: a store that found the device locked at start (a start behind a locked screen, or right after the first unlock) is read again; cheap once loaded. */
+    @JvmStatic fun retryLoad() { val r = rt ?: return; if (r.store().state == SecureStore.State.READY) return; executor.execute { try { r.store().load() } catch (_: Throwable) {}; try { LearnedBackup.of(r.app).afterLoad(BackupTransport.Part.CAPS, r.store()) } catch (_: Throwable) {} } }
     private val executor: ScheduledExecutorService by lazy {
         Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "vb-caps").also { it.isDaemon = true; it.priority = Thread.MIN_PRIORITY } }
     }
