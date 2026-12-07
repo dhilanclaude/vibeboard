@@ -18,7 +18,9 @@ import helium314.keyboard.settings.dialogs.ConfirmationDialog
 import helium314.keyboard.settings.dialogs.InfoDialog
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -67,7 +69,8 @@ class ModelImport(
         failure = null
         scope.launch {
             copiedBytes = 0
-            val result = withContext(Dispatchers.IO) {
+            var got: ImportResult? = null
+            val result = try { withContext(Dispatchers.IO + NonCancellable) {   // the copy finishes even when the screen is gone
                 val cr = ctx.contentResolver
                 var name: String? = null
                 var size: Long? = null
@@ -80,8 +83,13 @@ class ModelImport(
                     }
                 } catch (_: Exception) {
                 }
-                try { store.stage({ cr.openInputStream(uri) ?: throw IOException("cannot open") }, name, size, { copiedBytes = it }) }
+                got = try { store.stage({ cr.openInputStream(uri) ?: throw IOException("cannot open") }, name, size, { copiedBytes = it }) }
                 catch (e: OutOfMemoryError) { ImportResult.Failed("not enough app memory to copy the file") }   // a phone with a tiny app heap: a message, not a crash
+                got!!
+            } } catch (e: CancellationException) {
+                // the screen was re-created while copying (a rotation): nobody waits for the result, so no hidden copy may stay behind
+                when (val r = got) { is ImportResult.Verified -> install(r.staged); is ImportResult.Unknown -> store.discard(r.staged); else -> {} }
+                throw e
             }
             copiedBytes = null
             when (result) {

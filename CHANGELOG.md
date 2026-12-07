@@ -11,6 +11,12 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Unreleased
+
+- Deleting the language model and then importing a different one now starts the automatic settings measurement over; before, values measured on the old model stayed in force.
+- Turning the phone while a model file is being imported no longer leaves a hidden full-size copy on the disk; a finished verified copy is installed, any other is removed.
+- The second model folder (the comparison model, or the main model after the roles are swapped) is now left out of Android backup and device transfer like the first one.
+
 ## 0.3.2-rc17 (2026-12-07, pre-release)
 
 Everything that changed since 0.3.2-rc7, the last published build. **0.3.2-rc8 to rc16 were drafts that were never released**: their changes are part of this section, and there is no rc8 to rc16 build to install. Development builds (`0.3.2-devN`) in between were not published.

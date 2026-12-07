@@ -214,7 +214,7 @@ object AutoSettings {
         val mark = LlmRuntime.modelMarker
         var ch = false
         if (deviceHash != dev) { if (deviceHash != 0L) resetDevice(); deviceHash = dev; ch = true }   // a restored backup or a system update: measure again
-        if (modelMark != mark) { if (modelMark != 0L && mark != 0L) resetDevice(); modelMark = mark; ch = true }
+        if (mark != 0L && modelMark != mark) { if (modelMark != 0L) resetDevice(); modelMark = mark; ch = true }   // no model (0) keeps the last real one: a delete and then another model is a change of model
         return ch
     }
 

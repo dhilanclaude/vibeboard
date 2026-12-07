@@ -5,7 +5,11 @@
         <exclude domain="file" path="vibeboard/" />
         <exclude domain="device_file" path="vibeboard/" />
         <exclude domain="file" path="llm/" />
+        <exclude domain="file" path="llm2/" />
+        <exclude domain="file" path="llm-swapped" />
         <exclude domain="device_file" path="llm/" />
+        <exclude domain="device_file" path="llm2/" />
+        <exclude domain="device_file" path="llm-swapped" />
         <exclude domain="file" path="gesture_data/" />
         <exclude domain="device_file" path="gesture_data/" />
         <!-- the clipboard history (database with its journal, wal and shm files, and the clip files) is never backed up or transferred -->
@@ -24,7 +28,11 @@
         <exclude domain="file" path="vibeboard/" />
         <exclude domain="device_file" path="vibeboard/" />
         <exclude domain="file" path="llm/" />
+        <exclude domain="file" path="llm2/" />
+        <exclude domain="file" path="llm-swapped" />
         <exclude domain="device_file" path="llm/" />
+        <exclude domain="device_file" path="llm2/" />
+        <exclude domain="device_file" path="llm-swapped" />
         <exclude domain="file" path="gesture_data/" />
         <exclude domain="device_file" path="gesture_data/" />
         <!-- the clipboard history (database with its journal, wal and shm files, and the clip files) is never backed up or transferred -->
