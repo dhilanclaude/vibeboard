@@ -56,8 +56,9 @@ object VbTouch {
     @JvmStatic fun viewPadding() = intArrayOf(padLeft, padTop)
     private var appContext: Context? = null
     private var viewRef: WeakReference<View>? = null
-    private var cachedKeyboard: Keyboard? = null
-    private var cachedGeometry: KeyGeometry? = null
+    private class Cached(val keyboard: Keyboard?, val geometry: KeyGeometry?)
+    /** one holder read once: the render thread and the main thread both ask, and a keyboard must never be paired with the geometry of another */
+    @Volatile private var cached = Cached(null, null)
 
     @JvmStatic fun onKeyboardSet(view: View) {
         try {
@@ -65,7 +66,7 @@ object VbTouch {
             viewRef = WeakReference(view)
             dev.vibeboard.research.ResearchHook.onKeyboard(view)
             appContext = view.context.applicationContext
-            cachedKeyboard = null; cachedGeometry = null
+            cached = Cached(null, null)
             (view as? helium314.keyboard.keyboard.KeyboardView)?.keyboard?.let { dev.vibeboard.engine.HitEngine.keyboardShown(it); dev.vibeboard.shadow.DecoderShadow.keyboardShown(it) }
         } catch (_: Throwable) {}
     }
@@ -191,9 +192,10 @@ object VbTouch {
     @JvmStatic fun geometryUncached(kb: Keyboard): KeyGeometry? = try { buildGeometry(kb) } catch (_: Throwable) { null }
 
     @JvmStatic fun geometryFor(kb: Keyboard): KeyGeometry? {
-        if (kb === cachedKeyboard) return cachedGeometry
+        val c = cached
+        if (kb === c.keyboard) return c.geometry
         val g = buildGeometry(kb)
-        cachedKeyboard = kb; cachedGeometry = g
+        cached = Cached(kb, g)
         return g
     }
 

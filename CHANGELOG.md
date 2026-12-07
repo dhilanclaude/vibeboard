@@ -13,6 +13,10 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased
 
+- **Fix: a canceled touch (the system takes the touch away) while a long-press menu is open no longer types the menu entry under the finger, and the menu closes even when the system lists the other finger first.** Before, the menu stayed open and ignored the next touches.
+- **Fix: closing or recreating the keyboard in the middle of a long press no longer leaves the long-press picture of the moving letters and key shapes stuck.**
+- **Fix: the moving letters of the letters page are no longer drawn on the symbols page** after a page switch (until the next key).
+- **Fix: Erase collected data also drops the key targets held still (pause) and no longer lets a function built from the erased statistics decide taps.** The shared key geometry cache can no longer pair a keyboard with another keyboard geometry when two threads ask at once.
 - **Fix: a hint chosen for a long-press menu no longer removes the key own-letter entry** (Add each key own letter), and no longer freezes the menu order.
 - **Fix: one damaged entry in the stored long-press menus, letters or function keys no longer drops the valid ones next to it.**
 - **Fix: the Reset all keys confirmation also names the changed letters it resets.**
