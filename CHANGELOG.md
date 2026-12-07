@@ -13,6 +13,8 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased
 
+- **Fix: the Long-press menus screen no longer offers a "Function key" page for an ordinary comma or period key.** Keys that only type a comma or a period (the top row of the dvorak layout, the keys of the phone and number pages) got a "Function key: Comma/Period" page whose edits changed nothing, and their character could not be changed. The page is now offered only for the keys a function key edit really reaches; the other keys are ordinary keys. Stored edits are unchanged. No setting or default changed.
+
 - **Fix: a hint chosen for a long-press menu no longer removes the key own-letter entry** (Add each key own letter), and no longer freezes the menu order.
 - **Fix: one damaged entry in the stored long-press menus, letters or function keys no longer drops the valid ones next to it.**
 - **Fix: the Reset all keys confirmation also names the changed letters it resets.**

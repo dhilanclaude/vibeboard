@@ -241,6 +241,28 @@ object FnKeys {
     /** whether the function keys of the page of [element] are keys of its layout file (the number pad, the phone pages, the number page), not of the functional row */
     @JvmStatic fun insideLayout(element: helium314.keyboard.keyboard.KeyboardElement): Boolean = scopeOfElement(element).let { it != null && it != KeyOverrides.PAGE_SYMBOLS && it != KeyOverrides.PAGE_MORE_SYMBOLS }
 
+    // ---- which keys an edit reaches -----------------------------------------------------------------------------------------------------------------------------
+
+    private val probing = ThreadLocal<Boolean>()
+
+    /** every function key of every page with a text edit: what [probe] applies instead of the stored edits (text only: it can never break an invariant) */
+    private val PROBE = Store(IDS.associateWith { Edit(text = "·") }, PAGE_SCOPES.associateWith { IDS.associateWith { Edit(text = "·") } })
+
+    /**
+     * Runs [block] (which makes keyboards) with every function key edited: the keys whose label then differs from the same keyboard made without it are the keys that [apply] reaches, the
+     * function keys of the page. An ordinary key that only types a comma or a period (the top row of the dvorak layout, the phone and number pages' keys) is not one: the settings screen
+     * offers the "Function key" page only for the keys that an edit changes.
+     */
+    fun <T> probe(block: () -> T): T {
+        val before = probing.get()
+        probing.set(true)
+        try { return block() } finally { if (before == null) probing.remove() else probing.set(before) }
+    }
+
+    /** for each key of [live] (a keyboard made normally), whether the same key of [probed] (the same keyboard made inside [probe]) shows something else: the key an edit reaches */
+    fun reached(live: List<helium314.keyboard.keyboard.Key>, probed: List<helium314.keyboard.keyboard.Key>): List<Boolean> =
+        live.mapIndexed { i, k -> probed.getOrNull(i)?.let { p -> p.label != k.label || p.iconName != k.iconName } ?: false }
+
     /** called at the start of every keyboard parse: the slots of the keys the last one made are forgotten */
     @JvmStatic fun beginParse() { slots.remove() }
 
@@ -250,7 +272,7 @@ object FnKeys {
      * break an invariant that the page itself keeps.
      */
     @JvmStatic fun apply(params: KeyboardParams, rows: MutableList<MutableList<KeyData>>) {
-        val store = if (off.get() == true) EMPTY else parsed
+        val store = if (probing.get() == true) PROBE else if (off.get() == true) EMPTY else parsed
         if (store.isEmpty()) return
         val element = params.mId.element
         val scope = scopeOfElement(element)
