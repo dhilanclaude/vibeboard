@@ -24,7 +24,7 @@ class GestureGuardForcedStartTest {
 
     @Test fun aJitterThatOnlyLooksFastAtTheTimerDoesNotStartEither() {
         val g = down(100)
-        g.moved(505, 300, kw, true, 250L); g.moved(512, 300, kw, true, 290L)      // 12 px in 40 ms: 3 key widths a second, 0.12 key from the touch-down
+        g.moved(505, 300, kw, true, 260L); g.moved(520, 300, kw, true, 300L)      // 15 px in 40 ms: 3.75 key widths a second, 0.2 key from the touch-down
         assertFalse(g.restingAt(300L, kw, true))                                  // marked moving by speed alone
         assertTrue(g.forceStart('h'.code))
         assertFalse(g.forceStart('h'.code, kw))
