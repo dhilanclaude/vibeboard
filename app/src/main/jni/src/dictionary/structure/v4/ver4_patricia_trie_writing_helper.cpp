@@ -33,6 +33,9 @@
 
 namespace latinime {
 
+// Time for all PtNode traversals of one GC together.
+static const int64_t MAX_GC_TRAVERSAL_MILLIS = 2000;
+
 bool Ver4PatriciaTrieWritingHelper::writeToDictFile(const char *const dictDirPath,
         const EntryCounts &entryCounts) const {
     const HeaderPolicy *const headerPolicy = mBuffers->getHeaderPolicy();
@@ -97,7 +100,17 @@ bool Ver4PatriciaTrieWritingHelper::runGC(const int rootPtNodeArrayPos,
         }
     }
 
+    // A damaged trie can make the traversals below run without end (or exponentially long). Every
+    // traversal gets a step budget proportional to the size of the trie buffer and all of them
+    // together two seconds; when one is used up the GC is abandoned (the caller treats that like
+    // any other failed GC: the dictionary is damaged).
+    const int64_t maxTraversalSteps =
+            static_cast<int64_t>(mBuffers->getTrieBuffer()->getTailPosition()) * 8 + 1024;
+    const int64_t traversalDeadlineMillis =
+            DynamicPtReadingHelper::getNowMillis() + MAX_GC_TRAVERSAL_MILLIS;
+
     DynamicPtReadingHelper readingHelper(&ptNodeReader, &ptNodeArrayReader);
+    readingHelper.setTraversalBudget(maxTraversalSteps, traversalDeadlineMillis);
     readingHelper.initWithPtNodeArrayPos(rootPtNodeArrayPos);
     DynamicPtGcEventListeners
             ::TraversePolicyToUpdateUnigramProbabilityAndMarkUselessPtNodesAsDeleted
@@ -146,6 +159,7 @@ bool Ver4PatriciaTrieWritingHelper::runGC(const int rootPtNodeArrayPos,
         return false;
     }
     DynamicPtReadingHelper newDictReadingHelper(&newPtNodeReader, &newPtNodeArrayreader);
+    newDictReadingHelper.setTraversalBudget(maxTraversalSteps, traversalDeadlineMillis);
     newDictReadingHelper.initWithPtNodeArrayPos(rootPtNodeArrayPos);
     DynamicPtGcEventListeners::TraversePolicyToUpdateAllPositionFields
             traversePolicyToUpdateAllPositionFields(&newPtNodeWriter, &dictPositionRelocationMap);

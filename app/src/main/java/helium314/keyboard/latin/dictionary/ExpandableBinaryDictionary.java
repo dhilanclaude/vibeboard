@@ -242,7 +242,29 @@ abstract public class ExpandableBinaryDictionary extends Dictionary {
 
     protected void runGCIfRequiredLocked(final boolean mindsBlockByGC) {
         if (mBinaryDictionary.needsToRunGC(mindsBlockByGC)) {
-            mBinaryDictionary.flushWithGC();
+            if (!mBinaryDictionary.flushWithGC()) {
+                recreateAfterFailedGCLocked();
+            }
+        }
+    }
+
+    /**
+     * A garbage collection that fails (or gives up because the file's structure does not end, see
+     * the native limits) means that the file is damaged. The file is removed and an empty
+     * dictionary takes its place, like for a corrupted dictionary found by a lookup. Never leaves
+     * mBinaryDictionary null, and a new dictionary needs no collection, so nothing is retried.
+     */
+    private void recreateAfterFailedGCLocked() {
+        Log.w(TAG, "Garbage collection of the dictionary (" + mDictName + ") failed. "
+                + "Remove and regenerate it.");
+        removeBinaryDictionaryLocked();
+        createOnMemoryBinaryDictionaryLocked();
+    }
+
+    // Flush with garbage collection; a damaged dictionary is replaced (see above).
+    private void flushWithGCOrRecreateLocked(final BinaryDictionary binaryDictionary) {
+        if (binaryDictionary.isValidDictionary() && !binaryDictionary.flushWithGCIfHasUpdated()) {
+            recreateAfterFailedGCLocked();
         }
     }
 
@@ -287,7 +309,8 @@ abstract public class ExpandableBinaryDictionary extends Dictionary {
                 return;
             }
             runGCIfRequiredLocked(true /* mindsBlockByGC */);
-            if (!binaryDictionary.removeUnigramEntry(word)) {
+            // The dictionary can have been replaced by the collection.
+            if (!getBinaryDictionary().removeUnigramEntry(word)) {
                 if (DEBUG) {
                     Log.i(TAG, "Cannot remove unigram entry: " + word);
                 }
@@ -473,7 +496,7 @@ abstract public class ExpandableBinaryDictionary extends Dictionary {
             final BinaryDictionary binaryDictionary = getBinaryDictionary();
             if (binaryDictionary == null) return;
             for (final String w : list) binaryDictionary.removeUnigramEntry(w);
-            binaryDictionary.flushWithGC();
+            if (!binaryDictionary.flushWithGC()) recreateAfterFailedGCLocked();
         });
     }
 
@@ -496,7 +519,7 @@ abstract public class ExpandableBinaryDictionary extends Dictionary {
                 token = next.mNextToken;
             } while (token != 0);
             for (final String w : doomed) binaryDictionary.removeUnigramEntry(w);
-            binaryDictionary.flushWithGC();
+            if (!binaryDictionary.flushWithGC()) recreateAfterFailedGCLocked();
         });
     }
 
@@ -641,7 +664,7 @@ abstract public class ExpandableBinaryDictionary extends Dictionary {
                 return;
             }
             if (binaryDictionary.needsToRunGC(false /* mindsBlockByGC */)) {
-                binaryDictionary.flushWithGCIfHasUpdated();
+                flushWithGCOrRecreateLocked(binaryDictionary);
             } else {
                 binaryDictionary.flush();
             }

@@ -36,7 +36,7 @@ bool LanguageModelDictContent::runGC(
         const TerminalPositionLookupTable::TerminalIdMap *const terminalIdMap,
         const LanguageModelDictContent *const originalContent) {
     return runGCInner(terminalIdMap, originalContent->mTrieMap.getEntriesInRootLevel(),
-            0 /* nextLevelBitmapEntryIndex */);
+            0 /* nextLevelBitmapEntryIndex */, 0 /* prevWordCount */);
 }
 
 const WordAttributes LanguageModelDictContent::getWordAttributes(const WordIdArrayView prevWordIds,
@@ -273,7 +273,14 @@ const ProbabilityEntry LanguageModelDictContent::createUpdatedEntryFrom(
 
 bool LanguageModelDictContent::runGCInner(
         const TerminalPositionLookupTable::TerminalIdMap *const terminalIdMap,
-        const TrieMap::TrieMapRange trieMapRange, const int nextLevelBitmapEntryIndex) {
+        const TrieMap::TrieMapRange trieMapRange, const int nextLevelBitmapEntryIndex,
+        const int prevWordCount) {
+    if (prevWordCount > MAX_PREV_WORD_COUNT_FOR_N_GRAM) {
+        // The maps of a damaged dictionary can be nested without end.
+        AKLOGE("Invalid prevWordCount. prevWordCount: %d, MAX_PREV_WORD_COUNT_FOR_N_GRAM: %d.",
+                prevWordCount, MAX_PREV_WORD_COUNT_FOR_N_GRAM);
+        return false;
+    }
     for (auto &entry : trieMapRange) {
         const auto it = terminalIdMap->find(entry.key());
         if (it == terminalIdMap->end() || it->second == Ver4DictConstants::NOT_A_TERMINAL_ID) {
@@ -285,7 +292,8 @@ bool LanguageModelDictContent::runGCInner(
         }
         if (entry.hasNextLevelMap()) {
             if (!runGCInner(terminalIdMap, entry.getEntriesInNextLevel(),
-                    mTrieMap.getNextLevelBitmapEntryIndex(it->second, nextLevelBitmapEntryIndex))) {
+                    mTrieMap.getNextLevelBitmapEntryIndex(it->second, nextLevelBitmapEntryIndex),
+                    prevWordCount + 1)) {
                 return false;
             }
         }

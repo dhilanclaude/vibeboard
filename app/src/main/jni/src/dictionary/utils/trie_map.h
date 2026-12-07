@@ -97,10 +97,12 @@ class TrieMap {
 
         TrieMapIterator(const TrieMap *const trieMap, const int bitmapEntryIndex)
                 : mTrieMap(trieMap), mStateStack(), mBaseBitmapEntryIndex(bitmapEntryIndex),
-                  mKey(0), mValue(0), mIsValid(false), mNextLevelBitmapEntryIndex(INVALID_INDEX) {
+                  mKey(0), mValue(0), mIsValid(false), mNextLevelBitmapEntryIndex(INVALID_INDEX),
+                  mRemainingSteps(0) {
             if (!trieMap || mBaseBitmapEntryIndex == INVALID_INDEX) {
                 return;
             }
+            mRemainingSteps = trieMap->getMaxIterationSteps();
             const Entry bitmapEntry = mTrieMap->readEntry(mBaseBitmapEntryIndex);
             mStateStack.emplace_back(
                     mTrieMap->popCount(bitmapEntry.getBitmap()), bitmapEntry.getTableIndex());
@@ -117,7 +119,7 @@ class TrieMap {
         }
 
         const TrieMapIterator &operator++() {
-            const Result result = mTrieMap->iterateNext(&mStateStack, &mKey);
+            const Result result = mTrieMap->iterateNext(&mStateStack, &mKey, &mRemainingSteps);
             mValue = result.mValue;
             mIsValid = result.mIsValid;
             mNextLevelBitmapEntryIndex = result.mNextLevelBitmapEntryIndex;
@@ -135,6 +137,7 @@ class TrieMap {
         uint64_t mValue;
         bool mIsValid;
         int mNextLevelBitmapEntryIndex;
+        int mRemainingSteps;
     };
 
     /**
@@ -296,6 +299,9 @@ class TrieMap {
     static const Entry EMPTY_BITMAP_ENTRY;
     static const int TERMINAL_LINKED_ENTRY_COUNT;
     static const int MAX_BUFFER_SIZE;
+    // A key is hashed to 32 bits and each level uses 5 of them: a map has no more levels. A
+    // damaged buffer can link a table to itself; deeper levels are treated as not found.
+    static const int MAX_LEVEL_COUNT;
 
     uint32_t getBitShuffledKey(const uint32_t key) const;
     bool writeValue(const uint64_t value, const int terminalEntryIndex);
@@ -316,7 +322,12 @@ class TrieMap {
             const int tableIndex, const uint32_t bitmap, const int bitmapEntryIndex,
             const int label);
     const Result iterateNext(std::vector<TableIterationState> *const iterationState,
-            int *const outKey) const;
+            int *const outKey, int *const remainingSteps) const;
+
+    // The number of steps an iteration can take in a valid map: each step reads one entry.
+    int getMaxIterationSteps() const {
+        return (mBuffer.getTailPosition() / ENTRY_SIZE) * 2 + 64;
+    }
 
     AK_FORCE_INLINE const Entry readEntry(const int entryIndex) const {
         return Entry(readField0(entryIndex), readField1(entryIndex));
@@ -347,33 +358,59 @@ class TrieMap {
     }
 
     AK_FORCE_INLINE int getLabel(const uint32_t hashedKey, const int level) const {
-        return (hashedKey >> (level * NUM_OF_BITS_USED_FOR_ONE_LEVEL)) & LABEL_MASK;
+        const int shift = level * NUM_OF_BITS_USED_FOR_ONE_LEVEL;
+        return shift >= 0 && shift < 32 ? (hashedKey >> shift) & LABEL_MASK : 0;
+    }
+
+    // Returns whether size bytes at pos are inside of the buffer, in one piece (the original
+    // buffer and the additional buffer are two arrays). Every index read from the buffer of a
+    // damaged file is checked here before it is used as a position; a read that fails returns 0,
+    // which is the empty bitmap entry (nothing found).
+    AK_FORCE_INLINE bool isReadable(const int64_t pos, const int size) const {
+        if (pos < 0) {
+            return false;
+        }
+        const int64_t end = pos + size;
+        if (end > mBuffer.getTailPosition()) {
+            return false;
+        }
+        return pos >= mBuffer.getOriginalBufferSize() || end <= mBuffer.getOriginalBufferSize();
     }
 
     AK_FORCE_INLINE uint32_t readField0(const int entryIndex) const {
-        return mBuffer.readUint(FIELD0_SIZE, ROOT_BITMAP_ENTRY_POS + entryIndex * ENTRY_SIZE);
+        const int64_t pos = static_cast<int64_t>(ROOT_BITMAP_ENTRY_POS)
+                + static_cast<int64_t>(entryIndex) * ENTRY_SIZE;
+        return isReadable(pos, FIELD0_SIZE) ? mBuffer.readUint(FIELD0_SIZE, pos) : 0;
     }
 
     AK_FORCE_INLINE uint32_t readField1(const int entryIndex) const {
-        return mBuffer.readUint(FIELD1_SIZE,
-                ROOT_BITMAP_ENTRY_POS + entryIndex * ENTRY_SIZE + FIELD0_SIZE);
+        const int64_t pos = static_cast<int64_t>(ROOT_BITMAP_ENTRY_POS)
+                + static_cast<int64_t>(entryIndex) * ENTRY_SIZE + FIELD0_SIZE;
+        return isReadable(pos, FIELD1_SIZE) ? mBuffer.readUint(FIELD1_SIZE, pos) : 0;
     }
 
     AK_FORCE_INLINE int readEmptyTableLink(const int entryCount) const {
-        return mBuffer.readUint(FIELD1_SIZE, (entryCount - 1) * FIELD1_SIZE);
+        const int64_t pos = static_cast<int64_t>(entryCount - 1) * FIELD1_SIZE;
+        return isReadable(pos, FIELD1_SIZE) ? mBuffer.readUint(FIELD1_SIZE, pos) : 0;
     }
 
     AK_FORCE_INLINE bool writeEmptyTableLink(const int tableIndex, const int entryCount) {
         return mBuffer.writeUint(tableIndex, FIELD1_SIZE, (entryCount - 1) * FIELD1_SIZE);
     }
 
+    // An index read from a damaged buffer can be any value: no position arithmetic with it
+    // may overflow.
+    AK_FORCE_INLINE bool isEntryIndexInRange(const int entryIndex) const {
+        return entryIndex >= 0 && entryIndex <= MAX_BUFFER_SIZE / ENTRY_SIZE;
+    }
+
     AK_FORCE_INLINE bool writeField0(const uint32_t data, const int entryIndex) {
-        return mBuffer.writeUint(data, FIELD0_SIZE,
+        return isEntryIndexInRange(entryIndex) && mBuffer.writeUint(data, FIELD0_SIZE,
                 ROOT_BITMAP_ENTRY_POS + entryIndex * ENTRY_SIZE);
     }
 
     AK_FORCE_INLINE bool writeField1(const uint32_t data, const int entryIndex) {
-        return mBuffer.writeUint(data, FIELD1_SIZE,
+        return isEntryIndexInRange(entryIndex) && mBuffer.writeUint(data, FIELD1_SIZE,
                 ROOT_BITMAP_ENTRY_POS + entryIndex * ENTRY_SIZE + FIELD0_SIZE);
     }
 
@@ -394,7 +431,7 @@ class TrieMap {
         return (mBuffer.getTailPosition() - ROOT_BITMAP_ENTRY_POS) / ENTRY_SIZE;
     }
 
-    bool removeInner(const Entry &bitmapEntry);
+    bool removeInner(const Entry &bitmapEntry, const int level);
 };
 
 } // namespace latinime

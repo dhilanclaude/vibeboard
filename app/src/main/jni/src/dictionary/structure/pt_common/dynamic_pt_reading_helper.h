@@ -18,6 +18,7 @@
 #define LATINIME_DYNAMIC_PT_READING_HELPER_H
 
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 #include "defines.h"
@@ -76,9 +77,23 @@ class DynamicPtReadingHelper {
     DynamicPtReadingHelper(const PtNodeReader *const ptNodeReader,
             const PtNodeArrayReader *const ptNodeArrayReader)
             : mIsError(false), mReadingState(), mPtNodeReader(ptNodeReader),
-              mPtNodeArrayReader(ptNodeArrayReader), mReadingStateStack() {}
+              mPtNodeArrayReader(ptNodeArrayReader), mReadingStateStack(),
+              mMaxTraversalSteps(DEFAULT_MAX_TRAVERSAL_STEPS), mTraversalStepsLeft(0),
+              mDeadlineMillis(0), mStepsSinceClockCheck(0) {}
 
     ~DynamicPtReadingHelper() {}
+
+    // Limits the traversals (traverseAllPtNodes...) of this helper. A damaged trie can link its
+    // PtNode arrays so that the traversal visits nodes without end or exponentially often. A
+    // traversal that needs more than maxSteps steps for one traversal (the caller passes a value
+    // proportional to the buffer size) or that is still running at the deadline (milliseconds on
+    // the steady clock, see getNowMillis(); 0 for none) ends with an error (returns false).
+    void setTraversalBudget(const int64_t maxSteps, const int64_t deadlineMillis) {
+        mMaxTraversalSteps = maxSteps;
+        mDeadlineMillis = deadlineMillis;
+    }
+
+    static int64_t getNowMillis();
 
     AK_FORCE_INLINE bool isError() const {
         return mIsError;
@@ -246,6 +261,8 @@ class DynamicPtReadingHelper {
     static const int MAX_CHILD_COUNT_TO_AVOID_INFINITE_LOOP;
     static const int MAX_PT_NODE_ARRAY_COUNT_TO_AVOID_INFINITE_LOOP;
     static const size_t MAX_READING_STATE_STACK_SIZE;
+    static const int64_t DEFAULT_MAX_TRAVERSAL_STEPS;
+    static const int STEPS_BETWEEN_CLOCK_CHECKS;
 
     // TODO: Introduce error code to track what caused the error.
     bool mIsError;
@@ -253,6 +270,27 @@ class DynamicPtReadingHelper {
     const PtNodeReader *const mPtNodeReader;
     const PtNodeArrayReader *const mPtNodeArrayReader;
     std::vector<PtNodeReadingState> mReadingStateStack;
+    int64_t mMaxTraversalSteps;
+    int64_t mTraversalStepsLeft;
+    int64_t mDeadlineMillis;
+    int mStepsSinceClockCheck;
+
+    // Counts one step of a traversal. Returns false (and puts the helper into the error state)
+    // when the budget of steps or the time is used up.
+    bool consumeTraversalStep() {
+        if (--mTraversalStepsLeft < 0) {
+            return failTraversal();
+        }
+        if (mDeadlineMillis != 0 && ++mStepsSinceClockCheck >= STEPS_BETWEEN_CLOCK_CHECKS) {
+            mStepsSinceClockCheck = 0;
+            if (getNowMillis() > mDeadlineMillis) {
+                return failTraversal();
+            }
+        }
+        return true;
+    }
+
+    bool failTraversal();
 
     void nextPtNodeArray();
 
