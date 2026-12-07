@@ -240,6 +240,7 @@ class SecureStore(
         try { manifestTmp.delete() } catch (_: Exception) {}
         if (eraseMark.exists()) finishErase()
         legacyMerged = false
+        var unusable = false
         if (manifestFile.exists()) {
             when (val s = readSegments()) {
                 is SegRead.Locked -> { state = State.LOCKED; return state }
@@ -252,10 +253,13 @@ class SecureStore(
                         if (adopt(s)) return state                       // the copy was cut off or unreadable (it is set aside): the segments are all there is
                     }
                 }
-                SegRead.Unusable -> try { onBadFile?.invoke() } catch (_: Throwable) {}   // the complete copy is read below: nothing is lost but what came after it
+                SegRead.Unusable -> unusable = true   // the complete copy is read below: nothing is lost but what came after it
             }
         }
-        return loadFile()
+        val st = loadFile()
+        // counted (store_bad) only when the copy was read instead and the next save replaces the set: while nothing can be read, every attempt (a field start asks again) would count the same files again
+        if (unusable && st == State.READY) try { onBadFile?.invoke() } catch (_: Throwable) {}
+        return st
     }
 
     /** the complete file (the only file of a store without segments, the copy of one with): the part of [load] that has always been there */

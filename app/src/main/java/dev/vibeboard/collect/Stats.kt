@@ -290,6 +290,19 @@ class StatsStore(private val random: Random = Random()) {
     fun count(week: Int, name: String, by: Long = 1) {
         if (!Keep.allowed()) return // nothing is kept from a private field ([Keep])
         if (Quiet.on && !Quiet.countsAnyway(name)) return // "Only what typing needs": counters cost a lock and a map entry each
+        add(week, name, by)
+    }
+
+    /**
+     * A health counter (HealthLog: a crash, an ANR, a load-guard trip): a number about the app that is made from nothing typed, so no field state matters and the [Keep] gate does not apply
+     * (the collection switch is checked by the caller). The quiet switch still stops it, like every counter that is not typing's own.
+     */
+    fun countHealth(week: Int, name: String, by: Long = 1) {
+        if (Quiet.on && !Quiet.countsAnyway(name)) return
+        add(week, name, by)
+    }
+
+    private fun add(week: Int, name: String, by: Long) {
         synchronized(counterLock) {
             val k = CounterKey(week, name)
             counters[k] = (counters[k] ?: 0L) + by

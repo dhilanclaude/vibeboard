@@ -353,7 +353,7 @@ class Collector(
      */
     fun countHealth(name: String, by: Long = 1) {
         if (!config.touch || by <= 0 || name !in HealthLog.NAMES) return
-        store.count(week(), "health.$name", by)
+        store.countHealth(week(), "health.$name", by)
     }
 
     /** A count made outside any field (the review screen of the correction log): with collection switched on, whatever field was open last. */
