@@ -166,7 +166,59 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     // the editor's news and is applied (a held Backspace on a wrong belief dropped every update of the editor as an echo of its own deletions).
     private long mVbLastWriteMs = -1_000_000L;
     private static final long VB_ECHO_WINDOW_MS = 1500;
-    private void vbWrote() { mVbLastWriteMs = SystemClock.uptimeMillis(); }
+    private void vbWrote() {
+        final long now = SystemClock.uptimeMillis();
+        mVbLastWriteMs = now;
+        vbCloseEcho();
+        // the position this write starts from: the editor reports the write as an update from it (a selection is not tracked)
+        final int from = (mExpectedSelStart == mExpectedSelEnd && mExpectedSelStart >= 0) ? mExpectedSelStart : -1;
+        if (mVbEchoCount == VB_ECHO_RING) {
+            System.arraycopy(mVbEchoFrom, 1, mVbEchoFrom, 0, VB_ECHO_RING - 1);
+            System.arraycopy(mVbEchoTo, 1, mVbEchoTo, 0, VB_ECHO_RING - 1);
+            System.arraycopy(mVbEchoMs, 1, mVbEchoMs, 0, VB_ECHO_RING - 1);
+            mVbEchoCount--;
+        }
+        mVbEchoFrom[mVbEchoCount] = from;
+        mVbEchoTo[mVbEchoCount] = VB_ECHO_OPEN;
+        mVbEchoMs[mVbEchoCount] = now;
+        mVbEchoCount++;
+    }
+
+    // vibeboard: the (from, to) cursor positions of our latest writes, until the editor's report of each arrives. An editor that reports late
+    // (a WebView, a slow app) delivers "6 to 7" for a write of ours after a later write of ours moved the cursor back to 6 (a revert of a
+    // correction, the deletion of a space before a mark). By position alone that update looks like the editor moving the cursor, and the
+    // keyboard dropped its space state and its automatic space. An update that equals the pair of one of our own recent writes, once, is
+    // our own echo.
+    private static final int VB_ECHO_RING = 8;
+    private static final int VB_ECHO_OPEN = -2;
+    private final int[] mVbEchoFrom = new int[VB_ECHO_RING];
+    private final int[] mVbEchoTo = new int[VB_ECHO_RING];
+    private final long[] mVbEchoMs = new long[VB_ECHO_RING];
+    private int mVbEchoCount = 0;
+
+    /** the newest write ends where the cursor is believed to be now (nothing was written since) */
+    private void vbCloseEcho() {
+        if (mVbEchoCount == 0 || mVbEchoTo[mVbEchoCount - 1] != VB_ECHO_OPEN) return;
+        final int last = mVbEchoCount - 1;
+        final int now = (mExpectedSelStart == mExpectedSelEnd && mExpectedSelStart >= 0) ? mExpectedSelStart : -1;
+        mVbEchoTo[last] = (mVbEchoFrom[last] == now) ? -1 : now;
+    }
+
+    /** whether an update from oldCursor to newCursor is the echo of a write of ours; the pair is used up */
+    private boolean vbConsumeEcho(final int oldSelStart, final int oldSelEnd, final int newSelStart, final int newSelEnd) {
+        if (oldSelStart != oldSelEnd || newSelStart != newSelEnd || oldSelStart < 0 || newSelStart < 0 || oldSelStart == newSelStart) return false;
+        vbCloseEcho();
+        final long now = SystemClock.uptimeMillis();
+        for (int i = 0; i < mVbEchoCount; i++) {
+            if (mVbEchoFrom[i] != oldSelStart || mVbEchoTo[i] != newSelStart || now - mVbEchoMs[i] > VB_ECHO_WINDOW_MS) continue;
+            mVbEchoFrom[i] = -1;
+            mVbEchoTo[i] = -1;
+            return true;
+        }
+        return false;
+    }
+
+    private void vbForgetEchoes() { mVbEchoCount = 0; }
 
     // vibeboard: selection updates that arrive while the input view is hidden (a tap in a field whose keyboard was hidden by its search or send
     // action) used to be dropped; the view then restarted from the EditorInfo's initial selection, which an input that was never restarted still
@@ -312,6 +364,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
      */
     public boolean resetCachesUponCursorMoveAndReturnSuccess(final int newSelStart,
             final int newSelEnd, final boolean shouldFinishComposition) {
+        vbForgetEchoes(); // vibeboard: the editor moved the cursor: what it has still to report of ours is moot
         mComposingText.setLength(0);
         final boolean didReloadTextSuccessfully = reloadTextCache();
         if (!didReloadTextSuccessfully) {
@@ -1165,6 +1218,8 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         // -1 and was ignored: the cursor stayed unknown, Backspace deleted one character at a time (held too) and no suggestions came
         // back until something moved the cursor to the right.
         if (mExpectedSelStart == INVALID_CURSOR_POSITION || mExpectedSelEnd == INVALID_CURSOR_POSITION) return false;
+        // vibeboard: the exact echo of one of our own recent writes (looked up first so that its pair is used up whichever rule below applies)
+        final boolean vbEcho = vbConsumeEcho(oldSelStart, oldSelEnd, newSelStart, newSelEnd);
         // This update is "belated" if we are expecting it. That is, mExpectedSelStart and
         // mExpectedSelEnd match the new values that the TextView is updating TO.
         if (mExpectedSelStart == newSelStart && mExpectedSelEnd == newSelEnd) {
@@ -1180,14 +1235,14 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         // case, it is likely that something other than the IME has moved the selection endpoint
         // to the new value.
         if (mExpectedSelStart == oldSelStart && mExpectedSelEnd == oldSelEnd
-                && (oldSelStart != newSelStart || oldSelEnd != newSelEnd)) return false;
+                && (oldSelStart != newSelStart || oldSelEnd != newSelEnd)) return vbEcho;
         // If neither of the above two cases hold, then the system may be having trouble keeping up
         // with updates. If 1) the selection is a cursor, 2) newSelStart is between oldSelStart
         // and mExpectedSelStart, and 3) newSelEnd is between oldSelEnd and mExpectedSelEnd, then
         // assume a belated update.
         // vibeboard: ... but only as the echo of something we wrote a moment ago, and only for an update that moves the cursor
-        if (SystemClock.uptimeMillis() - mVbLastWriteMs > VB_ECHO_WINDOW_MS || (newSelStart == oldSelStart && newSelEnd == oldSelEnd)) return false;
-        return (newSelStart == newSelEnd)
+        if (SystemClock.uptimeMillis() - mVbLastWriteMs > VB_ECHO_WINDOW_MS || (newSelStart == oldSelStart && newSelEnd == oldSelEnd)) return vbEcho;
+        return vbEcho || (newSelStart == newSelEnd)
                 && (newSelStart - oldSelStart) * (mExpectedSelStart - newSelStart) >= 0
                 && (newSelEnd - oldSelEnd) * (mExpectedSelEnd - newSelEnd) >= 0;
     }
