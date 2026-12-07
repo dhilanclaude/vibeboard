@@ -161,8 +161,20 @@ class BackupTransport(
     companion object {
         private val MAGIC = byteArrayOf('V'.code.toByte(), 'B'.code.toByte(), 'T'.code.toByte(), 1)
         private const val ID_BYTES = 16
+
+        /**
+         * [bytes] of a copy with its instance id blanked (the id is not covered by the CRC): a copy taken out of the user's backup zip is the user's explicit act of putting
+         * data back, so it must never be taken for the phone's own automatic copy, even when the zip was made on this very phone. Anything that is not a copy is returned as it is.
+         */
+        fun asForeignCopy(bytes: ByteArray): ByteArray {
+            if (bytes.size < HEADER_BYTES || !bytes.copyOfRange(0, MAGIC.size).contentEquals(MAGIC)) return bytes
+            val out = bytes.copyOf()
+            java.util.Arrays.fill(out, MAGIC.size, MAGIC.size + ID_BYTES, 0.toByte())
+            return out
+        }
         private const val HEADER_BYTES = 4 + ID_BYTES + 8
         private const val MAX_BYTES = 64 * 1024 * 1024
+        const val MAX_COPY_BYTES = MAX_BYTES + HEADER_BYTES
         const val MIN_INTERVAL_MS = 3_600_000L
     }
 }

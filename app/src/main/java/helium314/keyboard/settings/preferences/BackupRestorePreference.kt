@@ -233,14 +233,16 @@ private fun restoreLauncher(onPassphraseFile: (Uri) -> Unit, onError: (String) -
                             } else if (entry.name == PREFS_FILE_NAME) {
                                 val prefLines = String(zip.readBytes()).split("\n")
                                 val prefs = ctx.prefs()
+                                val parsed = parseSettingsLines(prefLines) ?: throw Exception("the settings in the file are damaged") // vibeboard: parse first; the old settings are cleared only when the file's can be read (the catch below puts the old ones back)
                                 prefs.edit { clear() }
                                 anyMatch = true
-                                readJsonLinesToSettings(prefLines, prefs)
+                                applySettings(parsed, prefs)
                             } else if (entry.name == PROTECTED_PREFS_FILE_NAME) {
                                 val prefLines = String(zip.readBytes()).split("\n")
                                 val protectedPrefs = ctx.protectedPrefs()
+                                val parsed = parseSettingsLines(prefLines) ?: throw Exception("the settings in the file are damaged")
                                 protectedPrefs.edit { clear() }
-                                readJsonLinesToSettings(prefLines, protectedPrefs)
+                                applySettings(parsed, protectedPrefs)
                                 anyMatch = true
                             }
                             zip.closeEntry()
@@ -335,25 +337,48 @@ internal fun settingsToJsonStream(settings: Map<String?, Any?>, out: OutputStrea
     out.write(Json.encodeToString(stringSets).toByteArray())
 }
 
-internal fun readJsonLinesToSettings(list: List<String>, prefs: SharedPreferences): Boolean {
+/** the settings of a backup file, read but not yet applied: key to value (Boolean, Int, Long, Float, String or Set of String), already without the keys that are never restored */
+internal class ParsedSettings(val values: Map<String, Any>)
+
+/** Reads the lines of a settings file of a backup without touching any preferences; null if the file is damaged (nothing must then be cleared or changed). A pure function. */
+internal fun parseSettingsLines(list: List<String>): ParsedSettings? {
+    val out = LinkedHashMap<String, Any>()
     val i = list.iterator()
-    val e = prefs.edit()
     try {
         while (i.hasNext()) {
             when (i.next()) {
-                "boolean settings" -> Json.decodeFromString<Map<String, Boolean>>(i.next()).filter { restorable(it.key) }.forEach { e.putBoolean(it.key, it.value) }
-                "int settings" -> Json.decodeFromString<Map<String, Int>>(i.next()).filter { restorable(it.key) }.forEach { e.putInt(it.key, it.value) }
-                "long settings" -> Json.decodeFromString<Map<String, Long>>(i.next()).filter { restorable(it.key) }.forEach { e.putLong(it.key, it.value) }
-                "float settings" -> Json.decodeFromString<Map<String, Float>>(i.next()).filter { restorable(it.key) }.forEach { e.putFloat(it.key, it.value) }
-                "string settings" -> Json.decodeFromString<Map<String, String>>(i.next()).filter { restorable(it.key) }.forEach { e.putString(it.key, it.value) }
-                "string set settings" -> Json.decodeFromString<Map<String, Set<String>>>(i.next()).filter { restorable(it.key) }.forEach { e.putStringSet(it.key, it.value) }
+                "boolean settings" -> Json.decodeFromString<Map<String, Boolean>>(i.next()).filter { restorable(it.key) }.forEach { out[it.key] = it.value }
+                "int settings" -> Json.decodeFromString<Map<String, Int>>(i.next()).filter { restorable(it.key) }.forEach { out[it.key] = it.value }
+                "long settings" -> Json.decodeFromString<Map<String, Long>>(i.next()).filter { restorable(it.key) }.forEach { out[it.key] = it.value }
+                "float settings" -> Json.decodeFromString<Map<String, Float>>(i.next()).filter { restorable(it.key) }.forEach { out[it.key] = it.value }
+                "string settings" -> Json.decodeFromString<Map<String, String>>(i.next()).filter { restorable(it.key) }.forEach { out[it.key] = it.value }
+                "string set settings" -> Json.decodeFromString<Map<String, Set<String>>>(i.next()).filter { restorable(it.key) }.forEach { out[it.key] = it.value }
             }
         }
-        e.apply()
-        return true
+        return ParsedSettings(out)
     } catch (e: Exception) {
-        return false
+        return null
     }
+}
+
+@Suppress("UNCHECKED_CAST")
+internal fun applySettings(parsed: ParsedSettings, prefs: SharedPreferences) {
+    val e = prefs.edit()
+    for ((k, v) in parsed.values) when (v) {
+        is Boolean -> e.putBoolean(k, v)
+        is Int -> e.putInt(k, v)
+        is Long -> e.putLong(k, v)
+        is Float -> e.putFloat(k, v)
+        is String -> e.putString(k, v)
+        is Set<*> -> e.putStringSet(k, v as Set<String>)
+    }
+    e.apply()
+}
+
+internal fun readJsonLinesToSettings(list: List<String>, prefs: SharedPreferences): Boolean {
+    val parsed = parseSettingsLines(list) ?: return false
+    applySettings(parsed, prefs)
+    return true
 }
 
 private fun restoreEntryToDir(zip: ZipInputStream, baseDir: File, entryName: String): Boolean {

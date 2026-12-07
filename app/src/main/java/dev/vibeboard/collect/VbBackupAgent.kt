@@ -131,7 +131,10 @@ object BackupZip {
         val file = name.removePrefix(ENTRY_DIR)
         if (BackupTransport.Part.values().none { it.fileName == file }) return false
         val target = File(dir, file)
-        AtomicFiles.writeFrom(target, input)   // a kill mid-restore leaves the old file or the new one, never a cut-off one
+        // read whole (a copy is at most MAX_COPY_BYTES), blank its instance id so that a zip made on this very phone is merged too (the phone's own automatic copy is still never re-imported), write in one atomic step
+        val bytes = input.readNBytes(BackupTransport.MAX_COPY_BYTES + 1)
+        if (bytes.size > BackupTransport.MAX_COPY_BYTES) return false
+        AtomicFiles.write(target, BackupTransport.asForeignCopy(bytes))   // a kill mid-restore leaves the old file or the new one, never a cut-off one
         return true
     }
 }
