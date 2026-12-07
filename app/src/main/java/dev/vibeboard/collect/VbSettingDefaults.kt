@@ -89,6 +89,7 @@ object VbSettingDefaults {
         "vb_space_swipe_vibration" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_SWIPE_VIBRATION,
         "vb_space_bar_background" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_BAR_BACKGROUND,
         "vb_light_up_pressed" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_LIGHT_UP_PRESSED,
+        "vb_light_up_space" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_LIGHT_UP_SPACE,
         "vb_light_up_shape" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_LIGHT_UP_SHAPE,
         "vb_spellcheck_underline" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPELLCHECK_UNDERLINE,
         "vb_spelling_channel" to dev.vibeboard.shadow.LiveDecoder.DEFAULT_SPELLING_CHANNEL,
