@@ -449,7 +449,7 @@ public final class InputLogic {
         // Don't allow cancellation of manual pick
         mLastComposedWord.deactivate();
 
-        if (suggestionInfo.isEmoji()) {
+        if (suggestionInfo.isEmoji() && !settingsValues.mIncognitoModeEnabled) { // vibeboard: like the panel, no recents while incognito
             RecentEmojis.add(suggestion);
         }
 

@@ -11,6 +11,12 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Unreleased
+
+- **Fix: with a default skin tone chosen, couples and kisses (for example the couple with heart) are no longer shown in two different tones**, and an emoji the system font cannot draw in that tone is no longer missing from the emoji panel; it is shown in its neutral tone instead.
+- **Fix: Backspace over an emoji written in text style (with the text variation selector) deletes the whole emoji in one press** instead of first removing an invisible character.
+- **Fix: an emoji picked from the suggestion strip is no longer added to the recent emojis while incognito.**
+
 ## 0.3.2-rc18 (2026-12-07, pre-release)
 
 Everything that changed since 0.3.2-rc7, the last published build. **0.3.2-rc8 to rc17 were drafts that were never released**: their changes are part of this section, and there is no rc8 to rc17 build to install. Development builds (`0.3.2-devN`) in between were not published.
