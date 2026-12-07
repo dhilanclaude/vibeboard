@@ -628,6 +628,11 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
         return if (best >= 1) best else -1
     }
 
+    override fun isBlockedWord(word: String): Boolean = dictionaryGroups.any { group ->
+        val lower = word.lowercase(group.locale)
+        group.isBlacklisted(word) || group.isBlacklisted(lower) || group.isBlacklisted(lower.replaceFirstChar { it.titlecase(group.locale) }) || group.isBlacklisted(word.uppercase(group.locale))
+    }
+
     override fun vbIsPossiblyOffensive(word: String): Boolean =
         dictionaryGroups.any { group -> try { group.getDict(Dictionary.TYPE_MAIN)?.getFrequency(word) == 0 } catch (_: Throwable) { false } }
 
