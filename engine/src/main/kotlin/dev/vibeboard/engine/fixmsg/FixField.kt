@@ -161,6 +161,18 @@ object FixField {
     }
 
     /**
+     * Undo all: puts back every change that still holds its proposed text where it was put. A change the person edited over (it is struck through in the review) stays as they left it,
+     * and does not stop the others. Returns the outcome and the ids that were put back ([Outcome.CHANGED_BEFORE] and none when no change holds any more).
+     */
+    fun undoAll(editor: FieldEditor, applied: List<AppliedChange>, reverted: Set<Int> = emptySet()): Pair<Outcome, Set<Int>> {
+        editor.finishComposing()
+        val now = editor.read() ?: return Pair(Outcome.UNREADABLE, emptySet())
+        val ids = matching(now, applied, reverted)
+        if (ids.isEmpty()) return Pair(Outcome.CHANGED_BEFORE, emptySet())
+        return Pair(undo(editor, applied, ids, reverted), ids)
+    }
+
+    /**
      * The part of the field the action works on: the selection if there is one, else the whole text if it is at most [max] characters, else the paragraph around the
      * cursor (or a window of [max] characters around it when the paragraph is longer). Returns start and end, or null when there is nothing to work on or the selection is too long.
      */

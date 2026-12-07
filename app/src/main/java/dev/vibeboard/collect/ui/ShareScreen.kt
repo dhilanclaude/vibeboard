@@ -108,7 +108,7 @@ fun ShareScreen(onClickBack: () -> Unit) {
                         TextButton(enabled = b is Built.Ready, onClick = { showFile = true }) { Text(stringResource(R.string.vb_share_view)) }
                         TextButton(enabled = b is Built.Ready, onClick = { shareNow(ctx, (b as Built.Ready).result) }) { Text(stringResource(R.string.vb_share_send)) }
                         TextButton(onClick = { reload++ }) { Text(stringResource(R.string.vb_share_refresh)) }
-                        TextButton(onClick = { ShareId.reset(ctx); reload++; Toast.makeText(ctx, R.string.vb_share_new_id_done, Toast.LENGTH_SHORT).show() }) { Text(stringResource(R.string.vb_share_new_id)) }
+                        TextButton(onClick = { ShareId.reset(ctx); ShareFiles.clean(ctx); reload++; Toast.makeText(ctx, R.string.vb_share_new_id_done, Toast.LENGTH_SHORT).show() }) { Text(stringResource(R.string.vb_share_new_id)) }
                     }
                 }
             }

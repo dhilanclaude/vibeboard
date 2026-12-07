@@ -188,6 +188,7 @@ object AutoSettings {
     @JvmStatic @Synchronized fun fieldStarted(context: Context) {
         val prefs = context.prefs()
         adoptLegacyState(context, prefs)
+        if (legacyFailed) return
         refresh(prefs)
         if (!on) return
         val pr = probeFor(context) ?: return   // the measurements are read off the main thread; the first field of a process only asks for them
@@ -237,18 +238,22 @@ object AutoSettings {
 
     private fun adoptLegacyState(context: Context, prefs: SharedPreferences) {
         if (legacyChecked) return
-        legacyChecked = true
         try {
-            if (prefs.contains(STATE_PREF)) return
+            if (prefs.contains(STATE_PREF)) { legacyChecked = true; return }
             val old = legacyPrefs(context)
+            legacyChecked = true   // only once the old file could be opened: before the first unlock it cannot, and the next field start tries again
+            legacyFailed = false
             val text = old.getString(STATE_PREF, null) ?: return
             if (old === prefs) return
             prefs.edit().putString(STATE_PREF, text).apply()
             old.edit().remove(STATE_PREF).apply()
             clearState(); totalWords = 0; lastEvalWords = -1; lastBEval = -1; dirtyWords = 0; deviceHash = 0L; modelMark = 0L
             loaded = false   // read again from the right file (a process that has not started a field yet may have loaded an empty list)
-        } catch (_: Throwable) {}
+        } catch (_: Throwable) { legacyFailed = !legacyChecked }
     }
+
+    /** the old file could not be opened yet (the phone is locked): nothing is saved and no field is evaluated until it can, or the new list would take the old one's place */
+    private var legacyFailed = false
 
     /** after an erase or a restore the old copy must not come back */
     private fun dropLegacyState(context: Context, prefs: SharedPreferences) {
@@ -723,7 +728,7 @@ object AutoSettings {
     /** a stored value of a controlled setting was removed somewhere else (Revert in "Your changes"): the thread arrangement follows at once */
     @JvmStatic @Synchronized fun manualRemoved(context: Context, prefs: SharedPreferences) { applyArm(prefs); applyEngine(context, prefs) }
 
-    @Synchronized fun save(prefs: SharedPreferences) { try { prefs.edit().putString(STATE_PREF, encode()).apply() } catch (_: Throwable) {} }
+    @Synchronized fun save(prefs: SharedPreferences) { if (legacyFailed) return; try { prefs.edit().putString(STATE_PREF, encode()).apply() } catch (_: Throwable) {} }
 
     internal fun encode(): String {
         val n = ArrayList<Long>()
@@ -771,7 +776,7 @@ object AutoSettings {
     @Synchronized internal fun coldStartForTest() { resetForTest(); loaded = false }
 
     @Synchronized fun resetForTest() {
-        loaded = true; legacyChecked = false; on = DEFAULT_ON; deviceHash = 0; modelMark = 0; totalWords = 0; lastEvalWords = -1
+        loaded = true; legacyChecked = false; legacyFailed = false; on = DEFAULT_ON; deviceHash = 0; modelMark = 0; totalWords = 0; lastEvalWords = -1
         for (c in 0 until NCHOOSERS) { states[c] = ChooserState(); evidence[c] = -1 }
         lag.fill(0); never = 0; asked = 0; inTime = 0; tourActive = false; tourRound = 0; tourArm = 0; tour.forEach { it.clear() }; log.clear()
         probe = null; probeRequestedAt = -1L

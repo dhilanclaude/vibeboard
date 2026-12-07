@@ -22,6 +22,9 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 - Deleting the language model and then importing a different one now starts the automatic settings measurement over; before, values measured on the old model stayed in force.
 - Turning the phone while a model file is being imported no longer leaves a hidden full-size copy on the disk; a finished verified copy is installed, any other is removed.
 - The second model folder (the comparison model, or the main model after the roles are swapped) is now left out of Android backup and device transfer like the first one.
+- **Fix: the automatic settings' old list is not lost when the keyboard first starts before the first unlock.** The list that 0.3.2-rc15 and older kept in the other preferences file is adopted at the first field after the unlock, not given up when the first start happens on the PIN screen after a restart.
+- **Fix: "Erase collected data" and "New identifier" remove the share file.** The file made for the share sheet stays in the app's cache; it holds statistics with the old identifier and is now deleted with them.
+- **Fix: "Undo all" in the review of "Fix this message" works with a struck-through change.** A change you edited over is left as you wrote it, and all the others are put back (before, nothing was undone).
 
 ## 0.3.2-rc17 (2026-12-07, pre-release)
 

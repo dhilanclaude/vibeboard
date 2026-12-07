@@ -106,6 +106,6 @@ object ShareFiles {
             "verify=${ShareExport.verify(text, SettingsBlock.CHOICES)}"
     }
 
-    /** removes what a share left in the cache */
+    /** removes what a share left in the cache ("Erase collected data" and a new identifier call it: the file holds statistics with the old identifier) */
     fun clean(ctx: Context) { try { File(ctx.applicationContext.cacheDir, DIR).listFiles()?.forEach { it.delete() } } catch (_: Throwable) {} }
 }
