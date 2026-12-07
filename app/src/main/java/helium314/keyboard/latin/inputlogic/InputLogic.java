@@ -107,6 +107,8 @@ public final class InputLogic {
     private final dev.vibeboard.typing.HeldBackspace mVbHeldBackspace = new dev.vibeboard.typing.HeldBackspace(); // vibeboard
     private boolean mVbAutoSpaceActive; // vibeboard: the space in front of the cursor is an automatic one (after a pick or a mark)
     private int mVbAutoSpaceKind = dev.vibeboard.typing.AutoSpace.NONE; // vibeboard: PICK or MARK
+    private boolean mVbAbsorbedNow; // vibeboard: this key's space was swallowed by vb_absorb_space_after_pick
+    private boolean mVbAbsorbedPrev; // vibeboard: the key before this one was (the space in front of the cursor is still the automatic one)
     private dev.vibeboard.strip.EmojiStrip.Shown mVbEmoji; // vibeboard: the emoji in the strip's right slot (vbEmojiFor), null: none
     private String mVbSwipeWord; // vibeboard: the swiped word just committed with its automatic space (see vbCommitSwipe)
     private SuggestedWords mVbSwipeStrip; // vibeboard: Shift was pressed right after a swiped word: the suggestions the swipe had (see vbShiftAfterSwipe)
@@ -1023,6 +1025,8 @@ public final class InputLogic {
         // typed from the symbols layout right after "word. " takes the space in front of it, as a mark typed without a layout change does
         mVbAutoSpaceKind = vbOnlySwitchesLayout(event.getKeyCode()) ? dev.vibeboard.typing.AutoSpace.NONE : mVbAutoSpace.consume(mSpaceState == SpaceState.WEAK); // vibeboard
         mVbAutoSpaceActive = mVbAutoSpaceKind != dev.vibeboard.typing.AutoSpace.NONE;
+        mVbAbsorbedPrev = mVbAbsorbedNow; // vibeboard: the previous key was a typed space that was swallowed (the automatic space stays armed for a mark)
+        mVbAbsorbedNow = false;
         if (!vbShiftAfterSwipe(settingsValues, event.getKeyCode())) { // vibeboard
             mVbSwipeStrip = null;
             if (!(mVbAutoSpaceKind == dev.vibeboard.typing.AutoSpace.SWIPE && event.getKeyCode() == KeyCode.DELETE)) vbSwipeSettled();
@@ -1616,10 +1620,17 @@ public final class InputLogic {
         // mark (the immediate space after . , ; : ! ?; a person who types ". " gets one space, not two) (nothing in between, the cursor
         // not moved: mVbAutoSpaceKind is PICK or MARK only then) is swallowed. The space before the cursor stays, so the state stays WEAK (a mark typed next still
         // replaces it); nothing is counted as a double space, so no ". " comes of it.
+        if (Constants.CODE_SPACE == codePoint && mVbAbsorbedPrev) { // vibeboard: a second typed space is a real one (the armed kind only serves a mark)
+            mVbAutoSpaceActive = false;
+            mVbAutoSpaceKind = dev.vibeboard.typing.AutoSpace.NONE;
+        }
         if (Constants.CODE_SPACE == codePoint && mVbAutoSpaceActive && (mVbAutoSpaceKind == dev.vibeboard.typing.AutoSpace.PICK || mVbAutoSpaceKind == dev.vibeboard.typing.AutoSpace.MARK)
                 && !mWordComposer.isComposingWord() && inputTransaction.getSettingsValues().mVbTyping.getAbsorbSpaceAfterPick()) {
             cancelDoubleSpacePeriodCountdown();
             mSpaceState = SpaceState.WEAK;
+            // a mark typed next replaces the space as it would have without the typed one (the arming was used up at the start of this key)
+            if (mVbAutoSpaceKind == dev.vibeboard.typing.AutoSpace.MARK) mVbAutoSpace.armMark(); else mVbAutoSpace.armPick();
+            mVbAbsorbedNow = true;
             VbCollect.countOnly(mVbAutoSpaceKind == dev.vibeboard.typing.AutoSpace.MARK ? "mark.space_absorbed" : "pick.space_absorbed");
             return;
         }
