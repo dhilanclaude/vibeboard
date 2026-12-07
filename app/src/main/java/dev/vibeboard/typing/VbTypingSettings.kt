@@ -174,6 +174,9 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     /** vb_light_up_pressed: pressed keys are lit */
     val lightUpPressed = prefs.getBoolean(PREF_LIGHT_UP_PRESSED, DEFAULT_LIGHT_UP_PRESSED)
 
+    /** vb_light_up_space: the space bar is lit too while its background is hidden (with its background shown it is lit as every key) */
+    val lightUpSpace = prefs.getBoolean(PREF_LIGHT_UP_SPACE, DEFAULT_LIGHT_UP_SPACE)
+
     /** vb_light_up_shape: the lit key is its decision region (true) or the printed rectangle (false) */
     val lightUpRegion = (try { prefs.getString(PREF_LIGHT_UP_SHAPE, DEFAULT_LIGHT_UP_SHAPE) } catch (_: ClassCastException) { DEFAULT_LIGHT_UP_SHAPE }) != LIGHT_UP_PRINTED
 
@@ -382,6 +385,9 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         /** vb_light_up_pressed: a pressed key is also lit as a rounded, semi-transparent highlight over its printed rectangle */
         const val PREF_LIGHT_UP_PRESSED = "vb_light_up_pressed"
         const val DEFAULT_LIGHT_UP_PRESSED = false
+        /** vb_light_up_space: "Light up the space bar" (only with "Light up keys while pressed"); off: the space bar is lit only while its background is shown, as before */
+        const val PREF_LIGHT_UP_SPACE = "vb_light_up_space"
+        const val DEFAULT_LIGHT_UP_SPACE = false
         /** vb_light_up_shape: what the lit key looks like: "region" = the key's current decision region (what the key targets resized it to; the printed key where the key targets are off), "printed" = the printed rounded rectangle */
         const val PREF_LIGHT_UP_SHAPE = "vb_light_up_shape"
         const val LIGHT_UP_REGION = "region"

@@ -83,6 +83,8 @@ fun appearanceItems(context: Context): List<Any> {
         dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_BAR_BACKGROUND,
         dev.vibeboard.typing.VbTypingSettings.PREF_LIGHT_UP_PRESSED,
         rowIf(prefs.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_LIGHT_UP_PRESSED, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LIGHT_UP_PRESSED),
+            dev.vibeboard.typing.VbTypingSettings.PREF_LIGHT_UP_SPACE, dev.vibeboard.typing.VbTypingSettings.PREF_LIGHT_UP_PRESSED),
+        rowIf(prefs.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_LIGHT_UP_PRESSED, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LIGHT_UP_PRESSED),
             dev.vibeboard.typing.VbTypingSettings.PREF_LIGHT_UP_SHAPE, dev.vibeboard.typing.VbTypingSettings.PREF_LIGHT_UP_PRESSED),
         Settings.PREF_POPUP_ON,   // HeliBoard's "Popup on keypress", moved here from Preferences: next to the lit key, which the popup would cover
         rowOnlyIf(dayNightAvailable, Settings.PREF_THEME_DAY_NIGHT),
@@ -210,6 +212,9 @@ fun createAppearanceSettings(context: Context) = listOf(
     },
     Setting(context, dev.vibeboard.typing.VbTypingSettings.PREF_LIGHT_UP_PRESSED, R.string.vb_light_up_pressed, R.string.vb_light_up_pressed_summary) {
         SwitchPreference(it, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LIGHT_UP_PRESSED) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
+    },
+    Setting(context, dev.vibeboard.typing.VbTypingSettings.PREF_LIGHT_UP_SPACE, R.string.vb_light_up_space, R.string.vb_light_up_space_summary) {
+        SwitchPreference(it, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LIGHT_UP_SPACE) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
     },
     Setting(context, Settings.PREF_POPUP_ON, R.string.popup_on_keypress) {
         // vibeboard: shown as off while "Light up keys while pressed" is on and this was never set (see SettingsValues.mKeyPreviewPopupOn)

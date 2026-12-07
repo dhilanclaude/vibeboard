@@ -289,6 +289,7 @@ public class KeyboardView extends View {
         mVbSpaceBarBackground = !(this instanceof MainKeyboardView) || Settings.getValues().mVbTyping.getSpaceBarBackground();
         mVbLightUp = this instanceof MainKeyboardView && Settings.getValues().mVbTyping.getLightUpPressed();
         mVbLightRegion = Settings.getValues().mVbTyping.getLightUpRegion();
+        mVbLightSpace = Settings.getValues().mVbTyping.getLightUpSpace();
         final float scale = Settings.getValues().mKeyboardHeightScale;
         mIconScaleFactor = scale < 0.8f ? scale + 0.2f : 1f;
         final Paint paint = mPaint;
@@ -346,7 +347,7 @@ public class KeyboardView extends View {
 
         final boolean vbSpaceBarBare = !mVbSpaceBarBackground && key.getBackgroundType() == Key.BACKGROUND_TYPE_SPACEBAR; // vibeboard: the space bar without its background
         // vibeboard: "Light up keys while pressed": the lit key; lit as the resized area its shape is the whole picture of the held key (no pressed background under it)
-        final boolean vbLit = dev.vibeboard.engine.KeyLook.INSTANCE.lit(mVbLightUp, key.vbHeld(), key.isSpacer(), key.getBackgroundType() == Key.BACKGROUND_TYPE_SPACEBAR, mVbSpaceBarBackground);
+        final boolean vbLit = dev.vibeboard.engine.KeyLook.INSTANCE.lit(mVbLightUp, key.vbHeld(), key.isSpacer(), key.getBackgroundType() == Key.BACKGROUND_TYPE_SPACEBAR, mVbSpaceBarBackground, mVbLightSpace);
         final android.graphics.Path vbLitRegion = vbLit && mVbLightRegion ? dev.vibeboard.engine.KeyViz.litPath(this, getKeyboard(), key) : null;
         if (!key.isSpacer() && !vbSpaceBarBare && !(this instanceof MainKeyboardView && dev.vibeboard.engine.KeyBorders.owns(key))
                 && dev.vibeboard.engine.KeyLook.INSTANCE.drawsPressedBackground(vbLit, mVbLightRegion, vbLitRegion != null || (vbLit && mVbLightRegion && dev.vibeboard.engine.KeyViz.litPending(this, getKeyboard(), key)))) { // vibeboard: a key whose background the shapes draw
@@ -371,7 +372,7 @@ public class KeyboardView extends View {
         canvas.translate(-keyDrawX, -keyDrawY);
     }
 
-    private boolean mVbSpaceBarBackground = true, mVbLightUp = false, mVbLightRegion = true;
+    private boolean mVbSpaceBarBackground = true, mVbLightUp = false, mVbLightRegion = true, mVbLightSpace = false;
     private final Paint mVbLitPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final android.graphics.RectF mVbLitRect = new android.graphics.RectF();
 

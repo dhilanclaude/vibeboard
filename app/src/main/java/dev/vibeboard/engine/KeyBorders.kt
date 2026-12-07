@@ -47,7 +47,9 @@ object KeyBorders {
                  val labelCodes: IntArray, val labelDx: FloatArray, val labelDy: FloatArray, val previewDx: FloatArray, val previewDy: FloatArray,
                  val labelTargets: HashMap<Int, FloatArray>, val covered: Set<Int>, val pathCode: IntArray,
                  /** "Key targets over function keys": what the letters took of the function keys [bitten] (view px, with the gap between keys), null: nothing */
-                 val bite: Path? = null, val bitten: Array<Key> = emptyArray())
+                 val bite: Path? = null, val bitten: Array<Key> = emptyArray(),
+                 /** the lit key's region of a key the shapes do not outline, by key code: its printed cell less what the shapes cover ([restOfCell]) */
+                 val rest: java.util.HashMap<Int, Path> = java.util.HashMap())
 
     // ---- the look of the theme's key (main thread)
 
@@ -275,6 +277,24 @@ object KeyBorders {
         if (sh.bite == null || owned == null) return null
         for (k in sh.bitten) if (k === key) return sh.bite
         return null
+    }
+
+    /**
+     * The lit shape of a key whose background the shapes do not draw as a region (a function key that takes part, the space bar, comma, period; main thread): its printed cell, rounded like
+     * the shapes, less what the shapes of the letters cover there, so that the lit fill is exactly the border the person sees: for a function key the cell less [Shapes.bite] (what its own
+     * background leaves out), for the others the cell less all the letters' shapes. Made once per picture and key; null where path operations are not available.
+     */
+    @JvmStatic fun restOfCell(sh: Shapes, key: Key, padL: Int, padT: Int, isGiver: Boolean): Path? {
+        sh.rest[key.code]?.let { return it }
+        if (android.os.Build.VERSION.SDK_INT < 19) return null
+        val x = (key.drawX + padL).toFloat(); val y = (key.y + padT).toFloat()
+        val cell = android.graphics.RectF(x, y, x + key.drawWidth, y + key.height)
+        val r = minOf(sh.look.radius, cell.width() / 2f, cell.height() / 2f)
+        val p = Path(); p.addRoundRect(cell, r, r, Path.Direction.CW)
+        val cut = if (isGiver) (if (sh.bite != null && sh.bitten.any { it === key }) sh.bite else null) else sh.allBase
+        if (cut != null && !p.op(cut, Path.Op.DIFFERENCE)) return null
+        sh.rest[key.code] = p
+        return p
     }
 
     // ---- drawing (main thread)

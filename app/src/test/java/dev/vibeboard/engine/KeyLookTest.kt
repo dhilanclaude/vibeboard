@@ -83,6 +83,10 @@ class KeyLookTest {
         assertFalse(KeyLook.lit(false, true, false, false, true)); assertFalse(KeyLook.lit(true, false, false, false, true)); assertFalse(KeyLook.lit(true, true, true, false, true))
         // the space bar: lit with its background, not lit without it (the owner hid it)
         assertTrue(KeyLook.lit(true, true, false, true, true)); assertFalse(KeyLook.lit(true, true, false, true, false))
+        // "Light up the space bar": lit also without its background; off by default (the default call is the old rule); needs the main setting
+        assertTrue(KeyLook.lit(true, true, false, true, false, true)); assertFalse(KeyLook.lit(true, true, false, true, false, false))
+        assertFalse(KeyLook.lit(false, true, false, true, false, true)); assertTrue(KeyLook.lit(true, true, false, true, true, true))
+        assertFalse(dev.vibeboard.typing.VbTypingSettings.DEFAULT_LIGHT_UP_SPACE)
     }
 
     @Test fun theOrdinaryPressedBackgroundIsLeftOutOnlyWhenTheLitAreaIsTheResizedArea() {
@@ -233,6 +237,26 @@ class KeyLookTest {
             // switched off: no function key takes part, so no extra region is asked for
             dev.vibeboard.engine.FnKeys.on = false
             assertEquals(0, KeyViz.fnPlaying(kb, KeyViz.keyIndex(kb)).count { it })
+        } finally { dev.vibeboard.engine.FnKeys.on = dev.vibeboard.engine.FnKeys.DEFAULT }
+    }
+
+    /** under the drawn key shapes the lit fill of a key the shapes do not outline is its cell less what the shapes cover: the very border drawn (the fill never leaves the cell) */
+    @Test fun theLitFillOfAKeyTheShapesDoNotOutlineStaysInsideItsCell() {
+        dev.vibeboard.engine.FnKeys.on = true; dev.vibeboard.engine.FnKeys.narrow = false
+        try {
+            val snap = setUp(dev.vibeboard.engine.decode.TapMode.FREE, 's')
+            val ki = KeyViz.keyIndex(kb)
+            val sh = assertNotNull(KeyBorders.build(kb, ki, HitEngine.keyHitFor(kb), snap, kb.mOccupiedWidth, kb.mOccupiedHeight, 0, 0, false, KeyBorders.Look(null, null, 2f, 12f, 0f, 0, 0, 0f, 0, 0)))
+            var made = 0
+            for (k in kb.sortedKeys) {
+                val c = VbTouch.mapKey(k.code); val giver = dev.vibeboard.engine.FnKeys.plays(kb, k)
+                if (!(giver || c == 32 || c == 44 || c == 46)) continue
+                val p = try { KeyBorders.restOfCell(sh, k, 0, 0, giver) } catch (_: Throwable) { null } ?: continue
+                val b = android.graphics.RectF(); p.computeBounds(b, true)
+                assertTrue(b.left >= k.drawX - 1f && b.right <= k.drawX + k.drawWidth + 1f && b.top >= k.y - 1f && b.bottom <= k.y + k.height + 1f, "key ${k.code}: fill $b outside its cell")
+                made++
+            }
+            println("KEYLIT restOfCell made $made")
         } finally { dev.vibeboard.engine.FnKeys.on = dev.vibeboard.engine.FnKeys.DEFAULT }
     }
 

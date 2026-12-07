@@ -11,6 +11,11 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Unreleased (after 0.3.2-rc19)
+
+- **New: "Light up the space bar"** (next to "Light up keys while pressed", only with it on, off by default). It lights the space bar when it is held even if its background is hidden; with the background shown it was already lit.
+- **Fix: the lit fill of a function key, the space bar, comma and period follows the drawn border.** With the key shapes drawn, the fill was a region from a separate trace (rounded, and a notch at a corner where a letter's shape cuts in); it is now the key's printed cell less what the letters' shapes cover, the border you see.
+
 ## 0.3.2-rc19 (2026-12-07, pre-release)
 
 Everything that changed since 0.3.2-rc7, the last published build. **0.3.2-rc8 to rc18 were drafts that were never released**: their changes are part of this section, and there is no rc8 to rc18 build to install. Development builds (`0.3.2-devN`) in between were not published.
