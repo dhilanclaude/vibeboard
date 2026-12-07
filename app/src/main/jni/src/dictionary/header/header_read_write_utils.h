@@ -22,6 +22,7 @@
 #include "defines.h"
 #include "dictionary/interface/dictionary_header_structure_policy.h"
 #include "dictionary/utils/format_utils.h"
+#include "utils/byte_array_view.h"
 
 namespace latinime {
 
@@ -43,6 +44,11 @@ class HeaderReadWriteUtils {
     static DictionaryFlags createAndGetDictionaryFlagsUsingAttributeMap(
             const DictionaryHeaderStructurePolicy::AttributeMap *const attributeMap);
 
+    // Returns false if the header does not fit in the buffer or if its attribute strings are not
+    // terminated inside the header. Must be true before a HeaderPolicy is created from the buffer.
+    static bool isHeaderValid(const ReadOnlyByteArrayView dictBuf);
+
+    // The header must have been checked with isHeaderValid().
     static void fetchAllHeaderAttributes(const uint8_t *const dictBuf,
             DictionaryHeaderStructurePolicy::AttributeMap *const headerAttributes);
 
@@ -94,6 +100,11 @@ class HeaderReadWriteUtils {
 
  private:
     DISALLOW_IMPLICIT_CONSTRUCTORS(HeaderReadWriteUtils);
+
+    // Reads the attributes of a header; headerView ends at the end of the header. Returns false if
+    // a string is not terminated before the end. headerAttributes may be null (validation only).
+    static bool readAttributes(const ReadOnlyByteArrayView headerView,
+            DictionaryHeaderStructurePolicy::AttributeMap *const headerAttributes);
 
     static const int LARGEST_INT_DIGIT_COUNT;
     static const int MAX_ATTRIBUTE_KEY_LENGTH;

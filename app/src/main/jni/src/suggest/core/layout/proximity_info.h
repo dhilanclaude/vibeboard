@@ -75,7 +75,8 @@ class ProximityInfo {
             const int inputSize, int *allInputCodes, const std::vector<int> *locale) const {
         ProximityInfoUtils::initializeProximities(inputCodes, inputXCoordinates, inputYCoordinates,
                 inputSize, mKeyXCoordinates, mKeyYCoordinates, mKeyWidths, mKeyHeights,
-                mProximityCharsArray, CELL_HEIGHT, CELL_WIDTH, GRID_WIDTH, MOST_COMMON_KEY_WIDTH,
+                mProximityCharsArray, CELL_HEIGHT, CELL_WIDTH, GRID_WIDTH, GRID_HEIGHT,
+                MOST_COMMON_KEY_WIDTH,
                 KEY_COUNT, locale, &mLowerCodePointToKeyMap, allInputCodes);
     }
 

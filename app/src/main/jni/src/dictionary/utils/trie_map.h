@@ -167,6 +167,8 @@ class TrieMap {
     TrieMap();
     // Construct TrieMap using existing data in the memory region written by save().
     TrieMap(const ReadWriteByteArrayView buffer);
+    // The size of the smallest valid buffer: the table of the first level and the root entry.
+    static int getMinimumBufferSize();
     void dump(const int from = 0, const int to = 0) const;
 
     bool isNearSizeLimit() const {

@@ -19,6 +19,7 @@
 #include <climits>
 
 #include "defines.h"
+#include "dictionary/header/header_read_write_utils.h"
 #include "dictionary/structure/backward/v402/ver4_dict_buffers.h"
 #include "dictionary/structure/backward/v402/ver4_dict_constants.h"
 #include "dictionary/structure/backward/v402/ver4_patricia_trie_policy.h"
@@ -181,6 +182,10 @@ template<class DictConstants, class DictBuffers, class DictBuffersPtr, class Str
             AKLOGE("Dictionary versions 2 and 201 are incompatible with this version");
             break;
         case FormatUtils::VERSION_202:
+            if (!HeaderReadWriteUtils::isHeaderValid(mmappedBuffer->getReadOnlyByteArrayView())) {
+                AKLOGE("DICT: the header of the dictionary is damaged. path: %s", path);
+                return nullptr;
+            }
             return DictionaryStructureWithBufferPolicy::StructurePolicyPtr(
                     new PatriciaTriePolicy(std::move(mmappedBuffer)));
         case FormatUtils::VERSION_4_ONLY_FOR_TESTING:

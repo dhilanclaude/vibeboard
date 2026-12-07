@@ -40,6 +40,10 @@ const uint64_t TrieMap::MAX_VALUE =
         (static_cast<uint64_t>(1) << ((FIELD0_SIZE + FIELD1_SIZE) * CHAR_BIT)) - 1;
 const int TrieMap::MAX_BUFFER_SIZE = TERMINAL_LINK_MASK * ENTRY_SIZE;
 
+/* static */ int TrieMap::getMinimumBufferSize() {
+    return ROOT_BITMAP_ENTRY_POS + ENTRY_SIZE;
+}
+
 TrieMap::TrieMap() : mBuffer(MAX_BUFFER_SIZE) {
     mBuffer.extend(ROOT_BITMAP_ENTRY_POS);
     writeEntry(EMPTY_BITMAP_ENTRY, ROOT_BITMAP_ENTRY_INDEX);

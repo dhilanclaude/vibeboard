@@ -20,6 +20,7 @@
 #include <cstdint>
 
 #include "defines.h"
+#include "utils/byte_array_view.h"
 
 namespace latinime {
 
@@ -50,6 +51,38 @@ class PatriciaTrieReadingUtils {
 
     static int readChildrenPositionAndAdvancePosition(const uint8_t *const buffer,
             const NodeFlags flags, int *const pos);
+
+    // Bounds-checked versions of the methods above for the version 2 dictionary, whose buffer is
+    // the file as it was given to us. They never read outside of the buffer: see
+    // ByteArrayUtils::canRead().
+    static int getPtNodeArraySizeAndAdvancePosition(const ReadOnlyByteArrayView buffer,
+            int *const pos);
+
+    static NodeFlags getFlagsAndAdvancePosition(const ReadOnlyByteArrayView buffer, int *const pos);
+
+    static int getCodePointAndAdvancePosition(const ReadOnlyByteArrayView buffer,
+            const int *const codePointTable, int *const pos);
+
+    static int getCharsAndAdvancePosition(const ReadOnlyByteArrayView buffer, const NodeFlags flags,
+            const int maxLength, const int *const codePointTable, int *const outBuffer,
+            int *const pos);
+
+    static int skipCharacters(const ReadOnlyByteArrayView buffer, const NodeFlags flags,
+            const int maxLength, const int *const codePointTable, int *const pos);
+
+    static int readProbabilityAndAdvancePosition(const ReadOnlyByteArrayView buffer,
+            int *const pos);
+
+    static int readChildrenPositionAndAdvancePosition(const ReadOnlyByteArrayView buffer,
+            const NodeFlags flags, int *const pos);
+
+    static void readPtNodeInfo(const ReadOnlyByteArrayView dictBuf, const int ptNodePos,
+            const DictionaryShortcutsStructurePolicy *const shortcutPolicy,
+            const DictionaryBigramsStructurePolicy *const bigramPolicy,
+            const int *const codePointTable, NodeFlags *const outFlags,
+            int *const outCodePointCount, int *const outCodePoint, int *const outProbability,
+            int *const outChildrenPos, int *const outShortcutPos, int *const outBigramPos,
+            int *const outSiblingPos);
 
     /**
      * Node Flags
