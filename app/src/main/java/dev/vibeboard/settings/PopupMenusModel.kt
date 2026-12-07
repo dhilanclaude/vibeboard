@@ -163,12 +163,14 @@ object PopupMenusModel {
         val original = set.getKeyboardUncached(element, plain = false, original = true).sortedKeys
         val plain = set.getKeyboardUncached(element, true).sortedKeys
         val live = set.getKeyboardUncached(element, false).sortedKeys
+        // the keys that a "Function keys" edit reaches (the same keyboard made with every function key edited): a key that only types a comma, a period or a digit is not one, whatever its code
+        val reaches = FnKeys.reached(live, FnKeys.probe { set.getKeyboardUncached(element, false).sortedKeys })
         val seen = HashSet<String>()
         val keys = ArrayList<MenuKey>()
         for ((i, p) in plain.withIndex()) {
             val l = live.getOrNull(i) ?: continue
             val label = keyId(p)
-            val fn = fnId(p) // on every page: the page's own function keys (FnKeys scope of the page)
+            val fn = if (reaches.getOrNull(i) == true) fnId(p) else null // on every page: the page's own function keys (FnKeys scope of the page), only where an edit reaches the key
             if (label == null) {
                 // a function key without a menu here (Shift, Backspace, ?123, language, emoji, space): a tile for its "Function keys" page only
                 if (fn == null || !seen.add(FN_PREFIX + fn)) continue
@@ -179,7 +181,7 @@ object PopupMenusModel {
             // the live keyboard has the same key here, except that a function key made into another one (Function keys) is the stock key's slot: the menu of the stock key stays editable
             if ((keyId(l) != label && fn == null) || !seen.add(id)) continue
             val liveMenu = if (keyId(l) == label) l.popupKeys.specs() else p.popupKeys.specs()
-            keys.add(MenuKey(id, label, p.x, p.y, p.width, p.height, p.popupKeys.specs(), liveMenu, l.hintLabel, p.hintLabel, hintIconOf(l), if (label == PopupEdits.ENTER) "⏎" else label, fn).also { it.locked = !onLetters && fnId(p) != null })
+            keys.add(MenuKey(id, label, p.x, p.y, p.width, p.height, p.popupKeys.specs(), liveMenu, l.hintLabel, p.hintLabel, hintIconOf(l), if (label == PopupEdits.ENTER) "⏎" else label, fn).also { it.locked = !onLetters && fn != null })
         }
         val rows = keys.groupBy { it.y }.toSortedMap().values.map { row -> row.sortedBy { it.x } }
         // the number row: the top row of the letter pages and of the symbols pages when it is ten digits (it comes from the number row layout, one scope for every page). Not on a layout that has
