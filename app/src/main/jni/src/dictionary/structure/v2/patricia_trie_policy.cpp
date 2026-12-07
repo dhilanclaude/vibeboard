@@ -44,7 +44,7 @@ void PatriciaTriePolicy::createAndGetAllChildDicNodes(const DicNode *const dicNo
         return;
     }
     const int childCount = PatriciaTrieReadingUtils::getPtNodeArraySizeAndAdvancePosition(
-            mBuffer.data(), &nextPos);
+            mBuffer, &nextPos);
     for (int i = 0; i < childCount; i++) {
         if (!isValidPos(nextPos)) {
             AKLOGE("Child PtNode position is invalid. pos: %d, dict size: %zd, childCount: %d / %d",
@@ -107,7 +107,7 @@ int PatriciaTriePolicy::getCodePointsAndProbabilityAndReturnCodePointCount(
             return 0;
         }
         for (int ptNodeCount = PatriciaTrieReadingUtils::getPtNodeArraySizeAndAdvancePosition(
-                mBuffer.data(), &pos); ptNodeCount > 0; --ptNodeCount) {
+                mBuffer, &pos); ptNodeCount > 0; --ptNodeCount) {
             const int startPos = pos;
             if (!isValidPos(pos)) {
                 AKLOGE("PtNode position is invalid. pos: %d, dict size: %zd", pos, mBuffer.size());
@@ -116,40 +116,47 @@ int PatriciaTriePolicy::getCodePointsAndProbabilityAndReturnCodePointCount(
                 return 0;
             }
             const PatriciaTrieReadingUtils::NodeFlags flags =
-                    PatriciaTrieReadingUtils::getFlagsAndAdvancePosition(mBuffer.data(), &pos);
+                    PatriciaTrieReadingUtils::getFlagsAndAdvancePosition(mBuffer, &pos);
             const int character = PatriciaTrieReadingUtils::getCodePointAndAdvancePosition(
-                    mBuffer.data(), codePointTable, &pos);
+                    mBuffer, codePointTable, &pos);
             if (ptNodePos == startPos) {
                 // We found the position. Copy the rest of the code points in the buffer and return
                 // the length.
+                if (wordPos >= maxCodePointCount) {
+                    return 0;
+                }
                 outCodePoints[wordPos] = character;
                 if (PatriciaTrieReadingUtils::hasMultipleChars(flags)) {
                     int nextChar = PatriciaTrieReadingUtils::getCodePointAndAdvancePosition(
-                            mBuffer.data(), codePointTable, &pos);
-                    // We count code points in order to avoid infinite loops if the file is broken
-                    // or if there is some other bug
-                    int charCount = maxCodePointCount;
-                    while (NOT_A_CODE_POINT != nextChar && --charCount > 0) {
+                            mBuffer, codePointTable, &pos);
+                    // The budget is what is left of maxCodePointCount after the code points of the
+                    // ancestors (wordPos), so that a broken file can neither loop for long nor
+                    // write past the output array.
+                    while (NOT_A_CODE_POINT != nextChar && wordPos + 1 < maxCodePointCount) {
                         outCodePoints[++wordPos] = nextChar;
                         nextChar = PatriciaTrieReadingUtils::getCodePointAndAdvancePosition(
-                                mBuffer.data(), codePointTable, &pos);
+                                mBuffer, codePointTable, &pos);
+                    }
+                    if (NOT_A_CODE_POINT != nextChar) {
+                        // The word is longer than the output array.
+                        return 0;
                     }
                 }
                 if (outUnigramProbability) {
                     *outUnigramProbability =
                             PatriciaTrieReadingUtils::readProbabilityAndAdvancePosition(
-                                    mBuffer.data(), &pos);
+                                    mBuffer, &pos);
                 }
                 return ++wordPos;
             }
             // We need to skip past this PtNode, so skip any remaining code points after the
             // first and possibly the probability.
             if (PatriciaTrieReadingUtils::hasMultipleChars(flags)) {
-                PatriciaTrieReadingUtils::skipCharacters(mBuffer.data(), flags, MAX_WORD_LENGTH,
+                PatriciaTrieReadingUtils::skipCharacters(mBuffer, flags, MAX_WORD_LENGTH,
                         codePointTable, &pos);
             }
             if (PatriciaTrieReadingUtils::isTerminal(flags)) {
-                PatriciaTrieReadingUtils::readProbabilityAndAdvancePosition(mBuffer.data(), &pos);
+                PatriciaTrieReadingUtils::readProbabilityAndAdvancePosition(mBuffer, &pos);
             }
             // The fact that this PtNode has children is very important. Since we already know
             // that this PtNode does not match, if it has no children we know it is irrelevant
@@ -164,7 +171,7 @@ int PatriciaTriePolicy::getCodePointsAndProbabilityAndReturnCodePointCount(
                 int currentPos = pos;
                 // Here comes the tricky part. First, read the children position.
                 const int childrenPos = PatriciaTrieReadingUtils
-                        ::readChildrenPositionAndAdvancePosition(mBuffer.data(), flags,
+                        ::readChildrenPositionAndAdvancePosition(mBuffer, flags,
                                 &currentPos);
                 if (childrenPos > ptNodePos) {
                     // If the children pos is greater than the position, it means the previous
@@ -195,30 +202,35 @@ int PatriciaTriePolicy::getCodePointsAndProbabilityAndReturnCodePointCount(
                 if (0 != lastCandidatePtNodePos) {
                     const PatriciaTrieReadingUtils::NodeFlags lastFlags =
                             PatriciaTrieReadingUtils::getFlagsAndAdvancePosition(
-                                    mBuffer.data(), &lastCandidatePtNodePos);
+                                    mBuffer, &lastCandidatePtNodePos);
                     const int lastChar = PatriciaTrieReadingUtils::getCodePointAndAdvancePosition(
-                            mBuffer.data(), codePointTable, &lastCandidatePtNodePos);
+                            mBuffer, codePointTable, &lastCandidatePtNodePos);
                     // We copy all the characters in this PtNode to the buffer
+                    if (wordPos >= maxCodePointCount) {
+                        return 0;
+                    }
                     outCodePoints[wordPos] = lastChar;
                     if (PatriciaTrieReadingUtils::hasMultipleChars(lastFlags)) {
                         int nextChar = PatriciaTrieReadingUtils::getCodePointAndAdvancePosition(
-                                mBuffer.data(), codePointTable, &lastCandidatePtNodePos);
-                        int charCount = maxCodePointCount;
-                        while (-1 != nextChar && --charCount > 0) {
+                                mBuffer, codePointTable, &lastCandidatePtNodePos);
+                        while (NOT_A_CODE_POINT != nextChar && wordPos + 1 < maxCodePointCount) {
                             outCodePoints[++wordPos] = nextChar;
                             nextChar = PatriciaTrieReadingUtils::getCodePointAndAdvancePosition(
-                                    mBuffer.data(), codePointTable, &lastCandidatePtNodePos);
+                                    mBuffer, codePointTable, &lastCandidatePtNodePos);
+                        }
+                        if (NOT_A_CODE_POINT != nextChar) {
+                            return 0;
                         }
                     }
                     ++wordPos;
                     // Now we only need to branch to the children address. Skip the probability if
                     // it's there, read pos, and break to resume the search at pos.
                     if (PatriciaTrieReadingUtils::isTerminal(lastFlags)) {
-                        PatriciaTrieReadingUtils::readProbabilityAndAdvancePosition(mBuffer.data(),
+                        PatriciaTrieReadingUtils::readProbabilityAndAdvancePosition(mBuffer,
                                 &lastCandidatePtNodePos);
                     }
                     pos = PatriciaTrieReadingUtils::readChildrenPositionAndAdvancePosition(
-                            mBuffer.data(), lastFlags, &lastCandidatePtNodePos);
+                            mBuffer, lastFlags, &lastCandidatePtNodePos);
                     break;
                 } else {
                     // Here is a little tricky part: we come here if we found out that all children
@@ -230,7 +242,7 @@ int PatriciaTriePolicy::getCodePointsAndProbabilityAndReturnCodePointCount(
                     // ready to start the next one.
                     if (PatriciaTrieReadingUtils::hasChildrenInFlags(flags)) {
                         PatriciaTrieReadingUtils::readChildrenPositionAndAdvancePosition(
-                                mBuffer.data(), flags, &pos);
+                                mBuffer, flags, &pos);
                     }
                     if (PatriciaTrieReadingUtils::hasShortcutTargets(flags)) {
                         mShortcutListPolicy.skipAllShortcuts(&pos);
@@ -253,7 +265,7 @@ int PatriciaTriePolicy::getCodePointsAndProbabilityAndReturnCodePointCount(
                 // our pos is after the end of this PtNode, at the start of the next one.
                 if (PatriciaTrieReadingUtils::hasChildrenInFlags(flags)) {
                     PatriciaTrieReadingUtils::readChildrenPositionAndAdvancePosition(
-                            mBuffer.data(), flags, &pos);
+                            mBuffer, flags, &pos);
                 }
                 if (PatriciaTrieReadingUtils::hasShortcutTargets(flags)) {
                     mShortcutListPolicy.skipAllShortcuts(&pos);
@@ -410,7 +422,7 @@ int PatriciaTriePolicy::createAndGetLeavingChildNode(const DicNode *const dicNod
     int bigramPos = NOT_A_DICT_POS;
     int siblingPos = NOT_A_DICT_POS;
     const int *const codePointTable = mHeaderPolicy.getCodePointTable();
-    PatriciaTrieReadingUtils::readPtNodeInfo(mBuffer.data(), ptNodePos, &mShortcutListPolicy,
+    PatriciaTrieReadingUtils::readPtNodeInfo(mBuffer, ptNodePos, &mShortcutListPolicy,
             &mBigramListPolicy, codePointTable, &flags, &mergedNodeCodePointCount,
             mergedNodeCodePoints, &probability, &childrenPos, &shortcutPos, &bigramPos,
             &siblingPos);

@@ -20,6 +20,7 @@
 #include <cstdint>
 
 #include "defines.h"
+#include "utils/byte_array_view.h"
 
 namespace latinime {
 
@@ -197,6 +198,103 @@ class ByteArrayUtils {
     // Advances the position and returns the length of the string.
     static int advancePositionToBehindString(
             const uint8_t *const buffer, const int maxLength, int *const pos) {
+        int length = 0;
+        int codePoint = readCodePointAndAdvancePosition(buffer, nullptr /* codePointTable */, pos);
+        while (NOT_A_CODE_POINT != codePoint && length < maxLength) {
+            codePoint = readCodePointAndAdvancePosition(buffer, nullptr /* codePointTable */, pos);
+            length++;
+        }
+        return length;
+    }
+
+    /**
+     * Bounds-checked reading
+     *
+     * These overloads take the view of the buffer and never read outside of it. They are used for
+     * buffers that come straight from a file (version 2 dictionaries and the header), where a
+     * truncated or damaged file can contain any position or size. A read that does not fit in
+     * the buffer returns 0 (NOT_A_CODE_POINT for a code point, which ends a string) and moves the
+     * position to the end of the buffer, so that every following read fails the same way and
+     * every loop that advances the position ends. For a valid buffer the result is identical to
+     * the unchecked methods.
+     */
+    static AK_FORCE_INLINE bool canRead(const ReadOnlyByteArrayView buffer, const int pos,
+            const int size) {
+        return pos >= 0 && static_cast<size_t>(pos) + static_cast<size_t>(size) <= buffer.size();
+    }
+
+    static AK_FORCE_INLINE void moveToEnd(const ReadOnlyByteArrayView buffer, int *const pos) {
+        *pos = static_cast<int>(buffer.size());
+    }
+
+    static AK_FORCE_INLINE uint8_t readUint8AndAdvancePosition(const ReadOnlyByteArrayView buffer,
+            int *const pos) {
+        if (!canRead(buffer, *pos, 1)) {
+            moveToEnd(buffer, pos);
+            return 0;
+        }
+        return readUint8AndAdvancePosition(buffer.data(), pos);
+    }
+
+    static AK_FORCE_INLINE uint16_t readUint16AndAdvancePosition(
+            const ReadOnlyByteArrayView buffer, int *const pos) {
+        if (!canRead(buffer, *pos, 2)) {
+            moveToEnd(buffer, pos);
+            return 0;
+        }
+        return readUint16AndAdvancePosition(buffer.data(), pos);
+    }
+
+    static AK_FORCE_INLINE uint32_t readUint24AndAdvancePosition(
+            const ReadOnlyByteArrayView buffer, int *const pos) {
+        if (!canRead(buffer, *pos, 3)) {
+            moveToEnd(buffer, pos);
+            return 0;
+        }
+        return readUint24AndAdvancePosition(buffer.data(), pos);
+    }
+
+    static AK_FORCE_INLINE int readCodePointAndAdvancePosition(const ReadOnlyByteArrayView buffer,
+            const int *const codePointTable, int *const pos) {
+        if (!canRead(buffer, *pos, 1)) {
+            moveToEnd(buffer, pos);
+            return NOT_A_CODE_POINT;
+        }
+        const uint8_t firstByte = buffer.data()[*pos];
+        if (firstByte < MINIMUM_ONE_BYTE_CHARACTER_VALUE) {
+            if (firstByte == CHARACTER_ARRAY_TERMINATOR) {
+                *pos += 1;
+                return NOT_A_CODE_POINT;
+            }
+            if (!canRead(buffer, *pos, 3)) {
+                moveToEnd(buffer, pos);
+                return NOT_A_CODE_POINT;
+            }
+            return readUint24AndAdvancePosition(buffer.data(), pos);
+        }
+        *pos += 1;
+        if (codePointTable) {
+            // The table has at least 0x100 - MINIMUM_ONE_BYTE_CHARACTER_VALUE entries, see
+            // HeaderReadWriteUtils::readCodePointTable().
+            return codePointTable[firstByte - MINIMUM_ONE_BYTE_CHARACTER_VALUE];
+        }
+        return firstByte;
+    }
+
+    static int readStringAndAdvancePosition(const ReadOnlyByteArrayView buffer,
+            const int maxLength, const int *const codePointTable, int *const outBuffer,
+            int *const pos) {
+        int length = 0;
+        int codePoint = readCodePointAndAdvancePosition(buffer, codePointTable, pos);
+        while (NOT_A_CODE_POINT != codePoint && length < maxLength) {
+            outBuffer[length++] = codePoint;
+            codePoint = readCodePointAndAdvancePosition(buffer, codePointTable, pos);
+        }
+        return length;
+    }
+
+    static int advancePositionToBehindString(const ReadOnlyByteArrayView buffer,
+            const int maxLength, int *const pos) {
         int length = 0;
         int codePoint = readCodePointAndAdvancePosition(buffer, nullptr /* codePointTable */, pos);
         while (NOT_A_CODE_POINT != codePoint && length < maxLength) {
