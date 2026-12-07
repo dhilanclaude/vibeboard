@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Unreleased
+
+- Clipboard history: a clip that was copied again after the keyboard restarted no longer moves an older entry back in time (an entry you had just unpinned could be deleted at once), a copied text is no longer mistaken for a saved picture that has the same name, and a huge text (over 500,000 characters) is no longer saved to the history, where it could make the whole history unreadable. It can still be pasted from the system clipboard.
+
 ## 0.3.2-rc18 (2026-12-07, pre-release)
 
 Everything that changed since 0.3.2-rc7, the last published build. **0.3.2-rc8 to rc17 were drafts that were never released**: their changes are part of this section, and there is no rc8 to rc17 build to install. Development builds (`0.3.2-devN`) in between were not published.
