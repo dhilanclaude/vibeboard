@@ -13,6 +13,10 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased
 
+- **Fix: Automatic settings: a tournament of thread arrangements that could not decide no longer starts again at once.** It now rests for 10,000 typed words before the next one.
+- **Fix: Automatic settings: the words typed in the first field after the keyboard starts are counted.**
+- **Fix: Automatic settings: a crash right after the keyboard starts no longer loses the learned list.**
+- **Fix: Turning Automatic off puts the standard thread arrangement back in the running keyboard at once.**
 - **Fix: a hint chosen for a long-press menu no longer removes the key own-letter entry** (Add each key own letter), and no longer freezes the menu order.
 - **Fix: one damaged entry in the stored long-press menus, letters or function keys no longer drops the valid ones next to it.**
 - **Fix: the Reset all keys confirmation also names the changed letters it resets.**
