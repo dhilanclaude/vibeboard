@@ -58,10 +58,12 @@ fun BackupRestorePreference(setting: Setting) {
     var showDialog by rememberSaveable { mutableStateOf(false) }
     val ctx = LocalContext.current
     var error: String? by rememberSaveable { mutableStateOf(null) }
-    val backupLauncher = backupLauncher { error = it }
+    var includeModel by rememberSaveable { mutableStateOf(false) } // vibeboard: the optional language model in the backup file
+    val backupLauncher = backupLauncher({ includeModel }) { error = it }
     var passphraseFile by remember { mutableStateOf<Uri?>(null) }   // vibeboard: an older passphrase file was picked: its passphrase is asked for now
     val restoreLauncher = restoreLauncher(onPassphraseFile = { passphraseFile = it }) { error = it }
     Preference(name = setting.title, description = setting.description, onClick = { showDialog = true })
+    dev.vibeboard.llm.ModelRestoreDialog() // vibeboard: the restored settings name a model that is not installed
     passphraseFile?.let { uri ->
         dev.vibeboard.collect.ui.PassphraseDialog(onCancel = { passphraseFile = null }) { pass ->
             passphraseFile = null
@@ -72,7 +74,7 @@ fun BackupRestorePreference(setting: Setting) {
         ConfirmationDialog(
             onDismissRequest = { showDialog = false },
             title = { Text(stringResource(R.string.backup_restore_title)) },
-            content = { Text(stringResource(R.string.vb_backup_restore_message)) }, // vibeboard: says plainly that the file is not encrypted and holds the vocabulary
+            content = { androidx.compose.foundation.layout.Column { Text(stringResource(R.string.vb_backup_restore_message)); dev.vibeboard.llm.BackupModelOption(includeModel) { includeModel = it } } }, // vibeboard: says plainly that the file is not encrypted and holds the vocabulary
             confirmButtonText = stringResource(R.string.button_backup),
             neutralButtonText = stringResource(R.string.button_restore),
             onNeutral = {
@@ -105,7 +107,7 @@ fun BackupRestorePreference(setting: Setting) {
 }
 
 @Composable
-private fun backupLauncher(onError: (String) -> Unit): ManagedActivityResultLauncher<Intent, ActivityResult> {
+private fun backupLauncher(includeModel: () -> Boolean, onError: (String) -> Unit): ManagedActivityResultLauncher<Intent, ActivityResult> {
     val ctx = LocalContext.current
     return filePicker { uri ->
         // zip all files matching the backup patterns
@@ -130,6 +132,8 @@ private fun backupLauncher(onError: (String) -> Unit): ManagedActivityResultLaun
         ExecutorUtils.getBackgroundExecutor(ExecutorUtils.KEYBOARD).execute {
             try {
                 // vibeboard: the learned data as it is now (plain copies made in memory, whatever the Android-backup switch says), loading stores that are not loaded; a file that silently lacks them is worse than no file
+                val modelToAdd = dev.vibeboard.llm.LlmRuntime.installedModel(ctx)
+                modelToAdd?.let { dev.vibeboard.llm.ModelMemo.sync(ctx.prefs(), it) } // the settings in the file name the model, whether or not it is in the file
                 val learned = dev.vibeboard.collect.BackupZip.entries(ctx) ?: throw Exception(ctx.getString(R.string.vb_backup_not_ready))
                 ctx.getActivity()?.contentResolver?.openOutputStream(uri)?.use { os ->
                     // write files to zip
@@ -168,6 +172,12 @@ private fun backupLauncher(onError: (String) -> Unit): ManagedActivityResultLaun
                     zipStream.putNextEntry(ZipEntry(PROTECTED_PREFS_FILE_NAME))
                     settingsToJsonStream(ctx.protectedPrefs().all, zipStream)
                     zipStream.closeEntry()
+                    if (includeModel() && modelToAdd != null && modelToAdd.file.isFile) { // vibeboard: last, after the settings it is checked against; a GGUF file does not compress
+                        zipStream.setLevel(java.util.zip.Deflater.NO_COMPRESSION)
+                        zipStream.putNextEntry(ZipEntry(dev.vibeboard.llm.ModelZip.ENTRY))
+                        modelToAdd.file.inputStream().use { it.copyTo(zipStream, 1 shl 16) }
+                        zipStream.closeEntry()
+                    }
                     zipStream.close()
                 }
             } catch (t: Throwable) {
@@ -197,6 +207,7 @@ private fun restoreLauncher(onPassphraseFile: (Uri) -> Unit, onError: (String) -
             val restoredDb = ctx.getDatabasePath(Database.NAME + "_restored")
             val oldPrefs = ctx.prefs().all.toMap()
             val oldProtectedPrefs = ctx.protectedPrefs().all.toMap()
+            var stagedModel: dev.vibeboard.llm.StagedModel? = null // vibeboard: the model of the file, read after the settings and installed after the folders are back
             val filesDir = ctx.filesDir!!
             val deviceProtectedFilesDir = DeviceProtectedUtils.getFilesDir(ctx)
             val filesDir2 = File(filesDir.absolutePath + "2")
@@ -227,6 +238,9 @@ private fun restoreLauncher(onPassphraseFile: (Uri) -> Unit, onError: (String) -
                                     Log.w("AdvancedScreen", "skipping unsafe backup entry ${entry.name}")
                                 }
                                 anyMatch = true
+                            } else if (entry.name == dev.vibeboard.llm.ModelZip.ENTRY) {
+                                stagedModel = dev.vibeboard.llm.ModelZip.stage(ctx, zip, ctx.prefs().getString(dev.vibeboard.llm.ModelMemo.SHA, null))
+                                anyMatch = true
                             } else if (entry.name == Database.NAME) {
                                 anyMatch = true
                                 FileUtils.copyStreamToNewFile(zip, restoredDb)
@@ -256,6 +270,7 @@ private fun restoreLauncher(onPassphraseFile: (Uri) -> Unit, onError: (String) -
                 Database.copyFromDb(restoredDb, ctx)
                 // vibeboard: what the file does not carry stays: the encrypted learned data and the imported model (restoring replaced the whole files folder before)
                 for (keep in listOf("vibeboard", "llm")) carryBackFolder(filesDir2, filesDir, keep)
+                stagedModel?.let { dev.vibeboard.llm.ModelZip.install(ctx, it) } // a model of the file replaces one that is here, like any import
                 filesDir2.deleteRecursively()
                 deviceProtectedFilesDir2.deleteRecursively()
                 if (Looper.myLooper() == null)
@@ -294,11 +309,13 @@ private fun restoreLauncher(onPassphraseFile: (Uri) -> Unit, onError: (String) -
                 onError("r" + t.message)
                 Log.w("AdvancedScreen", "error during restore", t)
             } finally {
+                dev.vibeboard.llm.ModelZip.cleanup(ctx)
                 wait.countDown()
             }
         }
         wait.await()
         try { dev.vibeboard.auto.AutoSettings.reloadAfterRestore(ctx) } catch (_: Throwable) {} // vibeboard: the automatic settings' stored list was replaced: read it again, or the old one in memory overwrites it at the next save
+        try { dev.vibeboard.llm.ModelMemo.afterRestore(ctx.prefs(), dev.vibeboard.llm.LlmRuntime.installedModel(ctx)) } catch (_: Throwable) {} // vibeboard: models are not in a backup: say which one it used
         dev.vibeboard.settings.DefaultsMigration.afterRestore(ctx) // vibeboard: a backup of an install made before generations carries no marker: it keeps its old defaults
         checkVersionUpgrade(ctx)
         transferOldPinnedClips(ctx)

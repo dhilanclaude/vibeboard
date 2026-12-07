@@ -1735,6 +1735,12 @@ New dictionary:
     <string name="vb_model_card_download">Open the download page</string>
     <string name="vb_model_card_import">Import the downloaded file</string>
     <string name="vb_model_card_later">Not now</string>
+    <string name="vb_model_restore_title">Import your language model again</string>
+    <string name="vb_model_restore_text">These settings were made with the language model %1$s. The model did not come along (a backup file includes it only when asked, and Android backups never do), so it is not on this phone: import it again to get the predictions and corrections back.</string>
+    <string name="vb_backup_with_model">Include the language model (adds about %1$s)</string>
+    <string name="vb_model_restore_file">File: %1$s.</string>
+    <string name="vb_model_restore_import">Import model</string>
+    <string name="vb_model_restore_later">Later</string>
     <string name="vb_advice_file"><xliff:g id="title">%1$s</xliff:g>, <xliff:g id="size">%2$s</xliff:g>, file <xliff:g id="file">%3$s</xliff:g></string>
     <string name="vb_advice_recommended">Recommended for this phone: <xliff:g id="file">%1$s</xliff:g></string>
     <string name="vb_advice_lighter">For a weaker phone, or if the keyboard says the model is slow: <xliff:g id="file">%1$s</xliff:g></string>

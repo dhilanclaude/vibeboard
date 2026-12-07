@@ -17,7 +17,7 @@ class BackupPolicyTest {
         "UserHistoryDictionary.en_US.dict/UserHistoryDictionary.en_US.body", "dicts/en_US/user.dict", "blacklists/en.txt",
         "contacts.en_US.dict/contacts.en_US.body", "userunigram.en_US.dict/x.header", "apps.en_US.dict/x.body",
     )
-    private val neverCarried = listOf("vibeboard/personal.bin", "vibeboard/collect.bin", "llm/model.gguf", "llm/model.gguf.loading", "gesture_data/archive.zip",
+    private val neverCarried = listOf("vibeboard/personal.bin", "vibeboard/collect.bin", "gesture_data/archive.zip",
         "clipboard/1.png", "clipboard/2.txt", "heliboard.db", "heliboard.db-journal", "heliboard.db-wal", "heliboard.db-shm",
     )
     private val clipboard = listOf("clipboard/1.png", "heliboard.db", "heliboard.db-journal", "heliboard.db-wal", "heliboard.db-shm")
@@ -25,6 +25,12 @@ class BackupPolicyTest {
     @Test fun onCarriesEverythingButTheEncryptedStoresAndTheModel() {
         for (p in everyWhere + learnedOnly) assertTrue(BackupPolicy.included(p, true), "on: $p")
         for (p in neverCarried) assertFalse(BackupPolicy.included(p, true), "on: $p")
+    }
+
+    @Test fun theModelIsCarriedOnlyByADeviceTransfer() {
+        val models = listOf("llm/model.gguf", "llm/model.info", "llm2/model.gguf", "llm-swapped")
+        for (on in listOf(true, false)) for (p in models) { assertFalse(BackupPolicy.included(p, on), "cloud, switch $on: $p"); assertTrue(BackupPolicy.included(p, on, deviceTransfer = true), "transfer, switch $on: $p") }
+        for (p in listOf("vibeboard/personal.bin", "clipboard/1.png", "heliboard.db", "gesture_data/archive.zip")) assertFalse(BackupPolicy.included(p, true, deviceTransfer = true), "never: $p")
     }
 
     @Test fun offCarriesTheSettingsOnly() {
