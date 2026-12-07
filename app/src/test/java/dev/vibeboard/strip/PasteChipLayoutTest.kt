@@ -62,6 +62,19 @@ class PasteChipLayoutTest {
         }
     }
 
+    @Test fun theCloseButtonIsWholeWhenAClipImageIsShownBetweenTextAndClose() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        for (rtl in listOf(false, true)) for (w in listOf(400, 250, 200, 130, 100, 64)) {
+            val p = chip(ctx, 24f)
+            val image = ImageView(ctx).apply { setImageDrawable(android.graphics.drawable.GradientDrawable().apply { setSize(90, 90) }) }
+            p.chip.addView(image, 1, LinearLayout.LayoutParams(LayoutParamsWrap, LayoutParamsWrap))
+            measureAndLayout(p, w, rtl)
+            assertTrue(p.close.left >= 0 && p.close.right <= w, "rtl $rtl width $w: close at ${p.close.left}..${p.close.right} inside 0..$w")
+            assertTrue(image.left >= 0 && image.right <= w, "rtl $rtl width $w: image at ${image.left}..${image.right} inside 0..$w")
+            assertEquals(minOf(64, w), p.close.width, "rtl $rtl width $w: the close button keeps its width")
+        }
+    }
+
     private companion object {
         const val LayoutParamsMatch = LinearLayout.LayoutParams.MATCH_PARENT
         const val LayoutParamsWrap = LinearLayout.LayoutParams.WRAP_CONTENT
