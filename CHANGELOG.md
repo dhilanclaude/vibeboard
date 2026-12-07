@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Unreleased (after 0.3.2-rc16)
+
+- **Fix: a word you fix in place is learned.** When you tap into a word, change it and tap away, the corrected word now counts as a use of that word, like one you typed (before, only words ended with a space or punctuation counted). A word still needs two uses before the keyboard corrects to it; the misspelling you replaced counts as fixed.
+
 ## 0.3.2-rc16 (2026-12-07, pre-release)
 
 Everything that changed since 0.3.2-rc7, the last published build. **0.3.2-rc8 to rc15 were drafts that were never released**: their changes are part of this section, and there is no rc8, rc9, rc10, rc11, rc12, rc13, rc14 or rc15 build to install. Development builds (`0.3.2-devN`) in between were not published.
