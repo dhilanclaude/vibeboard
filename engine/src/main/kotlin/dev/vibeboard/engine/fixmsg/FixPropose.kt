@@ -88,9 +88,14 @@ object MessageFixer {
         text: String, lex: Lexicon, scorer: WindowScorer, isProtected: (String) -> Boolean = { false },
         p: FixParams = FixParams(), cancelled: () -> Boolean = { false }, isBlocked: (String, String) -> Boolean = { _, _ -> false },
         cutStart: Boolean = false, cutEnd: Boolean = false,
+        /** whether [text] begins a sentence (false for a selection in the middle of one: its first capitalized word is then a name) */
+        startsSentence: Boolean = true,
+        /** the apostrophe a proposed word gets: null = the one the text itself uses ([FixWords.apostropheOf], else the straight one the keyboard types) */
+        apostrophe: Char? = null,
     ): Result {
         val stats = FixStats()
-        val toks = FixWords.tokenize(text).toMutableList()
+        val apos = apostrophe ?: FixWords.apostropheOf(text)
+        val toks = FixWords.tokenize(text, startsSentence).toMutableList()
         // a selection that cuts a word: the piece at that edge is a fragment, never fixed
         if (cutStart && toks.isNotEmpty() && toks[0].start == 0) toks[0] = fragment(toks[0])
         if (cutEnd && toks.isNotEmpty() && toks.last().end == text.length) toks[toks.size - 1] = fragment(toks.last())
@@ -154,7 +159,8 @@ object MessageFixer {
                 c.text.replace("'", "") == typed.replace("'", "") -> Proposal.APOSTROPHE
                 else -> Proposal.SPELLING
             }
-            best.add(Proposal(c.kind, group, typedShown, proposed, start, end, bs, snippetBefore(straight, start, 24), snippetAfter(straight, end, 24)) to used)
+            val shownProposed = if (apos != '\'') proposed.replace('\'', apos) else proposed       // the scoring used the straight one; the text gets the typography of the text
+            best.add(Proposal(c.kind, group, typedShown, shownProposed, start, end, bs, snippetBefore(straight, start, 24), snippetAfter(straight, end, 24)) to used)
         }
         // overlapping proposals (a join and a change of one of its words): the better one stays
         val taken = HashSet<Int>()
