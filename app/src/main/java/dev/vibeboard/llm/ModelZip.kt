@@ -2,6 +2,8 @@
 package dev.vibeboard.llm
 
 import android.content.Context
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Checkbox
@@ -35,7 +37,10 @@ object ModelZip {
     /** the staged model read from [zip] (positioned at [ENTRY]), or null when it is damaged, not a GGUF file, does not fit, or is not the model the settings name ([expectedSha]) */
     fun stage(ctx: Context, zip: InputStream, expectedSha: String?): StagedModel? {
         val store = ModelStore(tmpDir(ctx))
-        return store.stageExpecting({ NonClosing(zip) }, expectedSha)
+        val r = try { store.stage({ NonClosing(zip) }, null, null) } catch (_: Throwable) { return null }
+        val staged = when (r) { is ImportResult.Verified -> r.staged; is ImportResult.Unknown -> r.staged; else -> return null }
+        if (expectedSha == null || !staged.sha256.equals(expectedSha, true)) { store.discard(staged); return null }
+        return staged
     }
 
     /** installs [staged] as the model of this phone (replacing one that is there, like any import) and tells the runtime */
@@ -54,8 +59,8 @@ object ModelZip {
 fun BackupModelOption(checked: Boolean, onChange: (Boolean) -> Unit) {
     val ctx = LocalContext.current
     val m = remember { LlmRuntime.installedModel(ctx) } ?: return
-    Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked = checked, onCheckedChange = onChange)
+    Row(Modifier.padding(top = 12.dp).toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange), verticalAlignment = Alignment.CenterVertically) {   // the whole line toggles, not only the box
+        Checkbox(checked = checked, onCheckedChange = null)
         Text(stringResource(R.string.vb_backup_with_model, mb(m.sizeBytes)))
     }
 }
