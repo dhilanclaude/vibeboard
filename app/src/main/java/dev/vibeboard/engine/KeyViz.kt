@@ -153,9 +153,27 @@ object KeyViz {
         val s = m as? Made ?: return null
         val ki = keyIndex(s.keyboard)
         val fn = fnPlaying(s.keyboard, ki)
-        val lines = borders(s.keyboard, s.cx, s.cy, s.hit, if (s.inEffect) s.prior else null, s.w, s.h, false, fn)
+        val lines = litBorders(s.keyboard, s.cx, s.cy, s.hit, if (s.inEffect) s.prior else null, s.w, s.h, fn)
         if (!lines.complete || !lines.sameField) return null
         return litShapesOf(lines, s.keyboard, padL, padT, s.w, s.h, radius, fn)
+    }
+
+    /**
+     * Whether the region of [key] is being made now (main thread): the key is one the picture's shapes leave out (a function key that takes part; under the shapes also the space bar, comma and
+     * period), its extra regions are not there yet and none is held back ([SymbolPos.hold]). The printed key is lit meanwhile, ALONE: the pressed background is not drawn under it either, so the
+     * key shows one lit area before and after the region arrives ([KeyLook.drawsPressedBackground]).
+     */
+    @JvmStatic fun litPending(view: View, kb: Keyboard, key: Key): Boolean {
+        try {
+            if (!litRegions || SymbolPos.hold != null) return false
+            val p = picture ?: return false
+            if (p.w != view.width || p.h != view.height) return false
+            if (p.keyboard !== kb && fingerprint(p.keyboard) != fingerprint(kb)) return false
+            if (!mayShow(p.gen, machineryOrUrl()) || !wantedOrUrl()) return false
+            val c = VbTouch.mapKey(key.code)
+            if (!(FnKeys.plays(kb, key) || (p.borders != null && (c == 32 || c == 44 || c == 46)))) return false
+            return p.extra?.codes?.contains(c) != true   // no region of its own (yet, or the trace failed): the printed key alone
+        } catch (_: Throwable) { return false }
     }
 
     /** the first press of a key that no shape of the picture covers asks for the extra regions of this picture (once; main thread): made off the main thread, drawn when ready */
@@ -507,16 +525,44 @@ object KeyViz {
     }
 
     /** The borders of the regions of [KeyDetector.vbDecideAt] with [prior] as line work (view px), traced from the decision function itself. Borders against "no key" (the margins of the keyboard) are not drawn. */
-    fun borders(keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, prior: KeyPriors.Snapshot?, w: Int, h: Int, printed: Boolean = false, fn: BooleanArray? = null): RegionBorders {
+    fun borders(keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, prior: KeyPriors.Snapshot?, w: Int, h: Int, printed: Boolean = false): RegionBorders {
         val ki = keyIndex(keyboard)
         val n = ki.keys.size
         val sx = IntArray(n) { (ki.keys[it].hitBox.centerX() - cx).coerceIn(0, maxOf(0, w - 1)) }
         val sy = IntArray(n) { (ki.keys[it].hitBox.centerY() - cy).coerceIn(0, maxOf(0, h - 1)) }
         val dec = decider(keyboard, cx, cy, hit, prior, ki, printed)
         val tap = traceTap
-        // [fn]: the function keys that take part (every border of such a key is traced too, so that its region closes: the lit key's, [askLitExtra]); the picture's own lines leave them out
-        return RegionBorders.trace(w, h, sx, sy, { a, b -> a != 0 && b != 0 && (ki.rule[a] || ki.rule[b] || (fn != null && (fn[a] || fn[b]))) }, (keyboard.mMostCommonKeyWidth * 9 / 20).coerceIn(6, 48),
+        return RegionBorders.trace(w, h, sx, sy, { a, b -> a != 0 && b != 0 && (ki.rule[a] || ki.rule[b]) }, (keyboard.mMostCommonKeyWidth * 9 / 20).coerceIn(6, 48),
             if (tap == null) dec else Decision { x, y -> tap.run(); dec.at(x, y) })
+    }
+
+    /**
+     * The borders for the lit key's region of a key that the picture's shapes leave out ([fn]: the function keys that take part, besides the rule keys): the decision function inside the
+     * printed cell of each key (the cell and half its gap at each side, 1 px wider, as the key shapes cut it; a pixel outside the cell of its own printed key is "no key", the margins the
+     * edge keys' enlarged hit boxes would give them), and the borders against "no key" ARE drawn, so that the region of a key at the edge of the keyboard (?123, Enter, Shift, Backspace)
+     * closes along its own cell, not along the edge of the view (which gave a chord, a triangle, where the trace stops short of the edge).
+     */
+    internal fun litBorders(keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, prior: KeyPriors.Snapshot?, w: Int, h: Int, fn: BooleanArray): RegionBorders {
+        val ki = keyIndex(keyboard)
+        val n = ki.keys.size
+        val sx = IntArray(n) { (ki.keys[it].hitBox.centerX() - cx).coerceIn(0, maxOf(0, w - 1)) }
+        val sy = IntArray(n) { (ki.keys[it].hitBox.centerY() - cy).coerceIn(0, maxOf(0, h - 1)) }
+        val dec = decider(keyboard, cx, cy, hit, prior, ki)
+        val cl = IntArray(n * 4)
+        for (i in 0 until n) { val k = ki.keys[i]
+            cl[4 * i] = k.x - k.horizontalGap / 2 - 1; cl[4 * i + 1] = k.y - 1; cl[4 * i + 2] = k.x + k.width + (k.horizontalGap + 1) / 2 + 1; cl[4 * i + 3] = k.y + k.height + k.verticalGap + 1 }
+        val decide = Decision { x, y ->
+            val s = KeyDetector.stockKeyAt(keyboard, x + cx, y + cy)
+            val sl = if (s == null) 0 else ki.index[s] ?: 0
+            if (sl == 0) 0 else {
+                val kx = x + cx; val ky = y + cy; val o = 4 * (sl - 1)
+                if (kx < cl[o] || ky < cl[o + 1] || kx >= cl[o + 2] || ky >= cl[o + 3]) 0 else dec.at(x, y)
+            }
+        }
+        val take = { l: Int -> l > 0 && l <= n && (ki.rule[l] || fn[l]) }
+        val tap = traceTap
+        return RegionBorders.trace(w, h, sx, sy, { a, b -> a != b && (take(a) || take(b)) }, (keyboard.mMostCommonKeyWidth * 9 / 20).coerceIn(6, 48),
+            if (tap == null) decide else Decision { x, y -> tap.run(); decide.at(x, y) })
     }
 
     /** tests: run before every call of the decision function of a trace (changes an input of the decision while it is traced); null in the app */
