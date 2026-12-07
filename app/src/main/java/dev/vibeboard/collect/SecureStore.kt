@@ -155,6 +155,8 @@ class SecureStore(
         class Ok(val manifest: Segments.Manifest, val key: ByteArray, val plain: ByteArray) : SegRead()
         object Locked : SegRead()
         object Unusable : SegRead()
+        /** could not be read now for a reason that may pass (a decrypt that fails for no known reason, an I/O error): nothing is concluded from it */
+        object Transient : SegRead()
     }
 
     private fun segFile(name: String) = File(file.parentFile, segPrefix + name)
@@ -168,11 +170,19 @@ class SecureStore(
             val header = blob.copyOfRange(0, 5)
             val wl = ((blob[5].toInt() and 255) shl 8) or (blob[6].toInt() and 255)
             if (7 + wl > blob.size) return SegRead.Unusable
-            val key = when (val r = cipher.decrypt(blob.copyOfRange(7, 7 + wl), header, kind)) {
-                is DecryptResult.Ok -> r.plain
-                DecryptResult.Locked -> return SegRead.Locked
-                else -> return SegRead.Unusable
+            // a decrypt that fails for no known reason is retried a few times, and if it keeps failing the set is NOT given up: it is read again later (Transient), the
+            // complete copy is not used in its place (it can be 30 minutes older) and nothing is deleted; only a key that is gone for good makes the set unusable
+            var key: ByteArray? = null
+            for (attempt in 0 until 3) {
+                when (val r = cipher.decrypt(blob.copyOfRange(7, 7 + wl), header, kind)) {
+                    is DecryptResult.Ok -> { key = r.plain; break }
+                    // a LOCKED key on a phone without a lock screen is gone for good: the copy's load decides (it sets the file aside as lost)
+                    DecryptResult.Locked -> return if (kind == KeyKind.LOCKED && !cipher.isDeviceSecure()) SegRead.Unusable else SegRead.Locked
+                    DecryptResult.KeyLost -> return SegRead.Unusable
+                    DecryptResult.Failed -> if (kind == KeyKind.LOCKED && !cipher.isDeviceSecure()) return SegRead.Unusable else if (attempt < 2) try { Thread.sleep(40) } catch (_: InterruptedException) {}
+                }
             }
+            if (key == null) return SegRead.Transient
             val text = Segments.open(blob.copyOfRange(7 + wl, blob.size), key, header) ?: return SegRead.Unusable
             val m = Segments.parseManifest(text, kind) ?: return SegRead.Unusable
             if (m.keyId != Segments.keyId(key)) return SegRead.Unusable
@@ -183,13 +193,15 @@ class SecureStore(
                 all.write(member)
             }
             return SegRead.Ok(m, key, all.toByteArray())
-        } catch (_: Throwable) { return SegRead.Unusable }
+        } catch (_: java.io.FileNotFoundException) { return SegRead.Unusable }   // a segment the manifest names is not there
+        catch (_: IOException) { return SegRead.Transient }                        // the storage could not be read now
+        catch (_: Throwable) { return SegRead.Unusable }
     }
 
-    /** the complete copy on disk is the one the manifest was made with (or there is none): nothing has written it since */
-    private fun copyMatches(m: Segments.Manifest): Boolean {
+    /** the complete copy on disk is the one the manifest was made with (or there is none): nothing has written it since; null: it could not be read now */
+    private fun copyMatches(m: Segments.Manifest): Boolean? {
         if (m.fullSha == "-" || !file.exists()) return true
-        return try { Segments.hex(Segments.sha256(file.readBytes())) == m.fullSha } catch (_: Throwable) { false }
+        return try { Segments.hex(Segments.sha256(file.readBytes())) == m.fullSha } catch (_: IOException) { null } catch (_: Throwable) { false }
     }
 
     /** the segments become the content (merged below what was counted since start) */
@@ -244,8 +256,11 @@ class SecureStore(
         if (manifestFile.exists()) {
             when (val s = readSegments()) {
                 is SegRead.Locked -> { state = State.LOCKED; return state }
+                is SegRead.Transient -> { state = State.UNREADABLE; return state }   // retried at the next save or field start; what is counted meanwhile is merged below by the load that works
                 is SegRead.Ok -> {
-                    if (copyMatches(s.manifest)) { if (adopt(s)) return state }
+                    val matches = copyMatches(s.manifest)
+                    if (matches == null) { state = State.UNREADABLE; return state }
+                    if (matches) { if (adopt(s)) return state }
                     else {
                         // the complete copy was written by something else since (a build without segments after a downgrade): it is the newer state if it reads
                         loadFile()
