@@ -608,6 +608,7 @@ class TuningLog(private val day: () -> Long) {
         val lostWin = if (o.committedMs > 0L) try { TapLedger.lostBetween(o.ledgerFromMs, o.committedMs) } catch (_: Throwable) { null } else null
         val extra = FixExtra(if (o.committedMs > 0L) TapLedger.nowMs() - o.committedMs else -1L, lostWin, fixRank)
         if (d != null) try { o.fixSnap?.let { sn -> d.fix = FixLook.fill(o.typed, o.committed, finalWord, outcome, how, sn, d.cascade, fixDict, extra) } } catch (_: Throwable) {}
+        d?.fix?.let { f -> try { for (c in FixLook.unknownWordCounters(f)) VbCollect.countOnly(c) } catch (_: Throwable) {} } // numbers only: the unknown-word loop (docs/engine-decoder.md)
         if (!o.typed.isNullOrEmpty() && lostWin != null) try {
             val missing = finalWord != null && o.typed != null && TapLedger.missingLetter(o.typed, finalWord) != null
             TapLedger.countWord(d?.fix != null, missing, TapLedger.summarize(lostWin, if (missing) TapLedger.missingLetter(o.typed!!, finalWord!!) else null))

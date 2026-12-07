@@ -11,6 +11,9 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Unreleased (after 0.3.2-rc16)
+
+- **Fix: a word you fix in place is learned.** When you tap into a word, change it and tap away, the corrected word now counts as a use of that word, like one you typed (before, only words ended with a space or punctuation counted). A word still needs two uses before the keyboard corrects to it; the misspelling you replaced counts as fixed.
 ## Unreleased
 
 - **Fix: swipe typing no longer starts from a long, drifting touch (start distance now applies to every start).** A finger that stayed down past the long-press time and drifted a little (or twitched) onto a neighboring key could start a swipe whatever the "Swipe start distance" setting said, which turned a tap into a wrong word: about 8 times in 1,000 taps even at 100 percent in the replay of public typing data. That start now needs the finger to go the whole start distance, like every other start. Taps and quick touches are unchanged; real swipes that start are 0.07 points fewer at 100 percent (95.72 to 95.65 percent) and no fewer at 50 percent.

@@ -86,6 +86,17 @@ object FixLook {
         } catch (_: Throwable) { -1 }
     }
 
+    /**
+     * Counter names (numbers only) for the loop that should learn a word no dictionary has: of the words the user fixed by hand (not a restored one) whose final word is in the main
+     * dictionary (bit 1) not at all, `unknownword.fix_target` counts them; of those `unknownword.fix_target_generated` the decoder had as a candidate, `unknownword.fix_target_unseen` it did not and
+     * no store of the user's knew (the gap a faster loop would close), `unknownword.fix_target_known_missed` it did not although a store of the user's knew it (the loop is broken: must stay near 0).
+     */
+    fun unknownWordCounters(f: FixLog): List<String> {
+        if (f.how == RESTORED || (f.dict and 1) != 0) return emptyList()
+        val kind = if (f.rank >= 0) "generated" else if ((f.dict and 2) != 0) "known_missed" else "unseen"
+        return listOf("unknownword.fix_target", "unknownword.fix_target_" + kind)
+    }
+
     /** the band of a frequency rank: round(4 * log2(rank + 1)); -1 for no rank */
     fun bandOfRank(rank: Int): Int = if (rank < 0) -1 else Math.round(4.0 * Math.log(rank + 1.0) / Math.log(2.0)).toInt()
 

@@ -6256,6 +6256,7 @@ keys that share their cell on both layouts, as [KeyPriors.decideAlias] does for 
 also freezes a layout that has no centers yet when it begins (the first prior of a fresh process arriving during a hold no longer moves the labels). Tests: KeyLabelUrlTest,
 KeyLabelPauseTest. Checked on an emulator in the test app's address field, Chrome and Firefox (inputType 0x11, the address layout with the slash key).
 
+
 ## 170. The forced swipe start obeys the start distance (branch p3-swipefloor; no setting; no rule change)
 Cause of the floor of accidental swipe starts that stayed at about 8 per 1,000 taps at a start distance of 100 percent (replay of public typing and swipe data): `GestureGuard.forceStart` (a swipe the guard started at the long-press timer, taken up on the first move over another letter key) did not test the distance, only `distanceMet` (HeliBoard's own start) did. The timer marks a finger "moving" when it is 0.2 key off (0.4 at 100 percent) or moves 0.06 key in 40 ms, so a long touch (250 ms or more at the default long press) that wandered onto a neighbor key started a swipe at any distance.
 Fix: `forceStart(code, keyWidth)` also requires that the finger has gone `startKw` of a key from where it went down; `PointerTracker` passes the key width. No new setting, no change for taps shorter than the long press, no change for the unit tests that call the old one-argument form.
@@ -6265,3 +6266,26 @@ Test: `GestureGuardForcedStartTest`.
 ## 171. "Let the keyboard choose" keeps its list in the settings file (branch p3-exportfix; no setting, no rule change, no new stored key)
 
 The list `vb_auto_state` was written at a field start through the credential-encrypted preferences file, and read (by the first reader of a new process: the readers of the automatic values, the switch, the export) from the device-protected settings file, which holds every other setting. A new process therefore started from zero and the next save overwrote the old list; the word count and every tally restarted with each restart of the keyboard process (0.3.2-dev102 to dev143). The field start also asked the wrong file whether a setting was stored by hand and whether the switch was on. Now `AutoSettings` uses `Context.prefs()` everywhere (field start, crash, erase, restore). `adoptLegacyState` copies the last list of the old place into the settings file once, at the first field, only while the settings file has none, and removes it from the old place; an erase or a restore calls `dropLegacyState`. Tests: `AutoSettingsStorageTest` (a new process reads the last list back; the switch and the manual check read the settings file; adoption once; an erase does not bring an old copy back). Older auto tests had used the old file and now use `ctx.prefs()`.
+## 172. The unknown-word loop: a word no dictionary has, fixed by hand (branch p3-unknownword; no setting; no rule change; counters only, no schema change)
+
+Question: when the user fixes a word to something that is in no dictionary (a name, slang, a local term), does the keyboard learn it promptly and offer it the next time a near-miss of it is typed?
+
+The path, as it stands:
+- A committed word goes to two stores through one gate (InputLogic: suggestions on, not incognito, not a password or address field, not a number, not a handle). HeliBoard's history dictionary adds a word that
+  no dictionary has as "not a word" at its first use and as a word from its second (frequency about 111). The personal store keeps it at its first use, unknown to the decoder; it becomes known at its second kept use
+  (`PersonalModel.KNOWN_USES`); a use of a string that looks like a slip (`SlipEvidence`: one edit from a common word, or the beginning of one) counts half, so such a word needs four; a word the user restored
+  over a correction, or imported, is known at once. A word fixed by hand more often than half of its kept uses stops being known.
+- Known words enter the decoder's trie of user words (`DecoderShadow.userWords`, rebuilt at the next idle moment, within 3 to 60 seconds of the last key) with a prior between frequency 100 and 140 on the lexicon's scale
+  (`UserWords`), so a slip on the word is corrected to it, and its beginning is offered as a completion. The learned-corrections store (typed string to final word) separately offers the same typo's fix after one fix.
+- A word kept once is not offered for other near-misses: this is the safeguard against learning a typo the user did not notice. It is unchanged.
+- "Hide dictionary words" (data screen) only hides rows of the list; it changes nothing that is learned or offered. Imported words are known at once, so they are the fast path for a list of names.
+
+What this branch fixes: a word that was re-opened (cursor tapped into it), changed in place and left by moving the cursor away was never kept at all (only words committed with a separator were), so an in-place fix, the most
+common hand fix, taught nothing, and the string it had been got no fix against it. The edited word now counts as one kept use like a typed one (no previous word, no sentence start), the old string gets a fix, and a
+re-opened word that was not changed teaches nothing. Test: `UnknownWordLoopTest`.
+
+Counters (numbers only, `Logs.finish`): `unknownword.fix_target` (words fixed by hand whose final word is in no main dictionary; a restored word is not counted), `unknownword.fix_target_generated` (the decoder had it as
+a candidate), `unknownword.fix_target_unseen` (not generated and no store knew it: the gap), `unknownword.fix_target_known_missed` (not generated although a store knew it: the loop is broken, expected near 0), and
+`unknownword.reopen_learned` (words kept by the in-place rule).
+
+Not changed, the owner's choice: known after one use instead of two for a word that was just fixed by hand (a word retyped over, or edited in place from, a near string, in no dictionary, not slip-like).
