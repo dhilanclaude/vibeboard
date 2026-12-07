@@ -197,7 +197,7 @@ fun AutoSettingsScreen(onClickBack: () -> Unit) {
                 default = AutoSettings.DEFAULT_ON,
                 description = stringResource(R.string.vb_auto_switch_summary),
                 allowCheckedChange = { on -> if (!on) { askOff = true; false } else true },
-            ) { AutoSettings.refresh(prefs); tick++ }
+            ) { AutoSettings.refresh(ctx, prefs); tick++ }
             val tk = tick
             val on = AutoSettings.enabled(prefs)
             val manual = AutoSettings.manualKeys(prefs)
@@ -229,8 +229,8 @@ fun AutoSettingsScreen(onClickBack: () -> Unit) {
             onDismissRequest = { askOff = false },
             title = { Text(stringResource(R.string.vb_auto_off_title)) },
             text = { Text(stringResource(R.string.vb_auto_off_text)) },
-            confirmButton = { TextButton(onClick = { AutoSettings.keepChosenAsManual(ctx, prefs); prefs.edit().putBoolean(AutoSettings.PREF_ON, false).apply(); AutoSettings.refresh(prefs); askOff = false; tick++ }) { Text(stringResource(R.string.vb_auto_off_keep)) } },
-            dismissButton = { TextButton(onClick = { prefs.edit().putBoolean(AutoSettings.PREF_ON, false).apply(); AutoSettings.refresh(prefs); askOff = false; tick++ }) { Text(stringResource(R.string.vb_auto_off_standard)) } },
+            confirmButton = { TextButton(onClick = { AutoSettings.keepChosenAsManual(ctx, prefs); prefs.edit().putBoolean(AutoSettings.PREF_ON, false).apply(); AutoSettings.refresh(ctx, prefs); askOff = false; tick++ }) { Text(stringResource(R.string.vb_auto_off_keep)) } },
+            dismissButton = { TextButton(onClick = { prefs.edit().putBoolean(AutoSettings.PREF_ON, false).apply(); AutoSettings.refresh(ctx, prefs); askOff = false; tick++ }) { Text(stringResource(R.string.vb_auto_off_standard)) } },
         )
     }
 }

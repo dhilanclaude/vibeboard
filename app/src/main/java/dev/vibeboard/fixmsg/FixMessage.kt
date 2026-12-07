@@ -227,8 +227,9 @@ object FixMessage {
         val gen = ++generation
         panel.showWorking { cancel(); forget(); close() }
         val text = snap.text.substring(reg[0], reg[1])
+        val cut = FixField.cutEdges(snap.text, reg[0], reg[1])
         val ctx = appContext
-        executor.execute { try { run(gen, ctx, text) } catch (_: Throwable) { main.post { if (gen == generation) fail(text(R_NO_ANSWER), "fixmsg.refused.no_answer") } } }
+        executor.execute { try { run(gen, ctx, text, cut[0], cut[1]) } catch (_: Throwable) { main.post { if (gen == generation) fail(text(R_NO_ANSWER), "fixmsg.refused.no_answer") } } }
     }
 
     private fun refusal(): String? {
@@ -251,7 +252,7 @@ object FixMessage {
     }
 
     // ---- the run (background thread)
-    private fun run(gen: Int, ctx: Context?, text: String) {
+    private fun run(gen: Int, ctx: Context?, text: String, cutStart: Boolean, cutEnd: Boolean) {
         if (ctx == null) return
         val inst = LlmRuntime.get(ctx, ctx.prefs())
         val installed = if (LlmRuntime.modelInstalled(ctx)) inst.store.installed() else null
@@ -261,10 +262,13 @@ object FixMessage {
         val lex = DecoderShadow.lexiconNow()
         if (lex == null) { main.post { if (gen == generation) fail(text(R_NOT_READY), "fixmsg.refused.not_ready") }; return }
         val scorer = WindowScorer { left, strings -> score(inst.engine, left, strings, gen) }
-        val r = MessageFixer.propose(text, lex, scorer, { w -> isProtected(w) }, tuning.params, { gen != generation })
+        val r = MessageFixer.propose(text, lex, scorer, { w -> isProtected(w) }, tuning.params, { gen != generation }, { t, o -> isBlocked(t, o) }, cutStart, cutEnd)
         if (r.cancelled || gen != generation) return
         main.post { if (gen == generation) applyAll(r.proposals, r.stats.words, r.stats.scored, r.stats.unanswered) }
     }
+
+    /** the user's blocked pairs of the review screen (never turn typed into proposed) */
+    internal fun isBlocked(typed: String, proposed: String): Boolean = dev.vibeboard.typing.LearnedCorrections.isBlockedQuiet(typed, proposed)
 
     private fun isProtected(word: String): Boolean = try {
         dev.vibeboard.typing.LearnedCorrections.isProtected(word) || (dev.vibeboard.personal.VbPersonal.modelForUse()?.userF(word) ?: -1) >= 0

@@ -770,7 +770,7 @@ object KeyPriors {
             val id = state.incrementAndGet(); slotCounter.incrementAndGet(); slotStartNs = clock(); lastCtxKey = null; snapshot = null; kept.clear()
             noRequest = NoRequest(id, WHY_MOVED); typedNow = null
         }
-        touchOf.clear(); zero = null   // the no-context function holds a touch model fitted from the erased statistics
+        touchOf.clear(); zero = null; frozenZero.clear(); postureZero = null; aliasMemo = null   // (a hold keeps no function built from erased statistics) the no-context function holds a touch model fitted from the erased statistics
         pending.set(null); synchronized(aheadQueue) { aheadQueue.clear() }; ModelKeyPriors.forget(); KeyViz.changed()
     }
 
