@@ -854,7 +854,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         }
         if (!sInGesture && key != null && Character.isLetter(key.getCode()) && mVbGuard.mayStartSwipe()) { // vibeboard: never after a long press
             final boolean detected = mVbGuard.distanceMet(mKeyboard != null ? mKeyboard.mMostCommonKeyWidth : 0) && mBatchInputArbiter.mayStartBatchInput(this);
-            if (detected || (mVbGuard.forceStart(key.getCode()) && mBatchInputArbiter.forceStartBatchInput(this))) { // vibeboard: a slow but clear swipe
+            if (detected || (mVbGuard.forceStart(key.getCode(), mKeyboard != null ? mKeyboard.mMostCommonKeyWidth : 0) && mBatchInputArbiter.forceStartBatchInput(this))) { // vibeboard: a slow but clear swipe
                 mVbGuard.swipeBegan(eventTime, !detected, Settings.getValues().mKeyLongpressTimeout); // vibeboard: how it started (SwipeLog)
                 sListener.resetMetaState(); // avoid metaState getting stuck, doesn't work with gesture typing anyway
                 sInGesture = true;
