@@ -15,6 +15,9 @@ import dev.vibeboard.shadow.DualModel
  * the top word and whether it was among the top three, for each model (counters `dual.pred.*`, numbers only; the words of a sample live in memory until that commit, a new text or a
  * field change; they are compared and forgotten, never written). This is the two models' own next words, not what the strip showed (which also mixes the keyboard's lexicon and n-gram).
  * Private fields and quiet mode: nothing is asked.
+ *
+ * A sample ends in at most one of `unused` (replaced by another request), `late` (committed before both answers were in), `n` (compared) or `dropped` (an answer failed while the
+ * sample was still the current one; a field change counts nothing). An answer that arrives after its sample was voided (a commit, a new text, a field change) is not counted and the comparison model is not asked for it.
  */
 object DualPredict {
     private class Sample(val key: Int) { var live: List<String>? = null; var cmp: List<String>? = null }
@@ -39,13 +42,14 @@ object DualPredict {
         live.nextWordsLow(text, "", 3) { o ->
             val a = words(o)
             if (a == null) { drop(g, "dropped"); return@nextWordsLow }
-            synchronized(lock) { if (g == gen) s.live = a }
+            // the sample was voided meanwhile (a commit, a new text, a field change): it is already counted, and the comparison model is not asked
+            if (!synchronized(lock) { if (g == gen) { s.live = a; true } else false }) return@nextWordsLow
             val cmp = DualModel.engine()
             if (cmp == null) { drop(g, "dropped"); return@nextWordsLow }
             cmp.nextWordsLow(text, "", 3) { o2 ->
                 val b = words(o2)
                 if (b == null) { drop(g, "dropped"); return@nextWordsLow }
-                synchronized(lock) { if (g == gen) s.cmp = b }
+                if (!synchronized(lock) { if (g == gen) { s.cmp = b; true } else false }) return@nextWordsLow
                 VbCollect.countOnly("dual.pred.answered")
             }
         }
@@ -54,7 +58,11 @@ object DualPredict {
     private fun words(o: LlmOutcome<dev.vibeboard.llm.NextWordsResult>): List<String>? =
         if (o is LlmOutcome.Done) o.value.words.map { it.word.trim().lowercase() }.filter { it.isNotEmpty() }.distinct().take(3) else null
 
-    private fun drop(g: Long, what: String) { synchronized(lock) { if (g == gen) sample = null }; VbCollect.countOnly("dual.pred.$what") }
+    /** the sample of generation [g] failed: counted only if it is still the current one (a voided sample has its count already) */
+    private fun drop(g: Long, what: String) {
+        val current = synchronized(lock) { if (g == gen) { sample = null; true } else false }
+        if (current) VbCollect.countOnly("dual.pred.$what")
+    }
 
     /** the user committed [word]: compared with the pending sample, if both answers are in. Any thread. */
     fun onCommitted(word: String) {
