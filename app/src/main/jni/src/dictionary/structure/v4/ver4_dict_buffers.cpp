@@ -27,6 +27,7 @@
 #include "dictionary/header/header_read_write_utils.h"
 #include "dictionary/utils/dict_file_writing_utils.h"
 #include "dictionary/utils/file_utils.h"
+#include "dictionary/utils/trie_map.h"
 #include "utils/byte_array_view.h"
 
 namespace latinime {
@@ -67,7 +68,9 @@ namespace latinime {
         buffers.push_back(buffer.subView(position, bufferSize));
         position += bufferSize;
     }
-    if (buffers.size() != Ver4DictConstants::NUM_OF_CONTENT_BUFFERS_IN_BODY_FILE) {
+    if (buffers.size() != Ver4DictConstants::NUM_OF_CONTENT_BUFFERS_IN_BODY_FILE
+            || static_cast<int>(buffers[Ver4DictConstants::LANGUAGE_MODEL_BUFFER_INDEX].size())
+                    < TrieMap::getMinimumBufferSize()) {
         AKLOGE("The dict body file is corrupted.");
         return Ver4DictBuffersPtr(nullptr);
     }
