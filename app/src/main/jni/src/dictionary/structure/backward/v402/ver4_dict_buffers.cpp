@@ -28,6 +28,7 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 
+#include "dictionary/header/header_read_write_utils.h"
 #include "dictionary/utils/dict_file_writing_utils.h"
 #include "dictionary/utils/file_utils.h"
 #include "utils/byte_array_view.h"
@@ -42,6 +43,10 @@ namespace v402 {
     if (!headerBuffer) {
         ASSERT(false);
         AKLOGE("The header buffer must be valid to open ver4 dict buffers.");
+        return Ver4DictBuffersPtr(nullptr);
+    }
+    if (!HeaderReadWriteUtils::isHeaderValid(headerBuffer->getReadOnlyByteArrayView())) {
+        AKLOGE("The dict header file is corrupted.");
         return Ver4DictBuffersPtr(nullptr);
     }
     // TODO: take only dictDirPath, and open both header and trie files in the constructor below

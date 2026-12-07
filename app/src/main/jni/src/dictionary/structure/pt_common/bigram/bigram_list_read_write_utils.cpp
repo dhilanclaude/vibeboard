@@ -46,7 +46,7 @@ const BigramListReadWriteUtils::BigramFlags
                 "bigramEntryPos: %d.", buffer.size(), *bigramEntryPos);
         return false;
     }
-    const BigramFlags bigramFlags = ByteArrayUtils::readUint8AndAdvancePosition(buffer.data(),
+    const BigramFlags bigramFlags = ByteArrayUtils::readUint8AndAdvancePosition(buffer,
             bigramEntryPos);
     if (outBigramFlags) {
         *outBigramFlags = bigramFlags;
@@ -76,13 +76,13 @@ const BigramListReadWriteUtils::BigramFlags
     const int origin = *pos;
     switch (MASK_ATTRIBUTE_ADDRESS_TYPE & flags) {
         case FLAG_ATTRIBUTE_ADDRESS_TYPE_ONEBYTE:
-            offset = ByteArrayUtils::readUint8AndAdvancePosition(buffer.data(), pos);
+            offset = ByteArrayUtils::readUint8AndAdvancePosition(buffer, pos);
             break;
         case FLAG_ATTRIBUTE_ADDRESS_TYPE_TWOBYTES:
-            offset = ByteArrayUtils::readUint16AndAdvancePosition(buffer.data(), pos);
+            offset = ByteArrayUtils::readUint16AndAdvancePosition(buffer, pos);
             break;
         case FLAG_ATTRIBUTE_ADDRESS_TYPE_THREEBYTES:
-            offset = ByteArrayUtils::readUint24AndAdvancePosition(buffer.data(), pos);
+            offset = ByteArrayUtils::readUint24AndAdvancePosition(buffer, pos);
             break;
     }
     if (isOffsetNegative(flags)) {

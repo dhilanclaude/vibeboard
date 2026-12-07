@@ -168,8 +168,11 @@ int Ver4PatriciaTriePolicy::getShortcutPositionOfWord(const int wordId) const {
     }
     const int ptNodePos =
             mBuffers->getTerminalPositionLookupTable()->getTerminalPtNodePosition(wordId);
+    if (ptNodePos == NOT_A_DICT_POS) {
+        return NOT_A_DICT_POS;
+    }
     const PtNodeParams ptNodeParams(mNodeReader.fetchPtNodeParamsInBufferFromPtNodePos(ptNodePos));
-    if (ptNodeParams.isDeleted()) {
+    if (!ptNodeParams.isValid() || ptNodeParams.isDeleted()) {
         return NOT_A_DICT_POS;
     }
     return mBuffers->getShortcutDictContent()->getShortcutListHeadPos(
@@ -227,6 +230,10 @@ bool Ver4PatriciaTriePolicy::addUnigramEntry(const CodePointArrayView wordCodePo
             }
             const int wordPos =
                     mBuffers->getTerminalPositionLookupTable()->getTerminalPtNodePosition(wordId);
+            if (wordPos == NOT_A_DICT_POS) {
+                AKLOGE("Cannot find terminal PtNode position to add shortcut target.");
+                return false;
+            }
             for (const auto &shortcut : unigramProperty->getShortcuts()) {
                 if (!mUpdatingHelper.addShortcutTarget(wordPos,
                         CodePointArrayView(*shortcut.getTargetCodePoints()),
@@ -255,7 +262,14 @@ bool Ver4PatriciaTriePolicy::removeUnigramEntry(const CodePointArrayView wordCod
     }
     const int ptNodePos =
             mBuffers->getTerminalPositionLookupTable()->getTerminalPtNodePosition(wordId);
+    if (ptNodePos == NOT_A_DICT_POS) {
+        // The terminal position lookup table has no position for the word id.
+        return false;
+    }
     const PtNodeParams ptNodeParams = mNodeReader.fetchPtNodeParamsInBufferFromPtNodePos(ptNodePos);
+    if (!ptNodeParams.isValid()) {
+        return false;
+    }
     if (!mNodeWriter.markPtNodeAsDeleted(&ptNodeParams)) {
         AKLOGE("Cannot remove unigram. ptNodePos: %d", ptNodePos);
         return false;

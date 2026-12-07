@@ -64,7 +64,7 @@ class CharUtils {
     }
 
     static AK_FORCE_INLINE int toBaseCodePoint(int c) {
-        if (c < BASE_CHARS_SIZE) {
+        if (c >= 0 && c < BASE_CHARS_SIZE) {
             return static_cast<int>(BASE_CHARS[c]);
         }
         return c;

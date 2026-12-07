@@ -27,6 +27,11 @@
 
 namespace latinime {
 
+// A trie holds each word once, so the nodes that match a word are few. A damaged dictionary can let
+// a node lead back to itself or to a node that is already on the path (the depth is limited by the
+// word length only), and then the number of paths grows with every level. Stop collecting there.
+static const size_t MAX_DIC_NODES_TO_COLLECT = 10000;
+
 /* static */ int DictionaryUtils::getMaxProbabilityOfExactMatches(
         const DictionaryStructureWithBufferPolicy *const dictionaryStructurePolicy,
         const CodePointArrayView codePoints) {
@@ -73,6 +78,9 @@ namespace latinime {
         const DictionaryStructureWithBufferPolicy *const dictionaryStructurePolicy,
         const int inputCodePoint, const DicNode *const parentDicNode,
         std::vector<DicNode> *const outDicNodes) {
+    if (outDicNodes->size() >= MAX_DIC_NODES_TO_COLLECT) {
+        return;
+    }
     DicNodeVector childDicNodes;
     DicNodeUtils::getAllChildDicNodes(parentDicNode, dictionaryStructurePolicy, &childDicNodes);
     for (int childIndex = 0; childIndex < childDicNodes.getSizeAndLock(); ++childIndex) {

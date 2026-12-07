@@ -44,6 +44,10 @@ const int Ver4PatriciaTrieNodeWriter::CHILDREN_POSITION_FIELD_SIZE = 3;
 
 bool Ver4PatriciaTrieNodeWriter::markPtNodeAsDeleted(
         const PtNodeParams *const toBeUpdatedPtNodeParams) {
+    if (!toBeUpdatedPtNodeParams->isValid()) {
+        AKLOGE("The PtNode to update is not valid.");
+        return false;
+    }
     int pos = toBeUpdatedPtNodeParams->getHeadPos();
     const bool usesAdditionalBuffer = mTrieBuffer->isInAdditionalBuffer(pos);
     const uint8_t *const dictBuf = mTrieBuffer->getBuffer(usesAdditionalBuffer);
@@ -74,6 +78,10 @@ bool Ver4PatriciaTrieNodeWriter::markPtNodeAsDeleted(
 bool Ver4PatriciaTrieNodeWriter::markPtNodeAsMoved(
         const PtNodeParams *const toBeUpdatedPtNodeParams,
         const int movedPos, const int bigramLinkedNodePos) {
+    if (!toBeUpdatedPtNodeParams->isValid()) {
+        AKLOGE("The PtNode to update is not valid.");
+        return false;
+    }
     int pos = toBeUpdatedPtNodeParams->getHeadPos();
     const bool usesAdditionalBuffer = mTrieBuffer->isInAdditionalBuffer(pos);
     const uint8_t *const dictBuf = mTrieBuffer->getBuffer(usesAdditionalBuffer);
@@ -119,6 +127,10 @@ bool Ver4PatriciaTrieNodeWriter::markPtNodeAsMoved(
 
 bool Ver4PatriciaTrieNodeWriter::markPtNodeAsWillBecomeNonTerminal(
         const PtNodeParams *const toBeUpdatedPtNodeParams) {
+    if (!toBeUpdatedPtNodeParams->isValid()) {
+        AKLOGE("The PtNode to update is not valid.");
+        return false;
+    }
     int pos = toBeUpdatedPtNodeParams->getHeadPos();
     const bool usesAdditionalBuffer = mTrieBuffer->isInAdditionalBuffer(pos);
     const uint8_t *const dictBuf = mTrieBuffer->getBuffer(usesAdditionalBuffer);
@@ -242,6 +254,10 @@ bool Ver4PatriciaTrieNodeWriter::addNgramEntry(const WordIdArrayView prevWordIds
             mBuffers->getTerminalPositionLookupTable()->getTerminalPtNodePosition(prevWordIds[0]);
     const PtNodeParams sourcePtNodeParams =
             mPtNodeReader->fetchPtNodeParamsInBufferFromPtNodePos(ptNodePos);
+    if (!sourcePtNodeParams.isValid()) {
+        AKLOGE("The source PtNode of the bigram is not valid. ptNodePos: %d", ptNodePos);
+        return false;
+    }
     if (!sourcePtNodeParams.hasBigrams()) {
         // Update has bigrams flag.
         return updatePtNodeFlags(sourcePtNodeParams.getHeadPos(),

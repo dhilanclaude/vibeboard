@@ -51,7 +51,8 @@ class ProximityInfoUtils {
             const int inputSize, const int *const keyXCoordinates,
             const int *const keyYCoordinates, const int *const keyWidths, const int *keyHeights,
             const int *const proximityCharsArray, const int cellHeight, const int cellWidth,
-            const int gridWidth, const int mostCommonKeyWidth, const int keyCount,
+            const int gridWidth, const int gridHeight, const int mostCommonKeyWidth,
+            const int keyCount,
             const std::vector<int> *locale,
             const std::unordered_map<int, int> *const codeToKeyMap, int *inputProximities) {
         // Initialize
@@ -64,7 +65,7 @@ class ProximityInfoUtils {
             const int y = inputYCoordinates[i];
             int *proximities = &inputProximities[i * MAX_PROXIMITY_CHARS_SIZE];
             calculateProximities(keyXCoordinates, keyYCoordinates, keyWidths, keyHeights,
-                    proximityCharsArray, cellHeight, cellWidth, gridWidth, mostCommonKeyWidth,
+                    proximityCharsArray, cellHeight, cellWidth, gridWidth, gridHeight, mostCommonKeyWidth,
                     keyCount, x, y, primaryKey, locale, codeToKeyMap, proximities);
         }
 
@@ -81,9 +82,21 @@ class ProximityInfoUtils {
         }
     }
 
+    // Returns the index of the first proximity char of the grid cell that contains (x, y), or -1
+    // if the point is outside of the grid (for example a touch point left over from a keyboard
+    // of another size), which means that there are no proximity chars for it.
     static AK_FORCE_INLINE int getStartIndexFromCoordinates(const int x, const int y,
-            const int cellHeight, const int cellWidth, const int gridWidth) {
-        return ((y / cellHeight) * gridWidth + (x / cellWidth)) * MAX_PROXIMITY_CHARS_SIZE;
+            const int cellHeight, const int cellWidth, const int gridWidth,
+            const int gridHeight) {
+        if (x < 0 || y < 0 || cellHeight <= 0 || cellWidth <= 0) {
+            return -1;
+        }
+        const int row = y / cellHeight;
+        const int column = x / cellWidth;
+        if (row >= gridHeight || column >= gridWidth) {
+            return -1;
+        }
+        return (row * gridWidth + column) * MAX_PROXIMITY_CHARS_SIZE;
     }
 
     static inline float getSquaredDistanceFloat(const float x1, const float y1, const float x2,
@@ -143,7 +156,8 @@ class ProximityInfoUtils {
     static AK_FORCE_INLINE void calculateProximities(const int *const keyXCoordinates,
             const int *const keyYCoordinates, const int *const keyWidths, const int *keyHeights,
             const int *const proximityCharsArray, const int cellHeight, const int cellWidth,
-            const int gridWidth, const int mostCommonKeyWidth, const int keyCount,
+            const int gridWidth, const int gridHeight, const int mostCommonKeyWidth,
+            const int keyCount,
             const int x, const int y, const int primaryKey, const std::vector<int> *locale,
             const std::unordered_map<int, int> *const codeToKeyMap, int *proximities) {
         const int mostCommonKeyWidthSquare = mostCommonKeyWidth * mostCommonKeyWidth;
@@ -155,7 +169,8 @@ class ProximityInfoUtils {
             }
             return;
         }
-        const int startIndex = getStartIndexFromCoordinates(x, y, cellHeight, cellWidth, gridWidth);
+        const int startIndex = getStartIndexFromCoordinates(x, y, cellHeight, cellWidth, gridWidth,
+                gridHeight);
         if (startIndex >= 0) {
             for (int i = 0; i < MAX_PROXIMITY_CHARS_SIZE; ++i) {
                 const int c = proximityCharsArray[startIndex + i];
