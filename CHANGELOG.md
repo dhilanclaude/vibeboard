@@ -13,6 +13,10 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased
 
+- **Fix: Fix this message no longer makes a correction you blocked on the review screen.** A blocked pair is skipped and the next best correction can still be proposed.
+- **Fix: Fix this message leaves the name after Dr., Mr., Mrs., Ms., Prof., St., Jr., Sr., vs., etc., e.g. and i.e. alone.**
+- **Fix: Fix this message leaves words with a capital inside (iPhone, camelCase, eBay, PDFs) alone.**
+- **Fix: Fix this message no longer changes the piece of a word that a selection cuts.**
 - **Fix: Automatic settings: a tournament of thread arrangements that could not decide no longer starts again at once.** It now rests for 10,000 typed words before the next one.
 - **Fix: Automatic settings: the words typed in the first field after the keyboard starts are counted.**
 - **Fix: Automatic settings: a crash right after the keyboard starts no longer loses the learned list.**
