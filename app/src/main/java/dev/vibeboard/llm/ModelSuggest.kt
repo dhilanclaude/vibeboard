@@ -7,6 +7,8 @@ import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -85,6 +87,7 @@ fun adviceLines(a: ModelAdvice, notes: Boolean = true): List<String> = buildList
  * for good by [MainModelCard]) and on the model screen (dismissible for the visit only). It hides itself as soon as [import] has a model.
  */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 fun ModelSuggestCard(import: ModelImport, dismissible: Boolean, fullAdvice: Boolean = false, onDismiss: () -> Unit = {}) {
     val ctx = LocalContext.current
     val picker = filePicker { uri -> import.start(uri) }
@@ -99,7 +102,7 @@ fun ModelSuggestCard(import: ModelImport, dismissible: Boolean, fullAdvice: Bool
             for (l in adviceLines(advice, notes = fullAdvice)) Text(l, style = MaterialTheme.typography.bodyMedium)
             val file = advice.primary
             if (file != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { openInBrowser(ctx, file.obtainUrl ?: ModelSources.OWN_RELEASES_URL) }) { Text(stringResource(R.string.vb_model_card_download)) }
                     Button(onClick = { if (!import.busy) picker.launch(pickModelIntent) }) {
                         Text(import.copiedBytes?.let { stringResource(R.string.vb_llm_copying, mb(it)) } ?: stringResource(R.string.vb_model_card_import))
@@ -116,7 +119,7 @@ fun ModelSuggestCard(import: ModelImport, dismissible: Boolean, fullAdvice: Bool
                 Text(stringResource(R.string.vb_stronger_title), style = MaterialTheme.typography.titleSmall)
                 Text(stringResource(R.string.vb_advice_stronger, offerLine(s)), style = MaterialTheme.typography.bodyMedium)
                 Text(stringResource(R.string.vb_stronger_trade), style = MaterialTheme.typography.bodyMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { openInBrowser(ctx, s.obtainUrl ?: ModelSources.OWN_RELEASES_URL) }) { Text(stringResource(R.string.vb_model_card_download)) }
                     OutlinedButton(onClick = { if (!import.busy) picker.launch(pickModelIntent) }) { Text(stringResource(R.string.vb_model_card_import)) }
                 }
