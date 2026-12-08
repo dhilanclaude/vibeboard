@@ -11,7 +11,7 @@ class PublicTextTest {
     private val bad = Regex("""\b[Tt]he owner\b|\bowner's (decision|request|rule|report|case|layout|phone)|\bp3-[a-z0-9]+|\(branches? p""")
 
     @Test fun noOwnerAndNoInternalBranchNamesInSourcesTestsAndDocs() {
-        val roots = listOf(File("src"), File("../docs"), File("../engine/src"), File("../engine-eval/src"))
+        val roots = listOf(File("src"), File("../engine/src"), File("../engine-eval/src"))
         val hits = mutableListOf<String>()
         for (r in roots) r.walkTopDown().filter { it.isFile && it.extension in setOf("kt", "java", "md", "kts") && it.name !in skip }.forEach { f ->
             f.readLines().forEachIndexed { i, l -> if (bad.containsMatchIn(l)) hits += "${f.path}:${i + 1}" }

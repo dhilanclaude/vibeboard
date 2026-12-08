@@ -6325,7 +6325,7 @@ keys are the printed cells: no learned or function-key targets, no posture, no p
 touched). The decoder, the model, corrections and swipe work on the printed geometry as before. Also [KeyViz.keyboardLoaded]: every keyboard load (a rotation while hidden, a reload, the width fix)
 clears the "asked" mark and asks for the shapes again. Tests: KeyStandardGeometryTest. Not reproduced: no shapes after a landscape video (emulator: pictures made in 4 of 4 rotation cycles).
 
-## 177. Typing test and setup survive a turn of the phone; the typing test counts every Backspace (bug hunt 18; branch p3-bughunt18; no setting, no rule change; two new internal flags)
+## 177. Typing test and setup survive a turn of the phone; the typing test counts every Backspace (bug hunt 18; no setting, no rule change; two new internal flags)
 Hunt 18 covered what hunts 10 and 12 left: the typing test on the real keyboard, the research recorder, the setup wizard, and rotation of the settings screens. Typing test: SettingsActivity is not in
 `configChanges`, so a turn recreates it, and the screen kept its session in `remember`: the session (run, phase, result, length, the text of the phrase) now lives in [TypingTestHolder], which outlives the
 activity and is dropped when the screen is left (not on a turn: `isChangingConfigurations`); the field gets its text back and the tracker ends the word that was being composed ([TypingTestTracker.onFieldRestarted]).
