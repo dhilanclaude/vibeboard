@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -158,7 +160,7 @@ fun ModelTurnedOnDialog(import: ModelImport, results: List<TurnOnResult>) {
         onDismissRequest = { import.dismissTurnedOn() },
         title = { Text(stringResource(R.string.vb_model_on_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {   // scrolls: the list of what was turned on is taller than a small screen at a large font
                 Text(stringResource(R.string.vb_model_on_text), style = MaterialTheme.typography.bodyMedium)
                 for (r in results) {
                     val row = ModelDependents.row(r.entry.key) ?: continue

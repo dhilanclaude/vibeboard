@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -66,7 +68,7 @@ private fun RestoreDialogBody(n: ModelMemo.Notice) {
     if (!started) AlertDialog(
         onDismissRequest = { ModelMemo.restoreNotice = null },
         title = { Text(stringResource(R.string.vb_model_restore_title)) },
-        text = { Text(restoreNoticeText(n)) },
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) { Text(restoreNoticeText(n)) } },   // scrolls: a long notice must not hide the buttons on a small screen with a large font
         confirmButton = { TextButton(onClick = { picker.launch(pickModelIntent) }) { Text(stringResource(R.string.vb_model_restore_import)) } },
         dismissButton = { TextButton(onClick = { ModelMemo.restoreNotice = null }) { Text(stringResource(R.string.vb_model_restore_later)) } },
     )

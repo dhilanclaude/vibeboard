@@ -106,6 +106,8 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // minSdk is 21: lambdas that implement java.util.function types (API 24) need the desugared library, or the keyboard cannot start on Android 5 to 6.0
+        isCoreLibraryDesugaringEnabled = true
     }
 
     // see https://github.com/HeliBorg/HeliBoard/issues/477
