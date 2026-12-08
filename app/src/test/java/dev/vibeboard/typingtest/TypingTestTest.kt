@@ -381,4 +381,55 @@ class TypingTestTest {
         // a version this code does not know is refused
         assertNull(TypingTestShare.build(CollectCodec.Pull(java.io.StringReader(old.replace("\"version\":1", "\"version\":9"))).any()))
     }
+
+    // ---- the calls of the real keyboard on a device (typing test field, logged call by call on an emulator, 2026-12-08)
+
+    @Test fun aBackspaceThatRevertsACorrectionIsOneRevertBackspaceAndTheNextOnesAreTypos() {
+        val t = tr("the cat sat")
+        t.onSetComposing("T"); t.onSetComposing("Te"); t.onSetComposing("Teh")
+        t.onCommit("The"); t.onCommit(" ")                       // the space: the keyboard corrects the word
+        t.onDelete(4, "The "); t.onCommit("Teh"); t.onBatchEnd() // Backspace 1: the word without its space is put back as typed (one batch)
+        t.onSetComposingRegion(0, 3)                             // and it is the composing word again
+        t.onSetComposing("Te")                                   // Backspace 2
+        t.onSetComposing("T")                                    // Backspace 3
+        t.finish()
+        assertEquals(1, t.corrections); assertEquals(1, t.reverts)
+        assertEquals(1, t.bksRevert); assertEquals(2, t.bksTypo); assertEquals(0, t.bksWord); assertEquals(3, t.backspaces)
+    }
+
+    @Test fun aBackspaceOverACorrectedCapitalIsARevertBackspaceAndTheLastLetterOfAWordIsABackspace() {
+        val t = tr("an cd")
+        t.onSetComposing("A"); t.onSetComposing("Ab"); t.onCommit("An"); t.onCommit(" ")
+        t.onSetComposing("c"); t.onSetComposing("cd"); t.onCommit("CD"); t.onCommit(" ")
+        t.onDelete(3, "CD "); t.onCommit("cd"); t.onBatchEnd()   // Backspace 1: "CD " becomes "cd", re-opened
+        t.onSetComposingRegion(3, 5)
+        t.onSetComposing("c")                                    // Backspace 2
+        t.onCommit("")                                           // Backspace 3: the last composing letter goes (an empty commit)
+        t.onDelete(1, "")                                        // Backspace 4: the space before it
+        t.finish()
+        assertEquals(1, t.bksRevert); assertEquals(3, t.bksTypo); assertEquals(0, t.bksWord); assertEquals(4, t.backspaces)
+        assertEquals(1, t.corrections)   // the "ab" to "an" only: a capital is no correction
+    }
+
+    @Test fun aWordDeleteThatEmptiesTheComposingWordIsOneWordDelete() {
+        val t = tr("the cat sat")
+        t.onSetComposing("c"); t.onSetComposing("ca"); t.onSetComposing("cat")
+        t.onCommit("")
+        assertEquals(1, t.bksWord); assertEquals(0, t.bksTypo)
+    }
+
+    @Test fun aKeyboardRepairOfAnEarlierWordWithItsSpaceIsStillNoBackspace() {
+        val t = tr("the cat sat")
+        t.onDelete(4, "teh "); t.onCommit("the "); t.onBatchEnd()
+        assertEquals(0, t.backspaces); assertEquals(1, t.corrections)
+    }
+
+    @Test fun aFieldMadeAgainAfterATurnOfThePhoneEndsTheWordThatWasBeingComposed() {
+        val t = tr("the cat sat")
+        word(t, "the"); t.onSetComposing("c"); t.onSetComposing("ca")
+        t.onFieldRestarted()
+        t.onSetComposing("t"); t.onCommit("t "); t.onSetComposing("sat")   // the person goes on with the letters that come next
+        t.finish()
+        assertEquals("the cat sat", t.committedText()); assertEquals(0, t.corrections)
+    }
 }

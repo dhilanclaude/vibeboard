@@ -28,6 +28,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
@@ -56,7 +57,7 @@ fun ShareScreen(onClickBack: () -> Unit) {
     val ctx = LocalContext.current
     remember { VbCollect.init(ctx) } // the settings can be opened before the keyboard has ever been shown
     var reload by remember { mutableIntStateOf(0) }
-    var showFile by remember { mutableStateOf(false) }
+    var showFile by rememberSaveable { mutableStateOf(false) }   // saved: a rotation does not collapse the text the person is reading
     val built by produceState<Built>(Built.Loading, reload) {
         value = Built.Loading
         value = withContext(Dispatchers.IO) {

@@ -33,6 +33,7 @@ class ResearchUi(private val rec: ResearchRecorder, private val context: android
     private val files = mutableStateOf<List<Files.Entry>>(emptyList())
 
     override val chosen: Boolean get() = chosenState.value
+    override val turnedNote: String get() = "The phone was turned: the recording ended there, the test went on without it."
 
     @Composable override fun StartPanel() {
         val ctx = LocalContext.current

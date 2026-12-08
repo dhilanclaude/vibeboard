@@ -55,10 +55,37 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
+/** everything of a typing test session that is on screen (Compose state, so that the screen follows it) and must survive a turn of the phone */
+internal class TypingTestState {
+    var phase by mutableIntStateOf(0)
+    var length by mutableIntStateOf(2)
+    var run by mutableStateOf<TypingTestRun?>(null)
+    var stored by mutableStateOf(TypingTestStore.Data())
+    var result by mutableStateOf<TypingTestRun.Result?>(null)
+    var recMarker by mutableStateOf<String?>(null)
+    var recNote by mutableStateOf<String?>(null)
+    /** the text of the field of phrase number [fieldFor] (kept in memory only while the screen is open, as the field itself is) */
+    var fieldText = ""
+    var fieldFor = -1
+}
+
+/** the one session of the screen that is open; dropped when the screen is left (not when the phone is turned: the activity is made again, the session goes on) */
+internal object TypingTestHolder {
+    @JvmField var state: TypingTestState? = null
+
+    fun isChangingConfigurations(ctx: Context): Boolean {
+        var c: Context? = ctx
+        while (c is android.content.ContextWrapper) { if (c is android.app.Activity) return c.isChangingConfigurations; c = c.baseContext }
+        return false
+    }
+}
+
 /** the text field of the test: an ordinary field whose input connection reports what the keyboard does to the [TypingTestTracker] (nothing is read from it except at "Next") */
 internal class TestEditText(ctx: Context) : EditText(ctx) {
     @JvmField var tracker: TypingTestTracker? = null
     @JvmField var onDone: (() -> Unit)? = null
+    /** every change of the text (kept by the screen so that a turn of the phone does not lose what was typed in the phrase) */
+    @JvmField var onText: ((String) -> Unit)? = null
     /** the recorded session's text side (research build only; null otherwise): every change of this field and every cursor move, with the text before and after */
     @JvmField var onTextEvent: ((kind: Int, before: String, after: String, selStart: Int, selEnd: Int) -> Unit)? = null
     private var lastText = ""
@@ -70,7 +97,11 @@ internal class TestEditText(ctx: Context) : EditText(ctx) {
         val now = text?.toString().orEmpty()
         if (now != lastText) onTextEvent?.invoke(0, lastText, now, selectionStart, selectionEnd)
         lastText = now; lastSel = selectionStart to selectionEnd
+        onText?.invoke(now)
     }
+
+    /** puts back the text of a phrase after the field was made again (nothing is reported to the tracker or the recorder: no handler is set yet) */
+    fun restore(t: String) { setText(t); setSelection(t.length); lastText = t; lastSel = t.length to t.length }
 
     init {
         setRawInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
@@ -136,11 +167,13 @@ private fun signed(v: Int, scale: Double) = String.format(Locale.ROOT, "%+.1f", 
 fun TypingTestScreen(onClickBack: () -> Unit) {
     val ctx = LocalContext.current
     val textColor = MaterialTheme.colorScheme.onSurface.toArgb()
-    var phase by remember { mutableIntStateOf(0) }            // 0 start, 1 typing, 2 result
-    var length by remember { mutableIntStateOf(2) }           // 0: 10 phrases, 1: 20 phrases, 2: about 5 minutes
-    var run by remember { mutableStateOf<TypingTestRun?>(null) }
-    var stored by remember { mutableStateOf(TypingTestStore.Data()) }
-    var result by remember { mutableStateOf<TypingTestRun.Result?>(null) }
+    // the session lives in [TypingTestHolder], not in this composition: turning the phone recreates the activity, and a session of minutes must go on
+    val st = remember { TypingTestHolder.state ?: TypingTestState().also { TypingTestHolder.state = it } }
+    var phase by st::phase            // 0 start, 1 typing, 2 result
+    var length by st::length          // 0: 10 phrases, 1: 20 phrases, 2: about 5 minutes
+    var run by st::run
+    var stored by st::stored
+    var result by st::result
     var tick by remember { mutableIntStateOf(0) }
     var confirmDelete by remember { mutableStateOf(false) }
     var field by remember { mutableStateOf<TestEditText?>(null) }
@@ -149,9 +182,19 @@ fun TypingTestScreen(onClickBack: () -> Unit) {
         while (phase == 1) { delay(500); tick++ }
     }
     val researchUi = ResearchHook.recorder?.ui      // null in the public build
-    var recMarker by remember { mutableStateOf<String?>(null) }   // the marker of the recorded session in progress (research build only)
-    var recNote by remember { mutableStateOf<String?>(null) }
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (recMarker != null) Thread { researchUi?.end() }.start() } }   // leaving the screen ends a recorded session too (what was recorded is saved)
+    var recMarker by st::recMarker   // the marker of the recorded session in progress (research build only)
+    var recNote by st::recNote
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            val turning = TypingTestHolder.isChangingConfigurations(ctx)
+            if (!turning) TypingTestHolder.state = null   // left the screen: the session is over (nothing is stored for a session that was not finished, as before)
+            if (recMarker != null) {   // leaving the screen ends a recorded session too (what was recorded is saved); a turn of the phone ends the recording, the test goes on without it
+                recMarker = null
+                if (turning) recNote = researchUi?.turnedNote
+                Thread { researchUi?.end() }.start()
+            }
+        }
+    }
     fun endPhrase(text: String, skipped: Boolean) { if (recMarker != null) researchUi?.phraseEnd(text, skipped) }
     fun finish(r: TypingTestRun) {
         val prev = stored.last()
@@ -180,6 +223,7 @@ fun TypingTestScreen(onClickBack: () -> Unit) {
                             val n = stored.nextNumber()
                             val meta = TypingTestMeta.of(ctx)
                             recMarker = if (researchUi != null && researchUi.chosen) researchUi.begin(n, TypingTestPhrases.SET_ID) else null
+                            recNote = null; st.fieldText = ""
                             val lp = when (length) { 0 -> PHRASES_SHORT; 1 -> PHRASES_LONG; else -> PHRASES_TIMED }
                             run = TypingTestRun(n, lp, if (length == 2) 5 else 0, meta) { System.currentTimeMillis() }.also { it.start() }
                             phase = 1
@@ -205,7 +249,12 @@ fun TypingTestScreen(onClickBack: () -> Unit) {
                         androidx.compose.runtime.key(r.finished) {
                             AndroidView(modifier = Modifier.fillMaxWidth(), factory = { c ->
                                 TestEditText(c).also { e ->
-                                    e.setTextColor(textColor); e.tracker = r.tracker()
+                                    e.setTextColor(textColor)
+                                    if (st.fieldText.isNotEmpty() && st.fieldFor == r.finished) {   // the phone was turned in the middle of this phrase: the text typed so far comes back
+                                        e.restore(st.fieldText); r.tracker().onFieldRestarted()
+                                    } else st.fieldText = ""
+                                    e.onText = { t -> st.fieldText = t; st.fieldFor = r.finished }
+                                    e.tracker = r.tracker()
                                     e.privateImeOptions = TypingTestMarker.options()   // the field gets the decoder and key-target machinery, nothing is kept (TypingTestMarker)
                                     e.onDone = { val t = e.text.toString(); endPhrase(t, false); r.next(t); advance(r) }
                                     if (recMarker != null && researchUi != null) {
