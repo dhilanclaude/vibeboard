@@ -44,8 +44,11 @@ object AutoSetup {
     fun done(prefs: SharedPreferences, keyboardSelected: Boolean): Boolean = keyboardSelected || prefs.getBoolean(PREF_DONE, false)
     fun markDone(prefs: SharedPreferences) = prefs.edit { putBoolean(PREF_DONE, true) }
     fun clearDone(prefs: SharedPreferences) = prefs.edit { remove(PREF_DONE) }
-    /** the step opens with Yes selected */
+    /** the step opens with Yes selected for a person who has not chosen */
     const val INITIAL = YES
+    /** what the step preselects: the stored choice. An explicit "off" stays No; nothing stored (first time) or "on" is Yes */
+    fun initial(prefs: SharedPreferences): String =
+        if (prefs.contains(AutoSettings.PREF_ON) && !prefs.getBoolean(AutoSettings.PREF_ON, AutoSettings.DEFAULT_ON)) NO else INITIAL
     /** true when something was written */
     fun apply(prefs: SharedPreferences, chosen: String?): Boolean {
         val wantOn = chosen != NO

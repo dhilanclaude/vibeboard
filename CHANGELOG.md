@@ -13,6 +13,7 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Next draft (after 0.3.2-rc23, not yet released)
 
+- **Setup: "Let the keyboard choose" opens on what you stored.** The setup step always preselected Yes, so tapping Continue on it turned the setting on for a person who had turned it off. It now preselects No when you stored "off" and Yes the first time (or when it is on).
 - **Safety: "Let the keyboard choose" never tries again an option that went with a crash.** If the keyboard crashed or stopped responding while one of its automatic choices was in effect (the arm of a speed test, or a choice made in the last 5,000 words), that option is now remembered and not chosen or measured again; before, a tournament restarted after the pause and could pick the same arm, and a choice that was put back could be chosen again after the rest. Putting the standard back and pausing all choosing after a crash work as before. The remembered options are forgotten when the phone or the language model changes. Only a number per option is kept.
 - **Privacy: the backup file you make yourself no longer contains your clipboard history.** What you copied (and the pinned clips) was written into the zip next to your settings; now it is left out, as in the Android backup. A file made by an older version still restores its clipboard history.
 

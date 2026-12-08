@@ -77,7 +77,7 @@ fun WelcomeWizard(
     // what was picked on the key targets step and on "Let the keyboard choose" is held here, next to `step`: a rememberSaveable inside a step is keyed by the step's place in the composition,
     // and the wide (landscape) and narrow layouts below place it differently, so the choice was lost on a rotation
     var keysChosen by rememberSaveable { mutableStateOf(dev.vibeboard.settings.KeysSetup.INITIAL) }
-    var autoChosen by rememberSaveable { mutableStateOf(dev.vibeboard.auto.AutoSetup.INITIAL) }
+    var autoChosen by rememberSaveable { mutableStateOf(dev.vibeboard.auto.AutoSetup.initial(ctx.prefs())) }
     fun determineStep(): Int {
         val s = dev.vibeboard.llm.LlmSetup.wizardStep(
             enabled = UncachedInputMethodManagerUtils.isThisImeEnabled(ctx, imm),
