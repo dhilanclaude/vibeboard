@@ -6316,3 +6316,11 @@ A picture that is due and unusable is now looked for 0.5, 1.5, 5, 15 and 45 s af
 the cause is undone and the picture is asked for again. New reasons: `look` (key borders made for another theme look, so the keys are drawn printed) and `hold` (the long-press picture was
 never ended, e.g. its end arrived while the view or the setting was gone: every later picture waited behind it, whatever was typed, until the keyboard was released). [KeyViz.holdChanged]
 now ends the long-press picture before it looks at the view or the settings. Test: KeyVizFieldOpenTest.
+
+## 176. Learned key positions only on the normal portrait keyboard; a loaded keyboard asks for its shapes again (branch labelpause5; no setting; no rule change)
+[VbTouch.standardGeometry] says whether a keyboard is the normal one the learned positions belong to: portrait, not one-handed, split or floating, and at least 80 % of the display's width
+([VbTouch.isStandard]; a mode added later that changes the width is covered by default). [KeyPriors.applicable] and the personal hit regions ([HitEngine]) ask it, so in every other geometry the
+keys are the printed cells: no learned or function-key targets, no posture, no priors, no key shapes, no moving labels, a lit key is its printed key. [VbTouch.keyUp] makes no tap there
+(counter `touch.nonstandard_geometry`), so nothing reaches the learners, the ledgers or the stores; back in portrait everything is as it was (the stores are keyed by geometry and were not
+touched). The decoder, the model, corrections and swipe work on the printed geometry as before. Also [KeyViz.keyboardLoaded]: every keyboard load (a rotation while hidden, a reload, the width fix)
+clears the "asked" mark and asks for the shapes again. Tests: KeyStandardGeometryTest. Not reproduced: no shapes after a landscape video (emulator: pictures made in 4 of 4 rotation cycles).

@@ -86,7 +86,7 @@ object HitEngine {
 
     @JvmStatic fun reset() { generation.incrementAndGet(); tables.clear(); requested.clear(); cacheKeyboard = null; cacheTable = null; cacheHit = null; cacheSpace = true }
 
-    private fun applicable(keyboard: Keyboard) = keyboard !is PopupKeysKeyboard && keyboard.mId.element.isAlphabet
+    private fun applicable(keyboard: Keyboard) = keyboard !is PopupKeysKeyboard && keyboard.mId.element.isAlphabet && VbTouch.standardGeometry(keyboard)   // only the normal full-width portrait keyboard has personal hit regions
 
     /** The regions to use for [keyboard] now (main thread), null for the stock detection. Allocation-free when the table did not change. */
     /** what the personal hit regions of [keyboard] are built from (table and space mode; null: none): equal = the same regions on any keyboard object of that layout */
