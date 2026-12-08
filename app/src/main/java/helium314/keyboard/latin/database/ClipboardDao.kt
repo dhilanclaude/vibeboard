@@ -80,12 +80,16 @@ class ClipboardDao private constructor(private val db: Database) {
             "$COLUMN_PINNED, $COLUMN_TIMESTAMP DESC" // was only relevant in the initial approach of using a cursor instead of a cache
         ).use {
             while (it.moveToNext()) {
+                val text = it.getStringOrNull(3)
+                val storedName = it.getStringOrNull(4)
+                val filename = plainFileNameOrNull(storedName) // a name from a restored database that is not a plain name is ignored
+                if (storedName != null && filename == null && text == null) continue
                 add(ClipboardHistoryEntry(
                     it.getLong(0),
                     it.getLong(1),
                     it.getInt(2) != 0,
-                    it.getStringOrNull(3),
-                    it.getStringOrNull(4),
+                    text,
+                    filename,
                     it.getStringOrNull(5)?.split('§')?.filter { it.isNotEmpty() },
                 ))
             }
@@ -140,8 +144,7 @@ class ClipboardDao private constructor(private val db: Database) {
         var keepMin = 1
         val toRemove = mutableListOf<ClipboardHistoryEntry>()
         cache.forEach {
-            if (it.filename == null) return@forEach
-            val file = File(clipFilesDir, it.filename)
+            val file = fileOf(it.filename) ?: return@forEach
             size += file.length()
             if (it.isPinned)
                 return@forEach
@@ -154,7 +157,10 @@ class ClipboardDao private constructor(private val db: Database) {
     }
 
     /** only public for restoring backups */
-    fun insertNewEntry(timestamp: Long, pinned: Boolean, text: String?, filename: String?, mimeTypes: List<String>?, context: Context?) {
+    fun insertNewEntry(timestamp: Long, pinned: Boolean, text: String?, givenFilename: String?, mimeTypes: List<String>?, context: Context?) {
+        // the entries of a restored backup are not trusted: a file name that is not a plain name is dropped, and an entry that is nothing but such a file with it
+        val filename = plainFileNameOrNull(givenFilename)
+        if (givenFilename != null && filename == null && text == null) return
         val cv = ContentValues(5)
         cv.put(COLUMN_TIMESTAMP, timestamp)
         cv.put(COLUMN_PINNED, pinned)
@@ -224,7 +230,7 @@ class ClipboardDao private constructor(private val db: Database) {
         if (entries.isEmpty()) return@synchronized
         cache.removeAll(entries)
         db.writableDatabase.delete(TABLE, "$COLUMN_ID IN (${entries.joinToString(",") { it.id.toString() }})", null)
-        entries.forEach { if (it.filename != null) File(clipFilesDir, it.filename).delete() }
+        entries.forEach { fileOf(it.filename)?.delete() }
         scrub()
     }
 
@@ -295,6 +301,12 @@ class ClipboardDao private constructor(private val db: Database) {
 
     companion object {
         private const val TAG = "ClipboardDao"
+
+        /** [name] when it is a plain file name (no folder part), else null: a stored name is only ever used inside the clipboard folder. */
+        fun plainFileNameOrNull(name: String?): String? =
+            if (name == null || name.isEmpty() || name == "." || name == ".." || name.any { it == '/' || it == '\\' || it == '\u0000' }) null else name
+
+        private fun fileOf(name: String?): File? = plainFileNameOrNull(name)?.let { File(clipFilesDir, it) }
         const val MAX_TEXT_CHARS = 500_000
 
         private const val TABLE = "CLIPBOARD"
