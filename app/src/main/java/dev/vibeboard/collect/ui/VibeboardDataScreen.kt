@@ -31,6 +31,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.State
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.core.content.edit
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -78,8 +79,8 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
     remember { dev.vibeboard.personal.VbPersonal.init(ctx) } // vibeboard: the personal store is read in the background
     var confirmPersonalForget by remember { mutableStateOf(false) }
     var showSlips by remember { mutableStateOf(false) }             // vibeboard: the one-time clean-up of learned words that look like slips (docs/engine-decoder.md, "Learning with doubt")
-    var showImport by remember { mutableStateOf(false) }           // vibeboard: Import words
-    var showLearned by remember { mutableStateOf(false) }          // vibeboard: the list of what the keyboard has learned
+    var showImport by rememberSaveable { mutableStateOf(false) }           // vibeboard: Import words (saved: a rotation keeps the dialog open)
+    var showLearned by rememberSaveable { mutableStateOf(false) }          // vibeboard: the list of what the keyboard has learned
     var confirmCaps by remember { mutableStateOf(false) }          // vibeboard: every irreversible delete asks first
     var confirmRecentHours by remember { mutableStateOf(0) }       // 0: none asked, 1 or 24: the hours to forget
     var askPersonalDelete by remember { mutableStateOf(false) }

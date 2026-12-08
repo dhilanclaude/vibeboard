@@ -30,6 +30,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -83,16 +85,18 @@ fun ImportWordsDialog(onClose: () -> Unit) {
     val ctx = LocalContext.current
     val app = ctx.applicationContext
     val scope = rememberCoroutineScope()
-    var stage by remember { mutableStateOf(Stage.SOURCES) }
-    var text by remember { mutableStateOf("") }
+    // saved across a rotation (plain values only): the typed list, the stage and the counts. The preview and the list of imported words hold rows that are not saved, so they come back as the
+    // source buttons (the typed text stays); everything else stays as it was.
+    var stage by rememberSaveable(stateSaver = Saver<Stage, Stage>(save = { it }, restore = { if (it == Stage.PREVIEW || it == Stage.LIST) Stage.SOURCES else it })) { mutableStateOf(Stage.SOURCES) }
+    var text by rememberSaveable { mutableStateOf("") }
     var parsed by remember { mutableStateOf<ImportWords.Parsed?>(null) }
     var rows by remember { mutableStateOf<List<ImportWords.Row>>(emptyList()) }
     var ticked by remember { mutableStateOf(setOf<String>()) }
-    var message by remember { mutableStateOf<String?>(null) }
-    var doneCount by remember { mutableStateOf(0) }
+    var message by rememberSaveable { mutableStateOf<String?>(null) }
+    var doneCount by rememberSaveable { mutableStateOf(0) }
     var imported by remember { mutableStateOf<List<String>?>(null) }
-    var askedForContacts by remember { mutableStateOf(false) }
-    var confirmAll by remember { mutableStateOf(false) }
+    var askedForContacts by rememberSaveable { mutableStateOf(false) }
+    var confirmAll by remember { mutableStateOf(false) }   // asks to remove all imported words, shown with the list: not saved with it
     val notReady = stringResource(R.string.vb_import_store_off)
     val denied = stringResource(R.string.vb_import_denied)
     val unreadable = stringResource(R.string.vb_import_file_failed)

@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,8 +51,8 @@ fun LearnedListDialog(onClose: () -> Unit) {
     val ctx = LocalContext.current
     val loaded by produceState<List<LearnedItem>?>(null) { value = withContext(Dispatchers.IO) { LearnedEntries.load(ctx.applicationContext) } }
     var gone by remember { mutableStateOf(setOf<LearnedItem>()) }
-    var query by remember { mutableStateOf("") }
-    var kind by remember { mutableStateOf(LearnedKind.WORDS) }
+    var query by rememberSaveable { mutableStateOf("") }   // saved: a rotation keeps what was typed and the kind that was chosen
+    var kind by rememberSaveable { mutableStateOf(LearnedKind.WORDS) }
     val prefs = ctx.prefs()
     var hideKnown by remember { mutableStateOf(prefs.getBoolean(LearnedEntries.HIDE_KNOWN_PREF, false)) }
     // the dictionary check runs once per click, off the main thread, on the list already in memory (no disk access per row)
