@@ -519,7 +519,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         var text = info.sourceDict.mDictType + ":" + info.sourceDict.mLocale
         if (index == 1 && suggestedWords.typedWordInfo != null && suggestedWords.typedWordInfo.sourceDict.mDictType != Dictionary.TYPE_USER_TYPED) {
             val dict = suggestedWords.typedWordInfo.sourceDict
-            text += "\n${suggestedWords.typedWordInfo.word}: ${dict.mDictType}:${dict.mLocale}"
+            text += "\ntyped word: ${dict.mDictType}:${dict.mLocale}"
         }
         KeyboardSwitcher.getInstance().showToast(text, true)
     }

@@ -54,15 +54,14 @@ public final class WordInputEventForPersonalization {
             if (StringUtils.isEmptyStringOrWhiteSpaces(tempWord)) {
                 // just skip this token
                 if (DEBUG_TOKEN) {
-                    Log.d(TAG, "--- isEmptyStringOrWhiteSpaces: \"" + tempWord + "\"");
+                    Log.d(TAG, "--- isEmptyStringOrWhiteSpaces");
                 }
                 continue;
             }
             if (!DictionaryInfoUtils.looksValidForDictionaryInsertion(
                     tempWord, spacingAndPunctuations)) {
                 if (DEBUG_TOKEN) {
-                    Log.d(TAG, "--- not looksValidForDictionaryInsertion: \""
-                            + tempWord + "\"");
+                    Log.d(TAG, "--- not looksValidForDictionaryInsertion");
                 }
                 // Sentence terminator found. Split.
                 // TODO: Detect whether the context is beginning-of-sentence.
@@ -70,7 +69,7 @@ public final class WordInputEventForPersonalization {
                 continue;
             }
             if (DEBUG_TOKEN) {
-                Log.d(TAG, "--- word: \"" + tempWord + "\"");
+                Log.d(TAG, "--- word");
             }
             final WordInputEventForPersonalization inputEvent =
                     detectWhetherVaildWordOrNotAndGetInputEvent(
