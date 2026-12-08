@@ -65,15 +65,30 @@ class KeyStandardGeometryTest {
         Profile.of(landscape, 1080, 700, 108f, 138f, "qwerty", one, split, floating)
 
     @Test fun onlyTheNormalFullWidthPortraitKeyboardIsStandard() {
-        assertTrue(VbTouch.isStandard(profile(), 1080, 1080), "portrait, full width")
-        assertTrue(VbTouch.isStandard(profile(), 864, 1080), "80 percent of the display (insets)")
-        assertTrue(VbTouch.isStandard(profile(), 948, 1080), "a keyboard built with stale insets is still the normal one")
-        assertFalse(VbTouch.isStandard(profile(landscape = true), 2400, 2400), "landscape")
-        assertFalse(VbTouch.isStandard(profile(one = 1), 1080, 1080), "one-handed left")
-        assertFalse(VbTouch.isStandard(profile(one = 2), 1080, 1080), "one-handed right")
-        assertFalse(VbTouch.isStandard(profile(split = true), 1080, 1080), "split")
-        assertFalse(VbTouch.isStandard(profile(floating = true), 1080, 1080), "floating")
-        assertFalse(VbTouch.isStandard(profile(), 700, 1080), "a mode added later that makes the keyboard narrow")
+        assertTrue(VbTouch.isStandard(profile(), 1080, 700, 1080), "portrait, full width")
+        assertTrue(VbTouch.isStandard(profile(), 864, 700, 1080), "80 percent of the display (insets)")
+        assertTrue(VbTouch.isStandard(profile(), 948, 700, 1080), "a keyboard built with stale insets is still the normal one")
+        assertFalse(VbTouch.isStandard(profile(landscape = true), 2400, 540, 2400), "landscape")
+        assertFalse(VbTouch.isStandard(profile(one = 1), 1080, 700, 1080), "one-handed left")
+        assertFalse(VbTouch.isStandard(profile(one = 2), 1080, 700, 1080), "one-handed right")
+        assertFalse(VbTouch.isStandard(profile(split = true), 1080, 700, 1080), "split")
+        assertFalse(VbTouch.isStandard(profile(floating = true), 1080, 700, 1080), "floating")
+        assertFalse(VbTouch.isStandard(profile(), 700, 700, 1080), "a mode added later that makes the keyboard narrow")
+    }
+
+    /** the application context's configuration can be stale for a while after a rotation (it said portrait in 7 of 10 landscape episodes of a soak): it must never decide alone */
+    @Test fun repeatedRotationsWithAStaleApplicationConfigurationAreLandscapeEveryTime() {
+        val port = android.content.res.Configuration.ORIENTATION_PORTRAIT; val land = android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        repeat(6) { i ->
+            // landscape: the keyboard view knows (its own configuration), or the keyboard's shape says so, while the application context still says portrait
+            assertTrue(VbTouch.isLandscape(land, port, 2400, 540), "round $i: the view says landscape")
+            assertTrue(VbTouch.isLandscape(null, port, 2400, 540), "round $i: no view, the keyboard is 4.4 times as wide as high")
+            assertTrue(VbTouch.isLandscape(port, port, 2400, 540), "round $i: both configurations stale, the keyboard's shape decides")
+            assertFalse(VbTouch.isStandard(profile(), 2400, 540, 1080, VbTouch.isLandscape(port, port, 2400, 540)), "round $i: landscape keeps printed cells and learns nothing")
+            // and portrait again: the same inputs the other way round are standard
+            assertFalse(VbTouch.isLandscape(port, land, 1080, 700), "round $i: portrait with a stale landscape application context")
+            assertTrue(VbTouch.isStandard(profile(), 1080, 700, 1080, VbTouch.isLandscape(port, land, 1080, 700)), "round $i: portrait restored")
+        }
     }
 
     private fun tapMap(): List<Key?> {

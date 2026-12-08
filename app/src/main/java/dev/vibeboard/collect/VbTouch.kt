@@ -147,6 +147,7 @@ object VbTouch {
             }
             if (s.downCode != key.code) return // slid to another key
             val geometry = geometryFor(keyboard) ?: return
+            dev.vibeboard.engine.DiagLog.d("VbTouch", "tap: standard=${standardGeometry(keyboard)} landscape=${landscapeNow(keyboard)} keyboard=${keyboard.mOccupiedWidth}x${keyboard.mOccupiedHeight}")
             if (!standardGeometry(keyboard)) { VbCollect.countOnly("touch.nonstandard_geometry"); return }   // landscape, one-handed, split, floating: nothing is learned from the touch (numbers only)
             val tap = Tap(mapKey(key.code), s.x, s.y, s.downMs, geometry, pointerId, s.major, s.minor, s.orientation, s.pressure)
             tap.upMs = upMs
@@ -206,18 +207,25 @@ object VbTouch {
     @JvmStatic fun standardGeometry(kb: Keyboard?): Boolean {
         standardForTest?.let { return it }
         if (kb == null) return false
-        std?.let { if (it.keyboard === kb) return it.ok }
-        val ok = try {
+        // asked afresh every time (every learning write asks again): the orientation is read now, from the keyboard view's own configuration and the keyboard's own shape, never from what was
+        // true when the geometry was built or from the application context alone (a stale one called landscape episodes portrait)
+        return try {
             val p = geometryFor(kb)?.profile
-            if (p == null) true else isStandard(p, kb.mOccupiedWidth, appContext?.resources?.displayMetrics?.widthPixels ?: 0)
+            if (p == null) true else isStandard(p, kb.mOccupiedWidth, kb.mOccupiedHeight, appContext?.resources?.displayMetrics?.widthPixels ?: 0, landscapeNow(kb))
         } catch (_: Throwable) { true }
-        std = Std(kb, ok)
-        return ok
     }
 
-    /** the rule: [p] is portrait, not one-handed, split or floating, and the keyboard is at least 80 % of the display's width (a narrower one is another mode) */
-    @JvmStatic fun isStandard(p: Profile, keyboardWidth: Int, displayWidth: Int): Boolean =
-        !p.landscape && p.oneHanded == 0 && !p.split && !p.floating && (displayWidth <= 0 || keyboardWidth >= displayWidth * 0.8)
+    /** whether the keyboard is in landscape now: the view's configuration (fresh), else the application context's, or a keyboard that is more than three times as wide as it is high whatever they say */
+    @JvmStatic fun landscapeNow(kb: Keyboard): Boolean = isLandscape(
+        try { viewRef?.get()?.resources?.configuration?.orientation } catch (_: Throwable) { null },
+        try { appContext?.resources?.configuration?.orientation } catch (_: Throwable) { null }, kb.mOccupiedWidth, kb.mOccupiedHeight)
+
+    @JvmStatic fun isLandscape(viewOrientation: Int?, appOrientation: Int?, keyboardWidth: Int, keyboardHeight: Int): Boolean =
+        keyboardWidth > 3 * keyboardHeight || viewOrientation == Configuration.ORIENTATION_LANDSCAPE || (viewOrientation == null && appOrientation == Configuration.ORIENTATION_LANDSCAPE)
+
+    /** the rule: portrait now ([landscapeNow]; [p].landscape too), not one-handed, split or floating, and the keyboard is at least 80 % of the display's width (a narrower one is another mode) */
+    @JvmStatic fun isStandard(p: Profile, keyboardWidth: Int, keyboardHeight: Int, displayWidth: Int, landscapeNow: Boolean = isLandscape(null, null, keyboardWidth, keyboardHeight)): Boolean =
+        !landscapeNow && !p.landscape && p.oneHanded == 0 && !p.split && !p.floating && (displayWidth <= 0 || keyboardWidth >= displayWidth * 0.8)
 
     @JvmStatic fun geometryFor(kb: Keyboard): KeyGeometry? {
         val c = cached
@@ -248,7 +256,7 @@ object VbTouch {
         val layoutName = kb.mId.subtype.mainLayoutName
         val signature = GeometrySignature.of(centres.map { (code, c) -> KeyCell(dev.vibeboard.layout.CellMap.toCell(layoutName, code), c[0], c[1], c[2], c[3]) })
         val ctx = appContext
-        val landscape = ctx?.resources?.configuration?.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val landscape = landscapeNow(kb)
         val floating = try { ctx != null && isFloatingKeyboardEnabled(ctx) } catch (_: Throwable) { false }
         val profile = Profile.of(landscape, kb.mOccupiedWidth, kb.mOccupiedHeight, pitch, rowH, kb.mId.subtype.mainLayoutName,
             if (kb.mId.oneHandedModeEnabled) 1 else 0, kb.mId.isSplitLayout, floating, kb.mId.numberRowEnabled, signature)
