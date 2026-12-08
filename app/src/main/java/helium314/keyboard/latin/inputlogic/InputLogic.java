@@ -615,11 +615,14 @@ public final class InputLogic {
             mVbAutoIEnd = mConnection.getExpectedSelectionEnd(); // where the next word starts if it follows the period directly
             return;
         }
-        // with URL detection the word is the whole token ("I.e"): the capital I and its period belong to it
-        final boolean viaToken = typedWord.length() == 3 && typedWord.charAt(0) == 'I' && typedWord.charAt(1) == '.' && committed.toString().equals(typedWord);
-        final String letter = viaToken ? typedWord.substring(2) : typedWord;
+        // with URL detection the word is the whole token ("I.e", or "(I.e" after an opening bracket or quote): the capital I and its period belong to it
+        final int tokenI = typedWord.lastIndexOf("I.");
+        final boolean viaToken = tokenI >= 0 && committed.toString().equals(typedWord)
+                && (tokenI == 0 || !Character.isLetterOrDigit(typedWord.charAt(tokenI - 1)))
+                && typedWord.codePointCount(tokenI + 2, typedWord.length()) == 1;
+        final String letter = viaToken ? typedWord.substring(tokenI + 2) : typedWord;
         if (wordStart < 0 || letter.codePointCount(0, letter.length()) != 1 || !Character.isLetter(letter.codePointAt(0))) return;
-        final String wordAndSeparator = (viaToken ? committed.toString().substring(2) : committed) + new String(Character.toChars(separator));
+        final String wordAndSeparator = (viaToken ? letter : committed) + new String(Character.toChars(separator));
         if (mConnection.getExpectedSelectionEnd() - wordAndSeparator.length() != wordStart) return;
         final CharSequence before = mConnection.getTextBeforeCursor(wordAndSeparator.length() + 2, 0);
         if (before == null || !before.toString().equals("I." + wordAndSeparator)) return;

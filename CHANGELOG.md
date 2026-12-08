@@ -19,6 +19,8 @@ Updating keeps your settings and everything the keyboard learned. A value you se
 
 ## Unreleased
 - **Fix: abbreviations keep their form with "URL detection" on.** With it on, "e.g." got a space after its last period, "U.S.A." became "U.S. A." and "i.e." became "I.e.", because the exceptions looked at the whole token ("e.g") and not at its last letter. They now give the same text as with it off.
+- **Fix: "i.e." keeps its small i after an opening bracket or quote with "URL detection" on.** "(i.e. this)" became "(I.e. this)". It now gives the same text as with it off.
+- **Privacy: no pressed key in the log while the field is private.** The key characters of a long press that the diagnostic line writes (debug build or hidden test hook only) are now left out in password and no-learning fields too.
 - **Fix: a web address typed with "https" is no longer changed to "http".** "https" is not a word of the dictionary, and the keyboard corrected it to "http" at the colon or at a space the first times it was typed. A typed "https", "ftps" or "sftp" is left as typed.
 - **Fix: with "URL detection" on, a handle or hashtag with an underscore ("@john_smith", "#my_tag") is kept whole again.** The word was restarted as a web address after the underscore, so the keyboard learned the pieces as words and not the handle.
 - **TalkBack:** the switches in the subtype, language and color settings, the popup-key order dialog and the multi-choice list dialog now read their name and state as one control with a touch target of at least 48 dp; where a row also opens a screen, the text is a button and the switch beside it is named after the row.
