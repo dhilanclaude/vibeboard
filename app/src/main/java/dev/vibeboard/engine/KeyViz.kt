@@ -429,9 +429,8 @@ object KeyViz {
         VbTouch.counted(dev.vibeboard.collect.Counter.KEYVIZ_FIELD_CHECKS)
         if (why.isEmpty()) return false
         VbTouch.counted(dev.vibeboard.collect.Counter.KEYVIZ_FIELD_NOPIC); VbTouch.counted("keyviz.field_nopic_$why")
-<<<<<<< HEAD
         if (onKey) VbTouch.counted("keyviz.field_nopic_onkey")
-        android.util.Log.d("VbKeyViz", "no usable picture: $why${if (onKey) " (at a key press)" else ""} (hold ${KeyPriors.pauseState})")
+        dev.vibeboard.engine.DiagLog.d("VbKeyViz", "no usable picture: $why${if (onKey) " (at a key press)" else ""} (hold ${KeyPriors.pauseState})")
         if (why == "hold") endHoldPic(viewRef?.get())
         askedFor = null; if (why == "look" || why == "otherkb") picture = null; request()
         return true
@@ -452,10 +451,6 @@ object KeyViz {
         lastKeyLook = now
         val g = fieldGen
         try { main.postDelayed({ if (g == fieldGen) try { ensurePicture(true) } catch (_: Throwable) {} }, 400L) } catch (_: Throwable) {}
-=======
-        dev.vibeboard.engine.DiagLog.d("VbKeyViz", "no picture $NOPIC_MS ms after the field opened: $why (hold ${KeyPriors.pauseState})")
-        askedFor = null; request()
->>>>>>> origin/main
     }
 
     /** whether a picture made for field [gen] may be published or drawn now: a field is open, it is the one the picture was made for and it has the machinery */
