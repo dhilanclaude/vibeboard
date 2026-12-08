@@ -10,23 +10,24 @@ import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.utils.prefs
 
 object SupportedEmojis {
-    private val unsupportedEmojis = hashSetOf<String>()
+    @Volatile private var unsupportedEmojis: Set<String> = emptySet()
 
     /** Counts loads: caches built from the supported set are stale after a load. */
     @Volatile var version = 0
         private set
 
-    fun load(context: Context) {
-        version++
+    @Synchronized fun load(context: Context) {
         determineMaxSdk(context)
         val maxSdk = context.prefs().getInt(Settings.PREF_EMOJI_MAX_SDK, 0)
-        unsupportedEmojis.clear()
+        val found = hashSetOf<String>()
         context.assets.open("emoji/minApi.txt").reader().readLines().forEach {
             val s = it.split(" ")
             val minApi = s.first().toInt()
             if (minApi > maxSdk)
-                unsupportedEmojis.addAll(s.drop(1))
+                found.addAll(s.drop(1))
         }
+        unsupportedEmojis = found
+        version++
     }
 
     private fun determineMaxSdk(context: Context) {
