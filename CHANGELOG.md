@@ -12,6 +12,9 @@ Until a version has no dash, expect bugs and changes from one build to the next.
 the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased
+- **Privacy: no pressed keys in the log of a release build.** A line that names the keys of a long press (which letter was tapped and which key the menu came from) was written to the system log in every build. It is now written only in a debug build or while the hidden test switch is on, which switches itself off after an hour.
+- **Privacy: input without any information about the field is treated as private.** When the system starts typing without telling the keyboard about the field, the keyboard used to keep the state of the field before it. It now treats such a field as private: nothing is learned, kept or remembered from it.
+- Code comments and docs no longer mention internal branch names or "the owner".
 - **Fix: a restore of the backup's copies no longer fails on Android 5 to 12.** Restoring the statistics and learned-data copies of an Android backup used a call that exists only from Android 13 and would have stopped the restore on older phones; it now reads the copy in a loop. A new test scans the code for such calls.
 - **Fix: after a swiped word or a tapped suggestion, the first typed space is swallowed again.** With "Absorb a space typed after an automatic space" on, swiping a word, typing a space, swiping another word and typing a space gave two spaces on the second word.
 - **Fix: a backup restored on a new phone asks for the language model again.** Leaving the setup step after importing a model stored a "notice left" mark that an Android backup carried to the new phone, which hid the request for the missing model.

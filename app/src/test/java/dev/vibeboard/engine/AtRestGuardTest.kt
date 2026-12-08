@@ -26,7 +26,7 @@ class AtRestGuardTest {
     /** comma and period (decided by touch since 0.3.2-dev11) keep what the digits keep, at an empty field, mid-word and after a word, in every mode and over the learner's whole weight range */
     @Test fun commaAndPeriodKeepTheShareTheDigitsAreGuaranteed() = check(R.violations("marks"))
 
-    /** the owner's rule (0.3.2-dev12): the space bar never takes a point of the printed cell of comma or period (the cell the decision uses, with the learned centers' shift), whatever the mode, weight, touch term, centers and context */
+    /** the user's rule (0.3.2-dev12): the space bar never takes a point of the printed cell of comma or period (the cell the decision uses, with the learned centers' shift), whatever the mode, weight, touch term, centers and context */
     @Test fun theSpaceBarNeverTakesAPointOfCommaOrPeriod() = check(R.violations("bar"))
 
     @Test fun functionKeysAndTheSpaceBarKeepTheirArea() = check(R.violations("function"))
@@ -37,7 +37,7 @@ class AtRestGuardTest {
 
     @Test fun theEmptyFieldTapPointsGetTheirPrintedKeys() {
         // a fresh install at an empty field, each mode at its start. PROTECTED keeps the strict version of 0.3.1-rc4: the printed center and 0.3 key left / right and 0.3 row up / down
-        // of every digit and of q, z, x (65 points) all give the printed key. BALANCED and FREE (starting weight 1.0 since 0.3.2-dev11; the owner relaxed the test on 2026-12-01):
+        // of every digit and of q, z, x (65 points) all give the printed key. BALANCED and FREE (starting weight 1.0 since 0.3.2-dev11; the user relaxed the test on 2026-12-01):
         // the printed CENTER of every key gives the printed key, every point of every digit and of comma and period (0.3 key widths left / right, 0.3 rows up / down) gives the
         // printed key, and the four points around a letter's center may go to a neighbor the context favors; how many do is printed (TAPTEST) and bounded at the measured count.
         val g = AtRest.geo; val p = g.pitch
@@ -156,10 +156,10 @@ class AtRestGuardTest {
         const val MAX_LETTER_DRIFT = 0.22
 
         /**
-         * The shipped configuration alone (Balanced, the plain touch term, its starting weight KeyPriors.GAMMA_PLAIN_BALANCED = 1.0 since 0.3.2-dev11, 0.55 in 0.3.2-dev1 to dev10; printed centers). MEASURED AT 1.0 (0.3.2-dev11, the owner's decision of 2026-12-01 to start at the public fit): digits keep >= 0.914; at a word start the typed keys keep >= 0.269 of their cells and own <= 2.89 cells (r after "i want"), no detached piece, letters decided as another key 0.184 at most; bounds SHIPPED_REST_MIN_OWN 0.23, SHIPPED_REST_MAX_AREA 3.0, SHIPPED_MAX_DRIFT 0.21 (moved on purpose from the values below, which were measured at 0.55). Measured at 0.55, history:
+         * The shipped configuration alone (Balanced, the plain touch term, its starting weight KeyPriors.GAMMA_PLAIN_BALANCED = 1.0 since 0.3.2-dev11, 0.55 in 0.3.2-dev1 to dev10; printed centers). MEASURED AT 1.0 (0.3.2-dev11, the user's decision of 2026-12-01 to start at the public fit): digits keep >= 0.914; at a word start the typed keys keep >= 0.269 of their cells and own <= 2.89 cells (r after "i want"), no detached piece, letters decided as another key 0.184 at most; bounds SHIPPED_REST_MIN_OWN 0.23, SHIPPED_REST_MAX_AREA 3.0, SHIPPED_MAX_DRIFT 0.21 (moved on purpose from the values below, which were measured at 0.55). Measured at 0.55, history:
          * digits keep >= 0.914; at a word start the typed keys keep >= 0.660 of their cells and own <= 1.75 cells, no detached piece, letters decided as another key 0.099 at
          * most. The bounds sit a little outside (0.04 of a cell, 0.1 cell of area, 0.03 of drift): a change of a default that reshapes the keyboard at rest fails here. HISTORY:
-         * set at weight 0.5 (0.3.1-rc8: own 0.696, area 1.68, drift 0.090, bounds 0.65 / 1.75 / 0.12); the owner's plain starts of 0.3.2 tripped it as designed (at 1.0:
+         * set at weight 0.5 (0.3.1-rc8: own 0.696, area 1.68, drift 0.090, bounds 0.65 / 1.75 / 0.12); the user's plain starts of 0.3.2 tripped it as designed (at 1.0:
          * own 0.269, area 2.89, drift 0.186, while the grid's properties held at every weight); the empty-field tap test then limited Balanced to 0.55, and the bounds follow it.
          */
         const val SHIPPED_MIN_DIGIT = 0.88

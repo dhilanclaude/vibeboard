@@ -406,7 +406,7 @@ internal fun SpecialKeyDialog(menu: List<String>, tint: Color, onDismiss: () -> 
                             Text(if (have) stringResource(R.string.vb_popups_special_have, name) else name, color = if (have) tint.copy(alpha = 0.38f) else tint)
                         }
                     }
-                    // the keys that cannot work from a menu are listed with the reason, grayed and not tappable (p3-specialall)
+                    // the keys that cannot work from a menu are listed with the reason, grayed and not tappable
                     item {
                         Text(stringResource(R.string.vb_popups_special_unavailable_title), Modifier.padding(top = 12.dp, bottom = 2.dp), color = tint, style = MaterialTheme.typography.titleSmall)
                     }

@@ -373,7 +373,7 @@ class FixMessageTest {
         assertEquals(FixField.Outcome.APPLIED, FixField.undo(f, applied, setOf(1), reverted = setOf(0, 1, 2)))   // nothing left: nothing to do
     }
 
-    // ---- recieve (the owner's missed typo)
+    // ---- recieve (the user's missed typo)
     @Test fun ieAndEiAreSwappedCheaply() {
         val p = FixPrices()
         val r = FixCandidates.generate(lex2, "cieling", null).first { it.text == "ceiling" }

@@ -56,7 +56,7 @@ class AdaptiveWait(private val size: Int = SIZE) {
     }
 
     /**
-     * The plan of the commit wait since p3-modelwait ([CascadeLive.beforeCommit]): always the whole budget [maxMs] while the answer is not there, with two exceptions that are not guesses about this word:
+     * The plan of the commit wait since the commit always waits for the model ([CascadeLive.beforeCommit]): always the whole budget [maxMs] while the answer is not there, with two exceptions that are not guesses about this word:
      * the budget is 0 (the user turned the wait off), and a device whose answers hardly ever come within the budget: of the last answers still out at this age ([HOPELESS_MIN] or more of them) fewer than a
      * tenth came within it. Only real answer times count: a request that ended without an answer (replaced by the next key's request) says nothing about how long the model takes, and counting it
      * was what made the old rule skip waits that would have been answered (docs/engine-decoder.md section 144). Answers still flow in for requests that were not waited for, so a device that

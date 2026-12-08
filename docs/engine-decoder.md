@@ -1178,7 +1178,7 @@ replay the every-word rule exactly.
 gives the typed string no prior beyond the language models; real typists may keep unusual strings more or less often than the simulated 2.5 % out-of-lexicon words.
 Judge both on exports, by rule version.
 
-## 26. The model's answer in time: word memo, flat scoring, context prefetch (branch p2-llmfast)
+## 26. The model's answer in time: word memo, flat scoring, context prefetch
 
 **The problem.** On a phone one scoring call of the shadow (about 11 candidates) took 122 ms on average, and the cascade (section 16) waits at
 most 40 ms at Space for its answer. Its request left 60 ms after the last key; on about a third of the unsure words the answer came too late.
@@ -1332,7 +1332,7 @@ not depend on where the tap landed. The key-target rule is unchanged.
 **Not covered.** A space that was never tapped at all (`helloworld`): the hidden-space hypothesis replaces a tap, it does not insert one
 (the keyboard's own corrector often splits those). The model's mixture (section 25) is not consulted: on the real events it agreed with every
 split the rule made. With key targets also on, the word is decoded twice per key (once for the prior, once for the repair).
-## 28. The commit waits only for an answer that can come; failures, cancellations and the block (branch p2-llmwait)
+## 28. The commit waits only for an answer that can come; failures, cancellations and the block
 
 **The adaptive wait** (`AdaptiveWait`, used by `CascadeLive.beforeCommit`). In live mode a word whose model answer is not there at the commit used to wait
 the whole budget (`vb_cascade_wait_ms`, 40 ms). Where the model is usually late that is 40 ms on nearly every word for nothing. Now every request of the
@@ -1368,7 +1368,7 @@ threshold, so it read 0 after automatic corrections that were undone. It now cou
 `corrections.automatic`), with `learned_corrections_offered` and `learned_corrections_undone` beside it and the old number as
 `learned_corrections_automatic_pairs` (schema 18).
 
-## 29. Swipe typing in the app: word bubble switch, timings in private fields, the app path on real traces (branch p2-swipefix)
+## 29. Swipe typing in the app: word bubble switch, timings in private fields, the app path on real traces
 
 **Word bubble.** After a finished gesture HeliBoard draws its first word in a floating bubble for a moment (above the keyboard, or at the
 finger with the "dynamic" variant), governed by its own "floating preview" switch. That switch sits on HeliBoard's gesture-typing screen,
@@ -1435,7 +1435,7 @@ only (it waits up to 150 ms for the prior of that state, then draws what a tap w
 finished picture of the keyboard shown and never waits. Nothing is stored or exported; logcat gets one debug line per picture (time, reach).
 Decision rule, export schema: unchanged.
 
-## 31. The core of a wide key: the space bar is protected across its whole width (branch p2-keycore)
+## 31. The core of a wide key: the space bar is protected across its whole width
 
 The key-target overlay (section 30) showed a flaw in the core of the context-aware key targets (`PriorRule`): the core was the central half of a
 printed cell's width and height for every key. For a letter that leaves a quarter of a cell next to each neighbor open to the prior. For the space
@@ -1456,7 +1456,7 @@ space; function and punctuation keys never move. `KeyVizTest` adds the real key 
 The key-shadow counters' zone `core` follows the rule's core, so a space-bar tap below the top band now counts as `core` (it counted as `edge`
 outside the central half of the bar before); counter names are unchanged. The decoder's and the cascade's rule are untouched (no rule version bump).
 
-## 32. Right-context check of the previous word, in shadow (branch p2-prevshadow)
+## 32. Right-context check of the previous word, in shadow
 
 **Why.** Most words that neither the keyboard's own autocorrection nor the decoder gets right are real words typed for another real word
 ("form" for "from", "its" for "it's", "then" for "than"). Nothing can catch them when Space is pressed: the typed string is a valid word and the word
@@ -1603,7 +1603,7 @@ key outside the bottom row within a pitch; before, with the narrow spread, "a" t
 
 The key-target view (section 30) now also redraws when the personal regions are rebuilt (`HitEngine` installs a new table off the main thread),
 not only after the next key.
-## 35. The model-time budget and the scorecard (branch p2-scorecard)
+## 35. The model-time budget and the scorecard
 
 **Why.** On a phone the model spent most of its time on the log-only shadow scoring of every word, and the user took few of the next-word predictions. The current word's decision
 request (the cascade, live or measured in shadow) waited behind a queued prediction and never overtook a running shadow scoring.
@@ -1734,7 +1734,7 @@ their word count and boundary kinds. Counters: `spacefix.split.{tap,omit,mixed}`
 of glued look-alikes in typing on a phone; the decoder's cost on the phone with the segmentation (the timing log's `decoder_shadow`, `decoder_live` and
 `space_repair` stages will show it).
 
-## 37. Review my corrections: the correction log teaches (branch p2-review)
+## 37. Review my corrections: the correction log teaches
 
 **The row.** The viewer of the correction log (`vb_correction_log`, debug, off by default) used to print `typed → keyboard / decoder / decoder + model →
 kept (how)` and `acted: heliboard (X) · after: …`, which needed a legend and read wrongly ("after" were the words before). Each row now explains itself:
@@ -2091,7 +2091,7 @@ the editor trace and the learned data byte for byte before and after; the same s
 key-target computations. Password, e-mail and address fields (with and without the incognito switch) get neither. `KeepGateTest` checks the
 stores refuse and the source scan above.
 
-## 44. Suggestions at sentence, line and message starts (branch p2-boundary)
+## 44. Suggestions at sentence, line and message starts
 
 **What happened before.** After `. `, `? `, `! ` (typed or automatic space) and after a line break HeliBoard kept its neutral (punctuation) strip:
 the space branch of `handleSeparatorEvent` updates the strip only after a word or when the strip is empty, a line break sets the neutral strip, and
@@ -2167,7 +2167,7 @@ start; none at the first word of a field); the previous message adds its tokens 
 first-token indexes (capitalized, leads " " and "") are built once per process when the first start needs them. Timing stages `predict_start`,
 `predict_prev_message`, `predict_start_fallback` count them; model time by purpose stays in `llm_word_predict`.
 
-## 45. Key priors in time: computed at touch-down, kept, and for the second finger (branch p2-keyready)
+## 45. Key priors in time: computed at touch-down, kept, and for the second finger
 
 The context-aware key targets (section 20) need, at the moment a finger goes down, the prior of the state the keyboard is in: the letters typed so far,
 the positions of their taps and the previous words. Until now the prior of a state was computed only after the state began, that is after the previous
@@ -2278,7 +2278,7 @@ form such as "iPhone" keeps its form). Next-word predictions under Caps Lock are
 the keyboard's native lookup still sees the shifted capital of the typed word (it may score capitalized dictionary words differently); a learned form is not
 applied while Shift is on.
 
-## 47. One decision function: key targets Off, Protected and Free, moving labels (branch p2-freekeys)
+## 47. One decision function: key targets Off, Protected and Free, moving labels
 
 **Why.** The tap decision was three rules stacked on each other: the personal hit regions (learned offsets, `HitEngine`/`KeyHit`), the context rule
 (`PriorRule`: protected core, 3-nat cap, one-pitch neighborhood) and inside it a touch model whose borders differ slightly from the hit regions'.
@@ -2464,7 +2464,7 @@ Tests: `engine.learn.DecisionLearnerTest` (recovery of a synthetic writer, bands
 monitor, storage round trip, the learner's decision equals `CascadeRule.decide`, gamma), `collect.VbLearnerTest` (private fields, reset, backup
 gating, numbers only, and 20,000 random decisions identical to the default mixture with the switch off).
 
-## 52. Splits counted whoever makes them, and a tidy list (branch p2-tidy)
+## 52. Splits counted whoever makes them, and a tidy list
 
 **Missing-space repair, investigated.** With the decoder acting (key targets, the model, every-word asking and personal hit regions on) the scorecard showed no "corr spacefix". Cause: the scorecard's kind of a correction came from `SpaceRepair.isSplit`, which knew only the splits of the repair that runs when the
 keyboard's own autocorrection acts. With the decoder acting, its multi-word reading is part of its decision; the commit was counted as an ordinary decoder correction
@@ -2501,7 +2501,7 @@ Also in main since phase2a-79: each debug overlay names itself ("Debug overlay: 
 
 The field-start request is made with the model switched off for it (`VbPredict.onStripShown(..., atFieldStart = true)`): `PredictEnv.modelReady()` preloads an unloaded model, and the first version of the hook loaded it at the first field start after the import, outside a collected field, so acceptance step 6 saw no `llm_load` timing (phase2a-83: FAIL, 83b: PASS). A field start has no word before the cursor, so the model was never asked there anyway.
 
-## 53. The learned offsets in the decision function (branch p2-keyshape)
+## 53. The learned offsets in the decision function
 
 The key-target decision function (section 47) takes its centers as the printed center plus the learned landing offset of the personal hit regions
 (`HitEngine`, `OffsetBuilder`; `Snapshot.offsets`). The prior of a state is computed ahead for every key that may come next and kept; a kept or ahead
@@ -2532,7 +2532,7 @@ word's prefix, or a word start) with the previous words there (`KeyPriors.stateA
 key centers of the layout shown (`centreTaps`), and a prior computed earlier for the same state is taken again for the new state id. Tests:
 `VbKeyPriorMoveTest`.
 
-## 54. Shift only sets the case; hashtags; an absorbed space after a pick; the previous message as context in shadow (branch p2-shiftfix)
+## 54. Shift only sets the case; hashtags; an absorbed space after a pick; the previous message as context in shadow
 
 **Shift and Caps Lock (the bug).** With the text "yes, it " and nothing typed, pressing Shift changed which words the strip showed, not only their case.
 Cause: `InputLogic.vbPredictAfterStrip` passed `getActualCapsMode(...) != OFF` as the request's "capitalize", i.e. the keyboard's shift state, which is on after
@@ -2608,7 +2608,7 @@ space bar is matched by row alone, as for the Enter slider. Neither key is align
 pages have no letters, so they have no key-target data at all. Tests: `SideKeyWidthLayoutTest` (defaults, every combination of the three sliders on the
 letters and symbols pages with the number row on and off, the clamp, pixels at three widths, signatures), `SideKeyProfileTest` (pooling).
 
-## 56. The field is read from the live editor before the keyboard acts on it; a trace that shows the whole life cycle; settings search (branch p2-fieldfix)
+## 56. The field is read from the live editor before the keyboard acts on it; a trace that shows the whole life cycle; settings search
 
 **Backspace after returning to a field.** A phone trace showed a field start routine (selection, cursor updates, text reads) with no start callback before it, and then Backspace deleting one character at a time with no suggestions. Two causes were separated:
 - *The missing callbacks were a trace artifact, reproduced.* The editor trace passes every entry through the privacy gate (`Keep.allowed`). A field the keyboard counts as private (no suggestions, no personalized learning, incognito) closes the gate; the next field's `onStartInput` and `onStartInputView` callbacks come before `VbCollect.startField` reopens it, so they were refused and the first kept entry was the first editor call. The trace now counts the refusals (`the entry `private-gap events=N` (section 59) on the next kept one).
@@ -2708,7 +2708,7 @@ the build machine (three decodes), off the main thread.
 `.letter` / `.other` (the Space tap read as not meant, as a letter, or the joined word has other corrections too), `strayspace.restored`,
 `strayspace.not_ready`, `strayspace.blocked`; scorecard `corr.strayspace` and `restored.strayspace` (correction kind 5); timing stage `stray_join`.
 RULE_VERSION is bumped (a new decision).
-## 58. One touch model everywhere: two widths, the space bar's edge inside the function, no context = context term zero (branch p2-onefield)
+## 58. One touch model everywhere: two widths, the space bar's edge inside the function, no context = context term zero
 
 **What changed.** The decision function of Protected and Free ([TapField], section 47) keeps one Gaussian shape for every key, but the shape now has a
 width across (`sigma`) and one up and down (`sigmaY`) instead of one width for both: `log p(x | k) = -dx^2 / (2 sigma^2) - dy^2 / (2 sigmaY^2)`
@@ -2759,7 +2759,7 @@ keeps HeliBoard's, section 44), so the first word of every field had no model pr
 (`PredictEnv.submitKeyTable`: the boundary distribution of the empty context, or of the previous message when that is the context; nothing reaches
 the strip). Words resumed after a cursor move into a word still have none (no boundary request), as before.
 
-## 59. A failed read after a tap is read again; the editor trace in private fields (branch p2-fieldfix, phase2a-87b)
+## 59. A failed read after a tap is read again; the editor trace in private fields
 
 **What the user saw.** In the search field of a chat app (no-suggestions field, search action; the keyboard suggests there anyway, section 43): type, press the search action (the app hides the keyboard), tap in the middle of the text, hold Backspace: one character at a time, no suggestions, until a letter is typed. The editor trace of section 56 was empty for the whole episode because the field is private (nothing is kept from it, `Keep`).
 
@@ -2804,11 +2804,11 @@ learned offsets and a moved space edge: every exact border pixel within 2 px of 
 pixel for all but 0.007 % of the border pixels (24 of 112 maps have a few pixels beyond 2 px, at junctions of tiny regions; the worst map is 6.3 px,
 a few pixels of a border at the right edge of a layout), no region of 25 px or more missed. `KeyVizTest` repeats the comparison through the real
 
-Smooth lines (branch p2-smoothshapes). The first version joined the traced points, which sit on whole pixels (the decision is only asked at integer touch positions), so each point is off the true border by up to about half a pixel at random, and thinning at 0.35 px kept that noise as small kinks; ring-found junction ends (about 2 px off) made the corners untidy. Now `RegionBorders.fit` cuts every traced line into the fewest runs that each lie within 1.1 px (and 0.5 px RMS) of one straight line (total least squares), and draws a run as one exact segment on that line; neighboring runs meet at the intersection of their lines when it is within 1.6 px of the traced corner, else at the traced vertex (sharp) or the mean projection (gentle); short stubs (under 12 px) are left as traced; junction ends are solved as the least-squares common point of the fitted end lines (moves of at most 2 px). The drawing (`LineArt.curve`) is a cubic through the vertices with the mean tangent, so collinear vertices stay straight, gentle bends are smooth and corners (turns over 35 degrees) stay crisp; strokes are 0.6 dp wide, anti-aliased, round joins and caps, on the canvas at display resolution. The same lines serve the debug overlay. Calls of the decision function are unchanged. "Glide between key shapes" (off by default, with Show key shapes) blends the previous lines into the new ones (`LineArt.blend`, 24 samples per line, about 90 ms, replaced at once by a newer state); it never touches the key decision or the labels. Debug: the hidden setting vb_shape_legacy traces with the former thinning on the same build.
+Smooth lines. The first version joined the traced points, which sit on whole pixels (the decision is only asked at integer touch positions), so each point is off the true border by up to about half a pixel at random, and thinning at 0.35 px kept that noise as small kinks; ring-found junction ends (about 2 px off) made the corners untidy. Now `RegionBorders.fit` cuts every traced line into the fewest runs that each lie within 1.1 px (and 0.5 px RMS) of one straight line (total least squares), and draws a run as one exact segment on that line; neighboring runs meet at the intersection of their lines when it is within 1.6 px of the traced corner, else at the traced vertex (sharp) or the mean projection (gentle); short stubs (under 12 px) are left as traced; junction ends are solved as the least-squares common point of the fitted end lines (moves of at most 2 px). The drawing (`LineArt.curve`) is a cubic through the vertices with the mean tangent, so collinear vertices stay straight, gentle bends are smooth and corners (turns over 35 degrees) stay crisp; strokes are 0.6 dp wide, anti-aliased, round joins and caps, on the canvas at display resolution. The same lines serve the debug overlay. Calls of the decision function are unchanged. "Glide between key shapes" (off by default, with Show key shapes) blends the previous lines into the new ones (`LineArt.blend`, 24 samples per line, about 90 ms, replaced at once by a newer state); it never touches the key decision or the labels. Debug: the hidden setting vb_shape_legacy traces with the former thinning on the same build.
 
 `KeyDetector.vbDecideAt` with personal regions, priors and the printed cells on the app's keyboard.
 
-## 61. A view restart without an input restart works from what the editor reported (branch p2-viewrestart, phase2a-93)
+## 61. A view restart without an input restart works from what the editor reported
 
 Symptom: in a single-line field with the no-suggestions flag whose search action hides the keyboard without clearing focus, typing two words,
 pressing the action, tapping into the middle of the text and holding Backspace deleted one character at a time with no suggestions, until a
@@ -2837,7 +2837,7 @@ Fix:
 Tests: `VbViewRestartTest` (7 tests, all failing before). Existing tests for fast typing against lagging editors (`VbAsyncEditorTest`,
 `VbCursorRetryTest`, `VbFieldReturnTest`) are unchanged and pass.
 
-## 62. Slips: the evidence one tap gives against a neighboring key saturates (branch p2-sliptail, rule version 16)
+## 62. Slips: the evidence one tap gives against a neighboring key saturates
 
 **Why.** The touch term of the decoder is a Gaussian per key (with a 4 % wide component) and that of the tap decision a Gaussian with two
 widths (section 58). A tap at the center of one key then counts 8 to 11 nats against the neighboring key at the usual widths (0.2 to 0.24 of a key), so
@@ -2900,7 +2900,7 @@ typist, and the custom mixture weights (section 49) already allow experiments.
 **Counters.** `decoder.word_to_word`: the decoder (live) replaced a typed string the keyboard's dictionary knows by another word (not by case or apostrophe
 only); `decoder.word_to_word.restored`: the user restored such a word. Counted through the tuning log, which refuses private fields; the strings are not kept.
 
-## 63. Posture: two thumbs, the right thumb only, the left thumb only (branch p2-posture, schema 28)
+## 63. Posture: two thumbs, the right thumb only, the left thumb only
 
 **Why.** One touch model for every way of holding the phone averages two different typists: with one thumb the far half of the keyboard is
 reached at a stretch, so the landing points there move and spread. The plan's posture mixture is built here as a detector that runs per tap, the
@@ -3040,7 +3040,7 @@ build 91 (`MixWeightsTest.theThirdNumberIsTheReplacementMargin`). Export schema 
 two-word readings and their boundary kinds, why-not, wording. `VbInspectorTest` (14 tests through the real Suggest and InputLogic): off = identical text and no work; the
 breakdown of corrected and kept words; 200 random decisions reproduced, 16 of them replacements; keys typed into the inspector never reach the editor (also popup text, swipe);
 evaluated rows against the same taps; a field change and the setting off drop everything; private and password fields; the key is in no editable list.
-## 65. Key priors at word starts: why many had none, and the export split (branch p2-coverage, schema 30)
+## 65. Key priors at word starts: why many had none, and the export split
 
 A key prior (section 45) is asked for when the state changes and computed ahead at touch-down. A first press of a word found it not ready far more often than any later press of a
 word, and the counters of one export could not say which build they came from. This section lists every way a press at a word start can find no prior, what was found by
@@ -3095,7 +3095,7 @@ sampled and answered, the low-priority purpose took 25.3 s of 75.3 s of model ti
 **Not verified.** The share of presses with the model's table on a phone (the emulator's model is too slow); the effect of the new table request on a phone's model time (one more
 context job per word whose strip prediction did not come, none extra when it did); the symbols-page case with a keyboard that returns to the letters by itself.
 
-## 66. Learning with doubt: strings that look like slips are not yet the user's words (branch p2-fragments, rule version 18, export schema 31)
+## 66. Learning with doubt: strings that look like slips are not yet the user's words
 
 **The hazard.** The personal store (section 19) counts every word the keyboard learns and KNOWS it from its second kept use; a string it knows that the
 lexicon lacks is protected as typed (the decoder keeps it, margin 3.5 instead of the unknown string's 2.0, no stray-space fragment hypothesis; the mixture
@@ -3275,7 +3275,7 @@ commit, the lexicon check at 3 minutes only on a change, the model's 10-minute u
 **What is not verified.** Real battery drain on a phone (screen, radio, thermal state, big and little cores) is not measurable here: the emulator is an x86 virtual processor on a
 server core, so only the ratios between stages carry over to a phone, not the absolute numbers; the stage that dominates on a phone (the model) runs on the emulator at another
 speed. The account's own cost is estimated, not measured separately. A phone export with the new build is the first real figure.
-## 68. Suggestions after punctuation (branch p2-coverage, phase2a-95b; rule version 19)
+## 68. Suggestions after punctuation (rule version 19)
 
 Reported: no predictions after commas or periods. Measured on the emulator (the strip after `we met at the station` plus the mark; n-gram only, and with the model imported), builds
 phase2a-77b (when sentence starts were built), phase2a-84 (before the shift fix), phase2a-85b (with it), phase2a-94 and phase2a-99: the same on every build, so no change broke it;
@@ -3301,7 +3301,7 @@ With the model the strip after a comma gave the model's words in the same tests 
 same states (section 65: cause `punct`, `space`, `pick`), now with the previous word as context.
 
 **Not verified.** A double space turned into a period could not be produced by the emulator's tap rig (the unit test covers it); the strip after a mark in a language other than English.
-## 69. A custom context weight for the key targets, and the learner's key-decision version (branch p2-gamma, export schema 33)
+## 69. A custom context weight for the key targets, and the learner's key-decision version
 
 **Custom context weight.** The key decision picks the key maximizing `log p(x | key) + gamma ln P(key | context)` (section 47, `TapField`); gamma is the context
 weight, 0.5 by default (generic, chosen in the simulation of section 20), or the learner's value while "Learned weights" is on. A new switch at the end of the
@@ -3331,7 +3331,7 @@ user's own), `key_decision_version` and `learner_gamma_resets`.
 
 **Not verified.** Protected with a custom gamma on a device (the emulator check uses Free); whether a number above 1 is good for anybody in particular.
 
-## 70. The space bar's edge without the base rate (branch p2-edge, rule version 20)
+## 70. The space bar's edge without the base rate
 
 Since the single decision function (section 58) the space bar's learned top edge is part of the bar's touch term: in each letter column above
 the bar a constant is added to the bar's term so that, with the context term zero, the border lies where the personal hit regions put it
@@ -3372,7 +3372,7 @@ Tests: `SpaceEdgeTest` (without the base rate the edge moves no more, and equals
 `KeyPriorEdgeTest` (a prior takes the edge without the base rate in Free and Protected, no prior the edge with it; a one-edge `KeyOffset` decides
 as before).
 
-## 71. The model's threads: waiting instead of spinning, the thread count, and the model's cost in the export (branch p2-spin, export schema 34)
+## 71. The model's threads: waiting instead of spinning, the thread count, and the model's cost in the export
 
 Why: the battery account (section 67) found that the model's threads burn about two to three times their wall time in CPU time, and that the
 model is the largest item. ggml's compute pool spins: between two graphs its threads busy-wait (`poll`, 0 to 100, default 50 = 6.5 million `yield`/`pause`
@@ -3446,7 +3446,7 @@ build with other settings the user tried, CPU and wall time per call and per 100
 Tests: `ThreadWaitTest` (llm: waiting is the default; presets keep their identity whatever the poll; the thread row cycles automatic, 1 to 4; spinning is applied at load and on change; the thread count reaches a loaded model; every call reports wall time, CPU time, threads and poll),
 `CpuModelTest` (app: counters per build and setting, idle and words attribution, rows read back, lines, the export block and its fields, older readers skip it), host harness `vb_llm_test ... equiv` (60 contexts x 6 candidates under 11 settings of pool, thread count 1 to 4, poll 0/10/50 and parking:
 log-probabilities bit-identical (max difference 0.0) and the best candidate the same in all 60). Not verified: anything on a phone (battery drain, answer time with sleeping threads on a real governor, a phone's big and little cores).
-## 72. Key shapes belong to their field, the overlay's text, and the test hook (branch p2-pwshape)
+## 72. Key shapes belong to their field, the overlay's text, and the test hook
 
 **A picture belongs to the field it was made for.** The key shapes (setting "Show key shapes") and the debug overlay are drawn from a picture computed on a render thread and published on the main thread
 a little later. Between the end of one field and the class of the next being known (`onFinishInput`, `onStartInput`, then `onStartInputView`, where `VbCollect.startField` sets the field class) the keyboard
@@ -3467,7 +3467,7 @@ key decision does:
 - Private fields and fields without the machinery log nothing. With the hook off the cost is one volatile read where it is used (`HitEngine.tableOf`, `PriorTouch`).
 Acceptance steps 31 (a tap after a cursor move has a prior, `resumed=1`) and 32 (the same tap is decided `c` without the file and `f` with it) of accept12 assert on these lines.
 
-## 73. Learning the context weight (branch p2-learngamma, export schema 35)
+## 73. Learning the context weight
 
 The key decision is `log p(x | key) + gamma ln P(key | context)` (section "One decision function"); gamma is 0.5 by default, and "Custom context weight"
 (section 69) lets the user type a number. This section is the learner that finds the number for a typist from their own labeled taps, and its own
@@ -3552,7 +3552,7 @@ evidence suffices; shrinkage; one step per refresh; the live range; the monitor'
 TapField's score difference with its floors and cap), GammaLearnTest (app: precedence; switch off = main's decisions on 20,000 random taps; the Keep
 gate; reset; versions and format 1; export and the data screen's text).
 
-## 74. Repairs: why the stray-space join rarely fires, its lead histograms, and one writer for the stores (branch p2-repairs, rule version 21, export schema 36)
+## 74. Repairs: why the stray-space join rarely fires, its lead histograms, and one writer for the stores
 
 ### 74.1 The stray-space repairs: every condition, and what the lead histograms show
 
@@ -3612,7 +3612,7 @@ notice (sent after the keyboard was hidden) wrote them at once.
 
 Test hook (hidden `vb_test_hook`): one log line per save call under the tag `VbTestHook` with the store file, whether forced, the interval, whether a file was written and the calling class, method and line; and
 the offsets file takes an optional fourth number per line: how far the space bar's top edge moves up into that letter's column, in px. Unit tests: `SaveHubTest`, `VbStrayJoinTest` (lead counters).
-## 75. Learner review: what the word-decision learner learns from, and what it does not (branch p2-learnreview, export schema 37)
+## 75. Learner review: what the word-decision learner learns from, and what it does not
 
 The learner of the word decision (section 51) estimates, in shadow, how much the n-gram, the user's own words and the model weigh against the touch term. The
 switch "Use learned decision weights" (off by default) lets what it learned act. This section records the review of that learner and what changed. Nothing here
@@ -3686,7 +3686,7 @@ under); `learner_word_review_fields`; `learner_word_resets`. The fields `learner
 **Not verified**: the effect of the learned weights on a real writer's wrong words (no real writer has reached the evidence minimum); the user's-words term on anything but
 simulated store terms; the monitor against a real change of habits; touch terms are not versioned by the gamma in effect (it moves slowly inside 0.25 to 0.8).
 
-## 76. Key priors for words with given characters, and the model table's requests (branch p2-ctxgaps)
+## 76. Key priors for words with given characters, and the model table's requests
 
 Two gaps of the context prior (sections 58, 65, 68) were measured with the test hook (section 72) on an emulator with a model imported, typing realistic synthetic text at
 120 to 150 ms per tap with apostrophes, long-press letters, marks, picks, corrections, line breaks and cursor moves. The hook's per-tap line now also says why a tap had no
@@ -3726,7 +3726,7 @@ non-tap character 98 -> 32 (the rest: letters typed into a re-opened word); tabl
 With 900 ms per tap (the model keeps up; 70 words): taps with a prior 94.1 % -> 100 %, word starts with a prior 100 % -> 100 %, taps with the model's table 87.9 % -> 91.4 %, word starts 97.4 %
 -> 98.2 %. Left: words that begin with a long-press character have no table in the slot of their first letter.
 
-## 77. Warm start: the model is woken with the field, and the reason it was not used is recorded (branch p2-warmstart)
+## 77. Warm start: the model is woken with the field, and the reason it was not used is recorded
 
 Finding: the live decision of the FIRST word of a field almost never had the model's answer in time, while later words usually did, and the inspector said "no model ready". Cause:  needed the model loaded AND the field's context warm (a request of
 this field answered within `WARM_MS` = 60 s without a full re-evaluation), the warm mark was cleared at every field start, and only an answered request set it; the
@@ -3834,7 +3834,7 @@ Tests: engine `CompletionTest` (9), app `VbCompletePlaceTest`, `VbCompleteSugges
 **Not verified.** The keyboard's own strip is a stand-in (its real dictionary engine corrects spelling and uses the keyboard's user history); real people do not look at
 the strip after every letter; the phone's cost per key; the model's table is missing for the first word of a field and while the model has not answered (the n-gram alone
 then); the effect on typing speed and attention; a user's own taps (no private data was used: the simulated typists' touch statistics come from a fitted model).
-## 79. Spelling mistakes as edits of the channel (branch p2-spelling, rule version 22)
+## 79. Spelling mistakes as edits of the channel
 
 **Question.** The decoder explains a typed string by finger slips (touch likelihood per tap, a slip tail to adjacent keys), missing or stray spaces,
 apostrophes and hyphens, and, since section 10, by spelling mistakes priced by one flat rate per operation (a wrong vowel, another wrong letter, a
@@ -3966,13 +3966,13 @@ Typing on a phone by a person who misspells (the counters will say how often the
 from a list of common misspellings of edited text, not from phone typing; multi-letter phonetic edits (ph/f, tion/sion) are two or more single-letter
 edits and stay expensive; the speed on a phone (measured on the build VM).
 
-## 80. Small items: settings placement, hint symbols that follow the letters (branch p2-smallitems)
+## 80. Small items: settings placement, hint symbols that follow the letters
 
 - "Show key shapes" and "Glide between key shapes" sit on the Vibeboard data screen right after the "Key targets" setting (they were at its end). Both stay findable by title and in the settings search.
 - The width sliders of the 123 key and the comma key were checked in one-handed mode: the bottom row fills the narrower keyboard at every slider position tried (no change needed).
 - "Hint symbols follow the letters" (`vb_hints_follow_labels`, off by default): with moving key labels on, the small symbol at a key's top right is drawn moved by the same amount as the letter ([KeyLabels.followDelta] shortens the common move so that the symbol's box stays inside the key, so the symbol and its letter keep their printed distance and cannot cover a neighbor's label). One arithmetic call per hinted key while drawing, only when the setting and moving labels are on. Off: drawing is exactly as before.
 
-## 81. Posture: one thumb, side unknown (branch p2-posture2; no schema change, counters only)
+## 81. Posture: one thumb, side unknown (no schema change, counters only)
 
 Section 63's detector tells one thumb from two by timing and rollover; it tells the right thumb from the left only by the angles of the touches on
 the far half, and only to the extent those angles differ from what the two-thumb halves taught it. So there are stretches in which one thumb is
@@ -4012,7 +4012,7 @@ never is), `PostureStoreTest` (the table between the two one-thumb tables and sh
 weakness (a grip whose angles resemble the other half's is called with confidence); seeding the detector from the calibration rounds is not built.
 - Address fields (web-address fields covered by `vb_offsets_in_url_fields`): the key shapes and the overlay show the regions that decide there (the learned centers of the ordinary layout without context, the zero-prior regions); the overlay line says "address field". A Firefox address bar is recognized as an address field whatever variation it declares (a text field of an `org.mozilla.*` app with the Go action, single line; password and e-mail fields are decided first). The ordinary layout's touch model is made on demand (off the main thread) when an address field opens before any ordinary field, so the first address field has the learned centers too. The test hook's log line also appears in address fields (`url=1 alias=0|1`). Nothing typed there is learned or stored.
 
-## 82. The model's letter table, asked at the touch-down of Space (branch p2-spacetouch, export schema 39)
+## 82. The model's letter table, asked at the touch-down of Space
 
 The model's letter table for the next word (sections 38, 76) was asked when the previous word committed, that is when the finger left Space (or a mark). On a phone the table is ready at
 about 69 to 72 % of word starts: the gap before the first letter is under 125 ms for about 30 % of them and the table arrives about 123 ms after its request.
@@ -4070,7 +4070,7 @@ and its word decisions about 1 s, so the model is the bottleneck below about 450
 * Words after a line break, a popup character or a cursor move: word slots changed at the first character in the baseline, the table was asked for but never used (`tbl=never` at 293 of 8,440 taps in 18 baseline runs, 3.5 %; for example 51 of 639 in a run with long presses and cursor moves, and `stale` 30) against 18 of 7,740 taps in 17 runs of this branch (0.2 %; all after a cursor move into a word: a word re-opened by several moves in a row is asked for only at the last, not looked into). Taps without a prior in the run with cursor moves 41 -> 28 of 639 (letters typed into a re-opened word or a word with lost positions 18 -> 0; the rest: running or locked computations and apostrophe words).
 * Crashes: 0 in every run.
 
-## 83. Posture: which thumb (branch p2-posture2, second step; no schema change, counters only)
+## 83. Posture: which thumb (no schema change, counters only)
 
 Sections 63 and 81 left a weakness: the right thumb and the left thumb were told apart by comparing a far-half touch's angle with the angles
 learned for the two halves under two thumbs, on the assumption that a thumb keeps its angle when it reaches across. Calibration rounds showed the
@@ -4189,7 +4189,7 @@ margin 0.5 + 2.5 as for two-letter words. Cost: 0.4 to 2.7 requests per 100 word
 a request on the phone, against 80 to 90 requests per 100 words today). Rule version 23. Variables inside a formula are not evaluated (the corpus has no formulas:
 sentences with symbols were dropped), nor are initials (not identifiable in the dump).
 
-## 87. What the user fixes by hand: the fix log, and how fast a fixed string loses its protection (branch p2-fixlog, export schema 41)
+## 87. What the user fixes by hand: the fix log, and how fast a fixed string loses its protection
 
 **Why.** An analysis of the exports (words the user fixes by hand later) could not tell most fixes apart: the export holds no final word, so a fix whose final word is
 among the decoder's top candidates showed only that the final word trailed by some nats, and a fix whose final word is not among them showed nothing about the edit.
@@ -4230,7 +4230,7 @@ with: the counters `personal.fix_pending` and `personal.fix_pending_known` (reje
 `typed_uses`, `typed_fixes` of every fixed word, so the next export says how many fixes hit known strings, how many uses and fixes those strings had, and whether the first fix
 or the second removed them.
 
-## 88. Completions: one slot by expected benefit (branch p2-complete2, rule version unchanged: no decision rule of the decoder or cascade changes; counters only)
+## 88. Completions: one slot by expected benefit (counters only)
 
 Section 78 gave the right slot of the strip to the likeliest candidate of one list: completions and near words of the same length ranked together by the
 score of the taps and the word. With the decoder acting that ranking cost the strip some of its correction reach: when the decoder's main guess was wrong, the
@@ -4456,7 +4456,7 @@ Backspace tap within 0.2 pitch of the top edge under l or of the left edge besid
 No mis-hit word that was right without the readings became wrong at any prior. At p = 0.9 three quarters of the mis-hit words come out right (one in
 eight without). The typist's taps land on Backspace about 0.73 times per 1,000 words, so the gain is about 0.45 words per 1,000; the damage is at most 2
 in 10,000 deliberate patterns even with every Backspace tap at the edge, under 0.01 words per 1,000 at a few dozen in-word deletions per 1,000 words.
-## 92. The spelling channel as a mixture: a stray tap is not a speller's extra letter (branch p2-chanfix, rule version 25)
+## 92. The spelling channel as a mixture: a stray tap is not a speller's extra letter
 
 **Problem.** The regression benchmark on public text (simulated typists, fixed seeds) compared the build before the channel of section 78 with the
 build after it: words wrong on plain text 3.90 -> 3.99 % (decoder only) and 2.84 -> 2.98 % (with the model); an extra letter repaired 65 -> 52 % and
@@ -4528,7 +4528,7 @@ The extra letter is back (and the plain-text words with it, decoder only); the p
 right is read as a stray tap a little more often (+0.3 per 1,000 against the build before the channel, +0.5 against the tables alone). With the
 model, plain text stays 0.06 points above the build before the channel (the tables' missing letters, above), half of the regression of the tables alone.
 
-## 93. Free keeps every key's middle; the key-resizing hold key (branch p2-bigkeys)
+## 93. Free keeps every key's middle; the key-resizing hold key
 
 **What went wrong.** In Free the context term was `gamma ln P(k)` with no limit but the one-pitch reach and the 1e-4 floor. The slip tail
 (section "Slips") holds the touch evidence of a clean hit on a key against an adjacent letter to about `ln(1 / (slip x share))`: 5.3 to 6.4 nats
@@ -4580,19 +4580,19 @@ and the moving labels show the static layout at once.
 
 Free turns the button on (2026-12-01, setup2): when the person chooses Free, on the Key targets row or in the setup step, `KeyTargets.freeTurnsOnPauseButton` stores the switch as on, unless a value is already stored. The switch is written only by its own row (the defaults migration never lists it), so a stored value, on or off, is the person's choice and no stored value means never touched; no marker preference exists. Any other mode leaves the button as it is; the default of the switch itself stays off.
 
-## 94. An address needs positive evidence in ordinary text fields (branch p2-urlrule, rule version unchanged)
+## 94. An address needs positive evidence in ordinary text fields
 HeliBoard's address heuristics were broad: a run starting with one slash after whitespace (`/test`), or containing both a period and a slash (`e.g./i.e`), counted as a URL, so the automatic space after a tapped suggestion was refused and a following next-word prediction was glued on (`/testtest`). In ordinary text fields the test is now `dev.vibeboard.typing.AddressRule.isAddress` (one pure function, table-driven test `AddressRuleTest`): the run of non-whitespace characters before the cursor is an address only when it contains a scheme (`://`), starts with `www.` (after opening brackets or quotes), is a domain followed by a path (labels, the last of two or more letters, optional `:port`, then `/`), or, where the old code had it (a period before the cursor), is an e-mail address being typed (`john@ex`). A lone leading slash, `and/or`, `km/h`, `1/2`, `@name`, a word after `e.g.` are ordinary text. Fields whose input type is URI or e-mail keep the old functions (`StringUtils.lastPartLooksLikeURL`, `wordBeforeCursorMayBeEmail`, the old clauses) unchanged.
 
 Consumers (InputLogic): the automatic space after a pick, a swipe or a mark, the phantom space before a typed character or text, and the batch start (all through `insertAutomaticSpaceIfOptionsAndTextAllow`, now `vbAddressRefusesSpace`); the separator test while typing (`textBeforeCursorMayBeUrlOrSimilar`, with the separator about to be typed): with URL detection on, a word with a connector (`.:_@`) keeps its following separators only where the text is an address, not for any `e.g` or `a.m`. Kept as before: the restart of a word after a connector (it only keeps dotted words together; it refuses no space), `://` before the typed word, the URI / e-mail field clauses, the autocorrection switch for such fields. Capitalization and the double-space period do not consult an address test.
 
 A next-word prediction picked with no separator before the cursor (an address, or the cursor right after a word) inserts its separating space itself, so two words are never joined. Right after an address the strip offers completions of the token's last word (the word is re-opened as when the cursor touches it) instead of next-word predictions; right after `/`, `.` or `://` there is nothing to complete and the neutral strip shows.
 
-## 95. Words after a sign and web addresses are learned and offered (branch p2-learnaddr, rule version unchanged)
+## 95. Words after a sign and web addresses are learned and offered
 One mechanism in the personal store: a word typed right after a sign that starts a token (after whitespace, an opening bracket or quote, or at the start of the text) is kept as an entry of that sign's class, key = sign + word, counted, faded and known exactly like a word (known from the second use or a restore, no pairs or triples, outside the words' mass, never given out as a word). The signs: `@` (handles) and `#` (hashtags), which were already kept this way, a backslash (TeX commands such as `\alpha`), and the new `/` and `!` (commands), `$`, `:` (shortcodes), `.` and `-` (names). `and/or`, `www.x`, `...word` and `a-b` have no sign. `@`, `#` and the backslash keep their protection (never corrected, split or given learned capitals); the others only get learned words: a word the store knows after such a sign (`/test`: kept twice or restored, as a word is known; `VbPersonal.tokenKnown`) is not corrected away, and the word itself is also learned as an ordinary word exactly as before. (Until the audit of section 102 a single kept use protected it.) Own class `~` + address: a web address typed in an ordinary field (the positive-evidence test of section 94) is kept when the Space or Enter after it comes, in the form scheme (if typed), host and at most the first path segment (`https://example.org/docs` of `https://example.org/docs/a/b`; the one function `AddressRule.storedForm` decides it): anything deeper and everything from the first `?` or `#` is dropped; an address with user-info before the host is never kept; the scheme and host in lower case). The automatic space after the colon of a scheme (`https:` before `//`) is now skipped, as after `e.g.`, so that typing an address no longer breaks it into `https: //`.
 
 Offered: right after a sign the strip shows the words kept after that sign, most used (the store's counts fade, so recent use counts more) first; while the word is typed those words come first among the completions, and a token typed so far that is a prefix of a known address (with or without its scheme and `www.`) offers the address, which replaces the whole token when picked. Not offered or learned: URI and e-mail fields, password fields, private and incognito modes, with the learning switch off (the same Keep gate and switch as words). Visible and forgotten where words are: "Remove suggestion" on one of these suggestions forgets the entry; forget recent and forget all remove them with everything else. No app or conversation is stored; ranking by the preceding text would need pairs of the word before the sign with the entry, which is a new kind of stored data and is not done. Counter names `sigils.kept`, `sigils.restored`, `addresses.kept`, `addresses.restored`; no export field changes, no schema bump.
 
-## 96. The settings reorganized, and "show in settings" from the search (branch p2-settings, no rule version change, no default changed; the final defaults list at its end: section 107)
+## 96. The settings reorganized, and "show in settings" from the search (the final defaults list at its end: section 107)
 
 What moved (no preference key was renamed, removed or given another default; `VbDefaultsTest` holds every `vb_` default as it was on origin/main and fails on any change):
 - Main list: Languages and layouts, Preferences, Appearance, Toolbar, Gesture typing, Text correction, **Typing accuracy**, **Swipe typing**, Layouts, Dictionaries, Start suggestions, Language model, Advanced, **Your data and privacy** (the old "Vibeboard data"), **Developer** (last before About), About.
@@ -4615,7 +4615,7 @@ Checked for the mode: a change of `vb_key_targets` in the settings reaches the l
 In URL fields HeliBoard replaces the comma key with a slash key and lists top level domains in the long press of the period key. Switch "Special keys in URL fields" (Preferences, next to "Show TLD popup keys"; searchable like the other rows there), default on = unchanged. Off: the ordinary comma key and the ordinary period popups in URL fields; e-mail fields keep their keys. A comma is always reachable where the comma key is replaced: it is in the long press of the replacing key, whatever "Show TLD popup keys" says (before, it was there only with that switch on). The decision is `dev.vibeboard.typing.UrlKeys` (unit test `UrlKeysTest`); the layout is rebuilt when the switch changes.
 
 
-## 98. Three modes: Protected, Balanced, Free; Free's smooth reach; covered labels (branch p2-bigkeys2, RULE_VERSION 27, export schema 44)
+## 98. Three modes: Protected, Balanced, Free; Free's smooth reach; covered labels
 
 Section 93's limits become their own mode and Free returns to its earlier rule. Stored values of `vb_key_targets`: `protected`, `balanced` (new),
 `free` (unchanged meaning: the rule before section 93). No default changes.
@@ -4637,7 +4637,7 @@ Section 93's limits become their own mode and Free returns to its earlier rule. 
   empty); Free's margin is uncapped again. Export: `learn_gamma_balanced` (schema 44); `kt_mode` 4 = Balanced.
 - The key shapes and the moving labels are recomputed when the mode changes under the same state.
 
-## 99. Audit fixes: private data out of the docs, the privacy text, the model load guard, the key-shape cache (branch p2-auditfix, no rule version change)
+## 99. Audit fixes: private data out of the docs, the privacy text, the model load guard, the key-shape cache
 - **Private data.** The docs carry no numbers from anyone's own typing, no phone model, no machine or storage names and no host paths; where such a number justified a statement, the statement now rests on the public-data measurements of the same section or says that the value is not recorded here. `PrivateDataGuardTest` fails when one of those patterns (storage names, machine names, export file names, device models, host paths) comes back into the docs, the sources or the string resources.
 - **Privacy text.** PRIVACY.md and the data screen now say what the personal store keeps: words typed after a leading sign (`@`, `#`, and `/ ! $ : . -`, stored with the sign and, for the last group, also as ordinary words) and web addresses typed in ordinary fields (scheme, host and the first path segment, section 101), plus the learned decision weights (numbers) and the debug correction log (text, off by default). The data screen's intro, the Erase summary, the export summary, the backup summary and the personal-store summary were rewritten; every kind of stored data is deletable on the data screen or the text says where (learned corrections: Text correction screen; correction log: its viewer). The editor trace holds 4,000 calls, not 600, and drops the key code of a key event in a private field.
 - **Model load guard.** The unfinished-load marker (`<model>.loading`) now covers every model, the hash-verified known ones too. A load that did not finish waits before the next one (1 minute, doubling with each unfinished load in a row, at most 30 minutes, counted from the marker's time), so a load that kills the process is not repeated at every key press or restart; after two unfinished loads and the one automatic retry the model is refused until "Try again", as before. Before a load the file is checked against the memory the device reports free (`ModelMemory`: needed = file x 1.25 + 128 MB against `ActivityManager.MemoryInfo.availMem`; refused when it does not fit, asked again after 5 minutes; a warning when it fits by less than 30 % or on a low-RAM device with a file over 200 MB). The Language model screen shows the wait, the refusal and the warning. Tests: `ModelMemoryTest` (the decision), `LlmEngineGuardTest`, `LlmEngineTest`.
@@ -4651,7 +4651,7 @@ Section 93's limits become their own mode and Free returns to its earlier rule. 
 - **The hold key.** The strip's hold button keeps one icon, the diagonal arrows, in every state; the state shows in its look like Shift's: dimmed (the key targets move), full color (still for the next key), full color on a highlighted background (still until tapped again; `PauseButton.look`). Its redraw was slow because the key-shape picture waited for a prior that cannot come while the key targets are held still: `Req.expected` was `computeWanted()`, true while held, so a hold waited `WAIT_MS` (150 ms) and, when the last picture had a prior, `HOLD_MS` (1.5 s) more. It is now `KeyViz.priorExpected()` (false while held) and the static picture is drawn at once. Emulator, Free, shapes on, labels on, custom context weight 1.0, `scripts/vibeboard_hold_measure_vm.sh`: ms from the tap to the drawn picture, hold start 1833 (first), 184, 183, 183 before and 50, 33, 74, 50, 51 after; hold end 53 to 71 before and 42 to 59 after. (The emulator's CPU is several times slower than a phone's.) Debug lines `VbKeyViz` / `VbKeyLabels` give the stages.
 - **The export's settings block** lists every preference the screens define or names it in `omitted`: `VbSettingDefaults` gained the missing ones (Backspace as a letter, the hold button, the model's predictions, comparison and custom-mixture switches, and the numbers and texts kept as strings, listed without a default), `SettingsBlock.CHOICES` the swipe start allowance, and `SettingsBlockCoverageTest` fails for a new setting that none of the lists knows. Auto-capitalization is listed with default off, which is the code's default (`Defaults.PREF_AUTO_CAP`, off for new installs), not a gap.
 
-## 100. The settings in the data export (branch p2-exportsettings, no rule version change, no default changed)
+## 100. The settings in the data export
 
 So that a configuration can be reviewed from an export, schema 45 adds a `settings` block (docs/vibeboard-collect-schema.md, "settings"): every preference
 with its value in effect, its default and whether it differs. Booleans, integers, longs and floats always; strings only for the closed-choice settings on
@@ -4660,10 +4660,10 @@ strings and string sets are left out and only their key goes into `omitted`. The
 (VbDefaultsTest compares it to its table). `scripts/vibeboard_decoder_shadow_analysis.py --settings` prints the block as a table. The export screen
 and its search entry say that the settings are included.
 
-## 101. The stored form of addresses: scheme, host and the first path segment (branch p2-addrform, no rule version change)
+## 101. The stored form of addresses: scheme, host and the first path segment
 Section 95 first kept a typed address as scheme, host and the whole path. It is now kept as scheme (if typed), host and at most the first path segment only (`https://example.org/docs` of `https://example.org/docs/a/b`); anything deeper, the query and the fragment are dropped, an address with user-info is never kept. The one function that decides the form is `AddressRule.storedForm`. Entries stored in the longer form are cut to the new form when the store is read (and after an import of an older backup): entries that become equal are merged (counts, uses and last day added), an entry that has no valid form is dropped (`PersonalModel.renameAddresses`, test `addressesKeptInALongerFormAreCutAndMerged`). Completions offer the stored form.
 
-## 102. Audit, second batch: a touch term with a tail (option, off), learner state across versions, short words, the word decoder's fixes (branch p2-audit2, RULE_VERSION 28, export schema 46, learner format 4)
+## 102. Audit, second batch: a touch term with a tail (option, off), learner state across versions, short words, the word decoder's fixes
 
 ### A touch term with a tail (setting `vb_touch_tail`, Developer, off by default)
 **Why.** The key decision's touch term ([TapField]) is one Gaussian per key with the shared widths. The word decoder's touch model has had a tail since its first fit (4 % of taps from a component of three times the variance), the key decision none. Taps vary in width from tap to tap, and the contested ones (those near a border, or far from their aim) come from the wide part, so one Gaussian with the pooled variance is too sure about a tap deep in a neighbor's cell.
@@ -4700,13 +4700,13 @@ With the learned decision weights acting, `WordWeights.margin` gave a literal of
 - **A learned correction does not take a target the store doubts** (`LearnedCorrections.acceptsTarget`): a string used twice or more that looks like a slip or was fixed by hand more often than kept, a fragment left behind, is not made the target of a new pair. Counter `corrections.target_doubted`.
 - **Not changed, on purpose.** Words after `/ ! $ : . -` also enter the ordinary word store (section 95): `/test` typed three times teaches `test` for prose. That is the intended design; a word typed after a sign in code or chat is also a word.
 
-## 103. The suggestion strip is never left empty, and the list of what the keyboard has learned (branch p2-audit3, no rule version change, no default changed)
+## 103. The suggestion strip is never left empty, and the list of what the keyboard has learned
 - **Neutral strip filled.** HeliBoard's neutral strip (nothing, or the punctuation list when that setting is on) now asks the keyboard's own next-word pipeline for words in an ordinary field with suggestions and next-word predictions on: the table's and the store's sentence starts, the n-gram's followers of the words before the cursor, the model where it is allowed (`StripRequest.neutral`; the rules of when are `dev.vibeboard.strip.NeverEmpty`). Where no plain word stands before the cursor (after "/", "://", a mark) the sentence starts of the table are the fallback, as at a sentence start. States: after a sign, after "://", an emptied field (after Backspace taps or a hold: the hint to set start suggestions counts as neutral, the user's own start suggestions stay), while Backspace is held (refreshed at most every 350 ms, only where the cursor is not inside a word), a plain empty strip in the middle of a line. Unchanged: suggestions or next-word predictions off, password, no-learning, e-mail and address fields and the keyboard's own app (the pipeline's gates), completions the app supplies, a selection, an unknown cursor, a batch input, a slow input connection, a language without spaces, and the paste chip (it is put on the neutral strip first). Inside a word during a hold nothing can be offered without composing text, which the hold avoids by design; completions return at the release.
 - **Learned entries list** (Your data and privacy, "What the keyboard has learned"; in the settings search): the personal store's words, the learned capitals, the sign words, the addresses and the learned corrections, each kind with its count, searchable, each entry with "Forget". It reads the existing stores on a background thread, stores nothing new, is shown on the device only and lists nothing from private fields (nothing from them is stored).
 - Key-shape caches are released on trim memory and destroy (audit finding 31). Benchmark: the regression benchmark now also has "app defaults" rows (decoder options read from the build's own constants, so a changed default is seen).
 - While Backspace is held the refresh is shown though a finger is down (`StripRequest.held`: the finger is the Backspace's, no key is under it); with no context the table knows (names, other languages) the neutral fill falls back to the sentence starts. Digit slips ("5he") are read only where the QWERTY top row sits under the digits of the layout shown (`DigitSlips.rowIsQwerty`, audit finding 29); other layouts get no digit-to-letter reading.
 
-## 104. Constants from public data (branch p2-publicconst, rule version 29; export schema unchanged)
+## 104. Constants from public data (export schema unchanged)
 
 **Rule.** A constant, default or bound in the code is justified by public data, by geometry or a derivation, by the public-text simulation (section 4), or
 it is a stated assumption or design choice. What is specific to one person is learned on that person's phone from its own counters, with the constant only
@@ -4751,7 +4751,7 @@ Tests: VbPrivateFieldsTest (every password variation closes the gate; nothing ke
 **Not verified.** The effect of the new tail and move rates on a phone (the simulation's numbers are in the change's notes); How We Type is Finnish
 transcription typing on one phone model, so its numbers are a reference, not every typist.
 
-## 105. One ranking of the next word, the inspector's Suggestions page, and a strip drawn once (branch p2-predinspect, no rule version change, no default changed)
+## 105. One ranking of the next word, the inspector's Suggestions page, and a strip drawn once
 
 **The case.** A word the user often types after another (synthetic: "lmao" followed by "purple monkey", six times) appeared on the strip
 right after the space and was replaced about 90 ms later by generic words. Emulator, build 139, editor trace: the keyboard's own strip at
@@ -4825,7 +4825,7 @@ per-slot fingerprints and the history slots (never the words).
 
 **Not measured:** the hold and the page's cost on a phone; HeliBoard's real history dictionary when the personal store is not usable in a
 field (then the old history boost applies and a strong follower can still be pushed out); writers other than the public chat writers.
-## 106. Long-press symbols use (branch p2-symbolpos; no rule version change, no default changed, export schema unchanged)
+## 106. Long-press symbols use (no rule version change, no default changed, export schema unchanged)
 
 The keyboard decides which key a touch goes to with one function (`TapField`): learned key centers (per posture) plus, in the moving modes (Protected, Balanced, Free), a context term from the language model. The language model predicts letters, not symbols, so when a long press asks for a symbol the context should not decide which key that was.
 
@@ -4836,7 +4836,7 @@ The keyboard decides which key a touch goes to with one function (`TapField`): l
 - Counters (numbers only): `symbol_lp.total.<choice>` long presses on a swappable tap key per choice in effect; `symbol_lp.differs.learned` / `.printed` those where the choice in effect gave another key than the tap's; `symbol_lp.shadow_differs.learned` / `.printed` while the choice is `moving`: those where that rule would have.
 - Emulator check (synthetic input, fresh install, Free, context weight 1.2, long-press timeout 100 ms, key shapes on, after typing "becau" so that the prior is sure of one letter): a long press at the middle of a key the context has covered opens the popup of the key under `learned` (that key's symbols) and of the covered-over neighbor under `moving`; the letters and the key shapes switch to the context-free picture 0 ms (cached shapes) and 8 ms (letters, two frames) after the long press fires, and back 17 ms after the release; five quick taps switch nothing.
 
-## 107. The decided defaults, and why an existing install does not change (branch p2-defaults, defaults generation 1, 2026-11-28; no rule version change)
+## 107. The decided defaults, and why an existing install does not change (no rule version change)
 
 **What changed for a fresh install** (table: setting, old default, new default; the list is `DefaultGenerations.GENERATIONS`, generation 1):
 
@@ -4881,7 +4881,7 @@ A wrong "fresh" would change someone's settings, a wrong "upgrade" only keeps th
 
 **One space after a typed ". ".** The immediate automatic space after a mark (section 80ff, `vb_autospace_immediate`) made a typed space a real second space ("word.  Next"). With the new defaults that would hit every new user, so the existing switch "Absorb a space typed after an automatic space" (`vb_absorb_space_after_pick`, formerly only after a picked suggestion) is on by default and also applies after the immediate space of a mark: the typed space is swallowed, the state stays weak (a mark typed next still goes against the previous one) and no double-space period comes of it; a double space after a word still makes ". ". Existing installs keep the old behavior (generation 1 row). The key targets choice dialog puts a long description below the choices (`ListPickerDialog`) so that on a small screen all modes are visible.
 
-## 108. The key's own letter in its long-press menu (branch p2-selfpopup; no rule version change, no default changed, export schema unchanged)
+## 108. The key's own letter in its long-press menu (no rule version change, no default changed, export schema unchanged)
 
 Why: with key targets in a moving mode (Free) a key the language model is nearly sure of can take over a neighbor's whole area, and the neighbor cannot be tapped. "Long-press symbols use" (106) already lets a long press at that place reach the covered key's popup (learned positions, or printed keys). If that popup holds the key's own letter, the covered letter is typed with a long press and a short slide, without the hold key.
 
@@ -4893,7 +4893,7 @@ Why: with key targets in a moving mode (Free) a key the language model is nearly
 - With "Long-press symbols use": all three choices work, because the popup is part of the key the choice picks (the popup of a covered key under `learned` / `printed`, the tap's key under `moving`); with the switch on every letter key has a popup, so the long press of a pick without a popup that used to stay a tap now opens one. The hold key (a long press while the hold is on finds the keys as taps do), the swipe-start allowance of build 124 (a slide toward a popup entry is not a swipe: the guard is unchanged and is checked with the new entries on the same side) and the drawing switch of build 144 (the picture switches at the long press as before) are untouched code paths.
 - Tests: `SelfPopupTest` (popup contents of every letter key of the shipped English layout with the switch off and on, in the unshifted, shifted, automatic-shift and caps-lock keyboards; the default entry unchanged; the own entry's code; the popup geometry, one step from the default, left at the right edge; no proximity correction), `InputLogicTest.popupLetterWithoutCoordinatesContinuesTheWord` (the typed path), the settings tests (default off, search).
 
-## 109. Capitals follow the text; nothing is learned in address and e-mail fields (branch capfix; no rule version change, no default changed, export schema unchanged)
+## 109. Capitals follow the text; nothing is learned in address and e-mail fields (no rule version change, no default changed, export schema unchanged)
 
 Found by typing in ordinary apps with the shipped defaults (auto-capitalization on, double-space period on, a model imported, so the word decoder on),
 a combination the earlier tests had not used.
@@ -4930,7 +4930,7 @@ web page's `<input type=url>` reports the same input type as a browser's address
 first space, as in an address bar. That is the designed behavior and is unchanged; before this change the learning above made it look random (the
 word, once learned in the field, was protected the next time).
 
-## 110. First-hour polish: defaults generation 2, the model picker, search words, the start hint (branch p2-polish, 2026-11-29; no rule version change, export schema unchanged)
+## 110. First-hour polish: defaults generation 2, the model picker, search words, the start hint (no rule version change, export schema unchanged)
 
 A newcomer who installed the app as a friend would stumble over ten things (a first-hour test on a fresh emulator). Fixed here: 1 to 8; reported only: 9 and 10.
 
@@ -4957,7 +4957,7 @@ The night theme (`theme_colors_night`) stays swiftkey (no row), and "Follow syst
 
 **Findings only.** 9: "comming" is not corrected once the model is imported (decoder acting as the corrector) because the extra letter is a spelling error, not a tap error: the decoder's spelling channel (`vb_spelling_channel`, off by default since build 141 because it made words wrong worse in the benchmark) is what repairs an inserted letter, and "comming" is not in the lexicon but is a likely string for the character model, so the decoder keeps it as typed (unknown-string margin 2.0). Emulator, same typing: no model (stock autocorrect acting): corrected to "coming"; model imported, decoder on, spelling channel off: kept; spelling channel on: corrected; "realy" and "teh" are corrected in all three. An intended trade of two decisions that nobody weighed together; the decoder's scoring was not touched. 10: a slide along the number row with swipe typing off types the digit under the finger at release (HeliBoard's key selection by dragging: the old key is released without input and the key under the finger when it lifts is pressed); one digit per slide. Inherited, not changed.
 
-## 111. Swipes: where they fail, and a likelihood fitted for ranking (branch p2-swipe2, rule version 30, no default changed)
+## 111. Swipes: where they fail, and a likelihood fitted for ranking
 
 Swipe typing only; taps are unchanged. Details, tables and intervals: [engine-swipe.md](engine-swipe.md), section 10. On the held-out public
 swipe users (17,057 swipes, beam 400 as in the app, n-gram, no model) the decoder goes from 78.0 to 80.2 % top-1 (+2.2, 95 % interval 1.8 to
@@ -4969,7 +4969,7 @@ defaults; the model mixture weights are refitted. Decoding costs about 10 % more
 largest failure class left is the trace that ends a key or more from the word's last letter. From the public taps, about 0.3 to 1 % of taps
 would start a swipe under HeliBoard's gesture-start rule with swipe typing on (section 10.5); swipe typing stays off by default.
 
-## 112. Start-up never waits unbounded on a job that can fail or stall (branch p3-rc2; no rule version change, no default changed, export schema unchanged)
+## 112. Start-up never waits unbounded on a job that can fail or stall (no rule version change, no default changed, export schema unchanged)
 
 **The fault.** App.onCreate started five jobs on Dispatchers.Default (settings and subtypes, then the version upgrade; the
 foldable state; the toolbar upgrade; the old pinned clips; the dynamic defaults) and waited for them on the main thread
@@ -5006,10 +5006,10 @@ the stalling one LATE, every real job DONE, and the keyboard service (LatinIME) 
 failed step does not stop the next step or another job; the handler does not throw without a previous handler or when the
 previous one throws; a coroutine on Dispatchers.Default that throws with this handler installed completes.
 
-## 113. Balanced's cap: 6 nats (branch p3-balcap6; key-decision rule number of Balanced 1; no rule version, export schema or default setting change)
+## 113. Balanced's cap: 6 nats (key-decision rule number of Balanced 1; no rule version, export schema or default setting change)
 
 **What.** The largest lead of one key's context term over another's in Balanced (`TapFieldParams.BALANCED_CAP`) is 6 nats, was 5; the fade of the context
-term between 40 % and 60 % of the way from a key's center to its edge is unchanged. This changes the definition of a mode, not a default setting. The owner
+term between 40 % and 60 % of the way from a key's center to its edge is unchanged. This changes the definition of a mode, not a default setting. The user
 decided it on 2026-11-29 knowing the cost in the shapes below.
 
 **Why.** Public-text simulation of section 102 (`EvalMain keyprior`, test split, 14 shards of 1,200 words, n-gram prior, live options: two widths, space edge,
@@ -5033,7 +5033,7 @@ learner reaches. The slip tail holds the touch evidence of a clean hit to about 
 | maps with an extra piece at the largest slip share (0.015), no tail | 0 | 66 |
 | RegionBordersTest: Balanced maps with a drawn border the decision does not have | 0 of 576 | 6 of 576 |
 
-The properties traded away are now regression bounds at the measured values (FreeCoreTest, TapFieldTailTest, RegionBordersTest), each with the owner's
+The properties traded away are now regression bounds at the measured values (FreeCoreTest, TapFieldTailTest, RegionBordersTest), each with the user's
 decision in a comment: a later change cannot make them worse unnoticed. The hard guarantees are unchanged and pass: every key keeps its center and a positive
 area in all Balanced layouts up to context weight 2, with the default touch term and with the tail, also at the largest slip share; a tap in the core keeps
 the decision without context; the scores are continuous.
@@ -5064,7 +5064,7 @@ value chosen for the count would be tuned to these layouts, not principled. Meas
 its default weight (both of its blocks, with and without the tail). Free's and Protected's learned weights and the word learner are kept
 (LearnerMigrationTest).
 
-## 114. The setup asks for the language model before it asks to switch to the keyboard (branch p3-wizard; no rule version change, no default changed, export schema unchanged)
+## 114. The setup asks for the language model before it asks to switch to the keyboard (no rule version change, no default changed, export schema unchanged)
 
 A person who had just switched to the keyboard could take that for the end of the setup and miss the model step. The wizard now goes: (1) enable the keyboard in the system settings, (2) the language model (the file recommended for this phone, the download page, the import, then the "Language model added" screen), (3) switch to the keyboard, (4) done. The step indicator shows four numbers.
 
@@ -5076,7 +5076,7 @@ A person who had just switched to the keyboard could take that for the end of th
 
 **Tests.** LlmSetupTest: `wizardStep` for every combination that matters (not enabled; enabled and not done, selected or not; done; the model from before does not skip enabling), the path at each stage with a model imported and with "continue without", the relaunch after a trip with the keyboard selected, the card after skip and after import. The emulator scripts that drive the wizard (flow_wizard, the profile walk) have to tap the model step before "Switch input methods".
 
-## 115. Comparing the key-target modes on every tap (branch p3-modes; no rule version change, no default changed, export schema 47)
+## 115. Comparing the key-target modes on every tap (no rule version change, no default changed, export schema 47)
 
 **Why.** The key decision has three moving modes (Protected, Balanced, Free) and two touch terms (one Gaussian, or the mixture with a tail, section 102). Whoever produces labeled typing data types in one configuration; every other configuration is then known only from the simulation. The tail's shadow (`touch_tail.*`) compares the two touch terms in the mode in use only, and at about two differing taps per 1,000 it needs on the order of 100,000 taps for a verdict.
 
@@ -5100,9 +5100,9 @@ The analysis (`--modes` of the shadow analysis script) therefore decides a confi
 
 **Tests.** ModesShadowTest: the same taps replayed both ways (every mode and touch term that can be in effect, the user's weight unset, 1.2 and 2.0, random and sure priors, a 9 px grid over the letter keys and the bar): the shadow's key equals the live key detector's on all 38,880 taps (2,953 of them moved off the printed key by the context); the cap as a parameter; the counters; nothing with the switch off, nothing for a tap without a ready prior or with key targets off; the learners learn in shadow, the export carries them, an erase clears them; the cost per tap.
 
-## 116. Owner's items after rc2: the own letter in the menu, key shapes by default, one backup, address endings (branch p3-next; no rule version change, defaults generation 3, no export change)
+## 116. User's items after rc2: the own letter in the menu, key shapes by default, one backup, address endings (no rule version change, defaults generation 3, no export change)
 
-**The own letter in the long-press menu did not show on a phone.** The keyboard cache (`KeyboardLayoutSet`) is keyed by the layout alone, so a keyboard built before "Add each key's own letter to its long-press menu" was switched on was handed out again until the keyboard process restarted or a layout changed; the first test restarted the process after setting the value, a phone does not. The switch's callback only reloaded the keyboard, which reads the cache. The cache now drops when the switch flips (`SelfPopup.cacheStamp`, checked at every lookup), whoever flipped it (the switch, a restored backup, the search), and the switch's callback clears it as the other layout-changing rows do. `SelfPopup.insert` also moves the own letter beside the default entry when a layout lists it further out. `SelfPopupSettingsTest` builds every letter key under every combination of the popup order and sources, hint order, hints, number row and its hints, redundant filter, extra popup keys, address popup, Greek and number-key modes (about 700 states) and checks that the own letter is entry 1 (or entry 0), one step from the default in the popup keyboard, and that a toggled switch shows through the cache. On the emulator with the owner's settings (Free, learned positions, 100 ms timeout, hints and shapes on): with the switch turned on in the settings screen and no restart, a long press with one step of slide gave the accented neighbor before and the key's own letter after, for seven keys.
+**The own letter in the long-press menu did not show on a phone.** The keyboard cache (`KeyboardLayoutSet`) is keyed by the layout alone, so a keyboard built before "Add each key's own letter to its long-press menu" was switched on was handed out again until the keyboard process restarted or a layout changed; the first test restarted the process after setting the value, a phone does not. The switch's callback only reloaded the keyboard, which reads the cache. The cache now drops when the switch flips (`SelfPopup.cacheStamp`, checked at every lookup), whoever flipped it (the switch, a restored backup, the search), and the switch's callback clears it as the other layout-changing rows do. `SelfPopup.insert` also moves the own letter beside the default entry when a layout lists it further out. `SelfPopupSettingsTest` builds every letter key under every combination of the popup order and sources, hint order, hints, number row and its hints, redundant filter, extra popup keys, address popup, Greek and number-key modes (about 700 states) and checks that the own letter is entry 1 (or entry 0), one step from the default in the popup keyboard, and that a toggled switch shows through the cache. On the emulator with the user's settings (Free, learned positions, 100 ms timeout, hints and shapes on): with the switch turned on in the settings screen and no restart, a long press with one step of slide gave the accented neighbor before and the key's own letter after, for seven keys.
 
 **Show key shapes is on for a fresh install** (generation 3 in `DefaultGenerations`; an install that has seen generation 2 keeps it off). Its row moved from Developer to the Key targets section of Typing accuracy, with an ordinary description; it needs Key targets on. Emulator, fresh-install defaults, release build with the latency trace, whole touch-up handling per letter key (p50 / p90 ms): shapes on 0.89 / 1.47 and 0.94 / 1.51, off 0.81 / 1.38 and 0.84 / 1.27 (two rounds each; 149 presses per round): no tail, so no cache was added. Fast typing (taps as fast as adb injects them) is too noisy on the emulator to rank: 4.1 to 6.1 on, 2.3 to 9.6 off at p90.
 
@@ -5118,7 +5118,7 @@ The analysis (`--modes` of the shadow analysis script) therefore decides a confi
 
 **Test note.** `KeyVizTest.fastBordersAgreeWithTheExactPicture` measures 3.22 px (bound 3.0) for one map (Free, no prior) on JDK 21.0.13, alone and in the whole suite, on the freshly made build machine; the bound is 3.5 px now. The lines are a drawing; the exact picture is the reference.
 
-## 117. The constants against public typists (branch p3-tune, 2026-11-29; rule version 31; no default setting changed, export schema unchanged)
+## 117. The constants against public typists (rule version 31; no default setting changed, export schema unchanged)
 
 About 66 constants were chosen by sweeping them against a simulated typist (sections 4, 5.3, 20, 25, 41, 57). That typist's spread, tail and
 slips were set from earlier measurements before they were replaced by public defaults, and the constants were never swept again. This
@@ -5192,7 +5192,7 @@ the median typist loses nothing. The two most worth learning per user next: alph
 taps), `SimRates.farSubWord`. The per-typist fits, the sweeps and their summaries are scripts outside the repository that take the public data
 as input; they can be run again when it grows.
 
-## 118. Key borders follow the key shapes (branch p3-borders; no rule version change, no default changed, export schema unchanged)
+## 118. Key borders follow the key shapes (no rule version change, no default changed, export schema unchanged)
 
 **What the user sees.** With the theme's "Key borders" on, Key targets on and "Show key shapes" on, each letter key is drawn as its current region: the outline of the area a tap would give that
 key right now, eroded by the gap the printed keys leave, with the corners rounded to the theme's key radius, filled and bordered as the theme draws a normal key (its colors, its darker bottom edge,
@@ -5233,7 +5233,7 @@ shape (`KeyBorders.anchorShift`: the shift of the shape's middle and top from th
 **Not done / limits.** The "Glide between key shapes" setting does not animate the filled shapes (they change in one frame, with their labels). A region that is not reached by any ray from a key's
 middle (an island away from every seed) is not found, as in the lines. In Free with a strong context some shapes are irregular, as the regions are.
 
-## 119. Sliding off a key, and the period key's menu (branch p3-batch4; no rule version change, defaults generation unchanged, export schema unchanged)
+## 119. Sliding off a key, and the period key's menu (no rule version change, defaults generation unchanged, export schema unchanged)
 
 **Sliding off a key opens its long-press menu (a switch and a distance).** The shortcut is `SlideOpensPopup` (Vibeboard's own, not HeliBoard's): with swipe typing off, a touch on a key that has a
 menu opens the menu as soon as the finger has moved more than a fraction of the key's width from where it went down, as if the long-press timer had fired at the finger. The fraction was a
@@ -5269,7 +5269,7 @@ variation makes an address or e-mail field (`VbCollect.variationClass`), so a pa
 address field. Other special cases in that function: none for Chrome (its address bar declares 0x80011, the URI variation); the password, lock-screen, own-app, no-learning and incognito rules are unchanged.
 Test: `UrlFieldClassTest` with the recorded values.
 
-## 120. The number row by touch, and Free at rest (branch p3-numrow; rule version 32; no default setting changed, export schema unchanged)
+## 120. The number row by touch, and Free at rest (rule version 32; no default setting changed, export schema unchanged)
 
 **What was wrong.** On a fresh install of 0.3.1-rc2 (Key targets Balanced, the touch term with a tail, starting context weight 1.0 with the tail, Show key shapes on) an empty field showed the digits as small rounded blobs at the top of the number row, the likeliest first letters (i 0.17, t 0.16, w 0.10 in the start-of-field prior) reaching up between them, x squeezed and c wide, and the borders bent into arcs. The picture was the decision, not a drawing fault: the border tracer agrees with the pixel-exact decision in that state (`NumberRowTest.theDrawnBordersAreTheDecisionAtTheFieldStart`). Cause: the key prior knows nothing reliable about digits. They enter it only through the flat share of an unknown word (`KeyPriorParams.flatDigits` 2 % of that share, 1e-4 per digit at the usual floor), so a letter the prior favors leads every digit by the full cap (6 nats in Balanced; uncapped in Free). With the tail's wide component, a tap one row below a letter's center costs that letter only about 5 to 7 nats, so the lead carried the top-row letters into the digits' cells down to Balanced's protected core. The re-tune that raised the starting weight (section 117) was measured on public tap data without a number row, so it could not see this. Learned centers do not cause it: the same picture appears with no tap learned, and the centers are already shrunk toward their row-and-hand group (10 and 30 pseudo-taps) and clamped to half a key; the decision uses one shared width, not per-key spreads.
 
@@ -5293,7 +5293,7 @@ Of the re-tune's gain over 0.3.0-rc2 in this single-tap measure (34.1 to 26.9), 
 
 **Not changed.** The tail itself, the starting weights and the caps. Letters at rest still lean toward the likely first letters in Balanced (x keeps 52 % of its cell at an empty field at weight 1.0 with the tail): that is the context term doing what it was tuned for; switching the tail off makes the resting layout nearly regular at a cost of about 0.9 wrong letters per 1,000 at the same weight. Not verified: a real phone; typists whose digit taps scatter differently from their top-row letter taps.
 
-## 121. Key movement in address fields (branch p3-batch5; setting `vb_move_keys_in_url_fields`, off by default: nothing changes for anyone until it is switched on; no rule version change, export schema unchanged)
+## 121. Key movement in address fields (setting `vb_move_keys_in_url_fields`, off by default: nothing changes for anyone until it is switched on; no rule version change, export schema unchanged)
 
 **What the user sees.** Typing accuracy has one more switch next to "Use my key centers in address fields": "Move keys in address fields", off by default and gray while the key targets are off.
 Off (as before): in a field that declares itself a web address (the URI variation, which is what a browser's address bar declares) the keys follow the learned centers and never move
@@ -5314,7 +5314,7 @@ the word start is computed after the field opens), in an ordinary field 5 of 5. 
 the context is the bundled word statistics. The learned centers are not combined with the context in address fields (printed centers of the address layout then). Tests: `UrlMoveTest` (the decision by field class,
 switch and mode), the acceptance step 47 `address-move`.
 
-## 122. Maintenance batch (branch p3-maint; export schema 48; no rule version change, no default setting changed)
+## 122. Maintenance batch (export schema 48; no rule version change, no default setting changed)
 
 ### How often the context changes a key, by tap position and key group (schema 48)
 A fault was fixed in which the context reshaped the layout at an empty field and took area from the number row (section 120). The export could not say how much real typing it affected: it had no counters for the field start. `KeyTargetTally.countPositions` (called where the labeled word's `keyshadow.on` counters are made) now counts, for every labeled tap made with key targets in play, `kpos.POSITION.WHO.GROUP.WHAT` (docs/vibeboard-collect-schema.md, schema 48): POSITION the first tap of a field (`priorWordStart` with the cause `CAUSE_FIELD`), the first letter of any other word, later letters; GROUP of the decided key and of the printed key under the tap (digit, top, home and bottom letter rows, the rare letters q z x j, space, other); WHAT taps, ready, changed, and of the changed taps wrong (the decided key is not the label's target), harm (the plain rule's key was) and help (the decided key was). `TapPosition` holds the pure parts (position, group, names) and the header vocabulary; `TapPositionTest` covers them. The analysis has a `--position` section. Measurement rules are the existing ones: collected fields only, numbers only.
@@ -5331,7 +5331,7 @@ Two models at once (section 84) says the comparison model runs at the lowest pri
 ### The haptics decision table for the test hook
 `HapticPlanner.tableLines()` renders the whole pure decision table (5 device classes x 8 profiles x press/release x 6 strengths, and the events) as text, `tableSha()` its checksum; the hidden test hook logs it when `vb_test_haptics.txt` is in the files directory at a field start, for an acceptance step; `HapticPlannerTableTest` pins the shape, the rules (strength 0 plays nothing, the oldest class falls back to the system vibration, a release is one pulse, every profile's press is its own) and the checksum.
 
-## 123. The touch term's tail off by default again, as a correction; two comparison aids for the number-row fix (branch p3-tailoff2; version 0.3.1-rc7; no rule version change, export schema unchanged)
+## 123. The touch term's tail off by default again, as a correction; two comparison aids for the number-row fix (version 0.3.1-rc7; no rule version change, export schema unchanged)
 
 **Why.** A fresh install of 0.3.1-rc2 showed badly distorted key areas at an empty field (section 120): with the touch term's tail (on by default since generation 1) and its re-tuned starting context weight 1.0, the likeliest first letters took area from the digits and the rarely typed letters. Section 120's fix (the number row by touch, Free with Balanced's limits until a word's first key) stays. Trying the tail on a phone showed that it looks quite bad in practice, even where it may improve typing in simulations, so "Touch term with a tail" (`vb_touch_tail`) is OFF by default again for everyone who has not set the switch. The switch stays on the Developer screen; its description says that it is experimental and can make key areas look irregular.
 
@@ -5339,11 +5339,11 @@ Two models at once (section 84) says the comparison model runs at the lowest pri
 
 **The starting context weight without the tail** is the single-Gaussian default `KeyPriors.GAMMA` = 0.5 in every mode (`FIELD_PROTECTED`, `FIELD_FREE`, `FIELD_BALANCED`); the re-tuned starting weights 0.75 / 1.0 / 1.0 belong to the tail only (`GAMMA_TAIL_*`) and are unchanged, as are the tail's shadow counters and its own learner. On public typists (section 120's `regioncost2`) the tail off at weight 0.5 gives about 35.2 wrong letters per 1,000 single taps, against 26.9 with the tail at 1.0; a person's learned weight replaces the start as before. The learned plain-term weight of an install that had the tail on is the learner's own and takes effect as soon as its evidence suffices (it was learned in shadow all along).
 
-**Two comparison aids (Developer screen, in the settings search).** "Number row decided by touch" (`vb_number_row_by_touch`, ON by default in every mode; off: the digits compete under the context like letters, the rule of 0.3.1-rc2) and "Free: Balanced's limits until a word's first key" (`vb_free_rest_limits`, OFF by default; on: Free keeps Balanced's cap and smooth core until the first key of a word, the rule of 0.3.1-rc4 to rc6; gray unless Key targets is Free). The second default is off because a test on a phone showed that with the limits on Free could reduce a key to an island, its protected center inside a strongly expected neighbor: Free is uncapped from the first tap again, as before rc4 (the number row stays protected by the first aid). It is a correction in generation 4 like the tail's (`DefaultGenerationsTest.freesRestLimitsAreOffByDefaultAsACorrectionToo`): the key was never stored by a published build, nothing is frozen, an install that stored a value keeps it, "Use the recommended defaults" clears it. They let the owner see on a phone what the fix does. `KeyPriors.fieldParams` applies them (`withSwitches`): with the first aid on and the second on (the rule of rc6) it returns the very parameter objects of main; otherwise one object per parameter set and switch state, and every cache that holds a decision function or a picture is keyed on them (`Snapshot.field` is indexed by the touch term and `switchBits()`, the posture function is checked by parameter identity, `KeyViz.ruleKey` holds the number-row, rest-limit and tail states), so a switch acts on the next tap and the next drawing without a restart or a new field. They are comparison aids and may be removed later. Test `ComparisonSwitchesTest`: with both on the parameters and the decisions on a grid over the whole keyboard equal main's (rc6); the shipped defaults (number row on, Free limits off) are tested separately; with each switch off they equal the pre-rc4 construction (`digitsByTouch = false`, `restLimits = false`); the function of one state follows the switches at once.
+**Two comparison aids (Developer screen, in the settings search).** "Number row decided by touch" (`vb_number_row_by_touch`, ON by default in every mode; off: the digits compete under the context like letters, the rule of 0.3.1-rc2) and "Free: Balanced's limits until a word's first key" (`vb_free_rest_limits`, OFF by default; on: Free keeps Balanced's cap and smooth core until the first key of a word, the rule of 0.3.1-rc4 to rc6; gray unless Key targets is Free). The second default is off because a test on a phone showed that with the limits on Free could reduce a key to an island, its protected center inside a strongly expected neighbor: Free is uncapped from the first tap again, as before rc4 (the number row stays protected by the first aid). It is a correction in generation 4 like the tail's (`DefaultGenerationsTest.freesRestLimitsAreOffByDefaultAsACorrectionToo`): the key was never stored by a published build, nothing is frozen, an install that stored a value keeps it, "Use the recommended defaults" clears it. They let the user see on a phone what the fix does. `KeyPriors.fieldParams` applies them (`withSwitches`): with the first aid on and the second on (the rule of rc6) it returns the very parameter objects of main; otherwise one object per parameter set and switch state, and every cache that holds a decision function or a picture is keyed on them (`Snapshot.field` is indexed by the touch term and `switchBits()`, the posture function is checked by parameter identity, `KeyViz.ruleKey` holds the number-row, rest-limit and tail states), so a switch acts on the next tap and the next drawing without a restart or a new field. They are comparison aids and may be removed later. Test `ComparisonSwitchesTest`: with both on the parameters and the decisions on a grid over the whole keyboard equal main's (rc6); the shipped defaults (number row on, Free limits off) are tested separately; with each switch off they equal the pre-rc4 construction (`digitsByTouch = false`, `restLimits = false`); the function of one state follows the switches at once.
 
 **What Free does at a word start with the shipped defaults** (engine-eval `regions`, public text, taps at the printed centers, share of its printed cell each key keeps, "own"): Free at the shipped weight 0.5 (tail off) keeps every digit at 0.89 or more and every letter at 0.70 or more at an empty field (0.71) and after "hello " (0.70), with or without the limits at a word start; no key is reduced to an island (the smallest share, 0.49, is with the tail on at weight 1.0). At a high weight (1.2, what a learned weight can reach) uncapped Free can take a key away after a strongly expected letter (after "hello " the u and j keep 0.00 of their cells: a sure key covers its neighbors, as Free is designed and as it was before rc4), while with the limits on those keys keep 0.27 to 0.35, a small area around the protected center; the digits keep 0.89 or more in every case, because the number row by touch applies in every mode.
 
-## 124. Release guards for the key decision at rest; the word's decision before the next word's table (branch p3-guard; no rule version change, export schema unchanged, no default changed)
+## 124. Release guards for the key decision at rest; the word's decision before the next word's table (no rule version change, export schema unchanged, no default changed)
 
 **Why.** 0.3.1-rc2 shipped a keyboard that looked distorted at an empty field and took taps aimed at digits for letters (sections 120 and 123). Three changes had each been checked alone (the touch term with a tail, a higher starting context weight, key shapes shown by default); they met for the first time on phones. Nothing in the tests, the acceptance run or the benchmark looked at the keyboard at rest with the shipped defaults.
 
@@ -5371,7 +5371,7 @@ Free lets a sure key cover its neighbors by design (since 0.3.1-rc7 also at a wo
 
 **The word's decision before the next word's table.** At the touch-down of Space the next word's letter table is asked for (section 82); it ran as a context job that nothing could stop, so the decision request of the word being finished could wait for it. A decision request now stops a running table job, which goes back to the head of its queue and is answered right after the decision (`LlmEngine`, test `aDecisionPreemptsARunningKeyTableWhichRunsAgainRightAfterIt`; a context prefetch of the word's own text is still waited for). Every decision request's wait in the queue is timed by what ran when it was queued: timing names `llm_decision_wait_idle`, `_decision`, `_context`, `_table`, `_predict`, `_shadow`, `_low`, `_control` (milliseconds). The hidden preference `vb_decision_preempts_table` (false: the order before) exists for measuring. On an emulator with the model's time scaled to a phone's (a phone's decision takes a median 19 ms, keys come 140 ms apart; the emulator's model is 8.7 times slower, so keys were replayed 1.22 s apart), 348 words asked about per condition: late answers 1.1 % before and 1.1 % after; at a pace near the model's limit table waits fell from a median 167 ms to 18 ms but the late share stayed at 35 %: what remains is a decision waiting for the previous key's decision of the same word and the time a running shadow scoring or prediction takes to stop. The change of build 143 (the strip's hold and the one ranking) does not touch the request path: the hold only defers drawing, the ranking runs after the model's answer.
 
-## 125. Trust taps more in acronyms (branch p3-acronym; setting `vb_acronym_trust`, on by default; rule version 33; export schema 49)
+## 125. Trust taps more in acronyms (setting `vb_acronym_trust`, on by default; rule version 33; export schema 49)
 
 **The problem.** The letters of an acronym or initialism (LLM, GPU, NASA) are nearly unpredictable to a language model trained on running text, so the next-letter table is confident there and wrong. The key decision adds a context term (the language model's letter table or the bundled word statistics, times the learned context weight; in the mode Free at a weight around 1.2 a confident context can take over a neighbor's whole area), and the word decoder may replace the typed word at the Space. Both therefore act against the user exactly where the text is least like running text. A user reported that most of the keyboard's incorrect replacements happen while typing acronyms and initialisms.
 
@@ -5389,9 +5389,9 @@ Free lets a sure key cover its neighbors by design (since 0.3.1-rc7 also at a wo
 
 **Not decided here.** The key-target view (`KeyViz`, the moving labels) draws the full-context regions even in an acronym-like word (it draws the word's state, not the user's Shift); the factor and the decoder's limit are not fitted to anyone's typing (no data can); the learner of the context weight keeps learning from every tap with the full weight's terms, acronyms included (it measures the weight for ordinary words better without them, but they are few).
 
-**The picture follows the acronym state (p3-acrodraw).** The key-target view, the shapes, the key borders and the moving labels first drew every region with the full context weight, also inside an acronym-like word, while a tap was decided with the reduced one. Now they use the weight a tap would get at this moment (`KeyPriors.acroNow`: the setting is on and the word typed so far is acronym-like at the keyboard's shift state, the test the touch makes when the finger goes down), so the picture is the decision. It switches when the word becomes acronym-like (the Shift pressed before the second capital, Caps Lock on, a learned all-capitals prefix) and back when it stops (the word ends, Caps Lock off). The regions are made at once when the weight flips: the picture of a new state used to wait up to `HOLD_MS` for the prior of that state, holding the old picture, and a Shift or a Caps Lock leaves the word and its context as they were, so the last prior is used and the prior of the new state draws it again when it is published. The cached picture keeps the weight it was made under (`Made.acro`, and the rule key `KeyViz.ruleKey`), so it is not reused across a flip; the labels' state (`KeyLabels`) does the same. `AcroPictureTest`: the drawn regions equal the tap decision at every sampled point inside and outside an acronym, with the setting off an acronym is drawn as any word, and the rule key follows the state.
+**The picture follows the acronym state.** The key-target view, the shapes, the key borders and the moving labels first drew every region with the full context weight, also inside an acronym-like word, while a tap was decided with the reduced one. Now they use the weight a tap would get at this moment (`KeyPriors.acroNow`: the setting is on and the word typed so far is acronym-like at the keyboard's shift state, the test the touch makes when the finger goes down), so the picture is the decision. It switches when the word becomes acronym-like (the Shift pressed before the second capital, Caps Lock on, a learned all-capitals prefix) and back when it stops (the word ends, Caps Lock off). The regions are made at once when the weight flips: the picture of a new state used to wait up to `HOLD_MS` for the prior of that state, holding the old picture, and a Shift or a Caps Lock leaves the word and its context as they were, so the last prior is used and the prior of the new state draws it again when it is published. The cached picture keeps the weight it was made under (`Made.acro`, and the rule key `KeyViz.ruleKey`), so it is not reused across a flip; the labels' state (`KeyLabels`) does the same. `AcroPictureTest`: the drawn regions equal the tap decision at every sampled point inside and outside an acronym, with the setting off an acronym is drawn as any word, and the rule key follows the state.
 
-## 126. Saves that survive process death (branch p3-saves; no store format changed, no setting, no default, no rule version)
+## 126. Saves that survive process death (no store format changed, no setting, no default, no rule version)
 
 The system ends a keyboard's process without a call (memory pressure, an update, a swipe from the recents of the settings app). Everything the keyboard learned lives in memory and reaches disk only when a store is written, so the question is what a kill at any moment loses or damages.
 
@@ -5404,7 +5404,7 @@ The system ends a keyboard's process without a call (memory pressure, an update,
 **Tests.** `SaveHubTest` (the schedule, and 40 simulated sessions with random typing, pauses, hides and returns: at no moment is more than 2 minutes or 50 changes unsaved), `SaveKillTest` (a kill at each phase of a save; a cut-off file is never replaced by an empty store; an atomic write survives a killed write; the correction log counters), `LlmShutdownTest` (`shutdown(0)` returns at once while the worker is busy). Acceptance step 51 (kill -9 two minutes after a learned word, restart, still there; INFO on builds without the hook's stores log). The test hook (`vb_test_hook`) gained a stores log (`vb_test_stores.txt` in the files directory: numbers only) and the phases of a save (`vb_test_savedelay.txt`: a stall inside every save), used by the emulator kill test; with the hook off nothing changes.
 
 **Measured** (emulator, 15 kills spread over the save cycle on each of two emulators per build, novel words typed steadily, `kill -9`; `am kill` leaves the keyboard's process alone, so every kill was `kill -9`): before, words lost per kill mean 51 (max 118), typed characters mean 345 (max 792), a whole 5 minutes when the kill came before the first write; after, mean 25 (max 50), characters mean 171 (max 330). No unreadable or reset store, none went backwards. 10 kills per build inside a save (half-written and complete temporary file, the save stalled 3 s in each): the file of the previous save was intact in every one, before and after. Store writes per 100 typed words in 10 minutes of steady typing: 1.5 before (two rounds of two files in 268 words), 3.7 after (five rounds of two files in 273 words; the typing history, written by the native dictionary, is not in these numbers), about 0.1 s of background CPU per file. The learner store was not exercised by the kill test (its counters stayed at 0 under the test's typing).
-## 127. The plain touch term starts at its own weight per mode (branch p3-guard; version 0.3.2; no rule version change, export schema unchanged; the starting weights are constants: every install follows them)
+## 127. The plain touch term starts at its own weight per mode (version 0.3.2; no rule version change, export schema unchanged; the starting weights are constants: every install follows them)
 
 **What.** Since 0.3.1-rc7 the touch term in effect by default is the plain one (the single Gaussian), and its starting context weight was still the common 0.5 of every mode (`KeyPriors.GAMMA`). The re-tune on public typists (section 116) measured the plain term's best starts (How We Type, 40 training and 20 held-out typists: Protected 0.75, Balanced 1.0, Free 1.25, with 0.60, 5.3 and 7.7 fewer wrong letter keys per 1,000 than 0.5 on the held-out typists) and deferred them because one value served three modes. Now each mode has its own start: `KeyPriors.GAMMA_PLAIN_PROTECTED` = 0.75 (the fit), `GAMMA_PLAIN_BALANCED` = 0.55 and `GAMMA_PLAIN_FREE` = 0.55 (below the fit, see below). They are what `defaultGamma(m, false)`, the mode objects `FIELD_*`, the plain learners' centers in `LearnerModel`, the comparison of modes (`ModesShadow`, through `defaultGamma`) and the Developer screen's "default" (`defaultGammaNow`) use. `KeyPriors.GAMMA` stays 0.5 as the weight of the rule before the decision function (`KeyPriors.RULE`, `KeyTargetShadow`'s comparison) and nothing else. The tail's constants and every learned value are unchanged.
 
@@ -5414,7 +5414,7 @@ The system ends a keyboard's process without a call (memory pressure, an update,
 
 **Checked at rest** (section 124). Every property of the grid holds at the new starts and over the learner's range (0 violations; pairs: 120, 4,905 maps, 0 violations). The shipped shape detector (`theShippedConfigurationKeepsItsMeasuredShape`) tripped at the fit as designed (Balanced 1.0: letters decided as another key 0.090 -> 0.160 at an empty field and 0.186 after "i want", smallest share kept at a word start 0.696 -> 0.269, largest area 1.68 -> 2.89 cells, digits 0.914 unchanged) and is set to the shape at 0.55 (0.660 / 1.75 / 0.099). The benchmark's digit rows (Balanced, shipped, against 0.5): at 0.55 digits wrong 58.0 -> 58.6 per 1,000, digits taken for letters 21.7 -> 22.3, letters taken for digits 1.65 -> 1.64, first tap of a field letters wrong 43.5 -> 42.7, letters wrong 31.0 -> 30.1, comma and period wrong 63.4 -> 65.0; at the fit 1.0 letters wrong 25.4 and first-tap letters 38.1, but comma and period 92.2 per 1,000 (the punctuation keys' prior is a fixed share of the word end, which a higher weight lets the letters and the space bar outbid).
 
-## 128. Key targets over function keys (branch function-key-targets; setting `vb_function_key_targets`, off by default: nothing changes and nothing is counted until it is switched on; no rule version change, export schema unchanged)
+## 128. Key targets over function keys (setting `vb_function_key_targets`, off by default: nothing changes and nothing is counted until it is switched on; no rule version change, export schema unchanged)
 
 **What the user sees.** Typing accuracy has "Key targets over function keys" directly under the Key targets mode, off by default and gray while the key targets are off. On: a tap near the edge of Shift, 123, the language key, Emoji, Backspace or Enter may go to the letter, space bar, comma or period beside it. The middle of these keys always stays theirs, and they never gain area. Without a ready context (the first tap of a field, a password field, key targets paused) they keep their whole key as before.
 
@@ -5440,7 +5440,7 @@ With a share of 0.05 (Backspace's start) and lead 2, 0.2-3 % of the meant taps a
 
 **Not changed, not verified.** The shadows that compare other rules and the learner of the context weight leave out a tap that came from a function key. Moving labels ignore what a key took of a function key. Not verified: a phone, and whether the slip rules find most slips.
 
-## 129. Comma and period decided by touch; the plain touch term starts at 1.0 in Balanced and Free (branch p3-punct; version 0.3.2-dev11; setting `vb_punct_by_touch`, on by default, a defaults-generation-5 correction; no rule version change, export schema unchanged)
+## 129. Comma and period decided by touch; the plain touch term starts at 1.0 in Balanced and Free (version 0.3.2-dev11; setting `vb_punct_by_touch`, on by default, a defaults-generation-5 correction; no rule version change, export schema unchanged)
 
 **What.** The number row is decided by touch (section 120): the touch-best digit goes to that digit and a key that is not a digit gains at most `TapFieldParams.DIGIT_LEAD` (2 nats) over it through the context. The comma and the period now follow the same rule (`TapFieldParams.punctByTouch`, the same mechanism in `TapField.decide`, `decideBrute` and, for the function keys, `decideFunction`; no second implementation). In the choice between the touch-best key of the group "digits, comma, period" and every other key, each other key adds its context term less that mark's own, clamped to [0, 2] nats. So the borders of the two marks with every neighbor (the space bar, the letters above, the keys beside them in the bottom row) are those of the decision without context, moved by at most what 2 nats are worth, in every mode; the context can never turn a touch into a comma or a period; at the function keys (the option "Key targets over function keys", off by default) the existing rule already gives a candidate at most `FunctionKeys.MAX_LEAD` (2 nats) of context, the same bound, and stays as it was. Letters among themselves, the space bar against the letters and the space bar's learned edge are unchanged. The key-shape picture, the key borders and the moved labels use the same function, so the picture equals the decision (`AtRestGuardTest` "drawn"). A Developer switch "Comma and period decided by touch" (`vb_punct_by_touch`) turns the rule off for comparison; it is a row of generation 5 with `correction = true`: every install that never set it follows the new default, an install that stored a value keeps it. The mechanism sits beside the number row's switch: `KeyPriors.punctByTouch`, `switchBits` (three bits now), `KeyViz.ruleKey`.
 
@@ -5459,7 +5459,7 @@ With a share of 0.05 (Backspace's start) and lead 2, 0.2-3 % of the meant taps a
 | Free, model, 0.55 | 24.8 | 62.7 -> 67.1 | 58.0 | 44.7 |
 | Free, model, 1.0 | 19.4 | 99.0 -> 75.3 | 58.4 | 38.9 |
 
-The printed keys alone (no decision): letters 58.9, comma / period 49.6, digits 47.9, first tap 61.6. At 1.0 the rule takes 16.5 per 1,000 off the comma and period (91.9 -> 75.4 bundled, 91.6 -> 75.3 model; Free 99.3 -> 75.4), keeps the whole gain for letters of the higher weight (4.8 per 1,000 bundled, 3.7 with the model, against 0.55 in Balanced; 6.1 and 5.4 in Free), and leaves the digits and the first tap where they were (digits 58.5 against 58.7, first tap 38.9 against 44.7). Two things the table also says. (1) At 0.55 the rule is slightly worse for the marks than the old rule (67.3 against 62.9): without the core of the printed key, a letter above the mark takes more of it (comma / period decided as a letter 8.4 -> 12.7 per 1,000). (2) The 2-nat nudge is what keeps the marks at 75: with the context lead 0 (the touch alone; this also takes the nudge from the digits) comma and period are wrong 49.2 per 1,000 (the level of the printed keys), and the digits 47.9 (the printed keys' level; 58.5 with the nudge), at a cost of 2.6 wrong letters per 1,000 at 1.0 (27.9 bundled against 25.3) and a first tap of 41.5 (against 38.9). The 2-nat bound is the owner's choice for now (the number row's); the lead is one constant, `DIGIT_LEAD`.
+The printed keys alone (no decision): letters 58.9, comma / period 49.6, digits 47.9, first tap 61.6. At 1.0 the rule takes 16.5 per 1,000 off the comma and period (91.9 -> 75.4 bundled, 91.6 -> 75.3 model; Free 99.3 -> 75.4), keeps the whole gain for letters of the higher weight (4.8 per 1,000 bundled, 3.7 with the model, against 0.55 in Balanced; 6.1 and 5.4 in Free), and leaves the digits and the first tap where they were (digits 58.5 against 58.7, first tap 38.9 against 44.7). Two things the table also says. (1) At 0.55 the rule is slightly worse for the marks than the old rule (67.3 against 62.9): without the core of the printed key, a letter above the mark takes more of it (comma / period decided as a letter 8.4 -> 12.7 per 1,000). (2) The 2-nat nudge is what keeps the marks at 75: with the context lead 0 (the touch alone; this also takes the nudge from the digits) comma and period are wrong 49.2 per 1,000 (the level of the printed keys), and the digits 47.9 (the printed keys' level; 58.5 with the nudge), at a cost of 2.6 wrong letters per 1,000 at 1.0 (27.9 bundled against 25.3) and a first tap of 41.5 (against 38.9). The 2-nat bound is the user's choice for now (the number row's); the lead is one constant, `DIGIT_LEAD`.
 
 **Starting weights.** The plain touch term's starting context weight is now 1.0 in Balanced and in Free (`KeyPriors.GAMMA_PLAIN_BALANCED`, `GAMMA_PLAIN_FREE`; Protected stays 0.75; constants: every install follows them, a learner whose estimate is ready keeps its stored value, section 127). The public fit is 1.0 for Balanced and 1.25 for Free (held out: 5.3 and 7.7 fewer wrong letter keys per 1,000 than 0.5). They were 0.55 in 0.3.2-dev1 to dev10 because of two guards that no longer bind. (1) The empty-field tap test (the center and 0.3 key left, right, up and down of every digit and of q, z, x: the 65 points of the 0.3.1-rc4 proof) lost the right edge of q to w and the right edge of x to c from 0.6 and 0.7. At 1.0 exactly those two points are lost of the 65, and of all letters six of the 104 points 0.3 key around a letter's center in Balanced (q right to w, x right to c, r right to t, u right to i, j left to h, v left to c) and the same six in Free. `AtRestGuardTest.theEmptyFieldTapPointsGetTheirPrintedKeys` now requires, in Balanced and Free, the printed key at every key's center and at every point of every digit and of the comma and the period, and bounds the letters' ring points at the measured 6 per mode (12 of 208, printed in the line `TAPTEST`); Protected keeps the strict 65 points (it gives 64: q right to w at 0.75, which the test did not cover before; bounded at that 1). (2) The shipped-shape bounds (`theShippedConfigurationKeepsItsMeasuredShape`) were set at 0.55; at 1.0 Balanced at a word start keeps at least 0.269 of a letter's cell (r after "i want"), owns at most 2.89 cells and decides 0.184 of the letters' area as another key (digits keep 0.914 as before); the bounds moved to 0.23, 3.0 and 0.21 on purpose, with the grid's properties unchanged (0 violations).
 
@@ -5471,7 +5471,7 @@ The printed keys alone (no decision): letters 58.9, comma / period 49.6, digits 
 
 **Not verified.** The typists' scatter for the comma and the period is a stand-in (the public data has no bottom-row taps: the bottom letter row's residuals are applied). The benchmark has no space taps and no sentence-final marks (the future design asks for both). The emulator check is one build, one Balanced setting. The rule has no effect where comma and period are not decided by the key-target function (address fields, keyboards without the layout's candidates).
 
-## 130. E-mail addresses learned as one entry (branch p3-pr6, outside pull request #6; setting `vb_learn_emails`, on by default; no rule version change, export schema unchanged)
+## 130. E-mail addresses learned as one entry (setting `vb_learn_emails`, on by default; no rule version change, export schema unchanged)
 Before, an e-mail address typed in an ordinary field was taken apart: for `sam.jones@example.com` the typing history learned `sam` and `jones@example` (for `sam-jones@mail.example.org` the string `sam-jones@mail`), the personal store `sam`, and nothing knew the address; in e-mail fields nothing was learned or offered. Now an address typed in full is one entry of the address class ("~" + the address in lower case, `AddressRule.storedEmail`; `storedEntry` is the stored form of either kind), with the rules of every entry: known from the second use, faded, listed under "What the keyboard has learned", removed with "Remove suggestion", in the backups of the store. Builds before this one drop such an entry when they read the store.
 
 **Pieces** (`EmailTokens`, memory only). A word committed with one of `. _ % + -` may be the start of an address, so what is learned of it (store and history) is held until the next commit: a piece of an address is dropped, any other word is learned then, in order, with the text it had. The personal store already waited one word; the history now does too, for such a word (the last word of a sentence) only. The period's automatic space is taken back only when the first period after the "@" comes, so the text at the commit of `jones@example` may still be `sam. jones@example`. A restored word is never held, nor one in a field where nothing may be kept; a held word whose gate closed is dropped (`Keep.ticket`).
@@ -5481,7 +5481,7 @@ Before, an e-mail address typed in an ordinary field was taken apart: for `sam.j
 **Offered** while the token typed so far is the start of a known address: from the third character in ordinary fields, the first in e-mail fields (two at most). A pick replaces the whole token, also after part of the domain. Never auto-corrected toward. Not handled: `sam.jo` in an ordinary field after the period's automatic space (the token is then `jo`); the cache can hold the composing word twice after a read inside a batch (as before this change), which `EmailTokens.once` undoes.
 
 
-## 131. A one-shot Shift capitalizes one letter when the next touch overlaps it (branch p3-shift; version 0.3.2-dev15; no rule version change, export schema unchanged, no setting)
+## 131. A one-shot Shift capitalizes one letter when the next touch overlaps it (version 0.3.2-dev15; no rule version change, export schema unchanged, no setting)
 
 The report: after one tap on Shift, two letters typed quickly with two thumbs both came out as capitals ("THe" for "The"); in the editor trace the two
 letters were committed 34 ms apart, so the second finger went down before the first was lifted.
@@ -5519,7 +5519,7 @@ in Free (with moved labels and key shapes, sentence capitalization on or off, th
 and 100 ms gaps in every build. Balanced did not give two capitals on the emulator before the fix (three cases, 0.3.2-dev11; not
 explained: the unit test, which has no context prior, reproduces it in Balanced too). After the fix every case gives one capital; Caps Lock and Shift held while tapping give capitals as before.
 
-## 132. The space bar never takes a touch inside the comma or the period (branch p3-spacepunct; version 0.3.2-dev16; part of the comma-and-period rule, no new setting; no rule version change, export schema unchanged)
+## 132. The space bar never takes a touch inside the comma or the period (version 0.3.2-dev16; part of the comma-and-period rule, no new setting; no rule version change, export schema unchanged)
 
 **What.** With comma and period decided by touch (section 129) the context may still nudge a neighbor ahead of them by up to `TapFieldParams.DIGIT_LEAD` (2 nats). After a word the language source puts about 84 % on the space bar and 4 to 6 % on the marks, so the nudge always favors the bar, and a tap on the inner part of a mark's cell (the side toward the bar) was still decided as the bar. New parameter `TapFieldParams.barOffMarks` (constant `BAR_OFF_MARKS`, true wherever `punctByTouch` is; `withPunctByTouch` switches both, `withBarOffMarks` only this one): inside the printed cell of the comma and of the period, as the decision has it (the key's width, moved with its learned center, `TapField.markCellAt`), the space bar never wins a touch, whatever the context, the mode or the weight: a touch there that the decision of 0.3.2-dev11 gave to the bar goes to that mark, and every touch that decision gave to another key is decided exactly as before. So the marks' borders with the letters above and with the function keys keep the bounded 2-nat rule to the pixel, the space bar's own cell, its borders with the letters and its learned top edge (`spaceEdge` only moves the bar's border with the letters) are untouched, and nothing outside the two cells changes (`PunctByTouchTest`: 0 of 13,000 random points outside the cells differ; inside the cells every non-bar decision is unchanged). The wrapper is `TapField.decide` over the earlier body (`decideWithBar`); the cell is one more discrete input of the decision (bit 24 of the `why` block) so that the picture, drawn from `decide`, follows.
 
@@ -5538,7 +5538,7 @@ explained: the unit test, which has no context prior, reproduces it in Balanced 
 
 The printed keys alone: letters 58.7, comma / period 50.3, digits 47.1, first tap 59.6. The bar rule takes the marks from 78.1 to 50.9 (to the space bar 46.8 -> 19.6, to a letter 13.4 -> 13.4) and costs nothing elsewhere: letters, digits and the first tap are those of 0.3.2-dev11 to the decimal. It is 0.9 above touch alone for the marks and keeps the letters' gain over touch alone (2.6 per 1,000 letters) and the first tap's (2.7). (These counts are over the full text, 2,737 sentences; the 720-sentence table of section 129 gave 75.3 for dev11.)
 
-**Where the rest of the nudge goes.** Lead 0 against the shipped 2 nats, letters: the extra 2.6 wrong letters per 1,000 are letters taken for digits (2.43: e -> 3 0.53, t -> 5 0.40, o -> 9 0.37, i -> 8 0.33, r -> 4 0.27, w -> 2 0.11, u -> 7 0.12, y -> 6 0.10, p -> 0 0.10) and 0.16 m -> period: touch alone gives the number row the taps on the top letters' upper edge. Digits, nudge against lead 0 (56.7 against 47.1, the owner's "remaining 10"): 10.1 per 1,000 digit taps are digits decided as the letter directly below (0 -> p 2.29, 2 -> w 1.65, 1 -> q 0.98, 5 -> t 0.97, 3 -> e 0.77, 4 -> r 0.73, 9 -> o 0.59, 8 -> i 0.54, 6 -> y 0.40, 7 -> u 0.38, ...), -0.5 digit to another digit: one neighbor class, the top letter row. The analogous rule (not built): inside the printed cell of a digit, no letter can win a touch whatever the context (the letters keep their own cells and the digits' bottom border stays the 2-nat rule outside the cell). That would bring the digits to about the lead-0 level (47) and leave the letters' 2.6 gain over lead 0, which is a different border (the letter's own cell is not touched).
+**Where the rest of the nudge goes.** Lead 0 against the shipped 2 nats, letters: the extra 2.6 wrong letters per 1,000 are letters taken for digits (2.43: e -> 3 0.53, t -> 5 0.40, o -> 9 0.37, i -> 8 0.33, r -> 4 0.27, w -> 2 0.11, u -> 7 0.12, y -> 6 0.10, p -> 0 0.10) and 0.16 m -> period: touch alone gives the number row the taps on the top letters' upper edge. Digits, nudge against lead 0 (56.7 against 47.1, the user's "remaining 10"): 10.1 per 1,000 digit taps are digits decided as the letter directly below (0 -> p 2.29, 2 -> w 1.65, 1 -> q 0.98, 5 -> t 0.97, 3 -> e 0.77, 4 -> r 0.73, 9 -> o 0.59, 8 -> i 0.54, 6 -> y 0.40, 7 -> u 0.38, ...), -0.5 digit to another digit: one neighbor class, the top letter row. The analogous rule (not built): inside the printed cell of a digit, no letter can win a touch whatever the context (the letters keep their own cells and the digits' bottom border stays the 2-nat rule outside the cell). That would bring the digits to about the lead-0 level (47) and leave the letters' 2.6 gain over lead 0, which is a different border (the letter's own cell is not touched).
 
 **Guards.** `AtRestGuardTest.theSpaceBarNeverTakesAPointOfCommaOrPeriod` (and the property "bar" of `DefaultsInteractionTest`): in every mode with context, both touch terms, every weight of the grid (0.2 to 2 and the starting weights), printed, typical and far learned centers and the six contexts, none of 441 points over each mark's cell is decided as the bar. `PunctByTouchTest`: the same over weights 0.3 to 3 and random priors, with the brute-force decision as well; the letters above still take part of a cell with a sure prior.
 
@@ -5546,15 +5546,15 @@ The printed keys alone: letters 58.7, comma / period 50.3, digits 47.1, first ta
 
 **Design note.** A first version only took the bar out of the competition inside the cells. A letter that beats the mark by touch there (the letter's learned center moved toward the cell) then took the corner that the bar had held, as a thin tip cut off by the cell's straight wall: pieces of 5 to 38 px in the random-shape tests (`OneFieldTest`, `RegionBordersTest`, `KeyTargetModesTest`), and a little more of the cells to the letters (0.8 -> 0.9 per 1,000 comma / period taps). Giving the bar's share to the mark instead leaves every letter's border as it was. OneFieldTest and KeyTargetModesTest need no change; RegionBordersTest builds its random maps with `withBarOffMarks(false)`, because with the rule one of its 112 maps crossed the line tracer's 6.5 px accuracy threshold (7.6 px, a line between 6 and u far from the bottom row, where the decision is unchanged: the tracer is a heuristic and any change near a junction can move a borderline map); the drawn shape of the rule is held to the decision by KeyTargetModesTest (overlay exact) and the guards (drawn).
 
-**Addendum: the cell has no lower end (branch p3-borderjog).** The clip ended at the lower edge of the cell as the decision has it (the printed height moved with the learned center, `TapField.markCellAt`), and for a mark learned low its upper end was below the printed cell's top. Beside and under that edge the bar's own border with the mark (further toward the mark than the printed edge, because the bar's region is a flat ridge against the mark's bump) took over, so the line between the mark's region and the bar's jogged sideways there: 9 to 33 px (a third of a key) in the decision with a mark learned 10 to 25 px high, 14 px at the printed row's top, none for a mark at its stock center with no context, and the owner saw it as a small horizontal step near the bottom of the keyboard. The picture's trace follows the decision to the pixel, so the step was in the decision, not in the trace. The cell now goes on down to the keyboard's edge (the padding under the bottom row belongs to the row's keys) and its upper end is the higher of the printed cell's and the shifted one's, so the bar still never takes a point of the printed cell (sideways the cell still moves with the learned center, as before). Nothing else changes: the keys other than the bar decide as before, and the clip only turns a bar decision into the mark. Guard: `BorderJogTest` (engine): the x where the decision changes from the mark to the bar moves by at most 2 px from one pixel row to the next, from the printed row's top to 40 px below its bottom, in Free, Balanced and Protected, with and without context, for marks learned up, down, sideways; and the bar takes no point of the cell or under it.
+**Addendum: the cell has no lower end.** The clip ended at the lower edge of the cell as the decision has it (the printed height moved with the learned center, `TapField.markCellAt`), and for a mark learned low its upper end was below the printed cell's top. Beside and under that edge the bar's own border with the mark (further toward the mark than the printed edge, because the bar's region is a flat ridge against the mark's bump) took over, so the line between the mark's region and the bar's jogged sideways there: 9 to 33 px (a third of a key) in the decision with a mark learned 10 to 25 px high, 14 px at the printed row's top, none for a mark at its stock center with no context, and the user saw it as a small horizontal step near the bottom of the keyboard. The picture's trace follows the decision to the pixel, so the step was in the decision, not in the trace. The cell now goes on down to the keyboard's edge (the padding under the bottom row belongs to the row's keys) and its upper end is the higher of the printed cell's and the shifted one's, so the bar still never takes a point of the printed cell (sideways the cell still moves with the learned center, as before). Nothing else changes: the keys other than the bar decide as before, and the clip only turns a bar decision into the mark. Guard: `BorderJogTest` (engine): the x where the decision changes from the mark to the bar moves by at most 2 px from one pixel row to the next, from the printed row's top to 40 px below its bottom, in Free, Balanced and Protected, with and without context, for marks learned up, down, sideways; and the bar takes no point of the cell or under it.
 
-## 133. Swipe start distance, swipe start allowance as a slider, settings that search lists are always on their screen (branch p3-swipedist)
+## 133. Swipe start distance, swipe start allowance as a slider, settings that search lists are always on their screen
 - Where a touch becomes a swipe: `dev.vibeboard.swipe.GestureGuard` (one per finger, owned by PointerTracker). Before the long-press timer fires, a finger that went `START_KEY_WIDTHS` (0.5) of a key from where it went down has started a swipe; at the timer a finger that went `SLOP_KEY_WIDTHS` (0.2) or moves at 1.5 key widths a second is not resting; HeliBoard's own start (`GestureStrokeRecognitionPoints.isStartOfAGesture`: a fast move, then a distance and time threshold) is unchanged.
 - New setting `vb_swipe_start_distance` ("Swipe start distance", Swipe typing screen): an int, percent of a key width, slider 20 to 150 in steps of 5, default 50 (the 0.5 above, so nothing changes). It replaces the 0.5; the timer's rest limit follows a larger value in proportion (0.2 at 50, 0.4 at 100) and never exceeds a smaller value; with a value above 50, HeliBoard's fast-move start also waits until the finger has gone that far (`GestureGuard.distanceMet`). Keys that are not letters or digits (space bar, Backspace) are not touched.
 - `vb_swipe_start_ms` (swipe start allowance) is a slider, 0 (off) to 500 ms in steps of 50, default 200. The stored key and form are unchanged ("off" or the number as text): old values read as themselves, an older build still reads 150, 200 and 300 (other steps read as off there). The export lists it as an int (ms), no longer as a choice.
 - Search bug: the allowance's row was created with the text correction screen's settings and had no route override, so "show in settings" opened Text correction, where the row is not. It now opens Swipe typing. VbSearchTest checks that every search result's screen lists the row and that no Vibeboard row is listed only while another switch allows it. The six that were (vibration style, strength, profile and release tick; personal predictions; previous message context) are now shown grayed with a line saying what they need.
 
-## 134. Comma and period odds from the language model (branch p3-punctmodel; setting `vb_punct_model`, off by default; no rule version change, export schema unchanged)
+## 134. Comma and period odds from the language model (setting `vb_punct_model`, off by default; no rule version change, export schema unchanged)
 
 **What.** After a word, the comma, the period and the space bar take their odds from the language model's own answer for that word instead of the fixed split of the word-end mass (about 88 % space, 6 % period, 4 % comma, `KeyPriorParams`), and a mark the model is sure of may lead the keys beside it by more than the 2 nats of section 129. A switch, off by default: "Comma and period odds from the language model" (Settings > Typing accuracy, with the key-target switches; it is grayed unless a language model is installed and "Comma and period decided by touch" is on; the settings search finds it). With the switch off, without a model, with the answer late or missing, and for a prior that has no model odds, nothing changes: no decision, no picture, no stored value.
 
@@ -5584,7 +5584,7 @@ So the rule takes 0.6 per 1,000 off the marks on text A (2 %) and 0.8 on text B,
 
 **Not verified.** No phone: the answer's time against the next tap (a few hundred milliseconds after the last letter; the decision request is 22 ms on the VM and about 48 ms on a phone, and a late answer falls back to the bundled odds, so the worst case is today's behavior); the typed string is the one the cascade scores (a misspelled string gets the odds of the misspelling; the benchmark's are those of the intended word); one-letter words are not asked; the space bar's taps and the typists' bottom-row scatter are stand-ins; the function keys' decision is not simulated (see above); the text is typed-looking, filtered English, which has fewer commas than prose. **Recommendation:** leave the switch off by default: the measured gain is 0.6 to 0.8 per 1,000 comma / period taps (2 %), the physical misses are most of the rest, and a better model (or sentence-final periods after a sentence the model is sure has ended) is what would raise it.
 
-## 135. Shadow counters of the comma and period odds (branch p3-punctshadow; no setting, no default changed; no rule version change; counter names only, export schema unchanged)
+## 135. Shadow counters of the comma and period odds (no setting, no default changed; no rule version change; counter names only, export schema unchanged)
 
 **Why.** Section 134's rule (the language model's comma, period and space odds after a word; switch `vb_punct_model`, off by default) lowered wrong comma and period decisions from 29.2 to 28.6 per 1,000 comma and period taps on stand-in typists, a small effect that only real typing can confirm or contradict. While the switch stays off, the keyboard now counts, silently and with numbers only, what the rule would have decided, so that an export of someone's own typing can say what the rule would have done there. With the switch ON the same counters measure the rule live, labeled separately.
 
@@ -5600,7 +5600,7 @@ So the rule takes 0.6 per 1,000 off the marks on text A (2 %) and 0.8 on text B,
 
 **Not verified.** No real phone: the answer's time against the tap (as in section 134); the shadow reads the odds of the typed string, which for a misspelled string are those of the misspelling; a state kept for an identical word with odds already in it leaves the touch out with the switch on (`failed`); a letter touch far from the marks and the bar's row is never evaluated, so a decision the rule changes there is not seen; corrections other than a Backspace (a picked suggestion, an autocorrection that changes the text) are not read as undoing the key.
 
-## 136. Posture counter: one thumb, side unknown (branch p3-posturetie; no setting, no default changed; no rule version change; one new counter name, export schema unchanged)
+## 136. Posture counter: one thumb, side unknown (no setting, no default changed; no rule version change; one new counter name, export schema unchanged)
 
 A tap whose posterior said one thumb but gave the right and the left thumb the same weight (no touch ellipse in the events, or the side model not
 resolved yet) was counted by `posture.taps.*` as "right", because the most probable posture is the first of a tie. The data screen's "Detected:" line
@@ -5613,13 +5613,13 @@ all counters; share allowlist: `posture.taps.one_unknown`). `posture.switches` s
 nothing about a key decision, a learned center or the sums that unknown-side taps add to the right and left posture changed (that is a separate question).
 Test: `PostureStoreTest.unknownSideTapsAreCountedAsUnknownNotRight`.
 
-## 138. Posture: the side-unknown taps fade out of the per-thumb sums after the calibration (branch p3-posturetie; no setting, no default changed; no rule version change; export schema 51)
+## 138. Posture: the side-unknown taps fade out of the per-thumb sums after the calibration (no setting, no default changed; no rule version change; export schema 51)
 
 **What it was.** A one-thumb tap whose side is not known (no touch ellipse, or the side model not resolved yet) adds its landing to the right-thumb
 sums and to the left-thumb sums by the posterior (half each when the side is unknown). Calibrating later did not remove them: the left thumb's
 centers kept the right thumb's earlier taps (section 136's finding; device check 2026-12-01: mean dx -0.02 after 1200 left taps with +0.3 true).
 
-**What it does now** (owner's decision, 2026-12-01). The per-thumb sums (`touch.posture`, per profile, posture and key) keep the side-unknown share apart,
+**What it does now** (a decision, 2026-12-01). The per-thumb sums (`touch.posture`, per profile, posture and key) keep the side-unknown share apart,
 in two more posture slots with the same five numbers: slot 4 is the part of the right-thumb sums that came from side-unknown taps, slot 5 the same for the
 left thumb. A tap counts as side-unknown when its posterior after the tap is the state of section 136 (`PostureDetector.oneSideUnknown`: one thumb at
 0.75 or more, neither side at 0.6). The centers of a thumb are derived from slot 1 + slot 4 (right) or slot 2 + slot 5 (left), so before the calibration
@@ -5645,7 +5645,7 @@ rounds, then 20,000 side-known taps: the right thumb's mean dx is within 0.004 p
 weight would stay: 0.0078 off). Further tests: `beforeCalibrationUnknownSideTapsStillEnterThePerThumbSumsAsToday`,
 `afterCalibrationNewUnknownSideTapsDoNotEnterThePerThumbSums`, `theUnknownSideSumsFadeByTheHalfLifeAfterCalibration`,
 `anOlderStoreIsSplitByTheShareOfUnknownSideTapsWhenRead`.
-## 137. Shift at the end of a word sets the case of its suggestions (branch shift-suggestions; setting `vb_shift_suggestions`, on by default; no rule version change, export schema unchanged)
+## 137. Shift at the end of a word sets the case of its suggestions (setting `vb_shift_suggestions`, on by default; no rule version change, export schema unchanged)
 
 **What.** Shift pressed at the end of a word capitalizes the suggestions for it, caps lock (Shift twice, quickly) makes them all capitals, and Shift off again brings them back (a slow second press turns Shift off, as everywhere). A pick replaces the word. Space inserts the middle word in its new case where "Auto-correct capitalized suggestions" is on (HeliBoard's setting, unchanged).
 
@@ -5660,7 +5660,7 @@ weight would stay: 0.0078 off). Further tests: `beforeCalibrationUnknownSideTaps
 **Tests.** `ShiftCaseTest`, `VbShiftWordEndTest`, `VbShiftWordEndTouchTest` (real touches: single, double, slow and third press), `VbSwipeTypingTest`, `VbSpaceRepairTest`.
 
 
-## 140. Which function keys: the narrow choice of "Key targets over function keys" (branch p3-fnkeyset; setting `vb_function_key_targets_set`, a string choice, default "all" so nothing changes for anyone; no rule version change, export schema unchanged)
+## 140. Which function keys: the narrow choice of "Key targets over function keys" (setting `vb_function_key_targets_set`, a string choice, default "all" so nothing changes for anyone; no rule version change, export schema unchanged)
 
 **What the user sees.** Directly under "Key targets over function keys" (section 128, by dmanam, pull request #5) Typing accuracy has "Which function keys" with two choices: "All (as before)", the default, and "Only ?123, Enter and emoji". The row is grayed with "Needs ..." while the switch above it (or the key targets) is off. Nothing about the first switch changes: with "All" every function key takes part as in section 128.
 
@@ -5672,13 +5672,13 @@ weight would stay: 0.0078 off). Further tests: `beforeCalibrationUnknownSideTaps
 
 **Tests.** `FnKeysTest` (the default and the stable key; with "narrow" only 123, Enter and Emoji change cells, Shift, Backspace and the language key keep theirs; the picture equals the decision; the cached picture is keyed by the choice), `DefaultsInteractionTest` (listed, follows), `VbDefaultsTest`, `SettingsBlockCoverageTest`, `VbSearchTest`.
 
-## 139. Backspace over a corrected word's Space: typing goes on from the word as corrected (branches p3-dashrevert and p3-dashrevert2; no setting, no default changed; no rule version change, export schema unchanged)
+## 139. Backspace over a corrected word's Space: typing goes on from the word as corrected (no setting, no default changed; no rule version change, export schema unchanged)
 
-**What the owner saw.** "teh" and Space gave "the ", Backspace removed the Space, and a dash gave "teh-" instead of "the-" (a letter or an apostrophe did the same: "tehs").
+**What the user saw.** "teh" and Space gave "the ", Backspace removed the Space, and a dash gave "teh-" instead of "the-" (a letter or an apostrophe did the same: "tehs").
 
 **Cause.** Section 57 (stray spaces, setting `vb_repair_stray_spaces`, on by default): a corrected word re-opened by Backspace over its Space was set back to the string that was typed, with its taps, when the next character was typed at its end (`WordMemory.continueTyped`), so that "hel" + stray Space + "lo" was decided as one word. The rule applied to every correction and to every character, a dash and an apostrophe included. It is our code, not HeliBoard's.
 
-**Fix.** The first fix (p3-dashrevert) limited it to a letter after a correction that changed the word's length. The owner then decided that typing ALWAYS goes on from the word as corrected, so `continueTyped` and its call in `InputLogic` are gone (nothing else used it; `Collector.resumedAsTyped` is no longer called, its counter stays at 0). "teh" -> "the", Backspace, "-" / "'" / "s": "the-", "the'", "thes"; "helo" -> "hello", Backspace, "s": "hellos". The typed string comes back only through the strip (tap it) or through Backspace with "Backspace reverts autocorrect" on. A word that was not corrected, a picked word and a swiped word never had this rule.
+**Fix.** The first fix limited it to a letter after a correction that changed the word's length. The user then decided that typing ALWAYS goes on from the word as corrected, so `continueTyped` and its call in `InputLogic` are gone (nothing else used it; `Collector.resumedAsTyped` is no longer called, its counter stays at 0). "teh" -> "the", Backspace, "-" / "'" / "s": "the-", "the'", "thes"; "helo" -> "hello", Backspace, "s": "hellos". The typed string comes back only through the strip (tap it) or through Backspace with "Backspace reverts autocorrect" on. A word that was not corrected, a picked word and a swiped word never had this rule.
 
 **Stray spaces after this change.** The joins and splits are decided where they always were (`StrayJoin` and `SpaceRepair` at the Space, `rememberCorrection`, a restore by the strip), not by `continueTyped`: "hel lo" typed without Backspace still joins (VbStrayJoinTest, unchanged). What changed: a fragment corrected at a stray Space ("hwl" -> "he'll"), Backspace over that Space, then "lo" gives the correction followed by "lo" instead of being decided as "hello" from the taps; the user who wants the fragment back taps it in the strip.
 
@@ -5686,10 +5686,10 @@ weight would stay: 0.0078 off). Further tests: `beforeCalibrationUnknownSideTaps
 
 **Tests.** `VbDashRevertTest` (both states of the setting, "teh"/"helo", second Backspace, dash, apostrophe, letter, stock and decoder corrections, the strip restores the typed string, an uncorrected word), `VbDashRevertSwipeTest`, `VbStrayJoinTest` (join unchanged; `backspaceAfterACorrectedFragmentContinuesTheCorrectedWord`).
 
-## 141. Comma and period can grow when likely (branch p3-markslead; setting `vb_punct_context_lead`, on by default, defaults generation 6 (a correction: installs follow it); rule version 36; export schema unchanged)
+## 141. Comma and period can grow when likely (setting `vb_punct_context_lead`, on by default, defaults generation 6 (a correction: installs follow it); rule version 36; export schema unchanged)
 
 **What.** With comma and period decided by touch (section 129) the context could let a neighbor (a letter, the space bar) lead over a mark by up to `TapFieldParams.DIGIT_LEAD` (2 nats), never a mark over its neighbor
-(section 132 added the bar rule; section 134 a mark the language model is sure of, off by default). The anatomy of the wrong commas and periods (2026-12-01, owner's decision the same day) showed that what is left
+(section 132 added the bar rule; section 134 a mark the language model is sure of, off by default). The anatomy of the wrong commas and periods (2026-12-01, decision the same day) showed that what is left
 is the border with the letter above (z, m) and with the bar, which the context was not allowed to move towards the mark. Now a mark may lead by up to `TapFieldParams.MARK_ALLOWANCE` = 2.0 nats too: in the choice among the keys
 decided by touch (`TapField.decide`, `decideBrute`), a key that is not decided by touch gains over the best of them at most `digitLead` and at least minus that mark's allowance, `markAllow[mark] = max(the model odds' own
 allowance, markAllowance)`, set where the context terms are built, for comma and period only. A letter the context favors over the mark keeps the border it had (its lead is positive, the clamp at minus 2 is not reached);
@@ -5725,7 +5725,7 @@ context only a mark gains. Two engine tests that said "the context cannot turn a
 **Not verified.** No phone; the marks' own landing scatter is bounded (S, L), not measured; the context is in-vocabulary text (a quarter of non-words gave the same picture with a re-implementation: letters +0.01); the app
 learns centers for letters and digits only, none for the marks.
 
-## 142. The paste button alone in the bar, and keeping it (branch p3-clipstrip; settings `vb_strip_paste_keep` (off) and `vb_strip_paste_keep_minutes` (a slider, 2 to 60, 15 by default); no rule version change, export schema unchanged)
+## 142. The paste button alone in the bar, and keeping it (settings `vb_strip_paste_keep` (off) and `vb_strip_paste_keep_minutes` (a slider, 2 to 60, 15 by default); no rule version change, export schema unchanged)
 
 Builds on section 85 (the paste button in the suggestion strip).
 
@@ -5746,7 +5746,7 @@ Builds on section 85 (the paste button in the suggestion strip).
   password-field clip masked as stars).
 - Tests: `PasteStripKeepTest` (the keep rule, sensitivity, timeout, fields), `PasteStripTest` unchanged; defaults in `VbDefaultsTest` and `DefaultsInteractionTest`.
 
-## 143. Space bar swipe distance, the space bar's background and lit keys (branch p3-keylook; settings `vb_space_swipe_step`, `vb_space_bar_background`, `vb_light_up_pressed`, `vb_light_up_shape`; defaults generation 7 (a correction); no rule version change, export schema unchanged)
+## 143. Space bar swipe distance, the space bar's background and lit keys (settings `vb_space_swipe_step`, `vb_space_bar_background`, `vb_light_up_pressed`, `vb_light_up_shape`; defaults generation 7 (a correction); no rule version change, export schema unchanged)
 
 - Swipe distance: the horizontal cursor swipe on the space bar moved one step per 10 dp (HeliBoard's fixed `sPointerStep`). `vb_space_swipe_step` (an int, tenths of a dp, slider 2 to 20 dp in steps of
   0.5 dp, Advanced) replaces it for the Move cursor action; the default is 4.5 dp, about 2.2 times as sensitive (100 / 45 = 2.22). Generation 7 holds the old value (100) and the new (45) as a
@@ -5766,11 +5766,11 @@ Builds on section 85 (the paste button in the suggestion strip).
   in the shape that chose it (printed rectangle under "printed", the context-free region under "learned", the live region under "moving"). The key whose menu opened stays lit while the finger is in the menu
   (`Key.vbSetMenuLit`) and goes out when the menu is dismissed or the finger lifts.
 - Tests: `VbSpaceSwipeStepTest`, `KeyLookTest`, `KeyLookLongPressTest` (tap key != menu key: the highlight switches at the long press), `DefaultGenerationsTest`, `VbDefaultsTest`, `DefaultsInteractionTest`.
-- Swipe start distance default (defaults generation 10, a correction; owner's request the same day): `vb_swipe_start_distance` is 75 percent of a key instead of 50 (`OLD_SWIPE_START_DISTANCE`); installs that
+- Swipe start distance default (defaults generation 10, a correction; a request the same day): `vb_swipe_start_distance` is 75 percent of a key instead of 50 (`OLD_SWIPE_START_DISTANCE`); installs that
   never set the slider follow it, a stored value is kept. `GestureGuard.START_KEY_WIDTHS` (0.5) stays the guard's own reference for the rest limit; the setting's default is what `PointerTracker` passes.
   Test: `VbSpaceSwipeStepTest.theSwipeStartDistanceDefaultIs75AsACorrection`, `GestureGuardStartDistanceTest`.
 
-## 144. The commit always waits for the model, up to a setting (branch p3-modelwait; setting `vb_llm_wait_ms`, 60 ms by default, defaults generation 8 (a correction: installs follow it); 80 ms since defaults generation 13, section 154; no rule version change, export schema unchanged)
+## 144. The commit always waits for the model, up to a setting (setting `vb_llm_wait_ms`, 60 ms by default, defaults generation 8 (a correction: installs follow it); 80 ms since defaults generation 13, section 154; no rule version change, export schema unchanged)
 
 When the user presses Space or a mark, `CascadeLive.beforeCommit` (main thread) uses the model's answer for the word if it is there, and otherwise waits for it for a short budget before the decoder's own decision stands (section 16 and the sections on the live cascade). The model answers on its own worker; the answer decides the word only if it arrives within the wait.
 
@@ -5781,7 +5781,7 @@ When the user presses Space or a mark, `CascadeLive.beforeCommit` (main thread) 
 - **Tests.** `ModelWaitTest` (the plan, the wait honored, never longer than the budget, the old skip cases fixed, budget 0, keys kept in order), `ModelWaitSettingTest` (range, default, the generation as a correction), and the updated `LlmFastGlueTest`, `DefaultGenerationsTest`, `VbDefaultsTest`, `DefaultsInteractionTest` (the key is in `KNOWN_SETTINGS` and in the list of settings that are not factors of the key decision at rest).
 
 
-## 145. Jagged key borders: a picture of two decisions (branch p3-jaggedborders; no setting, no default, no rule version change, export schema unchanged; two new counters)
+## 145. Jagged key borders: a picture of two decisions (no setting, no default, no rule version change, export schema unchanged; two new counters)
 
 Report: the key borders (and the shape lines) were sometimes drawn as two sets of lines on top of each other, one of them saw-toothed with spikes and stair steps along many borders, until the next key was typed.
 
@@ -5793,7 +5793,7 @@ Report: the key borders (and the shape lines) were sometimes drawn as two sets o
 - **Tests.** `MixedFieldBordersTest` (engine): a function switched at three moments, two layouts and six random Free fields with strongly moved centers is always reported; the mixed trace is doubled and saw-toothed and passes the old checks; 150 steady fields (two sizes, three settings) are never reported and have at most 4 spikes. `MixedPictureTest` (app): the acronym state flipped at three moments of a real picture's trace gives no picture and is counted; steady, it gives one.
 - **Not verified.** On a device; that the acronym flip, rather than another input, is what happened on the phone where it was seen.
 
-## 146. Suggest emojis (branch emoji-suggestions; HeliBoard's setting `suggest_emojis`, OFF by default: defaults generation 9, a correction that existing installs follow unless they stored a value; no rule version change, export schema unchanged)
+## 146. Suggest emojis (HeliBoard's setting `suggest_emojis`, OFF by default: defaults generation 9, a correction that existing installs follow unless they stored a value; no rule version change, export schema unchanged)
 
 **What was there.** HeliBoard adds the entries of a downloaded emoji dictionary to the suggestions and keeps them out of the first two places, so that one is third: the right slot. In Vibeboard none was ever seen. Checked with the real dictionaries and the native code built for a PC: "Word to enter in the middle" (`vb_best_in_middle`) repeats the typed word, which makes the emoji fourth, and a completion (`vb_completions`) takes the third place; either alone is enough. Given the slot, the choice would be poor: all emoji of a word get one score (`outputShortcuts`), so their order is that of their code points (dog: hot dog, birthday: gift, love: rose), and an unfinished word has none.
 
@@ -5819,9 +5819,9 @@ Effect on the same places (after the word, no emoji earlier; rates with the samp
 
 **Tests.** `WordChanceTest` (engine), `EnginePredictTest` and `NativeBackendHostTest` (llm), `CascadeGlueTest`, `EmojiWordsTest`, `EmojiSearchTest` (the index, what search finds, typos, the dictionary in English), `VbEmojiSuggestionsTest`, `VbEmojiStripViewTest`, `VbEmojiStripTouchTest` (real touches and strip).
 
-**Default off (the owner's condition, defaults generation 9).** `suggest_emojis` was on in HeliBoard; so that nobody's typing changes with this build it is now off: a fresh install gets off, and an install that never set the switch follows it (a correction: `DefaultGenerations`, generation 9, old true, new false); a stored value is kept. What the switch gates: the emoji in the right slot of the strip (`InputLogic.vbEmojiOn`), the emoji weights and the language model's emoji odds that serve it, and the downloaded emoji dictionary's entries in the normal suggestions of languages without the built-in list (`DictionaryFacilitatorImpl`). Not gated, so they work as this section makes them: inline emoji search (":pizza", its own switch, on), the emoji panel's search key and the emoji descriptions (they read the built-in English dictionary, or a downloaded one, directly), and the loading of the emoji default versions (also kept by the inline search switch).
+**Default off (the user's condition, defaults generation 9).** `suggest_emojis` was on in HeliBoard; so that nobody's typing changes with this build it is now off: a fresh install gets off, and an install that never set the switch follows it (a correction: `DefaultGenerations`, generation 9, old true, new false); a stored value is kept. What the switch gates: the emoji in the right slot of the strip (`InputLogic.vbEmojiOn`), the emoji weights and the language model's emoji odds that serve it, and the downloaded emoji dictionary's entries in the normal suggestions of languages without the built-in list (`DictionaryFacilitatorImpl`). Not gated, so they work as this section makes them: inline emoji search (":pizza", its own switch, on), the emoji panel's search key and the emoji descriptions (they read the built-in English dictionary, or a downloaded one, directly), and the loading of the emoji default versions (also kept by the inline search switch).
 
-## 147. The lit key is the region the lines enclose, no popup while keys are lit, space bar swipe vibration (branch p3-lightup2; setting `vb_space_swipe_vibration`; defaults generation 11 (a correction); no rule version change, export schema unchanged)
+## 147. The lit key is the region the lines enclose, no popup while keys are lit, space bar swipe vibration (setting `vb_space_swipe_vibration`; defaults generation 11 (a correction); no rule version change, export schema unchanged)
 
 - Why the lit "Resized area" was wrong (section 143): it was made with `KeyBorders.build`, the key-background path: a second trace through `partition` (non-moving keys keep their printed cell), then ERODED by the gap between keys
   (half the horizontal gap at each side, the whole vertical gap at the bottom) and rounded to the theme's key radius. A region shown by the key-shape LINES is the whole cell, so the lit shape came out smaller, shifted up and
@@ -5835,7 +5835,7 @@ Effect on the same places (after the word, no emoji earlier; rates with the samp
   (`HapticEvent.GESTURE_MOVE` of the space bar's horizontal and vertical moves; the delete swipe is not scaled) through the ordinary haptic engine: the Vibeboard style plays its effect at strength x percent
   (`dev.vibeboard.feedback.SwipeHaptics`), 0 plays nothing in every style, the classic and the system styles cannot be scaled (on or off). Test: `SwipeHapticsTest`.
 
-## 148. The base-rate rule for comma and period odds (branch p3-punctbase; rule version 37; the setting `vb_punct_model` of section 134 stays OFF by default; export schema unchanged)
+## 148. The base-rate rule for comma and period odds (rule version 37; the setting `vb_punct_model` of section 134 stays OFF by default; export schema unchanged)
 
 **What.** With "Comma and period odds from the language model" on, the lead of the space bar over a mark is no longer the clamp of the raw context terms (the bar's 88 % against the comma's 4 % is a lead of 3 nats before the language model says anything) but the difference of how much likelier each key is than it usually is:
 
@@ -5857,7 +5857,7 @@ Effect on the same places (after the word, no emoji earlier; rates with the samp
 | with "can grow when likely" (the shipped default): allowance alone | 54.6 | 26.6 | 20.1 | 62.7 | 10.8 | 5.3 |
 | allowance and the base-rate rule (cap 3) | 48.7 | 21.3 | 20.1 | 62.7 | 10.8 | 5.4 |
 
-Cap 3 against model off: marks S -6.01 [1.50], L -5.43 [1.64], letters +0.00 [0.00], digits +0.00, space (real) -0.03 [0.05]; against the model rule of section 134: S -3.93 [1.20], L -4.63 [1.51], letters 0.00, space (real) +0.03 [0.04], space (stand-in) +0.14 [0.05]. The earlier analysis (same benchmark, hooks in a throwaway worktree on the main before "can grow when likely") gave -5.9 [1.5] | -4.7 [1.4] and -3.7 [1.1] | -3.9 [1.3]: confirmed within its intervals; Free the same within 0.2 (76.6 | 27.2). Cap 2, 3 and 4 differ by 0.4 and 0.1 per 1,000: the border moves 6 px per nat. On top of the allowance, which the shipped build has on, the rule takes a further 5.9 (S) and 5.3 (L) off the marks and costs the letters, digits and the real space taps nothing (stand-in space +0.1). The owner's own layout and mark scatter (the O columns of the analysis) were not re-run here: they need his tables.
+Cap 3 against model off: marks S -6.01 [1.50], L -5.43 [1.64], letters +0.00 [0.00], digits +0.00, space (real) -0.03 [0.05]; against the model rule of section 134: S -3.93 [1.20], L -4.63 [1.51], letters 0.00, space (real) +0.03 [0.04], space (stand-in) +0.14 [0.05]. The earlier analysis (same benchmark, hooks in a throwaway worktree on the main before "can grow when likely") gave -5.9 [1.5] | -4.7 [1.4] and -3.7 [1.1] | -3.9 [1.3]: confirmed within its intervals; Free the same within 0.2 (76.6 | 27.2). Cap 2, 3 and 4 differ by 0.4 and 0.1 per 1,000: the border moves 6 px per nat. On top of the allowance, which the shipped build has on, the rule takes a further 5.9 (S) and 5.3 (L) off the marks and costs the letters, digits and the real space taps nothing (stand-in space +0.1). The user's own layout and mark scatter (the O columns of the analysis) were not re-run here: they need his tables.
 
 **The shadow counters.** `punct_shadow.*` (section 135) keep their names and meaning (the key the rule would decide against the key decided, which side the person undid), but the rule they evaluate is this one from rule version 37 on: with the switch off the shadow is the base-rate rule from the prior with the model's odds put in (`KeyPriors.GROUP_LEAD` inside the group, `KeyPriors.MARK_LEAD` over the other keys), with it on the shadow is the decision without it (no group lead, no allowance of the model). Counts from builds before version 37 (the export carries the rule version) were the clamp rule of section 134 and must not be pooled with these.
 
@@ -5865,7 +5865,7 @@ Cap 3 against model off: marks S -6.01 [1.50], L -5.43 [1.64], letters +0.00 [0.
 
 **Not verified.** No phone and no device run of the rule (the acceptance steps of the changed paths); the base shares come from typed-looking public text, not from anyone's own typing; the benchmark's marks have no real scatter (S and L bound it); one-letter words are not asked, so their state uses the bundled odds with the same rule.
 
-## 149. Learned vertical positions for comma and period (branch p3-fnlearn; rule version 38; no setting; no new stored data; export schema unchanged)
+## 149. Learned vertical positions for comma and period (rule version 38; no setting; no new stored data; export schema unchanged)
 
 **What.** The keyboard learned where the thumbs land on letters and digits, never on comma and period: their touch term was centered on the printed center of the key. Thumbs land on these two keys about a quarter of a key above the center (the bottom row is aimed at from the row above), so the letter above took the touches that were meant for them. From rule version 38 `OffsetBuilder` gives comma and period the **vertical part** of the landing point they have seen: the mean of the taps the keyboard registered on the key (the cells that were stored all along: `touch.cells` with the key as target; no new number is stored), shrunk toward the printed center with the weight a letter's key level has, n / (n + `OffsetBuilder.KEY_PRIOR`), older weeks counting less (`HALF_LIFE_WEEKS`), at most half the smaller side of the cell (`OffsetBuilder.MARK_Y`, `markOffset`). `KeyPriors.buildFieldWith` passes it to `TapField` as the center offset of the candidate, so the key's touch term (and with it the border with the letters above, the picture the keyboard draws, the lit key, the long-press hint) is centered where the person lands. The hit regions of the mode "Off" (`KeyHit`) keep the stock cells of these keys. The tables of a posture keep the pooled offset of the marks (their per-posture tables are made for letters and digits).
 
@@ -5889,7 +5889,7 @@ Free: the same within 0.02. With no vertical lean (L) nothing changes, as it sho
 **Guards.** `MarkYTest` (app, 4 tests): only the vertical part, shrunk by n / (n + 8), no group, no horizontal part, nothing for the keys beside them; clamped to half the smaller side; no data, or `markY` false: printed; erased: printed; the field built from a table moves the touch above the comma to the comma and leaves the letters' centers and a table without rows for the marks as before. `MarkLearnedYTest` (engine, 3 tests): the offset decides a touch just above the mark's cell as the mark's, a zero offset is the field without offsets at every point of a grid, the middle of every key keeps its key.
 
 **Not verified.** No phone and no run of the rule on a device (the acceptance steps of the changed paths decide that); the marks' real vertical scatter is bounded (S, L), not measured on the public data (it has no taps on them); the learner is shown only at its steady state (the offset is the true mean of where the thumbs land; the taps it sees are those the decision gave the mark, so it can only converge from the printed side and stops where the decision stops giving the mark more); one layout family.
-## 150. Run-together words: split a non-word made of common words on less evidence (branch p3-eagersplit; setting `vb_eager_split` "Split run-together words", ON by default as defaults generation 12, a correction; rule version 39; two numbers-only counters, no schema change)
+## 150. Run-together words: split a non-word made of common words on less evidence (setting `vb_eager_split` "Split run-together words", ON by default as defaults generation 12, a correction; rule version 39; two numbers-only counters, no schema change)
 
 **Why.** An observation from daily use: the keyboard only repaired a missed space when the typed string was also an improbable string of letters ("I justate", "we ranover" were not split). Probe of the real engine (the shipped decoder, the bundled n-gram, a public typist's touch model; with and without the on-device model): the term that blocks the split is the omitted-space prior, ln 0.001 = -6.9 nats (x 1.6 = -11.05 decoder nats; -6.9 touch nats in the cascade's mixture), against the language-model gain of the split, 8.65 nats for "just ate" and 3.79 for "ran over" (the typed string is already charged the unknown-word mass, ln 0.02 = -3.9, plus the character model, in its language-model term). With the unknown-string margin 2.0 on top, a split needs more than 13 decoder nats of language-model gain.
 **The rule.** With the setting on and the bundled n-gram loaded, a typed string that is neither a lexicon word nor a word of the user's (`DecodeResult.literalUnknown`: no stored frequency either), read as two or more words that are each COMMON (unigram log probability at least `LiveParams.EAGER_SPLIT_MIN_LP` = -11.2, about the 11,000 most frequent words of the 150,000) and whose letters are EXACTLY the typed letters (a pure missed space: no letter dropped, added or replaced; apostrophes aside), needs `LiveParams.EAGER_SPLIT_MARGIN` = -8.0 decoder nats instead of 2.0: such a reading may win while scoring up to 8 nats below the typed string. The decoder flags the reading (`Hypothesis.commonSplit`); the cascade's mixture takes the same relief off its margin for a flagged reading (`LiveParams.EAGER_SPLIT_MIX_RELIEF` = (2.0 + 8.0) / 1.6 = 6.25 touch nats, `CascadeRule.decide(..., eagerRelief)`), so the model's second opinion still decides when the decoder is unsure, but on the relaxed margin. Off: nothing changes (rule version 37 behavior). Not in a field where the keyboard does not correct; the setting is on the Text correction screen, switched off with "Word decoder corrects".
@@ -5902,7 +5902,7 @@ Free: the same within 0.02. With no vertical lean (L) nothing changes, as it sho
 
 **Tests.** `EagerSplitTest` (engine: "justate" -> "just ate", "ranover" -> "ran over", "gotup" -> "got up" split with the setting and kept without it; a lexicon word, a user word, halves that are not common and a split with other edits stay; the mixture's relief); `RunTogetherTest` (app: the two counters' definitions); the defaults tests (generation 12, KNOWN_SETTINGS, NOT_DECISION_SETTINGS, VbDefaultsTest). Bench and at-rest guard: the change does not touch the touch term, the key decision or any key constant (AtRestGuardTest, DefaultsInteractionTest unchanged in substance).
 
-## 151. Middle completion: Space accepts the likely completion (branch p3-midcomplete; setting `vb_complete_space`, OFF by default; no rule version change; no new stored data)
+## 151. Middle completion: Space accepts the likely completion (setting `vb_complete_space`, OFF by default; no rule version change; no new stored data)
 **What.** With the setting on, when a completion of the word being typed is far likelier than the typed string (as a word) and every other candidate, it takes the MIDDLE slot of the strip (what
 Space inserts), the typed string moves to the left slot, and Space accepts the completion like an autocorrection: Backspace right after undoes it when "Backspace reverts autocorrect" is on, and with it
 off the completed word stays, as after any autocorrection. The existing right-slot completions (`vb_completions`) are independent: the word in the middle is not repeated on the right.
@@ -5924,7 +5924,7 @@ this: it holds scores of the finished word, not the text or the prefixes. Not ve
 **Tests.** `MiddleCompletionTest` (engine, the rule on hand-made lists), `MiddleCompleteSuggestTest` (app, real Suggest and InputLogic: off = unchanged, Space accepts, the typed-prefix-is-a-word case, a pending
 correction, Backspace undo with reverting on and off).
 
-## 152. Import words: the user's own list of words, kept private (branch p3-importwords; no setting key, no counter; rule version 40 for the held literal, which only acts on imported words)
+## 152. Import words: the user's own list of words, kept private (no setting key, no counter; rule version 40 for the held literal, which only acts on imported words)
 
 **What it is.** Settings > Your data and privacy > "Import words": a one-time import of words from the contacts' display names (the contacts permission is asked for at that moment), a text file picked with the system picker, or a typed or pasted list. Every source ends in a preview (words the keyboard already knows are marked and start unticked; any word can be unticked) before anything is saved. The imported words are listed on the same screen and removed one by one or all at once.
 
@@ -5936,13 +5936,13 @@ correction, Backspace undo with reverting on and off).
 
 **Tests.** `ImportedStoreTest` (engine: flag, round trip of the local file, the transport bytes and a restored model without the words or the pairs that name them, fading and forget-recent leave them, remove), `ImportedWordTest` (engine: kept as typed, not corrected away, never split, offered for a near miss, a typed word is not held), `ImportWordsTest` (app: parsing of lines, commas, spaces, repeats, case, length limits, non-letters, contact names; the backup copy and the passphrase file hold none of the words).
 
-## 154. Battery: cheaper key-shape trace, labels jump, four more CPU stages (branch p3-battery2; no setting; four new counter names, numbers only)
-- Measured first (a battery study on an emulator and on exported CPU accounts): the key-shape trace (`vb-key-viz`), the moving labels and the drawing are most of the keyboard's CPU outside the language model; the owner wants the shapes to keep moving after every tap, so the picture is unchanged and its cost is cut.
+## 154. Battery: cheaper key-shape trace, labels jump, four more CPU stages (no setting; four new counter names, numbers only)
+- Measured first (a battery study on an emulator and on exported CPU accounts): the key-shape trace (`vb-key-viz`), the moving labels and the drawing are most of the keyboard's CPU outside the language model; the user wants the shapes to keep moving after every tap, so the picture is unchanged and its cost is cut.
 - **Cheaper decision function, same decisions.** `TapField.decide` scores every near candidate with its touch term (a Gaussian plus, with the slip share, its neighbours' Gaussians, a sum with exponentials). A candidate is now skipped when an upper bound of its score cannot beat the best so far: each term of a sum is at most the largest term and a sum of n terms at most ln n above it (`touchUpperTight`, a first stage that takes the neighbours' peak, `below`), the bar's edge term at most its largest knot, with a margin of 1e-6 nats. In the number-row and marks branch the touch-best key of those is only compared with `bdT` and the loop ends at the first key above it. A skipped candidate could not have become the best (and a tie never replaces), so the decision, the `why` mask and the traced picture are identical; `OneFieldTest.theBoundSkipDoesNotChangeTheDecisionWithTailAndSlip` compares the function with the definition (`decideBrute`) at 240,000 random points with the tail and the slip share on, the existing test at 400,000 more. Everything that asks the function (the trace, the label centroids, the key shadows, the tap itself) gets the same saving. Trace cost on the build machine (JVM, one picture, 4,000 calls): 11.1 -> 5.7 ms with the slip share, 5.9 -> 5.1 ms without; see the report for the phone-like numbers.
-- **Labels jump.** `KeyLabels.FRAMES` is 1: a label moves to its new place in the frame that asks for it (two draws per move before: one at once and one on the next frame); no setting (the owner does not use the glide). The long-press switch of the letters follows (it used the same frames).
+- **Labels jump.** `KeyLabels.FRAMES` is 1: a label moves to its new place in the frame that asks for it (two draws per move before: one at once and one on the next frame); no setting (the user does not use the glide). The long-press switch of the letters follows (it used the same frames).
 - **Four stages in the battery account** (docs section 71, table above): `key_viz`, `draw` (main thread plus render thread), `stray_join`, `index_build`; counters `cpu.q#.<stage>.us` and `.n`, on the share allowlist; `index_build` is thread CPU, not the wall time of `predict_index_build`. No new stored data class, no schema change (new counter names need none; the export's `battery.fields` and `stages` lists grow by the four names).
 
-## 153. Faster model answers: the prediction index no longer holds decisions back, and the row statistics are vectorized (branch p3-fastmodel; no setting, no counter, no stored data; the decisions and scores are the same)
+## 153. Faster model answers: the prediction index no longer holds decisions back, and the row statistics are vectorized (no setting, no counter, no stored data; the decisions and scores are the same)
 
 **Two changes, both exact (a different time, the same answers).**
 
@@ -5957,14 +5957,14 @@ correction, Backspace undo with reverting on and off).
 
 **What it does not change.** No candidate, score, threshold, rule or default. The rule version stays. A phone's decode has a large fixed cost per call that does not depend on the model (sections 26 and 71), so the share of the statistics in a phone's request time is smaller than on a desktop core; the effect on a phone is not measured here.
 
-## 154. The model wait is 80 ms, and misses are counted by cause (branch p3-fastmodel2; setting `vb_llm_wait_ms` default 80, defaults generation 13 (a correction); timing stages `cascade_miss_<state>`; no rule version change, export schema unchanged)
+## 154. The model wait is 80 ms, and misses are counted by cause (setting `vb_llm_wait_ms` default 80, defaults generation 13 (a correction); timing stages `cascade_miss_<state>`; no rule version change, export schema unchanged)
 
 **80 ms.** A counterfactual over the decisions of one phone's recent window that had the 60 ms wait: of the decisions whose model answer missed the wait, the answers cluster 61 to 80 ms after the Space; a wait of 80 ms would have had the answer for about a quarter of the misses, and costs under a millisecond of extra delay at Space on average (only words whose answer is not there wait at all, and the ones that still do not get an answer wait 20 ms longer). 100 ms and beyond add little. `DEFAULT_LLM_WAIT_MS` is 80, `OLD2_LLM_WAIT_MS` (60) is the value before; generation 13 is a correction (an install that never set the slider follows it, one that stored a value keeps it), same key as generation 8, whose row stays. The slider and its range (0 to 150, step 10) are unchanged; the summary names the default.
 
 **Why a request got no answer.** `CascadeLive.recordMiss` (called where a decision's wait ran out or was skipped, live tickets only, not in private fields) records a timing entry `cascade_miss_<state>` with the request's age in milliseconds: `<state>` is `LlmEngine.workState()` at that moment (`control`, `decision`, `context`, `predict`, `shadow`, `low`, `queued`, `idle`, `loading`, `no_model`, `unloaded`, `unavailable`), or `not_submitted`, or `unknown`. A fixed set of names in the share allowlist; numbers only. It tells whether the misses are slow answers (`decision`, `idle`), a busy worker (`control`: the prediction index build; `context`, `predict`, `shadow`, `low`) or no model (`loading`, `unloaded`, `unavailable`).
 
 Not added here: the CPU of a prediction index build (the battery branch's `index_build` stage in the battery account).
-## 155. A second, large dictionary for the run-together rule (branch p3-bigdict; with "Split run-together words" on; rule version 41; asset `assets/bigvocab-en.bin`)
+## 155. A second, large dictionary for the run-together rule (with "Split run-together words" on; rule version 41; asset `assets/bigvocab-en.bin`)
 
 **Why.** Section 150's rule splits a typed string that is no word into two common words on a relaxed margin. Its false splits are almost all words the keyboard's lexicon lacks but that are words:
 compounds and jargon (upvote, offseason), brands and names (bitcoin, vscode), code identifiers. A big general vocabulary knows most of them.
@@ -6005,17 +6005,17 @@ and are mistakes ("eachother", "everytime", "aswell") are still split because bo
 **Not done.** The Wikipedia text list uses 3 of 27 partitions (12 % of the text; more of it would approach the wordfreq list's effect); the exemption and the other constants are from the simulation, not from a device; the Bloom filter's 1 %
 false positives were not measured in the simulation (exact set); other languages have no second vocabulary.
 
-**Addendum to section 153 (branch p3-fastmodel4): the index build is an ordinary control task again.** The background class (`exclusive(background = true)`) and 1,000-word chunks made the cold prediction index build so slow behind a busy worker (a slow model, typing without a pause) that no prediction was served within the acceptance step's window; even with the 100 ms turn rule the build took many times longer than before. The index build is back to 8,000-word control tasks with absolute priority, as before this section; the background class stays in `LlmEngine` (tested) for tasks that can wait. Rebuilds of an unchanged lexicon are cheap since the first-token reuse (section 67), so only the cold build is long.
+**Addendum to section 153: the index build is an ordinary control task again.** The background class (`exclusive(background = true)`) and 1,000-word chunks made the cold prediction index build so slow behind a busy worker (a slow model, typing without a pause) that no prediction was served within the acceptance step's window; even with the 100 ms turn rule the build took many times longer than before. The index build is back to 8,000-word control tasks with absolute priority, as before this section; the background class stays in `LlmEngine` (tested) for tasks that can wait. Rebuilds of an unchanged lexicon are cheap since the first-token reuse (section 67), so only the cold build is long.
 
-## 157. Known-phrase typing test (branch p3-typingtest; no setting; export schema 53)
-**A testing tool for the owner, not a calibration feature.** Settings > Developer > Testing > Typing test shows public phrases one at a time (10, 20 or about 5 minutes) and the person types each into an ordinary text field with the keyboard as it is (autocorrection and every other setting stay as they are). The result card shows words per minute, the error rate and the change against the last session; there are a progress bar, "Skip phrase" and "End session".
+## 157. Known-phrase typing test (no setting; export schema 53)
+**A testing tool for the user, not a calibration feature.** Settings > Developer > Testing > Typing test shows public phrases one at a time (10, 20 or about 5 minutes) and the person types each into an ordinary text field with the keyboard as it is (autocorrection and every other setting stay as they are). The result card shows words per minute, the error rate and the change against the last session; there are a progress bar, "Skip phrase" and "End session".
 **Why.** The normal replays read "kept" as "right" and the public texts are final text (the earlier analysis of the final-text bias of public text): an uncorrected error is invisible in both. With a displayed target an uncorrected error IS an error, so sessions on different settings can be compared on ground truth.
 **What is recorded** (numbers only; docs/vibeboard-collect-schema.md, "Schema 53: typing_test"): per phrase the target length, the minimum string distance of the final text (Damerau-Levenshtein over code points, case ignored), words wrong, the error classes that add up to the distance (substitution, omission, insertion, transposition, missed space, extra space), case differences, corrections the keyboard made (judged against the target: to the right word, away from a right word, other; reverts), backspaces, time and words per minute; per session the sums, the build, key-target mode, scorecard arm, whether a model is installed, and a fingerprint of the changed Vibeboard settings. The typed text lives only in the field and in memory until "Next".
 **How the keyboard's actions are seen.** The field is an `EditText` whose input connection is wrapped (`TestEditText`): the calls the keyboard makes (composing text, commit, delete, delete key events, batch ends) go to `TypingTestTracker`, which counts a backspace for a delete key event, a one-character delete or a shorter composing word, and a correction for a commit of another word than the composing one or a delete-and-commit repair. Not seen: corrections the keyboard makes by other calls; a correction whose old word cannot be told is judged "other". The first call to the last call of a phrase is its time (reading and pressing Next are not).
 **Phrases.** `TypingTestPhrases.EN`, 145 neutral sentences written for this project and released under its license. MacKenzie and Soukoreff's 500 phrases are the usual set, but the published copy states no license, so it is not bundled. Identifiers are positions: append only. Session order is a shuffle seeded by the session number.
 **Not changed:** typing paths, defaults, counters. The Collector never sees this field (the app's own fields are excluded); the session's numbers do not pass through it. Tests: `TypingTestTest` (scoring, error classes add up to the distance, WPM, tracker, run, store has no text, export and share rules, fingerprint).
-## 156. The tap ledger and the decision record (branch p3-ledger; no setting; export schema 52; counters `ledger.*`, numbers only)
-Two questions the exports could not answer: are the missing letters (42 percent of the owner's 83 hand fixes that carry the fix element, 35 of them) taps the keyboard lost or taps the finger missed, and why do three replays of rule changes on hand fixes end in "no change". Both are numbers added to the record; the typing path is unchanged (no decision reads them).
+## 156. The tap ledger and the decision record (no setting; export schema 52; counters `ledger.*`, numbers only)
+Two questions the exports could not answer: are the missing letters (42 percent of the user's 83 hand fixes that carry the fix element, 35 of them) taps the keyboard lost or taps the finger missed, and why do three replays of rule changes on hand fixes end in "no change". Both are numbers added to the record; the typing path is unchanged (no decision reads them).
 
 **The ledger** (`TapLedger`, hooks in `MainKeyboardView`, `PointerTracker`, `KeyboardActionListenerImpl`, `LatinIME`). `MainKeyboardView.onTouchEvent` counts a down touch (`ledger.view.down`) and the two ways it can end before a tracker sees it. `PointerTracker.processMotionEvent` opens a touch (`TapLedger.down`, second finger = ACTION_POINTER_DOWN, the key it went down on); while the main thread handles an event of that finger (a down, `onUpEventInternal`, a long-press timer, a key repeat) `TapLedger.enter` names it, and `KeyboardActionListenerImpl.onCodeInput` / `onTextInput` report what the input logic is handed to the finger being handled: a positive code or a text is a character, any other code a function key. `onUpEventInternal` is now a wrapper: it records what the tracker was in when the lift came (gesture, key swipe, popup showing and whether it was opened by sliding, noise filter, tracking disabled, guard long press, no key, disabled key) and ends the touch once with `TapLedger.reasonOf`; a touch that produced nothing is counted in `ledger.none.<reason>`. A cancel (`onCancelEvent`, `cancelAllPointerTrackers`) ends every open touch as `cancel`. A phantom release (a rollover: a newer finger lifted first) goes through the same wrapper, types the older key first as before, and the real lift finds the touch closed. Reasons `swipe_word` and `swipe_key` are not losses. The first touch after `LatinIME` starts a field is counted apart (`ledger.first.*`). The closing relations are in the class comment and `TapLedgerTest`.
 
@@ -6025,7 +6025,7 @@ Two questions the exports could not answer: are the missing letters (42 percent 
 
 **Not changed.** The right-context check of the previous word (`PrevCheck`) has been off by default since the commit "previous-word check off by default" of 2026-11-24 (`DEFAULT_ENABLED = false`, tested in `VbPrevCheckTest`; nothing but tests sets `enabled`, so it is a code switch, not a setting; the code stays). The 12.4 ms per word that the fast-model report attributes to it is the `low` job class of the model worker (`llm_word_low`); in the code the only users of that class on the live engine are `PrevCheck` (off), the decision inspector (on demand) and `PrevMessageShadow` (setting `vb_prevmsg_shadow`, the comparison of next-word suggestions with and without the previous message, sampled 1 in `vb_shadow_sample_every`), and the export of 2026-12-03b has no `prev_check_*` timing stage, so the 12.4 ms is most likely `PrevMessageShadow` (not measured separately on the phone).
 
-## 158. The key-shape self-check no longer fails a correct picture, and the settings navigation request cannot be lost (branch p3-flakes5; no setting, no decision rule changes; counters `keyviz.pictures`, `keyviz.not_made`)
+## 158. The key-shape self-check no longer fails a correct picture, and the settings navigation request cannot be lost (no setting, no decision rule changes; counters `keyviz.pictures`, `keyviz.not_made`)
 
 - **What was wrong.** The trace of the key shapes ([`KeyBorders.build`]) checks itself on 60 random segments (`RegionBorders.verify`): a segment whose two ends the decision function labels differently, for a pair that is drawn, must pass within 2 px of a traced line. The ends were kept 3 px from the view's edge, but the strip of "no key" between the view's edge and the first key is 4 to 5 px wide, and the trace does not draw the borders of such a strip (the keyboard's margin; the outlines get their outer edge from the keys' own geometry). A segment that ended in the strip expected a border that is not there, and the picture was not made (the last valid one stays on screen). The sample was seeded by the clock, so the same keyboard failed at random.
 - **Measured** (synthetic keyboard, seven letters times six strengths of the prior from flat to 0.95, 200 seeds each, 8400 checks): 34.6 % of the checks failed a correct trace (20 to 50 % per state, 45 of 200 seeds already for the flat prior); after the change 0 of 8400, and the picture is made in all 42 states. The exact answer (every pair of neighboring pixels that is drawn, against the traced lines): no border missing inside the view apart from at most a handful of pixels where two borders meet; the trace itself was right.
@@ -6034,7 +6034,7 @@ Two questions the exports could not answer: are the missing letters (42 percent 
 - **Navigation request.** `SettingsDestination.navigateTo` handed the target to the host as a 50 ms pulse that a timer reset; a host that did not compose within 50 ms (a stalled main thread) never saw it, and the tap on "Show in settings" did nothing. The request is now an object in `SettingsDestination.navRequest` that stays until the host has navigated (`LaunchedEffect`, then `consumed`); every call makes a new request, so the same screen twice is two requests. When the host leaves the screen, `clearPending` drops a request nobody took and the jump to a row with it, so nothing fires the next time settings open.
 - **Tests.** `KeyBorderSelfCheckTest` (a correct trace passes every sample of every state and the picture is made; the old sampling fails more than a tenth of them; a trace with borders missing is rejected; the exact answer; the same state gives the same seed); `SettingsNavRequestTest` (the frame clock stopped for 500 ms, ten times the old pulse, and the screen still opens; two requests for one screen; a request nobody took is gone when settings are left and the next open is on the main screen); `FeaturesAlivePictureTest` no longer pins a seed. The retry that `SettingsJumpTest` had for a lost request is gone.
 - **Not verified.** On a device.
-## 159. Let the keyboard choose: automatic technical settings (branch autosettings, phase A; switch `vb_auto_settings`, on by default; one stored list of numbers `vb_auto_state`; export schema 54, member `auto`)
+## 159. Let the keyboard choose: automatic technical settings (switch `vb_auto_settings`, on by default; one stored list of numbers `vb_auto_state`; export schema 54, member `auto`)
 
 Purpose: a person should not have to understand the speed settings of the language model. With the switch on, the keyboard measures this phone and picks them, shows "Automatic (currently X)" with one plain line of reason on each setting it controls, and changes a setting only by rules that cannot flap. Settings > "Let the keyboard choose" holds the switch, the list, "Hand my changes back to automatic" and the log "What changed"; setup has a step after the key targets that asks, with Yes preselected.
 
@@ -6078,7 +6078,7 @@ Tests: `AutoRulesTest` (hysteresis, cooldown, no flapping on 1,000 noisy windows
 - Missing-space repair (`vb_repair_missing_spaces`) and stray-space repair (`vb_repair_stray_spaces`), both on by default: they act on their own and the person can restore what they did through the strip, so the cases are the repairs made (`SpaceRepair.atCommit`, `StrayJoin` joins) and a restored one (`onRestore`, `onEndRestore`) counts for the other state; a repair counts as right until it is restored (a lean toward the setting in effect, which is conservative). One way: off only when clearly harmful (at least 60 repairs and the lower end of the Wilson interval of the restored share at least 0.6), otherwise kept as a decision once the restored share is clearly low; a restored split of the decoder's own reading (decoder acting) is not this setting's. If the chooser turned one off, it measures again with the repair on after 40,000 words. No new counters (the existing `spacefix.*` and `strayspace.*` ones are the evidence).
 - Number row by touch (`vb_number_row_by_touch`, on by default): a two-way duel with its own shadow (`NumRowShadow`, on the collector's tap path, decided on a background thread). While the chooser has not decided, every collected tap that involves a digit (a printed digit key, or a digit committed) is decided again with the OTHER state of the setting (`TapFieldParams.withDigitsByTouch`, the same snapshot, learned centers, touch model and context weight) and scored against what the person did next, with the comma and period shadow's window and deletion rule (`PunctShadow.Watch`, `advance`, `scoreOf`): a key that stays counts for the state that committed it; a key deleted at once counts for the other state if the key typed next is the one that state decided, else for neither. Counters: `numrow_shadow.<off|on>.<agree|dis|score.cur_right|score.alt_right|score.neither>`, numbers only. Digit taps are rare, so labeled cases are slow to come; with thin labels the chooser keeps counting and never switches, and the counters show how far it got. The typing test (known text) would supply a denser label later.
 
-## 160. Battery round 3: cheaper stray-space joining and statistics saves (branch p3-battery3; no setting, no decision changes, no new stored data, no export change)
+## 160. Battery round 3: cheaper stray-space joining and statistics saves (no setting, no decision changes, no new stored data, no export change)
 
 Two exact wins: the same answers and the same file contents, less CPU.
 
@@ -6088,7 +6088,7 @@ Two exact wins: the same answers and the same file contents, less CPU.
 - **Costs.** The file is about 7 % larger (members cannot share a window); the cache holds the compressed pieces (about the size of the file) in memory between saves. Bytes written per save are the same as before (the whole file is still replaced): writing only what changed needs a file of several encrypted segments; proposed, not built (see the battery report).
 - **Not changed:** the document's text, the export, the schema, the save schedule (`SavePolicy`), the encryption, the key handling.
 
-## 161. Incremental beam search (branch p3-incbeam; no setting, no decision changes, no new stored data, no export change)
+## 161. Incremental beam search (no setting, no decision changes, no new stored data, no export change)
 
 While a word is typed, the decoder searches the 150,000-word trie again after every letter, over all the taps so far, and the stray-space join searches the joined taps (and the second word's) again after every letter that follows a Space tap. A search over m taps runs layers 0..m of the beam; the first layers are the same as in the search over one tap fewer. Exact wins only: the same answers, bit for bit, less CPU.
 
@@ -6105,7 +6105,7 @@ A layer i of the search reads the taps i and i+1 (a swap reads the next tap), th
 ### Speed
 JVM thread CPU per call on the synthetic 150,000-word lexicon (best of 3 alternating rounds): the join call 1.70 -> 0.79 ms (-53 %), the plain decode of a growing word (prefixes) 0.62 -> 0.36 ms (-42 %).
 
-## 163. Segmented statistics file (branch p3-battery4; no setting, no export change, no new kind of stored data)
+## 163. Segmented statistics file (no setting, no export change, no new kind of stored data)
 
 The statistics file (`collect.bin`) used to be rewritten whole at every save (section on the pieces of the document before this one in the battery notes). It is now a SET OF SEGMENTS named by a manifest, with the old complete file kept as a copy. Only the statistics store uses it (`SegmentedPayload`); the other encrypted stores are unchanged.
 
@@ -6116,12 +6116,12 @@ The statistics file (`collect.bin`) used to be rewritten whole at every save (se
 - **Downgrade.** The complete copy is in the old format and is rewritten at most every 30 minutes and whenever the key kind changes, so a build without segments reads it as before and starts from it, not from nothing: a downgrade loses at most the statistics of the last 30 minutes (counters, touch sums, tap sample, word events; the learned words and the other stores are separate files and lose nothing). When such a build has written the file, the manifest no longer matches the copy's SHA-256: the next load of this build takes the copy (the newer state) and makes a new set from it; if the copy cannot be read (cut off) the set is used. The old build ignores the segment files and the manifest, which stay unused until they are replaced.
 - **Erase** ("Erase collected data", `SecureStore.erase`): the manifest is renamed to the erase mark (atomic), then the copy, the manifest files and every segment are deleted; a kill after the mark is finished by the next load, before it nothing was erased. **Backup:** Android's backup never carries `vibeboard/` (`BackupPolicy`; the segments are under it), and the learned-data copies (`vb_backup/`, the passphrase file) are made from memory by `encodeForTransport`, independent of the file layout: unchanged. Exports are unchanged.
 - **Numbers** (a full-size store, JVM, after a change of 32 events and 45 sample rows, CPU per save and bytes written): one gzip whole file 650-840 ms and 1.90 MB; pieces cached, whole file 207-236 ms and 2.04 MB; segments 216-235 ms and 0.60-0.63 MB (the touch cells and counters, about 0.4 MB, change at every save and are the floor). Tests: `SegmentedStoreTest` (a save writes under half a file and one Keystore operation; a kill at every phase reads as the old state or the new one and the copy reads in the old way; downgrade and upgrade; migration; failed conversion; damaged segment; erase and an interrupted erase; key kind change; locked phone; backup policy), `SaveKillTest`, `SecureStoreTest`, `CollectPiecesTest`.
-## 162. Typing test: errors at commit, hand fixes, backspace classes (branch p3-typingtest2; no setting; export schema 55, member version 2)
-The owner asked whether the test records "the many instances where I went back to fix things". Until now it showed them only indirectly (the backspace count and the final score). The tracker now also builds the text as the keyboard committed it, word by word, and compares that against the target by the same measures as the final text, so the final score (after proofreading) and the commit score (keyboard plus thumbs) sit side by side on the result card ("wrong at the end" and "wrong when each word was committed").
+## 162. Typing test: errors at commit, hand fixes, backspace classes (no setting; export schema 55, member version 2)
+The user asked whether the test records "the many instances where I went back to fix things". Until now it showed them only indirectly (the backspace count and the final score). The tracker now also builds the text as the keyboard committed it, word by word, and compares that against the target by the same measures as the final text, so the final score (after proofreading) and the commit score (keyboard plus thumbs) sit side by side on the result card ("wrong at the end" and "wrong when each word was committed").
 **Mechanism** (`TypingTestTracker`, pure, scripted in `TypingTestTest`): the commit-time text is the concatenation of the committed strings in order, except that a commit which puts back a word the person re-opened (a delete key event with nothing composing, or `setComposingRegion`) or that is made while the cursor is in earlier text is an edit by the person and is not appended; a delete-and-commit by the keyboard replaces what it deleted; the composing word left at "Next" stands. A bare punctuation commit after a re-opening removes the space before it. Hand fixes are decided word by word on the target (the same longest-common-subsequence alignment as `words_wrong`): wrong at commit and right at the end is a hand fix; it is "via the cursor" for as many words as were edited while the cursor was back (the test field reports the cursor before every edit and when the selection changes), the rest are inline. Backspaces are classified once each: the first backspace after a keyboard correction and before any new letter is a revert, a delete of two or more characters in one action is a word delete, the rest are the person's own typos.
 **Limits.** The classes of backspace are guesses from the order of calls, not from the keys: a long press that the keyboard turns into single deletes counts as single typo backspaces. The word edited by the cursor is found by its place (spaces before the cursor), so two edits of one word count once. Nothing about the text is stored, only counts (docs/vibeboard-collect-schema.md, "Schema 55").
 
-## 164. Fix this message (branch fixmsg; no setting; export schema unchanged; counters `fixmsg.*`, numbers only)
+## 164. Fix this message (no setting; export schema unchanged; counters `fixmsg.*`, numbers only)
 A button that fixes the typos of the whole text field at once, using the words before and after each one. It is a toolbar key, **off until the user switches it on**
 (Settings > Toolbar > the list of toolbar keys: "Fix message"; it can also be pinned to the suggestion strip there). Nothing runs unless the key is tapped: no background reading, no scoring, nothing kept.
 
@@ -6158,8 +6158,8 @@ the cursor is put back (shifted by the length differences before it); the field 
 **Privacy:** on the device only; the text, the applied list and the review live in memory until the last undo, a field change or a failed check, and are never written, logged, counted or exported (`FixMessageAppTest` scans the feature's sources for any file, preference or log call and for any counter outside the list).
 **Tests:** `FixPanelTest` (checking, summary, "No changes found", a refusal and a long message have the same height at several screen widths), `FixTuningTest` (the model is found by hash and size, not by name; the setting per model; the cautious setting is stricter than both), `FixMessageTest` (engine: the three settings at the same model differences, guards, candidates, the i/e swap, the rule with a scripted model, the order of replacements and one announcement per applied change with its place in the new text, known misspellings such as "recieve" in a sentence at three model strengths, verify-and-restore, apply first and undo of one change at a time with positions shifting, refusal when the text changed before or over a change, text typed after the changes), `FixMessageAppTest` (field guards, counters on the allowlist, nothing stored), `FixFlashTest` (commitCorrection once per applied change with the right CorrectionInfo through an input connection, none for an undo, the stagger), acceptance step 75 (INFO-gated: reports INFO on a build without the feature).
 
-## 163. Research build: a separate build type with the typing-test recorder (branch p3-research; stage 1 = skeleton; no setting)
-The owner wants complete recordings of typing-test sessions (touches, decisions, text) in a build that is not the public one. The code lives in this repository in a visible source set, but the public APK contains none of it.
+## 163. Research build: a separate build type with the typing-test recorder (stage 1 = skeleton; no setting)
+The user wants complete recordings of typing-test sessions (touches, decisions, text) in a build that is not the public one. The code lives in this repository in a visible source set, but the public APK contains none of it.
 **Build type `research`** (`app/build.gradle.kts`, also created in `llm/build.gradle.kts`): `initWith(nouserlib)`, `versionNameSuffix = "-research"`, the same `applicationId`, the same release signing key and the same `versionCode` as the public build of the same commit. Its extra source set is `app/src/research` (Gradle adds the source set of a build type to that build type only); its unit tests will be `app/src/testResearch`. The build type behaves like `nouserlib` otherwise (no user-supplied gesture library). A build type was chosen over a product flavor because a flavor renames every variant task (`assembleNouserlib`, the gate, the signing and upload scripts) and would touch all of them.
 **What the public build has:** `dev.vibeboard.research.ResearchHook`, an empty slot (`recorder`) and calls that do nothing unless `BuildConfig.BUILD_TYPE == "research"`; `ResearchHookTest` checks that it stays empty. The recorder classes carry the string `VB_RESEARCH_RECORDER_V1`; the APK check (`vibeboard_apk_check.sh`, run by the gate and every build) fails a public APK that contains it and fails a research APK that does not.
 **Building it:** only on request, `scripts/vibeboard_research_build.sh LABEL` on the host; the APK goes to the private bucket under `vibeboard/builds/research/research-LABEL/` and is never attached to a release.
@@ -6167,7 +6167,7 @@ The owner wants complete recordings of typing-test sessions (touches, decisions,
 **Recorded sessions (stage 2 to 5 of this branch).** The research build adds: the marker-scoped recorder (`app/src/research/.../Scope.kt`, `Boot.kt`; scoping tests in `app/src/testResearch`, run with `-Pvb.research=true :app:testResearchUnitTest`), the keyboard-side hooks (`ResearchHook`: touches in `MainKeyboardView.onTouchEvent`, key decisions in `HitEngine.prior` with `TapField.explain` for the candidates' terms, word decisions in `LiveDecoder.decide`, suggestions, picks, Backspaces, reverts, key geometry), the test screen's "Recorded session" option (`ResearchHook.Ui`, implemented by `ResearchUi`), the per-session files (`Files`) and the replay check (`tools/research_replay.py`). Format and scoping: docs/vibeboard-research-session.md. Every hook call sits behind `ResearchHook.recording`, false in the public build and everywhere outside the recording field; the public APK check fails if the recorder's sentinel string is found in it.
 **The typing test field now has the keyboard's machinery (all builds).** Fields of the keyboard's own app are class OWN_APP: nothing is collected or learned there and, because only the classes NORMAL, NO_LEARNING and INCOGNITO have `machinery`, the decoder and the key-target model are not in play either. A typing test typed into such a field measured the stock keyboard. The test's field now carries the private IME option `dev.vibeboard.typingtest` (`TypingTestMarker`) and is classed NO_LEARNING: the machinery runs as in any ordinary field, nothing is kept or learned from the fixed phrases. Any other field of the app is unchanged. Typing tests recorded before this change (versions up to 0.3.2-dev126) were typed without the decoder and the key-target model.
 
-## 165. A context weight per position in the word, in shadow (branch p3-gammashadow; no setting; export schema 56; numbers only; no decision changes)
+## 165. A context weight per position in the word, in shadow (no setting; export schema 56; numbers only; no decision changes)
 
 **What and why.** The learner of the key targets' context weight (section 51 and 73) fits ONE weight per mode over every labeled contested tap, whatever its place in the word. The first letter of a word has a much flatter and less reliable context than the letters after it, so the two places may want different weights, and one weight is then a compromise. Whether a weight per place would pay is a question for real typing, so the learner now also fits it, silently, from the same taps. Nothing reads the result: the single weight, its estimate, the applied value, the monitor and every key decision are exactly as before (`GammaSplitShadowTest` asserts identical decisions with the shadow on and off).
 
@@ -6186,7 +6186,7 @@ The comparison weight is the single estimator's own estimate (not the applied va
 
 **Tests.** `GammaSplitTest` (engine): arms recover their own weights from a two-place typist, the paired tallies, no clear gain where both places fit alike, the single estimator's numbers identical with the shadow on or off, round trip, add, ready-only judging and seeded taps left out. `GammaSplitShadowTest` (app): identical key decisions on 10,000 random taps with the shadow on and off, the file's format 6 and old copies, the export members.
 
-## 166. Spelling models on real words, and substitutions priced by position (branch spellfix; no setting; rule version 42; export schema unchanged)
+## 166. Spelling models on real words, and substitutions priced by position (no setting; rule version 42; export schema unchanged)
 
 **Problem.** A typed dictionary word could be replaced by another dictionary word through a spelling-model substitution: "lake" (typed cleanly) became "like" through the reading
 "a for i (spelling)", priced at about 6 nats against a clean tap, while the language model preferred "like" by far more. A speller's mistake turns a *non-word* into a word; a clean
@@ -6229,16 +6229,16 @@ substitution, unbounded, cost plain text +0.021 (they delay fixes of far slips);
 Tests: `RealWordProtectionTest` ("lake" stays under both spelling models, the old rule turned it into "like"; no reading of a typed word is spelling-priced; the mixture cannot
 buy "like" for "lake"; "teh", "recieve", "seperate", "definately", "tommorow" are still fixed; the floor; the position factors in the search and in the alignment).
 
-## 168. Typing over a selection the editor made without telling the keyboard (branch ffsel; no setting)
+## 168. Typing over a selection the editor made without telling the keyboard (no setting)
 
 Seen in the Firefox address bar: Firefox completes a typed URL inline and selects the completion. After a tap that made it complete another part of the address, the next typed letter went in after the completion instead of replacing it. The keyboard had resumed the word at the cursor (an underlined composing region over the address) before the editor selected the completion, and the editor did not report the new selection: the keyboard believed the cursor was collapsed, and the letter replaced the composing region (the whole word, with the completion in it) instead of the selection.
 
 - Fix: `vbVerifyAgainstEditor` (section 56, the check against the live editor) now also runs on the first key after the keyboard resumed a word itself (`restartSuggestions`), even while the keyboard is composing. One read of the editor's selection (`getExtractedText`, ordered start <= end) per resume followed by a key; when it differs from the belief the input state is rebuilt from the editor (composing ends, the selection is known) and the letter replaces the selection as with any other keyboard. The editor trace line is `cb=verify args=[resumed live=A,B believed=C,D ...]`.
 - Tests (InputLogicTest): a selection the editor makes silently after the resume (typed letter replaces it, then keeps composing), the same selection reported (the stock path), and a resumed word without a selection (typing continues the word, nothing is reset).
-- Editor trace: address bars (inputType URI) were never recorded, so an owner's trace of the Firefox address bar held only the page's own view. They are now treated like private fields: recorded with the "also in private fields" switch on (no text, no fingerprints, `priv=1`), absent without it. E-mail fields stay never recorded.
+- Editor trace: address bars (inputType URI) were never recorded, so a user's trace of the Firefox address bar held only the page's own view. They are now treated like private fields: recorded with the "also in private fields" switch on (no text, no fingerprints, `priv=1`), absent without it. E-mail fields stay never recorded.
 - Not reproduced on an emulator with Firefox 161 (the editor's selection reached the keyboard in time there); the fix follows from the video (underline over the whole address while the completion is selected) and the unit tests.
 
-## 167. Pause key resizing holds the labels and shapes still, and a toggle acts at once (branch labelpause; no setting; no rule change)
+## 167. Pause key resizing holds the labels and shapes still, and a toggle acts at once (no setting; no rule change)
 While the strip's button holds the key targets still, nothing moves the shapes or the moving labels until the hold ends. Four paths used to: (1) a Shift or Caps Lock
 (the acronym weight flips) made the labels from the last context prior, because no prior exists for a held state; (2) the labels were recomputed at the next key with
 whatever the context-free function had become (a learned-center update, a posture change, a rebuilt touch model); the held function is now frozen per layout at the moment
@@ -6248,7 +6248,7 @@ directions, and a computation that was already running is voided; (4) a shape pi
 dropped and asked for again. Also: switching the button's setting off (or key targets off) releases a hold that has no button to end it. Lifetime unchanged: ONE_SHOT ends
 with the next key press or another field, LOCKED survives fields, app switches and rotation, and ends at a keyboard restart (never stored). Tests: KeyLabelPauseTest.
 
-## 169. Moving labels in web-address fields, and a hold keeps a layout without centers as it is (branch labelpause2; no setting; no rule change)
+## 169. Moving labels in web-address fields, and a hold keeps a layout without centers as it is (no setting; no rule change)
 In an address field with "Use my key centers in address fields" on and "Move keys in address fields" off (both defaults) the taps and the key shapes use the ordinary layout's
 learned centers with no context ([KeyPriors.aliasFor], or the layout's own no-context function when it has data); the moving labels stayed printed there, because they were
 wanted only where the key-target machinery runs. They now follow the same function ([KeyLabels.wanted] also in an address field; [KeyLabels.centroidsAlias] decides only between the
@@ -6257,16 +6257,16 @@ also freezes a layout that has no centers yet when it begins (the first prior of
 KeyLabelPauseTest. Checked on an emulator in the test app's address field, Chrome and Firefox (inputType 0x11, the address layout with the slash key).
 
 
-## 170. The forced swipe start obeys the start distance (branch p3-swipefloor; no setting; no rule change)
+## 170. The forced swipe start obeys the start distance (no setting; no rule change)
 Cause of the floor of accidental swipe starts that stayed at about 8 per 1,000 taps at a start distance of 100 percent (replay of public typing and swipe data): `GestureGuard.forceStart` (a swipe the guard started at the long-press timer, taken up on the first move over another letter key) did not test the distance, only `distanceMet` (HeliBoard's own start) did. The timer marks a finger "moving" when it is 0.2 key off (0.4 at 100 percent) or moves 0.06 key in 40 ms, so a long touch (250 ms or more at the default long press) that wandered onto a neighbor key started a swipe at any distance.
 Fix: `forceStart(code, keyWidth)` also requires that the finger has gone `startKw` of a key from where it went down; `PointerTracker` passes the key width. No new setting, no change for taps shorter than the long press, no change for the unit tests that call the old one-argument form.
 Replay (starts that type a wrong word per 1,000 letter taps, public touches as recorded, long press 300 ms, delay 200 ms): 50 percent 30.2 to 29.7, 75 percent 18.2 to 13.8, 90 percent 11.3 to 5.65, 100 percent 7.25 to 0.01. Real swipes that still start (public swipes): 50 percent 96.48 to 96.48, 75 percent 96.06 to 96.05, 100 percent 95.72 to 95.65. A minimum touch time (100 ms before any start) would also zero quick touches at 75 percent but is not built (not needed at 90 to 100 percent).
 Test: `GestureGuardForcedStartTest`.
 
-## 171. "Let the keyboard choose" keeps its list in the settings file (branch p3-exportfix; no setting, no rule change, no new stored key)
+## 171. "Let the keyboard choose" keeps its list in the settings file (no setting, no rule change, no new stored key)
 
 The list `vb_auto_state` was written at a field start through the credential-encrypted preferences file, and read (by the first reader of a new process: the readers of the automatic values, the switch, the export) from the device-protected settings file, which holds every other setting. A new process therefore started from zero and the next save overwrote the old list; the word count and every tally restarted with each restart of the keyboard process (0.3.2-dev102 to dev143). The field start also asked the wrong file whether a setting was stored by hand and whether the switch was on. Now `AutoSettings` uses `Context.prefs()` everywhere (field start, crash, erase, restore). `adoptLegacyState` copies the last list of the old place into the settings file once, at the first field, only while the settings file has none, and removes it from the old place; an erase or a restore calls `dropLegacyState`. Tests: `AutoSettingsStorageTest` (a new process reads the last list back; the switch and the manual check read the settings file; adoption once; an erase does not bring an old copy back). Older auto tests had used the old file and now use `ctx.prefs()`.
-## 172. The unknown-word loop: a word no dictionary has, fixed by hand (branch p3-unknownword; no setting; no rule change; counters only, no schema change)
+## 172. The unknown-word loop: a word no dictionary has, fixed by hand (no setting; no rule change; counters only, no schema change)
 
 Question: when the user fixes a word to something that is in no dictionary (a name, slang, a local term), does the keyboard learn it promptly and offer it the next time a near-miss of it is typed?
 
@@ -6288,9 +6288,9 @@ Counters (numbers only, `Logs.finish`): `unknownword.fix_target` (words fixed by
 a candidate), `unknownword.fix_target_unseen` (not generated and no store knew it: the gap), `unknownword.fix_target_known_missed` (not generated although a store knew it: the loop is broken, expected near 0), and
 `unknownword.reopen_learned` (words kept by the in-place rule).
 
-Not changed, the owner's choice: known after one use instead of two for a word that was just fixed by hand (a word retyped over, or edited in place from, a near string, in no dictionary, not slip-like).
+Not changed, the user's choice: known after one use instead of two for a word that was just fixed by hand (a word retyped over, or edited in place from, a near string, in no dictionary, not slip-like).
 
-## 173. Key shapes after a field restart, and a keyboard built with stale insets (branch labelpause3; no setting; no rule change)
+## 173. Key shapes after a field restart, and a keyboard built with stale insets (no setting; no rule change)
 (1) KeyViz.request marked the keyboard as asked before checking that a field is open; a draw between onStartInput (field closed) and the end of startField (a browser restarts its input
 often, a chat app reopens the keyboard) was turned away and left the keyboard marked asked, so with no picture on screen nothing asked again until a state change: a letter in a field with
 priors, never in an address field with moving keys off (no prior, no state change): no shapes until the next field. [KeyViz.fieldOpened] now clears the mark, asks again and, 1.5 s later,
@@ -6301,7 +6301,7 @@ old insets: the keyboard is built 948 of 1080 px wide (an empty strip, shapes an
 computed now (not floating or one-handed), checked 120, 500 and 1500 ms after a field start and a configuration change; counter `keyboard.width_stale`. Test KeyboardWidthStaleTest; not reproduced
 on the emulator (no cutout there).
 
-## 174. Swipe typing correctness (bug hunt 14; branch p3-bughunt14; no setting, no rule change; counters only)
+## 174. Swipe typing correctness (bug hunt 14; no setting, no rule change; counters only)
 What an empty swipe is: `swipe.no_result` counts a swipe whose decode gave no word to commit (nothing is typed, the touch is lost). Since this section each one also counts exactly one
 reason: `swipe.no_result.trace` (under two points, or shorter than 0.6 key: the finger never left its key), `.ends` (nothing of a word was left once the part on the space bar was cut),
 `.words` (the search found no word that fits), `.blocked` (every word found was one the user removed from the strip), `.failed` (the decoder threw), `.not_ready` (no lexicon or geometry:
@@ -6310,14 +6310,14 @@ when all three were removed); (2) a selected word swiped over is not the answer 
 (3) `Suggest` hands a swipe to the keyboard's own gesture library when `SwipeTyping.canDecode` is false (lexicon not built, layout without a..z); counter `swipe.stock_library`; (4) an empty swipe posts a strip
 update instead of leaving the previous swipe's words in the strip. Test `VbSwipeCorrectnessTest`. Not changed: a typed Space right after a swiped word is a real second space (with double-space-period on, a period).
 
-## 175. Key shapes heal themselves within a field (branch labelpause4; no setting; no rule change)
+## 175. Key shapes heal themselves within a field (no setting; no rule change)
 A picture that is due and unusable is now looked for 0.5, 1.5, 5, 15 and 45 s after a field opens and, rate limited to once a second, at every key press ([KeyViz.invalidReason],
 [KeyViz.ensurePicture]): the reason is counted (`keyviz.field_checks`, `keyviz.field_nopic`, `keyviz.field_nopic_unasked|asked|otherkb|noshow|look|hold`, `keyviz.field_nopic_onkey`),
 the cause is undone and the picture is asked for again. New reasons: `look` (key borders made for another theme look, so the keys are drawn printed) and `hold` (the long-press picture was
 never ended, e.g. its end arrived while the view or the setting was gone: every later picture waited behind it, whatever was typed, until the keyboard was released). [KeyViz.holdChanged]
 now ends the long-press picture before it looks at the view or the settings. Test: KeyVizFieldOpenTest.
 
-## 176. Learned key positions only on the normal portrait keyboard; a loaded keyboard asks for its shapes again (branch labelpause5; no setting; no rule change)
+## 176. Learned key positions only on the normal portrait keyboard; a loaded keyboard asks for its shapes again (no setting; no rule change)
 [VbTouch.standardGeometry] says whether a keyboard is the normal one the learned positions belong to: portrait, not one-handed, split or floating, and at least 80 % of the display's width
 ([VbTouch.isStandard]; a mode added later that changes the width is covered by default). [KeyPriors.applicable] and the personal hit regions ([HitEngine]) ask it, so in every other geometry the
 keys are the printed cells: no learned or function-key targets, no posture, no priors, no key shapes, no moving labels, a lit key is its printed key. [VbTouch.keyUp] makes no tap there

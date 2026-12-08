@@ -11,7 +11,7 @@ import helium314.keyboard.latin.R
 import helium314.keyboard.latin.utils.prefs
 
 /**
- * THE TABLE of what an imported language model turns on, in one place. The owner's final-defaults decision edits this list (and nothing else): add, remove or change a row and the
+ * THE TABLE of what an imported language model turns on, in one place. The user's final-defaults decision edits this list (and nothing else): add, remove or change a row and the
  * "what was turned on" screen, the undo and the removal of the model follow. The logic ([SwitchPlan]) never turns on anything the user set themselves, and writes nothing for a
  * switch that already has the wanted value.
  *

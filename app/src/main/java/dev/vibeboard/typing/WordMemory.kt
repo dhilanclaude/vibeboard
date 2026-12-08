@@ -208,8 +208,8 @@ class WordMemory {
 
     private fun isJoin(e: Entry) = e.kind == Kind.AUTOCORRECTED && e.typed.contains(' ') && !e.committed.contains(' ')
 
-    // (there was a continueTyped here, up to p3-dashrevert2: a corrected word re-opened by Backspace was set back to its typed string when a character was typed at its end.
-    // The owner decided that typing always goes on from the word as corrected; the typed string comes back only through the strip or the Backspace revert: docs section 139)
+    // (there was a continueTyped here, in earlier builds: a corrected word re-opened by Backspace was set back to its typed string when a character was typed at its end.
+    // The user decided that typing always goes on from the word as corrected; the typed string comes back only through the strip or the Backspace revert: docs section 139)
 
     fun splitPrefixLength(composer: WordComposer, picked: String): Int =
         resumedEntry?.takeIf { composer.isResumedFromMemory && !composer.isBatchMode && resumedText == composer.typedWord && (picked == it.typed || picked == it.committed) }?.let { resumedSplitBefore } ?: 0

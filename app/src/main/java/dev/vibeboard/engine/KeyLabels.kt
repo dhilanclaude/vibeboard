@@ -39,7 +39,7 @@ object KeyLabels {
     /** the raster step: a ninth of a key width (12 px on a phone of 1080 px), at least 3 px */
     const val STEP_PER_KEY = 9
     fun stepOf(keyboard: Keyboard): Int = maxOf(3, keyboard.mMostCommonKeyWidth / STEP_PER_KEY)
-    /** frames over which a label moves to its new place: 1 = it jumps (the owner does not use the glide, 2026-12-03; every frame redraws the keyboard view, and the glide made two draws per move) */
+    /** frames over which a label moves to its new place: 1 = it jumps (the user does not use the glide, 2026-12-03; every frame redraws the keyboard view, and the glide made two draws per move) */
     const val FRAMES = 1
 
     @JvmStatic fun setEnabled(on: Boolean) {

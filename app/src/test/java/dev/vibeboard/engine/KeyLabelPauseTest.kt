@@ -88,7 +88,7 @@ class KeyLabelPauseTest {
 
     private val view get() = ks.mainKeyboardView!!
 
-    /** owner-like: free targets, moving labels on, an attached keyboard view, a touch model and a published prior */
+    /** user-like: free targets, moving labels on, an attached keyboard view, a touch model and a published prior */
     private fun primed(): KeyPriors.Snapshot {
         KeyLabels.setEnabled(true)
         KeyPriors.setTouchForTest(sig, touch())
@@ -143,7 +143,7 @@ class KeyLabelPauseTest {
 
     @Test fun aToggleWhileTheLabelWorkerIsStillComputingDiscardsItsStaleResult() {
         val (snap, _) = start()
-        // an ask is on its way to the worker (the owner's finger lands the same moment) ...
+        // an ask is on its way to the worker (the user's finger lands the same moment) ...
         KeyLabels.changed()
         KeyPriors.setPauseState(KeyPriors.PauseState.LOCKED)
         settle()

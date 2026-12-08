@@ -80,7 +80,7 @@ object SymbolPos {
         hasShownPopup(key.popupKeys) || (key.code == Constants.CODE_SPACE && try { helium314.keyboard.latin.settings.Settings.getValues().mVbTyping.spaceLongPressPicker } catch (_: Throwable) { false })
 
     /**
-     * The general rule (the owner's, after the space bar case): the key of the map in use ([map]: the key at a point) with a long-press action that is closest to ([x], [y]),
+     * The general rule (the user's, after the space bar case): the key of the map in use ([map]: the key at a point) with a long-press action that is closest to ([x], [y]),
      * found by looking at rings of growing radius around the point (the closest point of that map's own regions, up to one and a half key heights), null if there is none.
      * With 24 directions per ring, the first key found on the smallest ring wins.
      */
@@ -138,7 +138,7 @@ object SymbolPos {
     /** one long press was decided: the counters (numbers only): by the choice in effect, and while it is moving, in shadow what each rule would have changed */
     @JvmStatic fun count(p: Pick, tap: Key) {
         if (!swappable(tap) && p.applied === tap && !(p.choice == SymbolKeys.MOVING && (p.learned != null && p.learned !== tap || p.printed != null && p.printed !== tap))) return   // a key outside the swappable ones whose long press this rule left alone: not a long press of this setting
-        dev.vibeboard.engine.DiagLog.d("VbSymbolPos", "long press: choice=${p.choice.pref} tap=${tap.code.toChar()} applied=${p.applied.code.toChar()} learned=${p.learned?.code?.toChar()} printed=${p.printed?.code?.toChar()} space_redirect=${p.spaceRedirect} key_redirect=${p.keyRedirect}")
+        dev.vibeboard.engine.DiagLog.typed("VbSymbolPos") { "long press: choice=${p.choice.pref} tap=${tap.code.toChar()} applied=${p.applied.code.toChar()} learned=${p.learned?.code?.toChar()} printed=${p.printed?.code?.toChar()} space_redirect=${p.spaceRedirect} key_redirect=${p.keyRedirect}" }   // which keys were pressed: only in a debug build or while the test hook is on
         VbTouch.counted(Counter.SYMBOL_LP_TOTAL + p.choice.pref)
         if (p.choice == SymbolKeys.MOVING) {
             if (p.learned != null && p.learned !== tap) VbTouch.counted(Counter.SYMBOL_LP_SHADOW + "learned")

@@ -68,7 +68,7 @@ class VbHunt4A {
         KeyLabels.changed(); settle { KeyLabels.currentForTest().isNotEmpty() }
         val moved = KeyLabels.currentForTest().filter { Math.abs(it.value[0]) >= 0.25f || Math.abs(it.value[1]) >= 0.25f }.keys.toSet()
         assertTrue(moved.isNotEmpty(), "setup: some labels moved on the letters page: $moved")
-        // the owner taps the symbols switch: the main view now shows the symbols page, where the key targets are not in play
+        // the user taps the symbols switch: the main view now shows the symbols page, where the key targets are not in play
         ks.onPressKey(KeyCode.SYMBOL_ALPHA, 1, 0, null)
         settle { false }   // waits the full 4 s, main thread idled every 15 ms: any asynchronous redraw request has come by then
         assertTrue(!ks.keyboard!!.mId.element.isAlphabet, "setup: symbols page showing, ${ks.keyboard!!.mId.element}")

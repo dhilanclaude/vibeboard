@@ -174,7 +174,7 @@ class VbStrayJoinTest : VbInputHarness() {
     /** a lexicon in which a fragment typed "hwl" (a slip onto w) is corrected at its Space (to "hell" or "he'll") */
     private fun withHeLl() { DecoderShadow.installLexiconForTest(Lexicon.of(*(lexicon.words.indices.map { lexicon.words[it] to lexicon.counts[it] } + ("he'll" to 400000L) + ("hell" to 400000L)).toTypedArray())); setText("") }
 
-    /** the owner's rule (p3-dashrevert2): after Backspace over the Space of a corrected word, typing goes on from the word as corrected, never from the typed string */
+    /** the user's rule: after Backspace over the Space of a corrected word, typing goes on from the word as corrected, never from the typed string */
     @Test fun backspaceAfterACorrectedFragmentContinuesTheCorrectedWord() {
         switch(VbTypingSettings.PREF_DECODER_CORRECTS, true); withHeLl()
         tapKey('h'); tapKey('e', dxP = 0.45f, registered = 'w'); tapKey('l'); space(-0.3f)

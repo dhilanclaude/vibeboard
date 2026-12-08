@@ -5,7 +5,7 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
- * The border between a mark (comma or period) and the space bar has no jump (branch p3-borderjog; docs/engine-decoder.md, section "The space bar never takes a touch inside the comma
+ * The border between a mark (comma or period) and the space bar has no jump (docs/engine-decoder.md, section "The space bar never takes a touch inside the comma
  * or the period", addendum). The rule "the bar never takes a point of a mark's printed cell" is a clip of the decision; the clip ended at the lower edge of the cell as the decision has it
  * (the learned center's shift included) and, for a mark learned low, below the printed cell's top, so beside and under the cell the bar's own border with the mark took over and the line
  * jogged sideways there by 9 to 33 px (a third of a key). The border (the x where the decision changes from the mark to the bar, by pixel rows, from the printed row's top down to

@@ -14,7 +14,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * (generation 1, 2026-11-28: the owner decided the defaults listed in DefaultGenerations; the "expected" column below holds the decided values and stays strict.)
+ * (generation 1, 2026-11-28: the user decided the defaults listed in DefaultGenerations; the "expected" column below holds the decided values and stays strict.)
  * The settings were reorganized (screens, merged rows, search) with no default changed. This table has every Vibeboard preference with its default as
  * the code declares it now ([D.now]) and as it was on origin/main before the reorganization ([D.onMain]): they must be equal, and a preference key must
  * not be renamed. Rows that write their own default in a screen's source (`key = X, default = Y`) are compared to the pairs the screens had on main.

@@ -324,7 +324,7 @@ class RegionBordersTest {
         assertTrue(gone > 0, "without the core some maps should have letters covered whole")
         println("REGIONBORDERS covered keys: Balanced maps with a drawn border that the decision does not have (cap ${TapFieldParams.BALANCED_CAP}): ${strayBorders.size} of $maps")
         assertTrue(bad.isEmpty(), "${bad.size} of $maps maps:\n" + bad.take(8).joinToString("\n"))
-        // Cap 6 (the owner's decision 2026-11-29, docs section 113) leaves small second pieces in a few layouts (squat layout, sure 'e' or 's', gamma 1 and 2): the drawn border of such a piece has no
+        // Cap 6 (the user's decision 2026-11-29, docs section 113) leaves small second pieces in a few layouts (squat layout, sure 'e' or 's', gamma 1 and 2): the drawn border of such a piece has no
         // counterpart within the tolerance. Cap 5: none. Accepted with this many maps; the bound exists so that a later change cannot make it worse unnoticed. Cover, missed lines and areas stay hard (above).
         assertTrue(strayBorders.size <= 6, "${strayBorders.size} Balanced maps with a stray drawn border, bound 6:\n" + strayBorders.take(8).joinToString("\n"))
     }

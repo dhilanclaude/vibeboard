@@ -254,7 +254,7 @@ class SymbolPosTest {
     }
 
     /**
-     * The owner's case on rc7, corrected: a press decided as a letter (lit), held where the long-press key map gives a digit without a menu, goes to the CLOSEST key with a menu of THAT map
+     * The user's case on rc7, corrected: a press decided as a letter (lit), held where the long-press key map gives a digit without a menu, goes to the CLOSEST key with a menu of THAT map
      * (not simply to the key that was pressed). Moving keeps the tap's key (it has a menu); learned and printed use their own maps.
      */
     @Test fun aPressDecidedAsALetterWhoseSpotTheMapGivesToADigitWithoutAMenuGoesToTheNearestMenuKeyOfThatMap() {

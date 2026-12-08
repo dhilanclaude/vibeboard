@@ -97,7 +97,7 @@ class TapFieldParams(
     val punctByTouch: Boolean = false,
     /**
      * With [punctByTouch]: the space bar can never take a touch inside the printed cell of comma or period (the cell with the learned centers' shift, as the decision uses it),
-     * whatever the context (the owner's rule of 2026-12-01, docs section "The space bar and the marks"). The language source puts about 84 % on the bar after a word and 4-6 % on
+     * whatever the context (the user's rule of 2026-12-01, docs section "The space bar and the marks"). The language source puts about 84 % on the bar after a word and 4-6 % on
      * the marks, so with the context's nudge (up to [digitLead] nats) the bar took the inner third of the marks' cells. With this, a touch inside such a cell that the decision of
      * 0.3.2-dev11 gave to the bar goes to that mark; every touch that decision gave to another key is decided exactly as before (the letters above and the function keys keep
      * their borders with the marks, the bounded lead included), and so are the bar's own cell, its borders with the letters, its learned top edge and everything outside the
@@ -112,7 +112,7 @@ class TapFieldParams(
      */
     val markLead: Double = 0.0,
     /**
-     * With [punctByTouch] and a context (a key prior): the least (nats) that comma and period may LEAD the keys beside them through the context, whatever the prior is (the owner's
+     * With [punctByTouch] and a context (a key prior): the least (nats) that comma and period may LEAD the keys beside them through the context, whatever the prior is (the user's
      * decision of 2026-12-01, docs section "Comma and period can grow when likely"). The allowance of a mark is the larger of this and the model odds' own ([markLead]). A key that is
      * not decided by touch gains over a mark at most [digitLead] and at least minus the allowance, so a mark the context finds likelier than the letter beside it by up to this many
      * nats takes the touches near their shared border; a letter the context favors over the mark keeps the border it has (the lead only moves a border towards the mark). 0: marks never
@@ -188,11 +188,11 @@ class TapFieldParams(
         const val DIGITS_BY_TOUCH = true
         /** [TapFieldParams.digitLead] of the modes (nats) */
         const val DIGIT_LEAD = 2.0
-        /** [TapFieldParams.punctByTouch] in every mode with context: comma and period are decided by touch like the number row (the owner's decision of 2026-12-01, "for now"; docs section "Comma and period by touch"); the bound on the context is [DIGIT_LEAD] */
+        /** [TapFieldParams.punctByTouch] in every mode with context: comma and period are decided by touch like the number row (the user's decision of 2026-12-01, "for now"; docs section "Comma and period by touch"); the bound on the context is [DIGIT_LEAD] */
         const val PUNCT_BY_TOUCH = true
-        /** [TapFieldParams.barOffMarks] with [PUNCT_BY_TOUCH]: the space bar never takes a touch inside the printed cell of comma or period (the owner's rule of 2026-12-01; docs section "The space bar and the marks") */
+        /** [TapFieldParams.barOffMarks] with [PUNCT_BY_TOUCH]: the space bar never takes a touch inside the printed cell of comma or period (the user's rule of 2026-12-01; docs section "The space bar and the marks") */
         const val BAR_OFF_MARKS = true
-        /** [TapFieldParams.markAllowance] in every mode with [PUNCT_BY_TOUCH]: comma and period may lead the keys beside them through the context (the owner's decision of 2026-12-01; docs section "Comma and period can grow when likely") */
+        /** [TapFieldParams.markAllowance] in every mode with [PUNCT_BY_TOUCH]: comma and period may lead the keys beside them through the context (the user's decision of 2026-12-01; docs section "Comma and period can grow when likely") */
         const val MARK_CONTEXT_LEAD = true
         /** the allowance (nats) that [MARK_CONTEXT_LEAD] gives comma and period: the same as the others' lead over a mark, [DIGIT_LEAD] (measured at 1, 2, 3 and without a limit; 2 gains nearly all of it) */
         const val MARK_ALLOWANCE = 2.0
@@ -730,7 +730,7 @@ class TapField(
      * the candidate comma or period whose printed cell (with the learned center's shift sideways) holds ([x], [y]) and whose touch term is the higher if two do, else -1 (only with [TapFieldParams.barOffMarks]).
      * The cell has no lower end: it goes on down to the keyboard's edge (the bottom padding under the row belongs to the row's keys), and its upper end is the higher of the printed cell's and the
      * shifted one's, so a mark learned low keeps the top of its printed cell. A cell that ended at the shifted cell's lower edge, or above the printed top, left the bar's natural border with the mark
-     * (a different place: the bar's own region reaches further toward the mark than its printed edge) to take over there, and the border jumped sideways by up to a third of a key (p3-borderjog).
+     * (a different place: the bar's own region reaches further toward the mark than its printed edge) to take over there, and the border jumped sideways by up to a third of a key.
      */
     private fun markCellAt(x: Double, y: Double): Int {
         var best = -1; var bl = Double.NEGATIVE_INFINITY

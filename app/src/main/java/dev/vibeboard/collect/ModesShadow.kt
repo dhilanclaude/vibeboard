@@ -70,7 +70,7 @@ object ModesShadow {
         Config("balanced6_gauss", TapMode.BALANCED, false, 6.0), Config("balanced6_tail", TapMode.BALANCED, true, 6.0),
         Config("free_gauss", TapMode.FREE, false), Config("free_tail", TapMode.FREE, true))
 
-    /** the pairs compared head to head: the configuration new installs get against the one the owner of the data used; the two caps; the tail in each mode */
+    /** the pairs compared head to head: the configuration new installs get against the one the data's user used; the two caps; the tail in each mode */
     val PAIRS: List<Pair<String, String>> = listOf(
         "balanced5_tail" to "free_gauss", "balanced6_tail" to "free_gauss",
         "balanced5_gauss" to "balanced6_gauss", "balanced5_tail" to "balanced6_tail",

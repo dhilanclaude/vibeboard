@@ -12,7 +12,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The slider vb_llm_wait_ms (p3-modelwait, docs/engine-decoder.md section 144): range, default 80 (60 before generation 13), and the defaults generations that lets existing installs follow it. */
+/** The slider vb_llm_wait_ms (docs/engine-decoder.md section 144): range, default 80 (60 before generation 13), and the defaults generations that lets existing installs follow it. */
 @RunWith(RobolectricTestRunner::class)
 class ModelWaitSettingTest {
     @Test fun theKeyTheRangeAndTheDefault() {

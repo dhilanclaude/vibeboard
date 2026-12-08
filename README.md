@@ -226,7 +226,7 @@ Please use the issue tracker of this repository: the templates ask for the versi
 how to reproduce the problem. **Do not attach exports, logs or screenshots of what you typed** unless you have read what they contain
 (see [Privacy](#privacy)). Pull requests are welcome, from friends and from strangers alike: [CONTRIBUTING.md](CONTRIBUTING.md) says what
 the maintainer's check expects (all unit tests pass, JDK 21) and how a pull request is merged (your commits and authorship are kept). The
-project is maintained by its owner with AI assistance, so review takes time.
+project is maintained by its maintainer with AI assistance, so review takes time.
 
 - [CHANGELOG.md](CHANGELOG.md): what changed in each published version, and what the version names (rc, dev) mean.
 - [SECURITY.md](SECURITY.md): how to report a privacy or security problem without making it public.
