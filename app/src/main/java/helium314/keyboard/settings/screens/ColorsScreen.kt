@@ -38,6 +38,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -180,37 +183,19 @@ fun ColorsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             else
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .clickable { chosenColorString = Json.encodeToString(colorSetting) }
-                ) {
-                    Spacer(
-                        modifier = Modifier
-                            .background(Color(colorSetting.displayColor()), shape = CircleShape)
-                            .size(50.dp)
-                    )
-                    Column(Modifier
-                        .weight(1f)
-                        .padding(horizontal = 16.dp)) {
-                        Text(colorSetting.displayName)
-                        if (colorSetting.auto == true)
-                            CompositionLocalProvider(
-                                LocalTextStyle provides MaterialTheme.typography.bodyMedium,
-                                LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant
-                            ) {
-                                Text(stringResource(R.string.auto_user_color))
-                            }
-                    }
-                    if (colorSetting.auto != null)
-                        Switch(colorSetting.auto, onCheckedChange = { checked ->
-                            val oldUserColors = KeyboardTheme.readUserColors(prefs, newThemeName.text)
-                            val newUserColors = (oldUserColors + ColorSetting(colorSetting.name, checked, colorSetting.color))
-                                .reversed().distinctBy { it.displayName }
-                            KeyboardTheme.writeUserColors(prefs, newThemeName.text, newUserColors)
-                        })
-                }
+                ColorSettingRow(
+                    displayName = colorSetting.displayName,
+                    color = Color(colorSetting.displayColor()),
+                    autoNote = if (colorSetting.auto == true) stringResource(R.string.auto_user_color) else null,
+                    auto = colorSetting.auto,
+                    onClick = { chosenColorString = Json.encodeToString(colorSetting) },
+                    onAutoChange = { checked ->
+                        val oldUserColors = KeyboardTheme.readUserColors(prefs, newThemeName.text)
+                        val newUserColors = (oldUserColors + ColorSetting(colorSetting.name, checked, colorSetting.color))
+                            .reversed().distinctBy { it.displayName }
+                        KeyboardTheme.writeUserColors(prefs, newThemeName.text, newUserColors)
+                    },
+                )
         }
     )
     if (chosenColor != null) {
@@ -236,6 +221,43 @@ fun ColorsScreen(
                 KeyboardTheme.writeUserColors(prefs, newThemeName.text, newUserColors)
             }
         }
+    }
+}
+
+@Composable
+internal fun ColorSettingRow(displayName: String, color: Color, autoNote: String?, auto: Boolean?, onClick: () -> Unit, onAutoChange: (Boolean) -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(horizontal = 16.dp)
+    ) {
+        // the swatch and name open the color picker (one button); the switch beside it is its own stop and is named after the color
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .weight(1f)
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(vertical = 8.dp)
+        ) {
+            Spacer(
+                modifier = Modifier
+                    .background(color, shape = CircleShape)
+                    .size(50.dp)
+            )
+            Column(Modifier
+                .weight(1f)
+                .padding(horizontal = 16.dp)) {
+                Text(displayName)
+                if (autoNote != null)
+                    CompositionLocalProvider(
+                        LocalTextStyle provides MaterialTheme.typography.bodyMedium,
+                        LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant
+                    ) {
+                        Text(autoNote)
+                    }
+            }
+        }
+        if (auto != null)
+            Switch(auto, onCheckedChange = onAutoChange, modifier = Modifier.semantics { contentDescription = displayName })
     }
 }
 
