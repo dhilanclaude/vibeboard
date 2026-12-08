@@ -195,7 +195,7 @@ object KeyViz {
         executor.execute {
             val t0 = SystemClock.uptimeMillis()
             val ex = try { litExtraOf(m, padL, padT, radius) } catch (_: Throwable) { null } ?: LitShapes(IntArray(0), emptyArray())
-            android.util.Log.d("VbKeyViz", "lit regions of the keys the shapes do not cover: ${ex.codes.size} keys in ${SystemClock.uptimeMillis() - t0} ms")
+            dev.vibeboard.engine.DiagLog.d("VbKeyViz", "lit regions of the keys the shapes do not cover: ${ex.codes.size} keys in ${SystemClock.uptimeMillis() - t0} ms")
             p.extra = ex
             main.post { if (picture === p) ref.get()?.invalidate() }
         }
@@ -403,7 +403,7 @@ object KeyViz {
             else -> return
         }
         VbTouch.counted(dev.vibeboard.collect.Counter.KEYVIZ_FIELD_NOPIC); VbTouch.counted("keyviz.field_nopic_$why")
-        android.util.Log.d("VbKeyViz", "no picture $NOPIC_MS ms after the field opened: $why (hold ${KeyPriors.pauseState})")
+        dev.vibeboard.engine.DiagLog.d("VbKeyViz", "no picture $NOPIC_MS ms after the field opened: $why (hold ${KeyPriors.pauseState})")
         askedFor = null; request()
     }
 
@@ -635,7 +635,7 @@ object KeyViz {
         val changed = (if (now[0] != before[0]) "acro," else "") + (if (now[1] != before[1]) "rule," else "") + (if (now[2] != before[2]) "posture," else "")
         try { VbTouch.counted(dev.vibeboard.collect.Counter.KEYVIZ_MIXED) } catch (_: Throwable) {}
         try { dev.vibeboard.typing.EditorTrace.callback("keyviz_mixed", "path=$path grid=${w}x$h gen=$fieldGen retry=$mixedRetries changed=${if (changed.isEmpty()) "unknown" else changed.trimEnd(',')}") } catch (_: Throwable) {}
-        android.util.Log.d("VbKeyViz", "the decision changed while the picture was traced ($path ${w}x$h, changed ${changed.ifEmpty { "unknown" }}): not kept, made again")
+        dev.vibeboard.engine.DiagLog.d("VbKeyViz", "the decision changed while the picture was traced ($path ${w}x$h, changed ${changed.ifEmpty { "unknown" }}): not kept, made again")
     }
 
     /** the self-check of a fast result: random short segments whose ends are decided differently must cross a drawn line; the number that do not */
@@ -845,7 +845,7 @@ object KeyViz {
                 val kb = d.keyboard ?: return
                 if (!holdingPic) { holdingPic = true; liveSaved = picture }
                 val c = holdPics[h]
-                if (c != null && c.key == holdKey(kb, h, d, v.width, v.height) && c.picture.gen == fieldGen) { picture = c.picture; v.invalidate(); android.util.Log.d("VbSymbolPos", "shapes: cached picture of $h set ${SystemClock.uptimeMillis() - SymbolPos.holdAt} ms after the long press") } else { android.util.Log.d("VbSymbolPos", "shapes: no cached picture of $h, rendering"); requestHold(h) }
+                if (c != null && c.key == holdKey(kb, h, d, v.width, v.height) && c.picture.gen == fieldGen) { picture = c.picture; v.invalidate(); dev.vibeboard.engine.DiagLog.d("VbSymbolPos", "shapes: cached picture of $h set ${SystemClock.uptimeMillis() - SymbolPos.holdAt} ms after the long press") } else { dev.vibeboard.engine.DiagLog.d("VbSymbolPos", "shapes: no cached picture of $h, rendering"); requestHold(h) }
             } else if (holdingPic) {
                 holdingPic = false
                 val s = liveSaved; liveSaved = null
@@ -875,7 +875,7 @@ object KeyViz {
 
     private fun showHold(h: SymbolKeys, key: String, r: Req) {
         val c = holdPics[h] ?: return
-        if (SymbolPos.hold == h && active() && r.gen == fieldGen && mayShow(r.gen, machineryOrUrl())) { picture = c.picture; r.view.get()?.invalidate(); android.util.Log.d("VbSymbolPos", "shapes: rendered picture of $h set ${SystemClock.uptimeMillis() - SymbolPos.holdAt} ms after the long press") }
+        if (SymbolPos.hold == h && active() && r.gen == fieldGen && mayShow(r.gen, machineryOrUrl())) { picture = c.picture; r.view.get()?.invalidate(); dev.vibeboard.engine.DiagLog.d("VbSymbolPos", "shapes: rendered picture of $h set ${SystemClock.uptimeMillis() - SymbolPos.holdAt} ms after the long press") }
     }
 
     /** after a live picture: the pictures of the rules in play are made ahead, so that a long press finds them cached (render thread) */
@@ -1005,7 +1005,7 @@ object KeyViz {
             if (!KeyPriors.applicable(kb) || !fieldOpen || !machineryOrUrl() || (!enabled && !wantedOrUrl())) { if (picture != null) { picture = null; v.invalidate() }; if (KeyPriors.applicable(kb)) askedFor = null; return }   // the feature is off here (key shapes: only with the key targets on; asked again at the next draw)
             val sig = try { VbTouch.geometryFor(kb)?.profile?.signature } catch (_: Throwable) { null }
             if (v.width <= 0 || v.height <= 0) return
-            android.util.Log.d("VbKeyViz", "request: hold ${KeyPriors.pauseState}, expected ${KeyPriors.wanted() && !KeyPriors.paused}, ${SystemClock.uptimeMillis() - eventAt} ms after the event")
+            dev.vibeboard.engine.DiagLog.d("VbKeyViz", "request: hold ${KeyPriors.pauseState}, expected ${KeyPriors.wanted() && !KeyPriors.paused}, ${SystemClock.uptimeMillis() - eventAt} ms after the event")
             pending.set(Req(viewRef!!, kb, sig, d.getTouchX(0), d.getTouchY(0), HitGuard.keyHitFor(kb), KeyPriors.currentState(),
                 KeyPriors.wanted() && !KeyPriors.paused, priorExpected(), v.width, v.height, !enabled, eventAt, fieldGen, null, KeyBorders.wantedLook(v), v.paddingLeft, v.paddingTop))   // paused: no prior is expected, the picture is the decision without context
             executor.execute { runPending() }
@@ -1046,7 +1046,7 @@ object KeyViz {
             if (snap == null && !flipped && r.expected && r.signature != null && heldFor != r.state && l0?.prior != null && lp0 != null && lp0.keyboard === l0.keyboard &&
                 l0.prior.signature == r.signature && lp0.w == r.w && lp0.h == r.h &&
                 (lp0.keyboard === r.keyboard || fingerprint(lp0.keyboard) == fingerprint(r.keyboard))) {
-                android.util.Log.d("VbKeyViz", "waits for a prior: the last picture stays, asked again in $HOLD_MS ms (hold ${KeyPriors.pauseState})")
+                dev.vibeboard.engine.DiagLog.d("VbKeyViz", "waits for a prior: the last picture stays, asked again in $HOLD_MS ms (hold ${KeyPriors.pauseState})")
                 heldFor = r.state
                 held.incrementAndGet()
                 main.postDelayed(requestRunnable, HOLD_MS)
@@ -1071,12 +1071,12 @@ object KeyViz {
                 val shown = cached.withKeyboard(r.keyboard); shown.gen = r.gen
                 last = Made(r.keyboard, r.hit, snap, r.inEffect, r.expected, r.w, r.h, r.cx, r.cy, hitId, cmp0, rule0, acroNow)
                 cacheHits.incrementAndGet()
-                android.util.Log.d("VbKeyViz", "picture from the cache ${SystemClock.uptimeMillis() - r.eventAt} ms after the event")
+                dev.vibeboard.engine.DiagLog.d("VbKeyViz", "picture from the cache ${SystemClock.uptimeMillis() - r.eventAt} ms after the event")
                 main.post { if (active() && mayShow(r.gen, machineryOrUrl()) && !holdingPic) { picture = shown; r.view.get()?.invalidate() } }
                 return
             }
             val t0 = SystemClock.uptimeMillis()
-            android.util.Log.d("VbKeyViz", "picture started ${t0 - r.eventAt} ms after the event (expected ${r.expected}, snapshot ${snap != null})")
+            dev.vibeboard.engine.DiagLog.d("VbKeyViz", "picture started ${t0 - r.eventAt} ms after the event (expected ${r.expected}, snapshot ${snap != null})")
             mixedPicture = false
             val fastPic = if (exactOnly && !r.shapesOnly) null else renderFast(r.keyboard, r.cx, r.cy, r.hit, snap, r.inEffect, r.expected, r.w, r.h, r.shapesOnly, r.eventAt, false, r.look, r.padL, r.padT)
             if (mixedPicture) {
@@ -1100,7 +1100,7 @@ object KeyViz {
             last = Made(r.keyboard, r.hit, snap, r.inEffect, r.expected, r.w, r.h, r.cx, r.cy, hitId, cmp0, rule0, acroNow)
             // only the pictures of a field's entry (the first two after it starts: without and with the prior of the empty field), complete and steady ones: the states a field starts in; later ones are words
             if (entryPics++ < 2 && pic.lines != null && pic.lines!!.complete && pic.lines!!.sameField && !holdingPic) cachePut(last!!, pic)
-            android.util.Log.d("VbKeyViz", "picture in ${SystemClock.uptimeMillis() - t0} ms (${if (fastPic != null) "lines, ${lastTraceCalls} calls, trace ${lastTraceMs} ms, ${lastStat}" else "pixels"}), reach ${pic.summary.reach} px, space ${pic.summary.spaceReach} px, model prior ${snap?.model != null}, compared ${compareModel}")
+            dev.vibeboard.engine.DiagLog.d("VbKeyViz", "picture in ${SystemClock.uptimeMillis() - t0} ms (${if (fastPic != null) "lines, ${lastTraceCalls} calls, trace ${lastTraceMs} ms, ${lastStat}" else "pixels"}), reach ${pic.summary.reach} px, space ${pic.summary.spaceReach} px, model prior ${snap?.model != null}, compared ${compareModel}")
             main.post { if (active() && mayShow(r.gen, machineryOrUrl())) {
                 val old = picture; val ol = old?.lines; val nl = pic.lines
                 if (motion && pic.shapesOnly && old != null && ol != null && nl != null && old.w == pic.w && old.h == pic.h) { pic.from = ol; pic.animStart = SystemClock.uptimeMillis() }
@@ -1157,8 +1157,8 @@ object KeyViz {
             p.textBitmap?.let { canvas.drawBitmap(it, 0f, 0f, null) }
         }
         drawNs += System.nanoTime() - t0; drawN++
-        if (!p.logged && p.eventAt > 0L) { p.logged = true; android.util.Log.d("VbKeyViz", "drawn ${SystemClock.uptimeMillis() - p.eventAt} ms after the input event (${if (bmp != null) "pixels" else if (p.shapesOnly) "shapes" else "lines"})") }
-        if (drawN >= DRAW_LOG) { android.util.Log.d("VbKeyViz", "onDraw of the picture: mean ${drawNs / drawN / 1000} us over $drawN draws"); drawNs = 0L; drawN = 0 }
+        if (!p.logged && p.eventAt > 0L) { p.logged = true; dev.vibeboard.engine.DiagLog.d("VbKeyViz", "drawn ${SystemClock.uptimeMillis() - p.eventAt} ms after the input event (${if (bmp != null) "pixels" else if (p.shapesOnly) "shapes" else "lines"})") }
+        if (drawN >= DRAW_LOG) { dev.vibeboard.engine.DiagLog.d("VbKeyViz", "onDraw of the picture: mean ${drawNs / drawN / 1000} us over $drawN draws"); drawNs = 0L; drawN = 0 }
     }
 
     /** From the main keyboard view's onDraw: the last finished picture of the keyboard shown, never waiting for one. */

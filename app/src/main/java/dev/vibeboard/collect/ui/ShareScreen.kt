@@ -131,7 +131,7 @@ private fun shareNow(ctx: android.content.Context, r: ShareExport.Result) {
         android.os.Handler(android.os.Looper.getMainLooper()).post {
             if (file == null) { Toast.makeText(ctx, R.string.vb_data_export_failed, Toast.LENGTH_LONG).show(); return@post }
             val chooser = ShareFiles.intent(ctx, file, ctx.getString(R.string.vb_share_chooser), ctx.getString(R.string.vb_share_subject))
-            if (dev.vibeboard.engine.TestHook.on) android.util.Log.d(dev.vibeboard.engine.TestHook.TAG, ShareFiles.describeForTest(chooser, file, r.text))   // the hidden test hook: the acceptance step reads it
+            if (dev.vibeboard.engine.TestHook.on) dev.vibeboard.engine.DiagLog.d(dev.vibeboard.engine.TestHook.TAG, ShareFiles.describeForTest(chooser, file, r.text))   // the hidden test hook: the acceptance step reads it
             try { ctx.startActivity(chooser) }
             catch (_: ActivityNotFoundException) { Toast.makeText(ctx, R.string.vb_share_no_app, Toast.LENGTH_LONG).show() }
         }

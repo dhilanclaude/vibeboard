@@ -127,7 +127,7 @@ object KeyPriors {
         if (was == PauseState.OFF) {   // the layouts in play now are frozen as they are, even those that have no centers yet (they must not get them in the middle of the hold)
             for (sig in listOfNotNull(snapshot?.signature, KeyLabels.lastSignature())) frozenZero.putIfAbsent(sig, Frozen(try { zeroLive(sig) } catch (_: Throwable) { null }))
         }
-        android.util.Log.d("VbKeyLabels", "hold -> $s")
+        dev.vibeboard.engine.DiagLog.d("VbKeyLabels", "hold -> $s")
         KeyViz.changed(); KeyLabels.pauseChanged()
         for (l in pauseListeners) try { l.run() } catch (_: Throwable) {}
     }

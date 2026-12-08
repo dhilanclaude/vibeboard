@@ -40,19 +40,19 @@ object PostureBadge {
 
     /** from the keyboard view's onDraw */
     @JvmStatic fun draw(canvas: Canvas, view: View, detector: KeyDetector) {
-        if (!enabled) { if (last != "off") { last = "off"; android.util.Log.d("VbBadge", "off") }; return }
+        if (!enabled) { if (last != "off") { last = "off"; dev.vibeboard.engine.DiagLog.d("VbBadge", "off") }; return }
         try {
             if (viewRef?.get() !== view) viewRef = WeakReference(view)
-            if (!KeyViz.fieldOpen || !VbCollect.machinery()) { val s = "not drawn: field open ${KeyViz.fieldOpen} machinery ${VbCollect.machinery()}"; if (s != last) { last = s; android.util.Log.d("VbBadge", s) }; return }
-            if (!logged) { logged = true; android.util.Log.d("VbBadge", "drawing") }
-            val kb = detector.keyboard ?: run { android.util.Log.d("VbBadge", "no keyboard"); return }
+            if (!KeyViz.fieldOpen || !VbCollect.machinery()) { val s = "not drawn: field open ${KeyViz.fieldOpen} machinery ${VbCollect.machinery()}"; if (s != last) { last = s; dev.vibeboard.engine.DiagLog.d("VbBadge", s) }; return }
+            if (!logged) { logged = true; dev.vibeboard.engine.DiagLog.d("VbBadge", "drawing") }
+            val kb = detector.keyboard ?: run { dev.vibeboard.engine.DiagLog.d("VbBadge", "no keyboard"); return }
             val dm = view.resources.displayMetrics.density
             val text = PostureLabel.text(VbPosture.posterior(), VbPosture.live)
-            if (text.isEmpty()) { android.util.Log.d("VbBadge", "empty text"); return }
+            if (text.isEmpty()) { dev.vibeboard.engine.DiagLog.d("VbBadge", "empty text"); return }
             val cy = detector.getTouchY(0); val cx = detector.getTouchX(0)
             var bar: helium314.keyboard.keyboard.Key? = null
             for (k in kb.sortedKeys) if (!k.isSpacer && dev.vibeboard.collect.VbTouch.mapKey(k.code) == 32 && (bar == null || k.width > bar.width)) bar = k
-            if (bar == null) { android.util.Log.d("VbBadge", "no space bar"); return }
+            if (bar == null) { dev.vibeboard.engine.DiagLog.d("VbBadge", "no space bar"); return }
             // the left end of the space bar (the bar's own label, if any, is centered; the badge is shrunk to at most half the bar)
             var ts = 11f * dm; fg.textSize = ts
             val maxW = bar.width * 0.5f - 8f * dm
@@ -62,9 +62,9 @@ object PostureBadge {
             val x0 = (bar.x - cx) + 4f * dm
             val y0 = (bar.y - cy) + (bar.height - h) / 2f
             rect.set(x0, y0, x0 + w, y0 + h)
-            if (last != "ok") { last = "ok"; android.util.Log.d("VbBadge", "badge $text at $rect view ${view.width}x${view.height} clip ${canvas.clipBounds} bar ${bar.x},${bar.y} ${bar.width}x${bar.height} cx $cx cy $cy") }
+            if (last != "ok") { last = "ok"; dev.vibeboard.engine.DiagLog.d("VbBadge", "badge $text at $rect view ${view.width}x${view.height} clip ${canvas.clipBounds} bar ${bar.x},${bar.y} ${bar.width}x${bar.height} cx $cx cy $cy") }
             canvas.drawRoundRect(rect, h / 2, h / 2, bg)
             canvas.drawText(text, x0 + w / 2f, y0 + h / 2 + ts * 0.35f, fg)
-        } catch (t: Throwable) { android.util.Log.d("VbBadge", "draw failed: $t") }
+        } catch (t: Throwable) { dev.vibeboard.engine.DiagLog.d("VbBadge", "draw failed: $t") }
     }
 }

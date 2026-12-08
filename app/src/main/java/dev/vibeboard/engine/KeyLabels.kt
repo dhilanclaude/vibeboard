@@ -103,7 +103,7 @@ object KeyLabels {
         var alias: KeyPriors.AliasField? = null
         val zero = if (snap != null) null else {
             if (!KeyPriors.paused && KeyPriors.wanted() && KeyPriors.whyNotReady() !in NO_PRIOR_COMING) return   // paused: none will come; an address field has no prior at all
-            val tz = android.os.SystemClock.uptimeMillis(); val zf = KeyPriors.zeroFor(keyboard); android.util.Log.d("VbKeyLabels", "zero field in ${android.os.SystemClock.uptimeMillis() - tz} ms on the main thread")
+            val tz = android.os.SystemClock.uptimeMillis(); val zf = KeyPriors.zeroFor(keyboard); dev.vibeboard.engine.DiagLog.d("VbKeyLabels", "zero field in ${android.os.SystemClock.uptimeMillis() - tz} ms on the main thread")
             // an address field's layout has no data of its own: the ordinary layout's centers decide there (the alias), as for a tap
             if (zf == null) { alias = KeyPriors.aliasFor(keyboard); if (alias == null) { liveSet(null, null); return } }
             zf
@@ -266,7 +266,7 @@ object KeyLabels {
     /** debug line: what the labels are set to (a hash of the offsets) and the hold state; the same offsets give the same hash */
     private fun logSet(why: String, t: Map<Int, FloatArray>) {
         var h = 0L; for ((c, v) in t) h += c * 31L + Math.round(v[0]) * 7L + Math.round(v[1])
-        android.util.Log.d("VbKeyLabels", "labels set ($why): n=${t.size} hash=$h hold=${KeyPriors.pauseState}")
+        dev.vibeboard.engine.DiagLog.d("VbKeyLabels", "labels set ($why): n=${t.size} hash=$h hold=${KeyPriors.pauseState}")
     }
 
     /** main thread: new targets ([sig] null: back to the printed places) */
@@ -309,7 +309,7 @@ object KeyLabels {
         framesLeft--
         if (framesLeft > 0 && changedCodes.isNotEmpty()) try { Choreographer.getInstance().postFrameCallback(frameCallback) } catch (_: Throwable) {}
         else framesLeft = 0
-        if (framesLeft <= 0 && holdLog != 0L) { android.util.Log.d("VbSymbolPos", "letters settled ${android.os.SystemClock.uptimeMillis() - holdLog} ms after the switch (${if (holding) "to the rule" else "back"}, ${changedCodes.size} moved)"); holdLog = 0L }
+        if (framesLeft <= 0 && holdLog != 0L) { dev.vibeboard.engine.DiagLog.d("VbSymbolPos", "letters settled ${android.os.SystemClock.uptimeMillis() - holdLog} ms after the switch (${if (holding) "to the rule" else "back"}, ${changedCodes.size} moved)"); holdLog = 0L }
         try { Timing.recordHist("key_label_frame", (System.nanoTime() - t0) / 1e6f, changedCodes.size) } catch (_: Throwable) {}
     }
 

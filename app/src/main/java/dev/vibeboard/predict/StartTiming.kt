@@ -17,7 +17,7 @@ object StartTiming {
         try {
             val sinceStart = if (android.os.Build.VERSION.SDK_INT >= 24) android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime() else -1L
             Timing.record("starters_first", sinceStart.toFloat(), source)
-            if (dev.vibeboard.engine.TestHook.on) android.util.Log.d(dev.vibeboard.engine.TestHook.TAG, "starters first=${sinceStart}ms source=$source")
+            if (dev.vibeboard.engine.TestHook.on) dev.vibeboard.engine.DiagLog.d(dev.vibeboard.engine.TestHook.TAG, "starters first=${sinceStart}ms source=$source")
         } catch (_: Throwable) {}
     }
 
