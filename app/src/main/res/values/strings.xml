@@ -1573,6 +1573,7 @@ New dictionary:
     <string name="key_targets_pause">Hold key targets still</string>
     <string name="key_targets_hold_off">Key targets move with your typing. Tap: hold them still for the next key. Double tap: hold them still until you tap again.</string>
     <string name="key_targets_hold_once">Key targets held still for the next key (tap to cancel, double tap to hold until tapped again)</string>
+    <string name="key_targets_hold_lock_action">Lock</string>
     <string name="key_targets_hold_locked">Key targets held still (tap to let them move again)</string>
     <string name="vb_gamma_header">Key targets: context weight</string>
     <string name="vb_gamma_title">Custom context weight</string>

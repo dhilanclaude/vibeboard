@@ -628,6 +628,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         val button = existing ?: createToolbarKey(context, ToolbarKey.KEY_TARGETS_PAUSE).also {
             it.layoutParams = LinearLayout.LayoutParams(toolbarKeyLayoutParams)
             setupKey(it, Settings.getValues().mColors)
+            dev.vibeboard.engine.PauseButton.addLockAction(it, context.getString(R.string.key_targets_hold_lock_action)) // vibeboard: TalkBack's way to the locked state
             pinnedKeys.addView(it)
             keepVibeboardKeysLast()
         }
