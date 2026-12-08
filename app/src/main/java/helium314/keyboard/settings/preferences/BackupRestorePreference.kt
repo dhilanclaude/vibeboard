@@ -222,7 +222,9 @@ private fun restoreLauncher(onPassphraseFile: (Uri) -> Unit, onError: (String) -
                         var entry: ZipEntry? = zip.nextEntry
                         LayoutUtilsCustom.onLayoutFileChanged()
                         Settings.getInstance().stopListener()
+                        var entryCount = 0
                         while (entry != null) {
+                            checkBackupEntryCount(++entryCount)
                             if (entry.name.startsWith("unprotected${File.separator}")) {
                                 val adjustedName = entry.name.substringAfter("unprotected${File.separator}")
                                 if (backupFilePatterns.any { adjustedName.matches(it) }) {
@@ -246,14 +248,14 @@ private fun restoreLauncher(onPassphraseFile: (Uri) -> Unit, onError: (String) -
                                 anyMatch = true
                                 FileUtils.copyStreamToNewFile(zip, restoredDb)
                             } else if (entry.name == PREFS_FILE_NAME) {
-                                val prefLines = String(zip.readBytes()).split("\n")
+                                val prefLines = String(readSettingsEntry(zip)).split("\n")
                                 val prefs = ctx.prefs()
                                 val parsed = parseSettingsLines(prefLines) ?: throw Exception("the settings in the file are damaged") // vibeboard: parse first; the old settings are cleared only when the file's can be read (the catch below puts the old ones back)
                                 prefs.edit { clear() }
                                 anyMatch = true
                                 applySettings(parsed, prefs)
                             } else if (entry.name == PROTECTED_PREFS_FILE_NAME) {
-                                val prefLines = String(zip.readBytes()).split("\n")
+                                val prefLines = String(readSettingsEntry(zip)).split("\n")
                                 val protectedPrefs = ctx.protectedPrefs()
                                 val parsed = parseSettingsLines(prefLines) ?: throw Exception("the settings in the file are damaged")
                                 protectedPrefs.edit { clear() }
@@ -397,6 +399,28 @@ internal fun readJsonLinesToSettings(list: List<String>, prefs: SharedPreference
     val parsed = parseSettingsLines(list) ?: return false
     applySettings(parsed, prefs)
     return true
+}
+
+internal const val MAX_SETTINGS_ENTRY_BYTES = 32 * 1024 * 1024
+internal const val MAX_BACKUP_ENTRIES = 100_000
+
+/** Reads a small settings entry of a backup; more than [max] bytes is an error (the restore then rolls back). Model and database entries are not read this way. */
+internal fun readSettingsEntry(input: java.io.InputStream, max: Int = MAX_SETTINGS_ENTRY_BYTES): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(8192)
+    var total = 0
+    while (true) {
+        val n = input.read(buf)
+        if (n < 0) break
+        total += n
+        if (total > max) throw Exception("the settings in the file are too large")
+        out.write(buf, 0, n)
+    }
+    return out.toByteArray()
+}
+
+internal fun checkBackupEntryCount(count: Int, max: Int = MAX_BACKUP_ENTRIES) {
+    if (count > max) throw Exception("the file has too many entries")
 }
 
 private fun restoreEntryToDir(zip: ZipInputStream, baseDir: File, entryName: String): Boolean {
