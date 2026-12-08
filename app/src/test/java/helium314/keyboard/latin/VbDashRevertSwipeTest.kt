@@ -26,7 +26,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** A swiped word, Backspace, then a dash or a letter (p3-dashrevert2), with "Backspace reverts autocorrect" off and on. Harness of VbSwipeModelTest. */
+/** A swiped word, Backspace, then a dash or a letter, with "Backspace reverts autocorrect" off and on. Harness of VbSwipeModelTest. */
 @RunWith(RobolectricTestRunner::class)
 @Config(shadows = [
     ShadowLocaleManagerCompat::class,

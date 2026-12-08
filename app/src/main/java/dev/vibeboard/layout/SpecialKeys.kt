@@ -29,8 +29,8 @@ object SpecialKeys {
     private val notOffered = setOf(ToolbarKey.BACKGROUND_GATHERING, ToolbarKey.CLEAR_CLIPBOARD, ToolbarKey.CLOSE_HISTORY)
 
     /**
-     * A function key that is NOT offered, with the reason the list tells the person (shown grayed under "Cannot be a menu entry"). Tried on a device (p3-specialall,
-     * a long press on a letter key whose menu held only that entry): Shift, Caps lock and the combined ?123/abc key act while the key is pressed and when it is released
+     * A function key that is NOT offered, with the reason the list tells the person (shown grayed under "Cannot be a menu entry"). Tried on a device:
+     * a long press on a letter key whose menu held only that entry: Shift, Caps lock and the combined ?123/abc key act while the key is pressed and when it is released
      * (a state that follows the finger: hold, chord, double tap), and a menu entry only gets the one tap on release, so they do nothing there; ?123 and abc are offered
      * as the two separate entries "Symbols" and "Letters" (one tap each, they switch the page).
      */

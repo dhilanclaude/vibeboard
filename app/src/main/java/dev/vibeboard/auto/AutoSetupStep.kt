@@ -31,7 +31,7 @@ import helium314.keyboard.latin.R
 import helium314.keyboard.latin.utils.prefs
 
 /**
- * The setup wizard's "Let the keyboard choose" step (after the key targets step, before the switch to the keyboard). Two choices; "Yes" is preselected (the owner's rule: on by default, but
+ * The setup wizard's "Let the keyboard choose" step (after the key targets step, before the switch to the keyboard). Two choices; "Yes" is preselected (the user's rule: on by default, but
  * setup asks). Yes writes nothing (the switch's default is on, so the keyboard follows it); No stores the switch off. A person who had stored the switch off and now says yes gets the
  * stored value removed. Settings the person already set by hand stay manual either way ([AutoSettings]).
  */

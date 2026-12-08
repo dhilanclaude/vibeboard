@@ -22,7 +22,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * The commit's wait for the model (p3-modelwait, docs/engine-decoder.md section 144): the wait is always the whole budget while the answer is not there (the old adaptive rule skipped or
+ * The commit's wait for the model (docs/engine-decoder.md section 144): the wait is always the whole budget while the answer is not there (the old adaptive rule skipped or
  * shortened it for many words, to no gain), never longer than the budget, ends as soon as the answer is there, and the keys pressed during it are neither lost nor reordered.
  */
 class ModelWaitTest {

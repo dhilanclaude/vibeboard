@@ -35,7 +35,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
- * Steady borders (owner's report on rc4: "all of the drawn lines go away for a very brief moment before returning"): the picture on screen is only ever replaced by a complete one (double
+ * Steady borders (user's report on rc4: "all of the drawn lines go away for a very brief moment before returning"): the picture on screen is only ever replaced by a complete one (double
  * buffering). It was cleared when a field started or ended, when a picture was given up on after three mixed traces, and when the shapes could not be made. A frame without lines is
  * a frame whose [KeyViz.frameForTest] is null. Synthetic numbers only.
  */

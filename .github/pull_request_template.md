@@ -8,4 +8,4 @@
 - [ ] New or changed behavior has a unit test; a changed default is explained here
 - [ ] New source files start with `SPDX-License-Identifier: GPL-3.0-only`
 
-This project is maintained by its owner with AI assistance; pull requests are reviewed when time allows.
+This project is maintained by its maintainer with AI assistance; pull requests are reviewed when time allows.

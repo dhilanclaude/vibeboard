@@ -200,7 +200,7 @@ object KeyPriors {
      * 0.60, 5.3 and 7.7 fewer wrong letter keys per 1,000 than the earlier common start of 0.5 ([GAMMA]). Protected keeps the fit. Balanced and Free started lower, at 0.55, in 0.3.2-dev1
      * to dev10: the largest value with which every point of the empty-field test (the center and 0.3 key left, right, up and down of every digit and of q, z, x) still gave its printed key
      * (from 0.6 the right edge of q goes to w, from 0.7 also the right edge of x to c) and with which comma and period were not cut by the bar's lead. Since 0.3.2-dev11 both start at 1.0
-     * (docs section 129): comma and period are decided by touch ([TapFieldParams.punctByTouch]), and the owner relaxed the empty-field test (every key's center, every digit point and every
+     * (docs section 129): comma and period are decided by touch ([TapFieldParams.punctByTouch]), and the user relaxed the empty-field test (every key's center, every digit point and every
      * comma / period point give the printed key; the four points around a letter may go to a neighbor, 6 of 104 in Balanced, bounded). Held out, 1.0 has 4.8 fewer wrong letter keys per 1,000 than 0.55
      * in the benchmark (Balanced, bundled source; 3.7 with the language model's table) and a first tap of a field wrong 38.9 against 44.7 per 1,000. Checked at rest with the shipped defaults by AtRestGuardTest.
      */

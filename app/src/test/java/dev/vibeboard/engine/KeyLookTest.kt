@@ -81,7 +81,7 @@ class KeyLookTest {
         assertTrue(KeyLook.lit(true, true, false, false, false), "an ordinary key is lit whatever the space bar background setting says")
         // not on, not held, a spacer
         assertFalse(KeyLook.lit(false, true, false, false, true)); assertFalse(KeyLook.lit(true, false, false, false, true)); assertFalse(KeyLook.lit(true, true, true, false, true))
-        // the space bar: lit with its background, not lit without it (the owner hid it)
+        // the space bar: lit with its background, not lit without it (the user hid it)
         assertTrue(KeyLook.lit(true, true, false, true, true)); assertFalse(KeyLook.lit(true, true, false, true, false))
         // "Light up the space bar": lit also without its background; off by default (the default call is the old rule); needs the main setting
         assertTrue(KeyLook.lit(true, true, false, true, false, true)); assertFalse(KeyLook.lit(true, true, false, true, false, false))
@@ -333,7 +333,7 @@ class KeyLookTest {
     }
 
     @Test fun theLitRegionHasNoVerticalOffset() {
-        // the number row is on in this keyboard (as in the owner's layout). The top and the bottom edge of the lit shape are the top and bottom rows of the key's region,
+        // the number row is on in this keyboard (as in the user's layout). The top and the bottom edge of the lit shape are the top and bottom rows of the key's region,
         // within 1 px (what the lines enclose); the former shape (made like a key background) lost the whole vertical gap at the bottom
         var contrast = 0; var edges = 0; var near = 0
         for ((mode, sureKey) in modes) {

@@ -237,7 +237,7 @@ class LlmFastGlueTest {
             fake += 5_000_000L
             assertFalse(CascadeLive.beforeCommit("sixth", 40) { "I said " })
             assertEquals(AdaptiveWait.Kind.WAIT, f.ticket!!.waitPlan)
-            assertEquals(40L, f.ticket!!.plannedWaitMs, "the whole budget (p3-modelwait): the shortened plan is gone")
+            assertEquals(40L, f.ticket!!.plannedWaitMs, "the whole budget: the shortened plan is gone")
             assertEquals(1, log.stages["cascade_wait_taken"]?.count)
         } finally {
             Timing.log = null

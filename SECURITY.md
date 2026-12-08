@@ -14,5 +14,5 @@ the maintainer will answer with a private channel.
 
 ## What to expect
 
-Vibeboard is a personal project maintained by its owner with AI assistance. Reports are answered when time allows. Supported: the newest
+Vibeboard is a personal project maintained by its maintainer with AI assistance. Reports are answered when time allows. Supported: the newest
 published build; older pre-releases are not patched.

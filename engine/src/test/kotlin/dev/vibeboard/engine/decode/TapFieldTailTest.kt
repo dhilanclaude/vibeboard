@@ -101,7 +101,7 @@ class TapFieldTailTest {
         println("TAILSHAPES $maps maps (Balanced and Protected with the tail): ${bad.size} with a lost center or a letter without area; Balanced maps with a small second piece or sliver: $pieces of ${maps / 2}")
         assertTrue(bad.isEmpty(), "${bad.size} maps:\n" + bad.take(10).joinToString("\n"))
         // the tail lets a sure key reach the border of two other keys within its reach (its wide part decays slowly): small second pieces, no lost key.
-        // Owner's decision 2026-11-29: Balanced's cap 6 accepted with this many layouts with a second piece under the tail (cap 5: 16, bound 25 then). The bound
+        // User's decision 2026-11-29: Balanced's cap 6 accepted with this many layouts with a second piece under the tail (cap 5: 16, bound 25 then). The bound
         // exists so that a later change cannot make it worse unnoticed.
         assertTrue(pieces <= 114, "second pieces in $pieces Balanced maps, bound 114")
     }

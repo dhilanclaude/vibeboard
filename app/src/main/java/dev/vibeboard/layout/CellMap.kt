@@ -3,7 +3,7 @@ package dev.vibeboard.layout
 
 /**
  * The learned data of the keyboard (touch statistics, the landing offsets built from them, the posture sums, the samples) is kept per KEY CELL, named by the letter that the
- * layout file puts there: "changing what a key does does not change your aim" (owner, 2026-12-03). With a [KeyOverrides] change a cell types another letter than it was
+ * layout file puts there: "changing what a key does does not change your aim"  (2026-12-03). With a [KeyOverrides] change a cell types another letter than it was
  * learned under; this map says which cell a typed letter belongs to, so that
  *  - what is stored goes in under the cell's letter ([toCell]), and
  *  - what is read back for a key goes to the key that now types that cell's letter ([fromCell]).

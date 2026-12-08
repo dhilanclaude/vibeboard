@@ -1,6 +1,6 @@
 # Contributing to Vibeboard
 
-Vibeboard is a personal project, maintained by its owner with AI assistance. Issues and pull requests are welcome, from friends who build
+Vibeboard is a personal project, maintained by its maintainer with AI assistance. Issues and pull requests are welcome, from friends who build
 their own branches and from people who found the project by chance. They are reviewed when time allows, which can be days or weeks. Small,
 focused changes with a test are the easiest to review. For anything large, open an issue first and describe what you want to change.
 

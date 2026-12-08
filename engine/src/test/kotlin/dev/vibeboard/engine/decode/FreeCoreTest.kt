@@ -69,7 +69,7 @@ class FreeCoreTest {
             println("FREECORE sure '$c':\n  " + lines.joinToString("\n  "))
         }
         println("FREECORE sure e and v with Balanced's cap ${TapFieldParams.BALANCED_CAP}: cells covered over half, summed over the context weights: $coveredTotal")
-        // Owner's decision 2026-11-29: cap 6 accepted with this many neighbor cells covered over half by a sure key (cap 5: 0). The bound exists so that a later change
+        // User's decision 2026-11-29: cap 6 accepted with this many neighbor cells covered over half by a sure key (cap 5: 0). The bound exists so that a later change
         // cannot make it worse unnoticed; every center stays a hard guarantee (above).
         assertTrue(coveredTotal <= 20, "$coveredTotal cells covered over half, bound 20")
     }
@@ -200,7 +200,7 @@ class FreeCoreTest {
         println("FREECORE Balanced cap ${TapFieldParams.BALANCED_CAP}: of $maps maps $coveredMaps where a sure letter covers more than half of a neighbor's cell, $pieceMaps with a small second piece or sliver, $eitherMaps with either")
         assertTrue(bad.isEmpty(), "${bad.size} maps:\n" + bad.take(10).joinToString("\n"))
         assertTrue(oldBad > 0 && oldNoArea > 0)
-        // Owner's decision 2026-11-29: Balanced's cap 6 accepted with this many maps in which a key covers more than half of a neighbor's key or has a small second piece
+        // User's decision 2026-11-29: Balanced's cap 6 accepted with this many maps in which a key covers more than half of a neighbor's key or has a small second piece
         // (cap 5: none). The bounds exist so that a later change cannot make it worse unnoticed. Every center and an area per key stay hard guarantees (above).
         assertTrue(coveredMaps <= 128, "$coveredMaps maps with a key covering more than half of a neighbor's, bound 128")
         assertTrue(pieceMaps <= 34, "$pieceMaps maps with a second piece or sliver, bound 34")

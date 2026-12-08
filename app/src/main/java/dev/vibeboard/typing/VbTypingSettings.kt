@@ -292,7 +292,7 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
          */
         const val PREF_LLM_WAIT_MS = "vb_llm_wait_ms"
         const val OLD_LLM_WAIT_MS = 40
-        /** the default before defaults generation 13 (generation 8 made it 60; the owner's answer timings showed most late answers come 61 to 80 ms after the Space) */
+        /** the default before defaults generation 13 (generation 8 made it 60; the user's answer timings showed most late answers come 61 to 80 ms after the Space) */
         const val OLD2_LLM_WAIT_MS = 60
         const val DEFAULT_LLM_WAIT_MS = 80
         const val LLM_WAIT_MS_MIN = 0

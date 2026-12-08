@@ -303,7 +303,7 @@ class DefaultGenerationsTest {
         assertEquals("swiftkey", helium314.keyboard.latin.settings.Defaults.PREF_THEME_COLORS_NIGHT)   // unchanged: no row
         assertTrue(DefaultGenerations.GENERATIONS.flatMap { it.changes }.none { it.key == "theme_colors_night" })
         assertEquals(true, helium314.keyboard.latin.settings.Defaults.PREF_THEME_DAY_NIGHT)   // Android 10 and later: follow the system
-        // an install that has not seen generation 2 (the owner's: stored generation 1, nothing stored for these) keeps no emoji key and the black theme
+        // an install that has not seen generation 2 (the user's: stored generation 1, nothing stored for these) keeps no emoji key and the black theme
         val w = DefaultGenerations.plan(mapOf(DefaultGenerations.MARKER to 1, "auto_cap" to true), false, 1, 900_000).writes
         assertEquals(false, w["show_emoji_key"]); assertEquals("swiftkey", w["theme_colors"])
         assertEquals(setOf("show_emoji_key", "theme_colors"), w.keys.filter { it == "show_emoji_key" || it == "theme_colors" }.toSet())

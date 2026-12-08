@@ -142,7 +142,7 @@ class PunctByTouchTest {
     }
 
 
-    // ---- the space bar and the marks (the owner's rule of 2026-12-01; TapFieldParams.barOffMarks)
+    // ---- the space bar and the marks (the user's rule of 2026-12-01; TapFieldParams.barOffMarks)
 
     @Test fun theBarRuleIsOnByDefaultAndFollowsTheMarksRule() {
         assertTrue(TapFieldParams.BAR_OFF_MARKS)

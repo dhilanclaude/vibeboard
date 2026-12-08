@@ -428,7 +428,7 @@ See [engine-decoder.md](engine-decoder.md) section 29: the word bubble after a s
 default), decode timings are recorded only where data is collected, and the app commits what the offline decoder ranks first.
 
 
-## 9. The model re-ranks swipes; long press or swipe; the end on the space bar (branch p2-swipemodel, rule version 12)
+## 9. The model re-ranks swipes; long press or swipe; the end on the space bar (rule version 12)
 
 ### 9.1 The model re-ranks the decoder's best five
 Until now the on-device model was not used for swipes: the decoder ranked by n-gram + alpha x shape (alpha 0.5) only. Now the decoder's best
@@ -492,7 +492,7 @@ number row, start on the comma key and end on the period key.
 ### 9.6 On the emulator
 Emulator, the 400 real test-user traces of section 8.3 injected with their own timing, model imported: the emulator's model needs about 1.2 s per answer, so with the wait as built (at most 60 ms) no answer comes in time and the order is the decoder's: 283/400 words right. With the test hook forcing every answer in time: 292/400 (16 gained, 7 lost: +2.25 points, as offline). Against phase2a-81 (293/400) the build lost 10: 7 to the long-press rule (above) and 3 bottom-row overshoots that grazed the top of the space bar, which led to the depth rule of 9.4. Finger-up to text without the wait: 81 ms median (82 before). Synthetic swipes that run on to the space bar commit the word and one space; a word swipe that crosses Backspace types its word; a swipe that starts on Backspace still deletes; swipes that start on the number row decode as before. 0 crashes.
 
-### 9.7 A starting swipe against a resting finger at any long-press timeout (branch p2-swipepress)
+### 9.7 A starting swipe against a resting finger at any long-press timeout
 Section 9.3's test (half a key from the start before the timer fires) assumed the 300 ms default; at a 100 ms timeout most swipes have not got half a key
 out yet. Now the decision is taken when the timer fires, at the timeout the user set: the finger rests only if it is less than a fifth of a key
 (`SLOP_KEY_WIDTHS`, about Android's 8 dp touch slop) from where it went down and moved slower than 1.5 key widths a second (HeliBoard's own fast-move speed)
@@ -509,7 +509,7 @@ swipes still resting when the timer fires (they become long presses), public tes
 About 20% of these recorded swipes have moved less than 0.05 key after 100 ms: no movement test can tell them from a long press, so at 100 ms they stay
 long presses (the user's rule; a keyboard with the same rule and timeout did not lose the user's own swipes).
 
-## 10. Where swipes fail, and a likelihood fitted for ranking (branch p2-swipe2)
+## 10. Where swipes fail, and a likelihood fitted for ranking
 
 Everything here is measured on the public How-We-Swipe traces (section 2) with the users split as before (test 20 %, dev 10 %, fit 70 %, by user):
 parameters were fitted on fit users, choices made on dev users, and the numbers below are the held-out test users (17,057 usable swipes),
@@ -647,7 +647,7 @@ and the tap replay. Modes: `hwsclass` (SwipeClassify.kt), `classtab` (SwipeClass
 alpha, `csys=ngram+model wn= wm= wn2= wm2=` for the model mixture, `fit=1` for the per-swipe alpha and mixture weight fits), `shapefit`,
 `tapreplay` (SwipeTapReplay.kt).
 
-## 11. Learning on a par with taps (branch swipe-learning, rule version 34, export schema 50)
+## 11. Learning on a par with taps (rule version 34, export schema 50)
 
 What tapped words learned and swiped words did not, what was done about it, and what was left out on evidence.
 

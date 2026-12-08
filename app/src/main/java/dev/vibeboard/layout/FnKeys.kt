@@ -129,7 +129,7 @@ object FnKeys {
     // ---- the learned data belongs to the CELL --------------------------------------------------------------------------------------------------------------------
 
     /**
-     * The same rule as for letters ([CellMap]): "changing what a key does does not change your aim" (owner, 2026-12-03). The statistics are kept per cell, named by the key that the
+     * The same rule as for letters ([CellMap]): "changing what a key does does not change your aim"  (2026-12-03). The statistics are kept per cell, named by the key that the
      * layout file puts in a function key's slot (in the statistics' key space, [dev.vibeboard.collect.Keys]: space, comma, period, Backspace, Enter, Shift, the symbols key). When the
      * action of a slot is changed, [toCell] names the cell that a key that now types [code] stands in, and [fromCell] the code of the key that stands in a cell now. A key that
      * has no statistics ([dev.vibeboard.collect.Keys.OTHER]: the clipboard, emoji, ...) is in no cell's way: its cell keeps its data for the key that comes back. Cells are only

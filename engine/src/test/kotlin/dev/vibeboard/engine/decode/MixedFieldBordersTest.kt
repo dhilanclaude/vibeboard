@@ -9,7 +9,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * Jagged key borders (owner's report: two sets of border lines on top of each other, the second one saw-toothed, until the next key is typed). The decision function
+ * Jagged key borders (user's report: two sets of border lines on top of each other, the second one saw-toothed, until the next key is typed). The decision function
  * reads live inputs on every call (the acronym state of Shift and Caps Lock, settings, the posture), and a trace asks it thousands of times: when an input changes
  * during the trace, the trace follows the old function in part and the new one in the rest. Such a trace used to pass every check ([RegionBorders.verify] asks the
  * function as it is now, and each line is a border of it somewhere), so the mixed picture was drawn and kept. Now the trace asks a spread of its own labels again
