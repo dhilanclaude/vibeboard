@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package dev.vibeboard.collect.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -159,9 +161,8 @@ private fun SummaryBlock(s: CorrReview.Summary) {
 }
 
 @Composable
-private fun FilterRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked = checked, onCheckedChange = onChange)
+internal fun FilterRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    dev.vibeboard.settings.CheckboxRow(checked = checked, onCheckedChange = onChange, modifier = Modifier.padding(horizontal = 8.dp)) {
         Text(label, style = MaterialTheme.typography.bodyMedium)
     }
 }
@@ -201,7 +202,7 @@ private fun ContextLine(i: CorrReview.Item) {
 /** one labeled chip per corrector: what it would have put in the text, ✓ / ✗ against the final word */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CorrectorChips(i: CorrReview.Item) {
+internal fun CorrectorChips(i: CorrReview.Item) {
     val r = i.row
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 2.dp)) {
         for (w in CorrReview.Who.values()) {
@@ -215,9 +216,12 @@ private fun CorrectorChips(i: CorrReview.Item) {
             }
             val m = CorrReview.matches(i, w)
             val color = when (m) { true -> RIGHT; false -> MaterialTheme.colorScheme.error; null -> MaterialTheme.colorScheme.onSurfaceVariant }
+            val who = whoName(w)
+            val verdict = when (m) { true -> stringResource(R.string.vb_corrlog_chip_right); false -> stringResource(R.string.vb_corrlog_chip_wrong); null -> null }
+            val spoken = who + ": " + word + (if (verdict != null) ", $verdict" else "")   // the glyph below is read as "check mark" / "multiplication x"
             Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                Text(whoName(w) + ": " + word + when (m) { true -> " ✓"; false -> " ✗"; null -> "" },
-                    color = color, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                Text(who + ": " + word + when (m) { true -> " ✓"; false -> " ✗"; null -> "" },
+                    color = color, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp).semantics { contentDescription = spoken })
             }
         }
     }

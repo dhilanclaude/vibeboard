@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package helium314.keyboard.settings.preferences
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -60,6 +62,7 @@ fun Preference(
     description: String? = null,
     @DrawableRes icon: Int? = null,
     enabled: Boolean = true, // vibeboard: false grays the row and ignores clicks
+    switchChecked: Boolean? = null, // vibeboard: the row holds a switch with this state: the whole row is one switch for TalkBack (give the Switch no onCheckedChange)
     value: @Composable (RowScope.() -> Unit)? = null,
 ) {
     Row(
@@ -67,8 +70,8 @@ fun Preference(
             .then(modifier)
             .then(if (enabled) Modifier else Modifier.alpha(0.38f))
             .fillMaxWidth()
-            .clickable(enabled = enabled) { onClick() }
-            .heightIn(min = 44.dp)
+            .then(if (switchChecked != null) Modifier.toggleable(value = switchChecked, enabled = enabled, role = Role.Switch) { onClick() } else Modifier.clickable(enabled = enabled, role = Role.Button) { onClick() })
+            .heightIn(min = 48.dp)
             .padding(vertical = 10.dp, horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically

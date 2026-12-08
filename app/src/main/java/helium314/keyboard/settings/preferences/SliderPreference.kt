@@ -52,6 +52,7 @@ fun <T: Number> SliderPreference(
     if (showDialog)
         SliderDialog(
             onDismissRequest = { showDialog = false },
+            label = name,
             onDone = {
                 if (default is Int) {
                     prefs.edit { putInt(key, it.toInt()) }

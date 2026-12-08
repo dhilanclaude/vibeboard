@@ -112,6 +112,11 @@ object PasteStrip {
         else i.clipHasImage && !i.numberField
     }
 
+    /** what TalkBack says for the chip: what it does and the preview ([sensitive]: no text, the preview is only dots) */
+    fun spoken(context: android.content.Context, label: CharSequence, sensitive: Boolean): String =
+        if (sensitive) context.getString(helium314.keyboard.latin.R.string.vb_paste_chip_desc_sensitive)
+        else context.getString(helium314.keyboard.latin.R.string.vb_paste_chip_desc, label)
+
     /** the chip's label: whitespace runs collapsed, cut at [PREVIEW_CHARS] with an ellipsis; dots for a sensitive clip */
     fun preview(text: CharSequence, sensitive: Boolean): String {
         if (sensitive) return SENSITIVE_PREVIEW

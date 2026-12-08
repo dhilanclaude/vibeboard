@@ -105,8 +105,8 @@ fun TypingAccuracyScreen(onClickBack: () -> Unit) {
                 val symbolChoice = dev.vibeboard.engine.SymbolKeys.of(prefs.getString(dev.vibeboard.engine.SymbolPos.PREF, dev.vibeboard.engine.SymbolPos.DEFAULT))
                 val labelsOn = KeyTargets.labelsOn(prefs)
                 Preference(name = stringResource(R.string.vb_key_labels_title), description = stringResource(R.string.vb_key_labels_summary), enabled = keyOn,
-                    onClick = { KeyTargets.setLabels(prefs, !labelsOn); VbCollect.refreshConfig(ctx) }) {
-                    Switch(checked = labelsOn, enabled = keyOn, onCheckedChange = { KeyTargets.setLabels(prefs, it); VbCollect.refreshConfig(ctx) })
+                    onClick = { KeyTargets.setLabels(prefs, !labelsOn); VbCollect.refreshConfig(ctx) }, switchChecked = labelsOn) {
+                    Switch(checked = labelsOn, enabled = keyOn, onCheckedChange = null)
                 }
                 SwitchPreference(stringResource(R.string.vb_hints_follow_title), key = dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_PREF, default = dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_DEFAULT,
                     description = stringResource(R.string.vb_hints_follow_summary) + (if (keyOn && symbolChoice != dev.vibeboard.engine.SymbolKeys.MOVING) "\n" + stringResource(R.string.vb_symbol_keys_follow_note) else ""), enabled = keyOn && labelsOn && symbolChoice == dev.vibeboard.engine.SymbolKeys.MOVING)

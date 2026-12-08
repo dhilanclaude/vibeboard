@@ -160,8 +160,7 @@ fun ImportWordsDialog(onClose: () -> Unit) {
                         }
                         LazyColumn(Modifier.heightIn(max = 300.dp)) {
                             items(rows, key = { it.word }) { r ->
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Checkbox(checked = r.word in ticked, onCheckedChange = { on -> ticked = if (on) ticked + r.word else ticked - r.word })
+                                dev.vibeboard.settings.CheckboxRow(checked = r.word in ticked, onCheckedChange = { on -> ticked = if (on) ticked + r.word else ticked - r.word }) {
                                     Text(r.word, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                                     if (r.known) Text(stringResource(R.string.vb_import_known), style = MaterialTheme.typography.bodySmall)
                                 }

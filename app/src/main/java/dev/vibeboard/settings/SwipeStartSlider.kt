@@ -36,6 +36,7 @@ fun SwipeStartAllowancePreference(setting: Setting) {
     if (showDialog)
         SliderDialog(
             onDismissRequest = { showDialog = false },
+            label = setting.title,
             onDone = { prefs.edit { putString(VbTypingSettings.PREF_SWIPE_START_MS, VbTypingSettings.swipeStartToStored(it.toInt())) } },
             initialValue = current.toFloat(),
             range = 0f..VbTypingSettings.SWIPE_START_MAX_MS.toFloat(),
