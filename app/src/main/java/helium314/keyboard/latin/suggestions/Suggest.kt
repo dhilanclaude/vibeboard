@@ -498,9 +498,13 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         val locale = mDictionaryFacilitator.mainLocale
         val capsMode = getCapsModeForGesture(wordComposer, keyboard, vbIgnoresShift(wordComposer, inputStyle))
         // vibeboard: swipe typing with the Vibeboard decoder (vb_swipe_typing) instead of the gesture library
-        if (Settings.getValues().mVbTyping.swipeTyping)
-            return dev.vibeboard.swipe.SwipeTyping.suggestions(wordComposer, ngramContext, keyboard, inputStyle, sequenceNumber, capsMode, locale,
-                FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive))
+        // (where it cannot run, the lexicon not built yet or a layout without the 26 letters, the gesture library answers, as with the switch off: the swipe used to type nothing)
+        if (Settings.getValues().mVbTyping.swipeTyping) {
+            if (dev.vibeboard.swipe.SwipeTyping.canDecode(keyboard))
+                return dev.vibeboard.swipe.SwipeTyping.suggestions(wordComposer, ngramContext, keyboard, inputStyle, sequenceNumber, capsMode, locale,
+                    FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive))
+            if (inputStyle == InputStyle.TAIL_BATCH) dev.vibeboard.swipe.SwipeTyping.stockLibrary()
+        }
         // vibeboard: no capitals the user did not ask for (see getSuggestedWordsForNonBatchInput)
         val keepLowercase = Settings.getValues().mVbTyping.keepLowercase && capsMode == CapsMode.OFF
         val suggestionResults = mDictionaryFacilitator.getSuggestionResults(
