@@ -49,4 +49,6 @@ absolute start, for matching with other uptime-based logs).
 decision and the other way round; the printed key is re-derived from the recorded key rectangles; the key decision re-run on the recorded candidates gives the decided key and each total is
 the sum of its terms; the word decisions' rankings are sorted and the output is the best reading or the cascade's; the text events of each phrase chain to its final text. A sample session
 recorded on an emulator passed every check (204 of 204 key decisions, 82 of 82 word decisions, 3 of 3 phrases). The key and word checks need the key-target mode on and the decoder on in
-the recorded settings; with them off the recording says so (`note`, empty `candidates`) and those checks report "no data".
+the recorded settings; with them off the recording says so (`note`, empty `candidates`) and those checks report "no data". The candidates are listed in base codes (the lower-case letter), the
+decided key carries the code shown (the capital on a shifted or auto-shifted keyboard); the check treats both as the same key. A recording with no touch and no text at all (for example a
+session ended with nothing typed) is reported as "REPLAY EMPTY" with exit status 3, not as a pass.
