@@ -615,8 +615,11 @@ public final class InputLogic {
             mVbAutoIEnd = mConnection.getExpectedSelectionEnd(); // where the next word starts if it follows the period directly
             return;
         }
-        if (wordStart < 0 || typedWord.codePointCount(0, typedWord.length()) != 1 || !Character.isLetter(typedWord.codePointAt(0))) return;
-        final String wordAndSeparator = committed + new String(Character.toChars(separator));
+        // with URL detection the word is the whole token ("I.e"): the capital I and its period belong to it
+        final boolean viaToken = typedWord.length() == 3 && typedWord.charAt(0) == 'I' && typedWord.charAt(1) == '.' && committed.toString().equals(typedWord);
+        final String letter = viaToken ? typedWord.substring(2) : typedWord;
+        if (wordStart < 0 || letter.codePointCount(0, letter.length()) != 1 || !Character.isLetter(letter.codePointAt(0))) return;
+        final String wordAndSeparator = (viaToken ? committed.toString().substring(2) : committed) + new String(Character.toChars(separator));
         if (mConnection.getExpectedSelectionEnd() - wordAndSeparator.length() != wordStart) return;
         final CharSequence before = mConnection.getTextBeforeCursor(wordAndSeparator.length() + 2, 0);
         if (before == null || !before.toString().equals("I." + wordAndSeparator)) return;
@@ -1711,8 +1714,11 @@ public final class InputLogic {
         ) {
             // todo: this needs to be improved
             CharSequence text = mConnection.textBeforeCursorUntilLastWhitespaceOrDoubleSlash();
-            isComposingWord = true;
-            restartSuggestions(new TextAtCursor(text, "").getAsWord());
+            // vibeboard: a handle or hashtag ("@john_smith", "#my_tag") stays the personal store's token across the connectors, as with URL detection off
+            if (!dev.vibeboard.typing.Handles.startsWithHandleSign(text)) {
+                isComposingWord = true;
+                restartSuggestions(new TextAtCursor(text, "").getAsWord());
+            }
         }
         // TODO: remove isWordConnector() and use isUsuallyFollowedBySpace() instead.
         // See onStartBatchInput() to see how to do it.
@@ -3700,6 +3706,12 @@ public final class InputLogic {
         if (autoCorrectionOrNull != null && !mWordComposer.isVbHandle() && mWordComposer.getVbHandleKind() != dev.vibeboard.typing.Handles.NONE
                 && mWordComposer.getVbHandlePrefix() != null && !mWordComposer.isBatchMode() && !typedWord.isEmpty()
                 && dev.vibeboard.personal.VbPersonal.tokenKnown(mWordComposer.getVbHandleKind(), (mWordComposer.getVbHandlePrefix() + typedWord).toLowerCase())) {
+            autoCorrectionOrNull = null;
+            stringToCommit = typedWord;
+        }
+        // vibeboard: a URL scheme typed in full ("https://") is not a typo of the word "http", whichever corrector acted
+        if (autoCorrectionOrNull != null && !mWordComposer.isBatchMode() && !typedWord.isEmpty()
+                && dev.vibeboard.typing.AutospaceExceptions.INSTANCE.isTypedScheme(typedWord)) {
             autoCorrectionOrNull = null;
             stringToCommit = typedWord;
         }

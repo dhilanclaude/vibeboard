@@ -200,4 +200,17 @@ class VbHashtagTest : VbInputHarness() {
         repeat(2) { type("#"); "john".forEach { tapKey(it) }; type("_"); "smith".forEach { tapKey(it) }; type(" ") }
         assertEquals(setOf("john_smith"), known())
     }
+
+    @Test fun aUsernameWithAnUnderscoreIsKeptWholeWithUrlDetection() {
+        latinIME.prefs().edit { putBoolean(Settings.PREF_URL_DETECTION, true) }
+        repeat(2) { type("#"); "john".forEach { tapKey(it) }; type("_"); "smith".forEach { tapKey(it) }; type(" ") }
+        assertEquals(setOf("john_smith"), known())
+        assertEquals(0, m.handleUses('#', "john"))
+    }
+
+    @Test fun aHashtagIsKeptAcrossUnderscoresWithUrlDetection() {
+        latinIME.prefs().edit { putBoolean(Settings.PREF_URL_DETECTION, true) }
+        repeat(2) { type("#"); "john".forEach { tapKey(it) }; type("_"); "smith".forEach { tapKey(it) }; type(" ") }
+        assertEquals(setOf("john_smith"), known())
+    }
 }

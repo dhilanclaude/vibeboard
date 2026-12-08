@@ -164,4 +164,12 @@ class VbHandleTest : VbInputHarness() {
         handle("janesmith")
         assertTrue(text.endsWith("@janesmith "), text)
     }
+
+    /** with URL detection on, a letter typed after "_" restarted the word as the whole token "@john_smith", which is no handle of the store */
+    @Test fun aUsernameWithAnUnderscoreIsKeptWholeWithUrlDetection() {
+        latinIME.prefs().edit { putBoolean(Settings.PREF_URL_DETECTION, true) }
+        repeat(2) { type("@"); "john".forEach { tapKey(it) }; type("_"); "smith".forEach { tapKey(it) }; type(" ") }
+        assertEquals(setOf("john_smith"), known())
+        assertEquals(0, m.handleUses("john"))
+    }
 }

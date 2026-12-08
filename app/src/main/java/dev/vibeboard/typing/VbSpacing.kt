@@ -64,7 +64,17 @@ object AutospaceExceptions {
 
     /** no space after the period of "e.g.", "i.e.", "J.R.R." and "a.b.c", nor after the colon of a web address's scheme ("https:" before "//") */
     fun noSpaceAfter(typedWordBeforeMark: String, codePoint: Int) =
-        (codePoint == '.'.code && isSingleLetterWord(typedWordBeforeMark)) || (codePoint == ':'.code && typedWordBeforeMark.lowercase(Locale.ROOT) in SCHEMES)
+        (codePoint == '.'.code && isSingleLetterWord(lastSegment(typedWordBeforeMark))) || (codePoint == ':'.code && typedWordBeforeMark.lowercase(Locale.ROOT) in SCHEMES)
+
+    /**
+     * With "URL detection" on, a letter typed right after a period restarts the word from the start of the token, so the word before the next
+     * period is "e.g" and not "g": the single letter is the part after the last period.
+     */
+    fun lastSegment(word: String) = word.substringAfterLast('.')
+
+    /** URL schemes that are no word of the dictionary: typed in full ("https") they are never corrected to a word ("http") */
+    private val TYPED_SCHEMES = setOf("https", "ftps", "sftp")
+    fun isTypedScheme(word: String) = word.lowercase(Locale.ROOT) in TYPED_SCHEMES
 
     /**
      * A period that follows no word (nothing, a space typed twice, another mark such as an opening bracket) gets no automatic space while the
