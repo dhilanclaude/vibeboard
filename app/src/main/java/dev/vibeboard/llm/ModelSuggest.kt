@@ -161,7 +161,7 @@ fun ModelTurnedOnDialog(import: ModelImport, results: List<TurnOnResult>) {
                     val row = ModelDependents.row(r.entry.key) ?: continue
                     var on by remember { mutableStateOf(prefs.getBoolean(r.entry.key, r.entry.default)) }
                     val wasOn = remember { on }   // at the time of the import: a switch the person flips here does not change what the line says
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    dev.vibeboard.settings.SwitchRow(checked = on, onCheckedChange = { on = it; prefs.edit { putBoolean(r.entry.key, it) } }) {
                         Column(Modifier.weight(1f)) {
                             Text(stringResource(row.title), style = MaterialTheme.typography.bodyLarge)
                             val state = when (r.state) {
@@ -172,7 +172,6 @@ fun ModelTurnedOnDialog(import: ModelImport, results: List<TurnOnResult>) {
                             Text(stringResource(state) + " " + stringResource(row.where) + if (on && row.dormant(prefs)) " " + stringResource(R.string.vb_model_on_dormant) else "",
                                 style = MaterialTheme.typography.bodySmall)
                         }
-                        Switch(checked = on, onCheckedChange = { on = it; prefs.edit { putBoolean(r.entry.key, it) } })
                     }
                 }
             }

@@ -13,6 +13,7 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased (after 0.3.2-rc19)
 
+- **TalkBack:** switches, checkboxes and sliders in the settings now read their name and state as one control (the model, backup, learned-words and correction-log screens, every settings switch row and the sliders), the correction log's check and cross marks are read as right or wrong, and the rows that were under 48 dp tall are now 48 dp.
 - **New: "Light up the space bar"** (next to "Light up keys while pressed", only with it on, off by default). It lights the space bar when it is held even if its background is hidden; with the background shown it was already lit.
 - **Fix: the lit fill of a function key, the space bar, comma and period follows the drawn border.** With the key shapes drawn, the fill was a region from a separate trace (rounded, and a notch at a corner where a letter's shape cuts in); it is now the key's printed cell less what the letters' shapes cover, the border you see.
 

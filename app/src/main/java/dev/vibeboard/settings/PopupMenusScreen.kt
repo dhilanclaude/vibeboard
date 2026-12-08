@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package dev.vibeboard.settings
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -376,7 +378,7 @@ private fun PopupHintSection(ctx: android.content.Context) {
  * HeliBoard uses for the same key in a layout, so it behaves like the built-in "settings", "clipboard" or "emoji" entries of the comma key. A key already in the menu is grayed.
  */
 @Composable
-private fun SpecialKeyDialog(menu: List<String>, tint: Color, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+internal fun SpecialKeyDialog(menu: List<String>, tint: Color, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     val ctx = LocalContext.current
     val specials = remember { SpecialKeys.all() }
     val unavailable = remember { SpecialKeys.unavailable() }
@@ -395,7 +397,7 @@ private fun SpecialKeyDialog(menu: List<String>, tint: Color, onDismiss: () -> U
                         val name = s.name(ctx)
                         val desc = stringResource(R.string.vb_popups_special_button, name)
                         Row(
-                            Modifier.fillMaxWidth().clickable(enabled = !have) { onDismiss(); onPick(s.spec) }.padding(vertical = 4.dp).semantics { contentDescription = desc },
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled = !have, role = Role.Button) { onDismiss(); onPick(s.spec) }.padding(vertical = 4.dp).semantics { contentDescription = desc },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             if (s.icon != null) TinyIcon(s.icon, 28.dp, if (have) tint.copy(alpha = 0.38f) else tint)
@@ -475,7 +477,7 @@ private fun fnIconOf(id: String): String? = when (id) {
  * then the special keys of "Add special key..." (the ones that are a function key's own are not listed twice). A tap on the key's own entry is the default.
  */
 @Composable
-private fun FnActionDialog(self: String, current: String?, tint: Color, onDismiss: () -> Unit, onPick: (String?) -> Unit) {
+internal fun FnActionDialog(self: String, current: String?, tint: Color, onDismiss: () -> Unit, onPick: (String?) -> Unit) {
     val ctx = LocalContext.current
     val functionCodes = remember { FnKeys.IDS.mapNotNull { FnKeys.defaultCode(it) }.toSet() }
     val specials = remember { SpecialKeys.all().filter { s -> (FnKeys.codeOf(s.spec) ?: 0) !in functionCodes } }
@@ -492,7 +494,7 @@ private fun FnActionDialog(self: String, current: String?, tint: Color, onDismis
                     val name = fnName(ctx, id)
                     val on = (current ?: self) == id
                     val desc = stringResource(R.string.vb_fn_action_button, name)
-                    Row(Modifier.fillMaxWidth().clickable { onDismiss(); onPick(if (id == self) null else id) }.padding(vertical = 6.dp).semantics { contentDescription = desc }, verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { onDismiss(); onPick(if (id == self) null else id) }.padding(vertical = 6.dp).semantics { contentDescription = desc }, verticalAlignment = Alignment.CenterVertically) {
                         val icon = fnIconOf(id)
                         if (icon != null) TinyIcon(icon, 28.dp, tint) else Text(PopupMenusModel.fnGlyph(id), Modifier.widthIn(min = 28.dp), color = tint, fontSize = 14.sp)
                         Spacer(Modifier.size(12.dp))
@@ -504,7 +506,7 @@ private fun FnActionDialog(self: String, current: String?, tint: Color, onDismis
                     val name = s.name(ctx)
                     val on = current == s.spec
                     val desc = stringResource(R.string.vb_fn_action_button, name)
-                    Row(Modifier.fillMaxWidth().clickable { onDismiss(); onPick(s.spec) }.padding(vertical = 6.dp).semantics { contentDescription = desc }, verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { onDismiss(); onPick(s.spec) }.padding(vertical = 6.dp).semantics { contentDescription = desc }, verticalAlignment = Alignment.CenterVertically) {
                         if (s.icon != null) TinyIcon(s.icon, 28.dp, tint) else Text(s.label ?: "", Modifier.widthIn(min = 28.dp), color = tint, fontSize = 12.sp)
                         Spacer(Modifier.size(12.dp))
                         Text(if (on) "✓ $name" else name, color = tint, fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.Bold else null)
@@ -517,7 +519,7 @@ private fun FnActionDialog(self: String, current: String?, tint: Color, onDismis
 
 /** "Icon...": the icons of the keyboard that a function key can show */
 @Composable
-private fun FnIconDialog(keyName: String, tint: Color, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+internal fun FnIconDialog(keyName: String, tint: Color, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     val icons = remember {
         (listOf("shift_key", "delete_key", "enter_key", "space_key_for_number_layout", "tab_key", "language_switch_key", "search_key", "zwnj_key") +
             SpecialKeys.all().mapNotNull { it.icon }).map { it.lowercase() }.distinct().filter { KeyboardIconsSet.instance.iconIds[it] != null }
@@ -533,7 +535,7 @@ private fun FnIconDialog(keyName: String, tint: Color, onDismiss: () -> Unit, on
                 items(icons) { name ->
                     val shown = name.removeSuffix("_key").replace('_', ' ')
                     val desc = stringResource(R.string.vb_fn_icon_button, shown)
-                    Row(Modifier.fillMaxWidth().clickable { onDismiss(); onPick(name) }.padding(vertical = 6.dp).semantics { contentDescription = desc }, verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { onDismiss(); onPick(name) }.padding(vertical = 6.dp).semantics { contentDescription = desc }, verticalAlignment = Alignment.CenterVertically) {
                         TinyIcon(name, 28.dp, tint)
                         Spacer(Modifier.size(12.dp))
                         Text(shown, color = tint)

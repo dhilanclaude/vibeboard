@@ -1057,6 +1057,8 @@ New dictionary:
     <string name="vb_corrlog_who_decoder">Decoder</string>
     <string name="vb_corrlog_who_model">Decoder + model</string>
     <string name="vb_corrlog_no_change">no change</string>
+    <string name="vb_corrlog_chip_right">matches the final text</string>
+    <string name="vb_corrlog_chip_wrong">does not match the final text</string>
     <string name="vb_corrlog_as_heliboard">as HeliBoard</string>
     <string name="vb_corrlog_as_decoder">as Decoder</string>
     <string name="vb_corrlog_acted_changed">%1$s changed it to %2$s</string>

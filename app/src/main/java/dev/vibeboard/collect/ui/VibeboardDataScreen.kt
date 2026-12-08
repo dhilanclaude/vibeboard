@@ -361,8 +361,7 @@ private fun SlipsDialog(onClose: () -> Unit) {
                     else -> {
                         Text(stringResource(R.string.vb_slips_intro), style = MaterialTheme.typography.bodyMedium)
                         if (l.second.size > shown.size) Text(stringResource(R.string.vb_slips_more, shown.size, l.second.size), style = MaterialTheme.typography.bodySmall)
-                        for (d in shown) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = d.word !in unchecked, onCheckedChange = { unchecked = if (it) unchecked - d.word else unchecked + d.word })
+                        for (d in shown) dev.vibeboard.settings.CheckboxRow(checked = d.word !in unchecked, onCheckedChange = { unchecked = if (it) unchecked - d.word else unchecked + d.word }) {
                             Text(d.word)
                         }
                     }

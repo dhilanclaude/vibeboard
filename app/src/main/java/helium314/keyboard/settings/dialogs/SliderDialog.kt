@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package helium314.keyboard.settings.dialogs
 
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +33,7 @@ fun SliderDialog(
     onDefault: () -> Unit = { },
     onValueChanged: (Float) -> Unit = { },
     title: (@Composable () -> Unit)? = null,
+    label: String? = null, // the setting's name for TalkBack (the title above is a composable)
     intermediateSteps: Int? = null,
     positionString: (@Composable (Float) -> String) = { it.toString() },
 ) {
@@ -47,8 +51,11 @@ fun SliderDialog(
                 LocalTextStyle provides MaterialTheme.typography.bodyLarge
             ) {
                 Column {
+                    val position = positionString(sliderPosition)
+                    val sliderSemantics = Modifier.semantics { if (label != null) contentDescription = label; stateDescription = position }
                     if (intermediateSteps == null)
                         Slider(
+                            modifier = sliderSemantics,
                             value = sliderPosition,
                             onValueChange = { sliderPosition = it },
                             onValueChangeFinished = { onValueChanged(sliderPosition) },
@@ -56,13 +63,14 @@ fun SliderDialog(
                         )
                     else
                         Slider(
+                            modifier = sliderSemantics,
                             value = sliderPosition,
                             onValueChange = { sliderPosition = it },
                             onValueChangeFinished = { onValueChanged(sliderPosition) },
                             valueRange = range,
                             steps = intermediateSteps
                         )
-                    Text(positionString(sliderPosition))
+                    Text(position)
                 }
             }
         },

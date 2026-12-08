@@ -74,9 +74,8 @@ fun LearnedListDialog(onClose: () -> Unit) {
                     for (k in LearnedKind.values()) FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text("${kindName(k)} ${counts[k] ?: 0}") })
                 }
                 if (LearnedEntries.isWordKind(kind)) {
-                    Row(Modifier.fillMaxWidth().clickable { hideKnown = !hideKnown; prefs.edit { putBoolean(LearnedEntries.HIDE_KNOWN_PREF, hideKnown) } }, verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = hideKnown, onCheckedChange = null)
-                        Text(stringResource(R.string.vb_learned_hide_known), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium)
+                    dev.vibeboard.settings.CheckboxRow(checked = hideKnown, onCheckedChange = { hideKnown = it; prefs.edit { putBoolean(LearnedEntries.HIDE_KNOWN_PREF, it) } }) {
+                        Text(stringResource(R.string.vb_learned_hide_known), style = MaterialTheme.typography.bodyMedium)
                     }
                     if (hideKnown) Text(stringResource(if (DecoderShadow.lexiconSize > 0) R.string.vb_learned_hide_known_hint else R.string.vb_learned_hide_known_nolex), style = MaterialTheme.typography.bodySmall)
                 }
