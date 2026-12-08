@@ -53,6 +53,10 @@ class DualModelTest {
     @BeforeTest fun setUp() {
         Keep.resetForTest(); Quiet.on = false
         DualModel.resetLoadForTest()   // a back-off that an earlier test class left (a late live answer) must not skip this one's comparisons
+        // A live call that a loaded machine delays past the 80 ms slow-call limit starts the 3-second back-off (the call listener that an earlier test class in the same JVM installed reports every
+        // real call's wall time), and the comparison is skipped: the "idle live engine: the comparison runs" assertion failed under load. The tests here are about the comparison and the engine-busy
+        // gate, so the limit is off; afterALateOrSlowLiveAnswerTheComparisonSkipsItsTurnForAWhile restores it (resetLoadForTest) because it is about the back-off.
+        DualModel.slowLiveCallMs = Long.MAX_VALUE
         // one file per engine: an engine marks the file of its model while it loads it ("unfinished load" marker next to the file), and a second engine that starts loading the same
         // file at the same moment (both are preloaded together below) finds the marker, takes the load for an interrupted one and backs off for a minute: the engine that lost was
         // never loaded (seen under load as "not ready" for the comparison, or as a live decision that was never answered). The two models of the app are two files.

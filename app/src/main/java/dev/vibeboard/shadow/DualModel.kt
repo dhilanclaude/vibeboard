@@ -49,7 +49,9 @@ object DualModel {
     /** the comparison model is held back because of [noteLiveLate] */
     @JvmStatic fun underLoad(): Boolean = nowMs() < loadedUntilMs
     /** tests */
-    @JvmStatic fun resetLoadForTest() { loadedUntilMs = 0L }
+    @JvmStatic fun resetLoadForTest() { loadedUntilMs = 0L; slowLiveCallMs = SLOW_LIVE_CALL_MS }
+    /** the wall time above which a live call starts the back-off; tests that are not about the back-off raise it (a live call that a loaded machine delayed would otherwise skip their comparison), [resetLoadForTest] restores it */
+    @Volatile @JvmField var slowLiveCallMs = SLOW_LIVE_CALL_MS
 
     @JvmStatic fun init(context: Context, p: SharedPreferences?) {
         app = context.applicationContext; prefs = p
@@ -143,7 +145,7 @@ object DualModel {
     private fun rssKb(): Long = try { java.io.File("/proc/self/status").readLines().firstOrNull { it.startsWith("VmRSS:") }?.filter { it.isDigit() }?.toLongOrNull() ?: 0L } catch (_: Throwable) { 0L }
 
     /** each model's calls while the comparison is on (wall and CPU of the model's threads, microseconds): the cost of the shadow, and of each model per call */
-    @JvmStatic fun liveCall(wallNs: Long, cpuNs: Long) { if (on()) { calls("dual.live.", wallNs, cpuNs); if (wallNs / 1_000_000L > SLOW_LIVE_CALL_MS) noteLiveLate() } }
+    @JvmStatic fun liveCall(wallNs: Long, cpuNs: Long) { if (on()) { calls("dual.live.", wallNs, cpuNs); if (wallNs / 1_000_000L > slowLiveCallMs) noteLiveLate() } }
     private fun cmpCall(wallNs: Long, cpuNs: Long) { if (Quiet.on || !Keep.allowed()) return; calls("dual.cmp.", wallNs, cpuNs) }
     private fun calls(p: String, wallNs: Long, cpuNs: Long) {
         VbCollect.countOnly(p + "calls"); VbCollect.countOnly(p + "wall_us", wallNs / 1000); VbCollect.countOnly(p + "cpu_us", cpuNs.coerceAtLeast(0L) / 1000)

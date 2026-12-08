@@ -11,6 +11,7 @@ import dev.vibeboard.shadow.AdaptiveWait.Kind
 import dev.vibeboard.shadow.CascadeLive
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -61,8 +62,6 @@ class ModelWaitTest {
         return e
     }
 
-    private fun ms(block: () -> Unit): Double { val t0 = System.nanoTime(); block(); return (System.nanoTime() - t0) / 1e6 }
-
     // ---- the plan ----
 
     @Test fun theOldRuleSkippedOrShortenedTheWaitAndThePlanNowAlwaysTakesTheWholeBudget() {
@@ -107,10 +106,13 @@ class ModelWaitTest {
         ask("alpha")
         // history that made the old rule skip: requests replaced after 400 ms
         repeat(5) { CascadeLive.answerTimes.noAnswer(400f) }
-        var used = false
-        val waited = ms { used = CascadeLive.beforeCommit("alpha", 150) { "I said " } }
+        // The wait is the ticket's latch, asked for the planned budget. The test records that budget and gives the latch a deadline far beyond any load, so that how long the model's thread needs
+        // on a busy machine decides nothing (the 150 ms of the real call raced the 20 ms answer under load): the wait ends when the answer is there (the latch opens, well before 60 s), not at its deadline.
+        val asked = AtomicLong(-1)
+        CascadeLive.awaitAnswer = { l, ms -> asked.set(ms); l.await(60, TimeUnit.SECONDS) }
+        val used = CascadeLive.beforeCommit("alpha", 150) { "I said " }
         assertTrue(used, "the answer arrived during the wait: the text uses it")
-        assertTrue(waited < dev.vibeboard.testing.LoadScale.bound(140.0), "the wait ends when the answer is there ($waited ms)")
+        assertEquals(150L, asked.get(), "where the old rule skipped, the wait was planned at the whole budget")
         assertTrue(CascadeLive.scoresFor("alpha", listOf("alpha", "alphas")) != null)
     }
 
@@ -118,11 +120,12 @@ class ModelWaitTest {
         backend.stepDelayMs = 400                      // the answer takes about 800 ms
         val e = ask("beta")
         repeat(5) { CascadeLive.answerTimes.noAnswer(400f) }
-        var used = true
-        val waited = ms { used = CascadeLive.beforeCommit("beta", 60) { "I said " } }
+        // the wait runs out (the fake wait returns at once with "no answer"): what is checked is the time the product asked to wait, which is exact; a stopwatch around a real 60 ms wait was only as good as the machine's scheduling
+        val asked = AtomicLong(-1)
+        CascadeLive.awaitAnswer = { _, ms -> asked.set(ms); false }
+        val used = CascadeLive.beforeCommit("beta", 60) { "I said " }
         assertFalse(used, "no answer in time: the decoder's own decision")
-        assertTrue(waited >= 55, "the whole budget was waited, not skipped ($waited ms)")
-        assertTrue(waited < dev.vibeboard.testing.LoadScale.bound(150.0), "never longer than the budget ($waited ms)")
+        assertEquals(60L, asked.get(), "the whole budget was waited for, not skipped, and never more than the budget")
         assertEquals(Kind.WAIT, e.ticket!!.waitPlan)
         assertEquals(60L, e.ticket!!.plannedWaitMs)
     }
@@ -130,8 +133,10 @@ class ModelWaitTest {
     @Test fun aBudgetOfZeroDoesNotWait() {
         backend.stepDelayMs = 400
         ask("gamma")
-        val waited = ms { assertFalse(CascadeLive.beforeCommit("gamma", 0) { "I said " }) }
-        assertTrue(waited < dev.vibeboard.testing.LoadScale.bound(30.0), "no wait ($waited ms)")
+        val waits = AtomicLong(0)
+        CascadeLive.awaitAnswer = { _, _ -> waits.incrementAndGet(); false }
+        assertFalse(CascadeLive.beforeCommit("gamma", 0) { "I said " })
+        assertEquals(0L, waits.get(), "no wait at all")
     }
 
     @Test fun keysPressedWhileTheCommitWaitsAreNeitherLostNorReordered() {
@@ -140,22 +145,25 @@ class ModelWaitTest {
         ask("delta")
         val main = Executors.newSingleThreadExecutor()
         val seen = CopyOnWriteArrayList<String>()
-        val spaceMs = AtomicLong()
-        val t0 = System.nanoTime()
+        // the Space handler's wait is held open by a latch of the test (a real 60 ms wait and a 10 ms sleep before the keys raced each other on a loaded machine): the keys are queued while the handler
+        // is certainly inside its wait, then the wait runs out with no answer
+        val asked = AtomicLong(-1)
+        val inWait = CountDownLatch(1)
+        val runOut = CountDownLatch(1)
+        CascadeLive.awaitAnswer = { _, ms -> asked.set(ms); inWait.countDown(); runOut.await(30, TimeUnit.SECONDS); false }
         main.execute { seen += "d"; seen += "e" }
         main.execute {
-            val t = System.nanoTime()
             CascadeLive.beforeCommit("delta", 60) { "I said " }
-            spaceMs.set((System.nanoTime() - t) / 1_000_000L)
             seen += "space"
         }
-        Thread.sleep(10)                                // the keys of the next word come while the Space handler waits
+        assertTrue(inWait.await(30, TimeUnit.SECONDS), "the Space handler is waiting")
         val keys = (0 until 8).map { "k$it" }
         keys.forEach { k -> main.execute { seen += k } }
+        assertEquals(listOf("d", "e"), seen.toList(), "the keys behind the waiting handler wait their turn")
+        runOut.countDown()
         main.shutdown()
-        assertTrue(main.awaitTermination(5, TimeUnit.SECONDS))
+        assertTrue(main.awaitTermination(30, TimeUnit.SECONDS))
         assertEquals(listOf("d", "e", "space") + keys, seen.toList(), "every key, in order")
-        assertTrue(spaceMs.get() in 55L..dev.vibeboard.testing.LoadScale.bound(150L), "the Space handler waited ${spaceMs.get()} ms")
-        assertTrue((System.nanoTime() - t0) / 1e6 < dev.vibeboard.testing.LoadScale.bound(400.0), "the queue is released right after the budget")
+        assertEquals(60L, asked.get(), "the Space handler blocked the queue for at most the budget")
     }
 }
