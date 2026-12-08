@@ -146,6 +146,12 @@ class VbAbsorbSpaceSwipeTest : VbInputHarness() {
         assertEquals("hello world ", text)
     }
 
+    @Test fun onEachSwipedWordsFirstTypedSpaceIsSwallowed() {
+        absorb(true)
+        swipe("hello"); type(" "); swipe("world"); type(" ")
+        assertEquals("hello world ", text)
+    }
+
     @Test fun onBackspaceRightAfterASwipeStillRemovesTheWord() {
         absorb(true)
         swipe("hello"); backspace()

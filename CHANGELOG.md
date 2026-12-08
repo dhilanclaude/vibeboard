@@ -12,6 +12,10 @@ Until a version has no dash, expect bugs and changes from one build to the next.
 the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased
+- **Fix: a restore of the backup's copies no longer fails on Android 5 to 12.** Restoring the statistics and learned-data copies of an Android backup used a call that exists only from Android 13 and would have stopped the restore on older phones; it now reads the copy in a loop. A new test scans the code for such calls.
+- **Fix: after a swiped word or a tapped suggestion, the first typed space is swallowed again.** With "Absorb a space typed after an automatic space" on, swiping a word, typing a space, swiping another word and typing a space gave two spaces on the second word.
+- **Fix: a backup restored on a new phone asks for the language model again.** Leaving the setup step after importing a model stored a "notice left" mark that an Android backup carried to the new phone, which hid the request for the missing model.
+- **Fix: restoring a settings file keeps the second model slot.** The in-app restore brought back the first model folder but lost the comparison or swapped slot and the swap marker.
 - **Fix: lit keys at the edges of the keyboard (and everywhere) match the keys.** With the key shapes drawn as lines, the lit fill of the edge keys (1, 0, q, p, a, l, z, m ...) was closed by a diagonal cut at the edge, stopped short of the keyboard's edge, and had rounder corners than the keys. Every lit region now comes from the decision inside each key's own cell, open towards the edge for edge keys, with the corner radius read from the key's own background.
 - **New: "No line above the keyboard"** (Appearance, off by default) paints the space between the suggestion strip and the keyboard in the keyboard color, so no dark line shows there. Nothing moves and the touch areas stay.
 
