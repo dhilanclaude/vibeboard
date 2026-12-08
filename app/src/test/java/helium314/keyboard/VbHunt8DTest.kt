@@ -23,6 +23,9 @@ import kotlin.test.assertTrue
 /** Emoji panel: default skin tone, and backspace over every emoji of the panel. */
 @RunWith(RobolectricTestRunner::class)
 class VbHunt8DTest {
+    /** App.onCreate loads the supported emoji in the background, of this test and of earlier ones: let it finish before the test sets its own state. */
+    @org.junit.Before fun settle() { assertTrue(dev.vibeboard.startup.StartupJobs.awaitBackgroundIdle()) }
+
     private val tones = listOf("🏻", "🏼", "🏽", "🏾", "🏿")
     private fun emojiLines(name: String) = File("src/main/assets/emoji/$name.txt").readLines()
 
@@ -48,14 +51,17 @@ class VbHunt8DTest {
 
     @Test fun `a default skin tone the font cannot draw does not hide the emoji`() {
         val context = ApplicationProvider.getApplicationContext<App>()
-        context.prefs().edit { putInt(Settings.PREF_EMOJI_MAX_SDK, 28); putString(Settings.PREF_EMOJI_SKIN_TONE, tones[2]) }
+        context.prefs().edit { putInt(Settings.PREF_EMOJI_MAX_SDK, 24); putString(Settings.PREF_EMOJI_SKIN_TONE, tones[2]) }
         SupportedEmojis.load(context)
         loadEmojiDefaultVersionsAndPopupSpecs(context)
-        val bad = emojiLines("PEOPLE_AND_BODY").map { it.splitOnWhitespace().first() }
-            .map { getEmojiDefaultVersion(it) }.filter { SupportedEmojis.isUnsupported(it) }
+        val neutrals = emojiLines("PEOPLE_AND_BODY").map { it.splitOnWhitespace() }.filter { !SupportedEmojis.isUnsupported(it.first()) }
+        // the test must exercise the case: a drawable emoji whose toned version the font cannot draw
+        val exercised = neutrals.count { l -> l.any { it.contains(tones[2]) && SupportedEmojis.isUnsupported(it) } }
+        val bad = neutrals.map { getEmojiDefaultVersion(it.first()) }.filter { SupportedEmojis.isUnsupported(it) }
         context.prefs().edit { putString(Settings.PREF_EMOJI_SKIN_TONE, ""); remove(Settings.PREF_EMOJI_MAX_SDK) }
         loadEmojiDefaultVersionsAndPopupSpecs(context)
         SupportedEmojis.load(context)
+        assertTrue(exercised > 0, "no emoji exercises the case")
         assertEquals(emptyList(), bad.take(10))
     }
 

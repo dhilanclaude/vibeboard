@@ -84,8 +84,19 @@ object StartupJobs {
     }
 
     /** Starts [job] in the background without waiting; its steps are isolated like those of [runAndWait]. */
+    private val backgroundRunning = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /** Waits until no [background] job is running (at most [ms]); true when idle. Tests use it so that the start-up work of an earlier or the current application does not change shared state under them. */
+    @JvmStatic fun awaitBackgroundIdle(ms: Long = 10_000L): Boolean {
+        val end = System.nanoTime() + ms * 1_000_000L
+        while (backgroundRunning.get() > 0 && System.nanoTime() < end) Thread.sleep(20)
+        return backgroundRunning.get() == 0
+    }
+
     @JvmStatic fun background(job: Job) {
-        isolated("launch ${job.name}") { scope.launch { job.steps.forEach { (step, block) -> isolated("${job.name}/$step", block) } } }
+        backgroundRunning.incrementAndGet()
+        val launched = isolated("launch ${job.name}") { scope.launch { try { job.steps.forEach { (step, block) -> isolated("${job.name}/$step", block) } } finally { backgroundRunning.decrementAndGet() } } }
+        if (!launched) backgroundRunning.decrementAndGet()
     }
 
     private fun logError(message: String, t: Throwable) { try { Log.e(TAG, message, t) } catch (_: Throwable) {} }
