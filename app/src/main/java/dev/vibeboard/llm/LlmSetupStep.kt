@@ -75,6 +75,7 @@ fun LlmSetupStep(header: @Composable () -> Unit = {}, onDone: () -> Unit) {
 
     Column(Modifier.verticalScroll(rememberScrollState())) {
         header()
+        ModelMemo.missing(ctx.prefs(), imported != null)?.let { n -> Column(Modifier.fillMaxWidth().background(bg).padding(16.dp)) { Text(stringResource(R.string.vb_model_restore_title)); Text(restoreNoticeText(n), style = MaterialTheme.typography.bodyLarge) }; Spacer(Modifier.height(4.dp)) }
         Column(Modifier.fillMaxWidth().background(bg).padding(16.dp)) {
             Text(stringResource(R.string.vb_llm_setup_title))
             Text(stringResource(R.string.vb_model_card_text), style = MaterialTheme.typography.bodyLarge)

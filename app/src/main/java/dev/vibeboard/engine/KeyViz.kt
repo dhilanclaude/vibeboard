@@ -132,6 +132,10 @@ object KeyViz {
             if (p.borders != null) {      // the keys' backgrounds are drawn from the regions: the lit key is the very shape drawn as its background
                 val sh = borderShapes(view, kb) ?: return null
                 for (j in sh.pathCode.indices) if (sh.pathCode[j] == code) return sh.paths[j]
+                // a key the shapes do not outline (function keys, space bar, comma, period): its printed cell less what the shapes cover, exactly the border drawn
+                val giver = FnKeys.plays(kb, key)
+                if (giver || code == 32 || code == 44 || code == 46) return KeyBorders.restOfCell(sh, key, view.paddingLeft, view.paddingTop, giver)
+                return null
             } else {
                 val sh = p.regions ?: return null
                 for (j in sh.codes.indices) if (sh.codes[j] == code) return sh.paths[j]
@@ -172,6 +176,7 @@ object KeyViz {
             if (!mayShow(p.gen, machineryOrUrl()) || !wantedOrUrl()) return false
             val c = VbTouch.mapKey(key.code)
             if (!(FnKeys.plays(kb, key) || (p.borders != null && (c == 32 || c == 44 || c == 46)))) return false
+            if (p.borders != null) return false   // under the shapes the region is made at once from the cell and the shapes ([KeyBorders.restOfCell])
             return p.extra?.codes?.contains(c) != true   // no region of its own (yet, or the trace failed): the printed key alone
         } catch (_: Throwable) { return false }
     }

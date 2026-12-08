@@ -97,17 +97,20 @@ fun String.getCode(): Int =
     if (StringUtils.codePointCount(this) != 1) KeyCode.MULTIPLE_CODE_POINTS
     else Character.codePointAt(this, 0)
 
+private var builtForSupportedVersion = -1
+
 fun loadEmojiDefaultVersionsAndPopupSpecs(context: Context) {
     loadEmojiDefaultVersionsAndPopupSpecs(context, null)
 }
 
 private fun loadEmojiDefaultVersionsAndPopupSpecs(context: Context, category2EmojiLines: List<String>?) {
     val defaultTone = context.prefs().getString(Settings.PREF_EMOJI_SKIN_TONE, Defaults.PREF_EMOJI_SKIN_TONE)
-    if (defaultSkinTone == defaultTone) {
+    if (defaultSkinTone == defaultTone && builtForSupportedVersion == SupportedEmojis.version) {
         return
     }
 
     defaultSkinTone = defaultTone
+    builtForSupportedVersion = SupportedEmojis.version
     emojiDefaultVersions.clear()
     emojiNeutralVersions.clear()
     emojiPopupSpecs.clear()
