@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Unreleased
+
+- **Swipe typing: four fixes.** (1) Words you removed from the suggestion strip (long press, bin icon) were dropped from a swipe only after its best three were taken, so one removed word left a hole in the strip and three removed words made the swipe type nothing although other words fit; they are now dropped first. (2) A word that was selected and then swiped over came out as the same word again; as with the keyboard's own gesture typing, the next best word comes first. (3) When the decoder could not run (its word list not built yet, or a layout without the 26 Latin letters, such as a Cyrillic or Greek one) every swipe typed nothing; the keyboard's own gesture library now answers then, as with swipe typing off. (4) After a swipe that typed nothing the strip kept offering the words of the swipe before, which could no longer be replaced; it shows the usual suggestions again. The counter `swipe.no_result` is now accompanied by one reason counter (`swipe.no_result.trace`, `.words`, `.blocked`, `.ends`, `.failed`, `.not_ready`), and `swipe.stock_library` counts swipes the gesture library answered. Numbers only.
+
 ## 0.3.2-rc20 (2026-12-08, pre-release)
 
 Everything that changed since 0.3.2-rc7, the last published build. **0.3.2-rc8 to rc19 were drafts that were never released**: their changes are part of this section, and there is no rc8 to rc19 build to install. Development builds (`0.3.2-devN`) in between were not published.

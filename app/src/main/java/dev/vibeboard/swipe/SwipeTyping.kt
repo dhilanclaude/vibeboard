@@ -66,6 +66,21 @@ object SwipeTyping {
     // counters (numbers only)
     const val C_MADE = "swipe.made"
     const val C_NO_RESULT = "swipe.no_result"
+    // why a swipe came out empty (each empty swipe counts C_NO_RESULT and exactly one of these)
+    /** the trace was under two points or shorter than the least a swipe can be: a tap-like slide */
+    const val C_NO_RESULT_TRACE = "swipe.no_result.trace"
+    /** nothing of a word was left once the part on the space bar was cut off */
+    const val C_NO_RESULT_ENDS = "swipe.no_result.ends"
+    /** the search found no word that fits the trace */
+    const val C_NO_RESULT_WORDS = "swipe.no_result.words"
+    /** every word found was one the user removed from the strip */
+    const val C_NO_RESULT_BLOCKED = "swipe.no_result.blocked"
+    /** the decoder threw */
+    const val C_NO_RESULT_FAILED = "swipe.no_result.failed"
+    /** the decoder could not run (no lexicon yet, a layout without the 26 letters): [canDecode] keeps this from happening, the count is the safety net */
+    const val C_NO_RESULT_NOT_READY = "swipe.no_result.not_ready"
+    /** a swipe handed to the keyboard's own gesture library because the decoder could not run */
+    const val C_STOCK = "swipe.stock_library"
     const val C_DELETED = "swipe.deleted"
     const val C_PAIR_AUTOMATIC = "swipe.pair_automatic"
     const val C_PAIR_OFFERED = "swipe.pair_offered"
@@ -198,6 +213,23 @@ object SwipeTyping {
     /** the last finished swipe gave no word (InputLogicHandler then hands the previous strip to the commit: it must commit nothing) */
     @Volatile private var noResult = false
     @JvmStatic fun noResult(): Boolean = noResult
+    /** which of the C_NO_RESULT_* counters the swipe in hand will count if it comes out empty */
+    @Volatile private var why = C_NO_RESULT_NOT_READY
+
+    /**
+     * Whether the decoder can run for [keyboard] now: its lexicon is built and the layout has the 26 letters. Otherwise (the first swipes of a process before the lexicon exists,
+     * a Cyrillic or Greek layout) a swipe used to come out empty and typed nothing at all; Suggest then hands it to the keyboard's own gesture library, as with the switch off.
+     */
+    @JvmStatic fun canDecode(keyboard: Keyboard): Boolean = (geometryForTest != null || geometryOf(keyboard) != null) && DecoderShadow.lexiconParts() != null
+
+    /** A swipe goes to the keyboard's own gesture library ([canDecode] said no): what an earlier empty swipe left behind must not hold back its word. */
+    @JvmStatic fun stockLibrary() {
+        last = null
+        noResult = false
+        count(C_STOCK)
+    }
+
+    private fun countEmpty(reason: String) { count(C_NO_RESULT); count(reason) }
 
     /** The suggestions for a batch input (a gesture); empty for the updates during the gesture, a password field, or a trace that is not a swipe. */
     @JvmStatic fun suggestions(composer: WordComposer, ngramContext: NgramContext, keyboard: Keyboard, inputStyle: InputStyle, sequenceNumber: Int,
@@ -208,11 +240,16 @@ object SwipeTyping {
         noResult = true
         if (sv.mInputAttributes.mIsPasswordField) return SuggestedWords.emptyInstance
         VbLearner.live = sv.mVbTyping.learnedWeights   // the learned decision weights act (switch, off by default), as Suggest sets it for typed words
-        val d = try { decode(composer.inputPointers, ngramContext, keyboard, user) } catch (_: Throwable) { timing("swipe_failed", 0f); null }
-        if (d == null || d.words.isEmpty()) { count(C_NO_RESULT); return SuggestedWords.emptyInstance }
+        why = C_NO_RESULT_NOT_READY
+        val d = try { decode(composer.inputPointers, ngramContext, keyboard, user) } catch (_: Throwable) { timing("swipe_failed", 0f); why = C_NO_RESULT_FAILED; null }
+        if (d == null || d.words.isEmpty()) { countEmpty(why); return SuggestedWords.emptyInstance }
         val out = ArrayList<SuggestedWordInfo>(d.words.size)
         val raw = ArrayList<String>(d.words.size)
-        for (w in d.words) {
+        // a word that was selected and is swiped over is not the answer again (HeliBoard's rejected batch suggestion: the second word comes first)
+        val words = d.words.toMutableList()
+        val rejected = composer.rejectedBatchModeSuggestion
+        if (rejected != null && words.size > 1 && words[0].equals(rejected, ignoreCase = true)) words.add(1, words.removeAt(0))
+        for (w in words) {
             if (user?.blocked(w) == true) continue   // a word the user removed from the strip stays out
             val shown = form(w, capsMode, locale, SwipeLanguage.autoI(sv.mVbTyping.autoIActive, locale), sv.mVbTyping.learnedCapitalsActive)
             if (out.any { it.word == shown }) continue
@@ -220,7 +257,7 @@ object SwipeTyping {
                 SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
             raw += w
         }
-        if (out.isEmpty()) { count(C_NO_RESULT); return SuggestedWords.emptyInstance }
+        if (out.isEmpty()) { countEmpty(C_NO_RESULT_BLOCKED); return SuggestedWords.emptyInstance }
         noResult = false
         // the strip's words in strip order, for the outcome; the row's strip columns follow what is shown
         d.row?.let { r -> for (c in 0 until minOf(SwipeLog.CANDS, d.all.size)) r[SwipeLog.HEAD.size + c * SwipeLog.CAND.size + 4] = raw.indexOf(d.all[c].word) }
@@ -241,7 +278,7 @@ object SwipeTyping {
 
     private fun decode(p: InputPointers, ngramContext: NgramContext, keyboard: Keyboard, user: UserDict?): Decoded? {
         val n = p.pointerSize
-        if (n < 2) return null
+        if (n < 2) { why = C_NO_RESULT_TRACE; return null }
         val kg = geometryForTest ?: geometryOf(keyboard) ?: return null
         val parts = DecoderShadow.lexiconParts() ?: return null
         val lexicon = parts.lexicon
@@ -252,7 +289,7 @@ object SwipeTyping {
         val ys = IntArray(n) { p.yCoordinates[it] - pad[1] }
         val ts = IntArray(n) { p.times[it] }
         val params = current()
-        val found = synchronized(lock) {
+        val foundAll = synchronized(lock) {
             var d = decoder
             // new parameters are picked up here, at the start of a swipe, never during one
             if (d == null || decLex !== lexicon || decGeom !== kg || decParams !== params) {
@@ -271,7 +308,7 @@ object SwipeTyping {
             // a word swipe that runs on to the space bar means the word, then the space: the way down to the bar is not part of the word (the commit adds the
             // space; SwipeEnds); if nothing decodes from what is left, the trace cut only at the bar
             val raw = SwipeTrace(xs, ys, ts)
-            val atBar = SwipeEnds.trimSpace(raw, kg) ?: return null
+            val atBar = SwipeEnds.trimSpace(raw, kg) ?: run { why = C_NO_RESULT_ENDS; return null }
             var trace = SwipeEnds.trimRunOn(raw, kg) ?: atBar
             val t0 = System.nanoTime()
             // the whole ranked list is kept in memory until the outcome (the final word's rank); the strip and the model see the best of it, as before
@@ -282,6 +319,13 @@ object SwipeTyping {
             decodesForTest++
             val trimmed = if (trace === raw) 0 else if (trace === atBar) 2 else 1
             Found(trace, all, if (geometryForTest != null) keyGeometryForTest else keyGeom, trimmed)
+        }
+        // the words the user removed from the strip are dropped before the best are taken: dropped from the best three they left a hole in the strip, and an empty swipe when all three were removed
+        val found = if (user == null) foundAll else foundAll.all.filterNot { user.blocked(it.word) }.let { kept -> if (kept.size == foundAll.all.size) foundAll else Found(foundAll.trace, kept, foundAll.keyGeometry, foundAll.trimmed) }
+        if (found.all.isEmpty()) why = when {
+            foundAll.all.isNotEmpty() -> C_NO_RESULT_BLOCKED
+            Resampled.of(foundAll.trace, kg.pitch, params.step, params.minPoints, params.maxPoints, params.minLength) == null -> C_NO_RESULT_TRACE
+            else -> C_NO_RESULT_WORDS
         }
         // the model's re-ranking (SwipeModel): waits at most SwipeModel.WAIT_MS on this thread, never on the main thread; else the decoder's order
         // without an answer in time the decoder's order stands, or that of the learned weights (switch vb_learned_weights) once they moved
@@ -560,7 +604,13 @@ object SwipeTyping {
     /** A field's end or the keyboard hidden: nothing waits longer (before the collection's own field end, which closes the gate). */
     @JvmStatic fun fieldEnded() = flush(true)
 
+    /** tests: every counter this object counted, in order */
+    @JvmField val countsForTest = java.util.Collections.synchronizedList(ArrayList<String>())
+
+    @Volatile @JvmField var trackCountsForTest = false
+
     private fun count(name: String) {
+        if (trackCountsForTest) countsForTest.add(name)
         if (name.startsWith("swipe.kept") || name == C_DELETED) outcomesForTest.add(name)
         try { VbCollect.countOnly(name) } catch (_: Throwable) {}
     }

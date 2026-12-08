@@ -6300,3 +6300,12 @@ when it finds one. Not reproduced on an emulator (trim-memory and reopen made th
 old insets: the keyboard is built 948 of 1080 px wide (an empty strip, shapes and labels for that width). [KeyboardSwitcher.reloadIfWidthStale] loads it again when its width differs from the width
 computed now (not floating or one-handed), checked 120, 500 and 1500 ms after a field start and a configuration change; counter `keyboard.width_stale`. Test KeyboardWidthStaleTest; not reproduced
 on the emulator (no cutout there).
+
+## 174. Swipe typing correctness (bug hunt 14; branch p3-bughunt14; no setting, no rule change; counters only)
+What an empty swipe is: `swipe.no_result` counts a swipe whose decode gave no word to commit (nothing is typed, the touch is lost). Since this section each one also counts exactly one
+reason: `swipe.no_result.trace` (under two points, or shorter than 0.6 key: the finger never left its key), `.ends` (nothing of a word was left once the part on the space bar was cut),
+`.words` (the search found no word that fits), `.blocked` (every word found was one the user removed from the strip), `.failed` (the decoder threw), `.not_ready` (no lexicon or geometry:
+the safety net behind `SwipeTyping.canDecode`). Fixed: (1) `SwipeTyping.decode` drops the removed words from the decoder's whole list before the best three are taken (they were dropped from the three: a hole in the strip, or an empty swipe
+when all three were removed); (2) a selected word swiped over is not the answer again (`WordComposer.rejectedBatchModeSuggestion`: the second word comes first, as in HeliBoard's gesture path);
+(3) `Suggest` hands a swipe to the keyboard's own gesture library when `SwipeTyping.canDecode` is false (lexicon not built, layout without a..z); counter `swipe.stock_library`; (4) an empty swipe posts a strip
+update instead of leaving the previous swipe's words in the strip. Test `VbSwipeCorrectnessTest`. Not changed: a typed Space right after a swiped word is a real second space (with double-space-period on, a period).
