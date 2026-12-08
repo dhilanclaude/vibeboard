@@ -54,6 +54,7 @@ public final class SystemBroadcastReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(final Context context, final Intent intent) {
         final String intentAction = intent.getAction();
+        if (!isDeclaredAction(intentAction)) return; // exported: an explicit broadcast from another app with some other (or no) action does nothing
         if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(intentAction)) {
             Log.i(TAG, "Package has been replaced: " + context.getPackageName());
             toggleAppIcon(context);
@@ -82,6 +83,15 @@ public final class SystemBroadcastReceiver extends BroadcastReceiver {
             Log.i(TAG, "Killing my process: pid=" + myPid);
             Process.killProcess(myPid);
         }
+    }
+
+    /** True for the actions the manifest declares for this receiver. */
+    public static boolean isDeclaredAction(final String action) {
+        return Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
+                || Intent.ACTION_BOOT_COMPLETED.equals(action)
+                || Intent.ACTION_LOCKED_BOOT_COMPLETED.equals(action)
+                || "android.intent.action.USER_INITIALIZE".equals(action)
+                || Intent.ACTION_LOCALE_CHANGED.equals(action);
     }
 
     public static void toggleAppIcon(final Context context) {
