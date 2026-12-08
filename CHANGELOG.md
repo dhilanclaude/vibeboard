@@ -12,6 +12,8 @@ Until a version has no dash, expect bugs and changes from one build to the next.
 the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Unreleased
+- **Fix: lit keys at the edges of the keyboard (and everywhere) match the keys.** With the key shapes drawn as lines, the lit fill of the edge keys (1, 0, q, p, a, l, z, m ...) was closed by a diagonal cut at the edge, stopped short of the keyboard's edge, and had rounder corners than the keys. Every lit region now comes from the decision inside each key's own cell, open towards the edge for edge keys, with the corner radius read from the key's own background.
+- **New: "No line above the keyboard"** (Appearance, off by default) paints the space between the suggestion strip and the keyboard in the keyboard color, so no dark line shows there. Nothing moves and the touch areas stay.
 
 - **Absorb a space typed after an automatic space now covers swiped words.** With "Absorb a space typed after an automatic space" on (the default), the first space you type right after a swiped word is swallowed instead of giving a second space or a period; off: unchanged.
 

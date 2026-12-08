@@ -81,6 +81,7 @@ fun appearanceItems(context: Context): List<Any> {
         Settings.PREF_CUSTOM_ICON_NAMES,
         Settings.PREF_THEME_KEY_BORDERS,
         dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_BAR_BACKGROUND,
+        dev.vibeboard.typing.VbTypingSettings.PREF_FILL_STRIP_GAP,
         dev.vibeboard.typing.VbTypingSettings.PREF_LIGHT_UP_PRESSED,
         rowIf(prefs.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_LIGHT_UP_PRESSED, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LIGHT_UP_PRESSED),
             dev.vibeboard.typing.VbTypingSettings.PREF_LIGHT_UP_SPACE, dev.vibeboard.typing.VbTypingSettings.PREF_LIGHT_UP_PRESSED),
@@ -206,6 +207,9 @@ fun createAppearanceSettings(context: Context) = listOf(
     },
     Setting(context, Settings.PREF_THEME_KEY_BORDERS, R.string.key_borders, R.string.vb_key_borders_summary) {
         SwitchPreference(it, Defaults.PREF_THEME_KEY_BORDERS) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
+    },
+    Setting(context, dev.vibeboard.typing.VbTypingSettings.PREF_FILL_STRIP_GAP, R.string.vb_fill_strip_gap, R.string.vb_fill_strip_gap_summary) {
+        SwitchPreference(it, dev.vibeboard.typing.VbTypingSettings.DEFAULT_FILL_STRIP_GAP) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
     },
     Setting(context, dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_BAR_BACKGROUND, R.string.vb_space_bar_background, R.string.vb_space_bar_background_summary) {
         SwitchPreference(it, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_BAR_BACKGROUND) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }

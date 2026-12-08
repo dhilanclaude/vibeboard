@@ -100,10 +100,11 @@ object KeyViz {
      * pixels, clipped to the keyboard, without the gap between keys, so the lit area IS the region the lines enclose; its outward corners are rounded by [radius] px (0: sharp),
      * shortened where an edge is short, so the shape stays inside the region. No second trace.
      */
-    internal fun litShapesOf(lines: RegionBorders, keyboard: Keyboard, padL: Int, padT: Int, w: Int, h: Int, radius: Float = 0f, fn: BooleanArray? = null): LitShapes? {
+    internal fun litShapesOf(lines: RegionBorders, keyboard: Keyboard, padL: Int, padT: Int, w: Int, h: Int, radius: Float = 0f, fn: BooleanArray? = null, full: Boolean = false): LitShapes? {
         val ki = keyIndex(keyboard)
         val n = ki.keys.size
         val bounds = floatArrayOf(padL.toFloat(), padT.toFloat(), (padL + keyboard.mOccupiedWidth).toFloat().coerceAtMost(w.toFloat()), (padT + keyboard.mOccupiedHeight).toFloat().coerceAtMost(h.toFloat()))
+        if (full) { bounds[0] = 0f; bounds[1] = 0f; bounds[2] = w.toFloat(); bounds[3] = h.toFloat() }   // the regions of the edge keys reach the edge of the view
         val res = dev.vibeboard.engine.decode.KeyOutlines.buildFlat(lines, { l -> l > 0 && l <= n && (ki.rule[l] || fn?.get(l) == true) }, bounds, radius.toDouble())
         if (res.outlines.isEmpty()) return null
         val labels = ArrayList<Int>(); for (o in res.outlines) if (o.label !in labels) labels.add(o.label)
@@ -134,7 +135,7 @@ object KeyViz {
                 for (j in sh.pathCode.indices) if (sh.pathCode[j] == code) return sh.paths[j]
                 // a key the shapes do not outline (function keys, space bar, comma, period): its printed cell less what the shapes cover, exactly the border drawn
                 val giver = FnKeys.plays(kb, key)
-                if (giver || code == 32 || code == 44 || code == 46) return KeyBorders.restOfCell(sh, key, view.paddingLeft, view.paddingTop, giver)
+                if (giver || code == 32 || code == 44 || code == 46) return KeyBorders.restOfCell(sh, key, view.paddingLeft, view.paddingTop, giver, (view as? helium314.keyboard.keyboard.KeyboardView)?.vbLitRadius(key) ?: sh.look.radius)
                 return null
             } else {
                 val sh = p.regions ?: return null
@@ -147,6 +148,21 @@ object KeyViz {
             if (SymbolPos.hold == null) askLitExtra(view, kb, p, key)
         } catch (_: Throwable) {}
         return null
+    }
+
+    /** the corner radius (px) of the key background the theme draws, measured at a key's own size by the keyboard view as it draws a lit key; 0: not known yet (the default radius is used) */
+    @Volatile @JvmField var litRadiusPx = 0f
+
+    /**
+     * The lit regions of EVERY key of the lines picture (render thread): the decision inside each key's printed cell, open towards the edge of the view for the keys at the edge of the keyboard,
+     * with the borders against "no key" drawn, so that no region is closed by a chord at the edge (1, 0, q, p, a, l, z, m ...) and the regions of the edge keys reach the edge their touch area reaches.
+     */
+    internal fun litRegionsFor(keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, prior: KeyPriors.Snapshot?, w: Int, h: Int, padL: Int, padT: Int, radius: Float): LitShapes? {
+        val ki = keyIndex(keyboard)
+        val all = BooleanArray(ki.keys.size + 1) { it > 0 }
+        val lines = litBorders(keyboard, cx, cy, hit, prior, w, h, all, edges = true)
+        if (!lines.complete || !lines.sameField) return null
+        return litShapesOf(lines, keyboard, padL, padT, w, h, radius, all, full = true)
     }
 
     /** the function keys that take part in the decision now (index + 1 into the keys of [ki]): their regions are the printed cell less what other keys took ([FnKeys.plays]) */
@@ -579,7 +595,7 @@ object KeyViz {
      * edge keys' enlarged hit boxes would give them), and the borders against "no key" ARE drawn, so that the region of a key at the edge of the keyboard (?123, Enter, Shift, Backspace)
      * closes along its own cell, not along the edge of the view (which gave a chord, a triangle, where the trace stops short of the edge).
      */
-    internal fun litBorders(keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, prior: KeyPriors.Snapshot?, w: Int, h: Int, fn: BooleanArray): RegionBorders {
+    internal fun litBorders(keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, prior: KeyPriors.Snapshot?, w: Int, h: Int, fn: BooleanArray, edges: Boolean = false): RegionBorders {
         val ki = keyIndex(keyboard)
         val n = ki.keys.size
         val sx = IntArray(n) { (ki.keys[it].hitBox.centerX() - cx).coerceIn(0, maxOf(0, w - 1)) }
@@ -587,7 +603,12 @@ object KeyViz {
         val dec = decider(keyboard, cx, cy, hit, prior, ki)
         val cl = IntArray(n * 4)
         for (i in 0 until n) { val k = ki.keys[i]
-            cl[4 * i] = k.x - k.horizontalGap / 2 - 1; cl[4 * i + 1] = k.y - 1; cl[4 * i + 2] = k.x + k.width + (k.horizontalGap + 1) / 2 + 1; cl[4 * i + 3] = k.y + k.height + k.verticalGap + 1 }
+            cl[4 * i] = k.x - k.horizontalGap / 2 - 1; cl[4 * i + 1] = k.y - 1; cl[4 * i + 2] = k.x + k.width + (k.horizontalGap + 1) / 2 + 1; cl[4 * i + 3] = k.y + k.height + k.verticalGap + 1
+            if (edges) { // a key at the edge of the keyboard: its region reaches the edge of the view (the hit box of an edge key does), so the cell is open on that side
+                if (k.x - k.horizontalGap / 2 <= 0) cl[4 * i] = Int.MIN_VALUE / 2
+                if (k.x + k.width + (k.horizontalGap + 1) / 2 >= keyboard.mOccupiedWidth - 1) cl[4 * i + 2] = Int.MAX_VALUE / 2
+                if (k.y <= 0) cl[4 * i + 1] = Int.MIN_VALUE / 2
+                if (k.y + k.height + k.verticalGap >= keyboard.mOccupiedHeight - 1) cl[4 * i + 3] = Int.MAX_VALUE / 2 } }
         val decide = Decision { x, y ->
             val s = KeyDetector.stockKeyAt(keyboard, x + cx, y + cy)
             val sl = if (s == null) 0 else ki.index[s] ?: 0
@@ -1092,7 +1113,7 @@ object KeyViz {
             val pic = fastPic ?: render(r.keyboard, r.cx, r.cy, r.hit, snap, r.inEffect, r.expected, r.w, r.h, eventAt = r.eventAt)
             pic.gen = r.gen
             if (litRegions && fastPic != null && pic.borders == null)   // the lit key's region (a read-only drawing aid: the decision function is only asked, as for the lines)
-                pic.regions = try { pic.lines?.let { litShapesOf(it, r.keyboard, r.padL, r.padT, r.w, r.h, KeyLook.LIT_RADIUS_DP * (r.view.get()?.resources?.displayMetrics?.density ?: 2f)) } } catch (_: Throwable) { null }
+                pic.regions = try { if (pic.lines != null) litRegionsFor(r.keyboard, r.cx, r.cy, r.hit, if (r.inEffect) snap else null, r.w, r.h, r.padL, r.padT, if (litRadiusPx > 0f) litRadiusPx else KeyLook.LIT_RADIUS_DP * (r.view.get()?.resources?.displayMetrics?.density ?: 2f)) else null } catch (_: Throwable) { null }
             if (r.gen != fieldGen) return                           // the field changed while this was computed: nothing of it is kept or shown
             beforeCommitForTest?.invoke()
             if (r.pausedAtAsk != KeyPriors.paused) { last = null; try { main.post(requestRunnable) } catch (_: Throwable) {}; return }   // the hold was toggled while it was traced: a picture of the other state is never shown or cached
