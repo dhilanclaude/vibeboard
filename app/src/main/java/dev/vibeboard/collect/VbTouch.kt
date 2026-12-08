@@ -147,6 +147,7 @@ object VbTouch {
             }
             if (s.downCode != key.code) return // slid to another key
             val geometry = geometryFor(keyboard) ?: return
+            if (!standardGeometry(keyboard)) { VbCollect.countOnly("touch.nonstandard_geometry"); return }   // landscape, one-handed, split, floating: nothing is learned from the touch (numbers only)
             val tap = Tap(mapKey(key.code), s.x, s.y, s.downMs, geometry, pointerId, s.major, s.minor, s.orientation, s.pressure)
             tap.upMs = upMs
             tap.priorState = s.priorState
@@ -190,6 +191,33 @@ object VbTouch {
 
     /** the geometry of [kb] without touching the one-keyboard cache of [geometryFor] (any thread) */
     @JvmStatic fun geometryUncached(kb: Keyboard): KeyGeometry? = try { buildGeometry(kb) } catch (_: Throwable) { null }
+
+    /** a keyboard and whether it is the normal one (cached for the last keyboard) */
+    private class Std(val keyboard: Keyboard, val ok: Boolean)
+    @Volatile private var std: Std? = null
+    /** tests: force the answer for every keyboard (null: the real one) */
+    @Volatile @JvmField var standardForTest: Boolean? = null
+
+    /**
+     * Whether [kb] is the normal keyboard that the learned key positions belong to: portrait, full width, not one-handed, split or floating ([isStandard]). Everything that moves or learns key
+     * positions (priors, learned targets, posture, function-key targets, shapes, labels, lit regions, the personal hit regions, the learners) asks this, so every other geometry keeps its printed
+     * cells and teaches nothing, and a mode added later is covered by default (its width or its profile differs).
+     */
+    @JvmStatic fun standardGeometry(kb: Keyboard?): Boolean {
+        standardForTest?.let { return it }
+        if (kb == null) return false
+        std?.let { if (it.keyboard === kb) return it.ok }
+        val ok = try {
+            val p = geometryFor(kb)?.profile
+            if (p == null) true else isStandard(p, kb.mOccupiedWidth, appContext?.resources?.displayMetrics?.widthPixels ?: 0)
+        } catch (_: Throwable) { true }
+        std = Std(kb, ok)
+        return ok
+    }
+
+    /** the rule: [p] is portrait, not one-handed, split or floating, and the keyboard is at least 80 % of the display's width (a narrower one is another mode) */
+    @JvmStatic fun isStandard(p: Profile, keyboardWidth: Int, displayWidth: Int): Boolean =
+        !p.landscape && p.oneHanded == 0 && !p.split && !p.floating && (displayWidth <= 0 || keyboardWidth >= displayWidth * 0.8)
 
     @JvmStatic fun geometryFor(kb: Keyboard): KeyGeometry? {
         val c = cached

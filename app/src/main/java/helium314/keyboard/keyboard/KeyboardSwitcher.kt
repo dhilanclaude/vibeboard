@@ -299,6 +299,7 @@ class KeyboardSwitcher private constructor() {
                 Log.e(TAG, "even fallback to defaults failed: ${e2.keyboardId}", e2.cause)
             }
         }
+        try { dev.vibeboard.engine.KeyViz.keyboardLoaded() } catch (_: Throwable) {}   // vibeboard: a keyboard was loaded (a rotation, a reload, a width fix): the key shapes of the new one are asked for again
     }
 
     fun onHideWindow() {

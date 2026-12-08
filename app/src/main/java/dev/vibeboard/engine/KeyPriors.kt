@@ -1272,7 +1272,8 @@ object KeyPriors {
             .also { if (!oldRule) { it.field(mode); zeroField(sig) } }   // the decision functions (with and without context) are built here, on the prior's thread, not at the touch
     }
 
-    fun applicable(keyboard: Keyboard) = keyboard !is PopupKeysKeyboard && keyboard.mId.element.isAlphabet
+    /** the alphabet keyboard, and only the normal full-width portrait one ([VbTouch.standardGeometry]): landscape, one-handed, split and floating keyboards keep their printed cells (no learned targets, shapes, labels or lit regions) */
+    fun applicable(keyboard: Keyboard) = keyboard !is PopupKeysKeyboard && keyboard.mId.element.isAlphabet && VbTouch.standardGeometry(keyboard)
 
     /** The snapshot a touch beginning now on [keyboard] may use: current state, same geometry; null otherwise. */
     fun usable(keyboard: Keyboard): Snapshot? {

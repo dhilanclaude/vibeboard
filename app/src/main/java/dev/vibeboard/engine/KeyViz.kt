@@ -397,6 +397,12 @@ object KeyViz {
         if (active()) { try { main.post(requestRunnable); val g = fieldGen; main.postDelayed({ ensureAt(g, 0) }, ENSURE_MS[0]) } catch (_: Throwable) {} }
     }
 
+    /** a keyboard was loaded (main thread; any configuration, also while the keyboard is hidden): what was asked for belongs to the old one, so the next picture is asked for again */
+    @JvmStatic fun keyboardLoaded() {
+        askedFor = null
+        if (active() && fieldOpen) try { main.post(requestRunnable) } catch (_: Throwable) {}
+    }
+
     /** after a field opens a missing or unusable picture is looked for again at these times (ms), then at every key press (rate limited): the keyboard heals itself within the field */
     private val ENSURE_MS = longArrayOf(500L, 1500L, 5000L, 15000L, 45000L)
 
