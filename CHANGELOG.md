@@ -11,11 +11,15 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
-## 0.3.2-rc22 (2026-12-08, pre-release)
+## 0.3.2-rc23 (2026-12-09, pre-release)
 
-Everything that changed since 0.3.2-rc7, the last published build. **0.3.2-rc8 to rc21 were drafts that were never released**: their changes are part of this section, and there is no rc8 to rc21 build to install. Development builds (`0.3.2-devN`) in between were not published.
+Everything that changed since 0.3.2-rc7, the last published build. **0.3.2-rc8 to rc22 were drafts that were never released**: their changes are part of this section, and there is no rc8 to rc22 build to install. Development builds (`0.3.2-devN`) in between were not published.
 Updating keeps your settings and everything the keyboard learned. A value you set yourself is kept in every case.
 **Default that changes for existing installs: "Let the keyboard choose" is on** (a new setting; the setup also asks, with Yes preselected). The keyboard may then pick a few speed and correction settings itself, but only settings you never changed (a value stored by hand, or kept for you by an earlier update, stays as it is). It never touches the key target mode, the touch tail or the swipe start. A "Wait for the model" you never set (80 ms since rc7) may then move between 60 and 120 ms. **Only for new installs:** swipe typing is on and a swipe starts after 100 percent of a key's width; an install made before keeps what it has. Everything else that is new is off or changes nothing until you use it. (The statistics counters older than 26 weeks are folded into one older entry: no visible effect.)
+
+- **Fix: the optional statistics file no longer grows without limit.** The weekly touch statistics (where your taps landed, per key and per week) were kept for every week since the install, so the file kept growing. After 26 weeks they are now combined into one older entry per key; the totals are unchanged and the file stays at around 1.5 MB. Nothing you see changes.
+
+- **Fix: landscape and other non-standard keyboards reliably use the printed keys and learn nothing after a turn of the phone.** The check that decides whether the keyboard is the normal full-width portrait one could read an out-of-date orientation right after a rotation, so landscape counted as portrait and learned key positions were applied (and touches learned) there. It now reads the orientation afresh each time.
 
 - **Fix: abbreviations keep their form with "URL detection" on.** With it on, "e.g." got a space after its last period, "U.S.A." became "U.S. A." and "i.e." became "I.e.", because the exceptions looked at the whole token ("e.g") and not at its last letter. They now give the same text as with it off.
 - **Fix: "i.e." keeps its small i after an opening bracket or quote with "URL detection" on.** "(i.e. this)" became "(I.e. this)". It now gives the same text as with it off.
