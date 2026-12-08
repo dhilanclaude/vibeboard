@@ -105,6 +105,29 @@ object DictionaryInfoUtils {
         return absoluteDirectoryName
     }
 
+    /**
+     * File name for a user dictionary whose header id is [id] (the text before the first colon). The id comes from the file and is not trusted:
+     * only letters, digits, '_', '-' and '.' are kept and ".." never remains, so the result is one plain name. Null when nothing usable is left.
+     */
+    fun userDictFileName(id: String): String? {
+        val kept = StringBuilder()
+        for (c in id.substringBefore(":")) if (c.isLetterOrDigit() || c == '_' || c == '-' || c == '.') kept.append(c)
+        var name = kept.toString()
+        while (name.contains("..")) name = name.replace("..", "")
+        if (name.isEmpty()) return null
+        return name.take(100) + "_" + USER_DICTIONARY_SUFFIX
+    }
+
+    /** The file for [id] directly inside [cacheDir]; null when the folder is unknown, the name is unusable, or the file would not really be inside the folder. */
+    fun userDictFile(cacheDir: String?, id: String): File? {
+        if (cacheDir == null) return null
+        val name = userDictFileName(id) ?: return null
+        val dir = File(cacheDir).canonicalFile
+        val file = File(dir, name)
+        if (file.canonicalFile.parentFile != dir) return null
+        return file
+    }
+
     @JvmStatic
     fun getLocalesWithEmojiDicts(context: Context): List<Locale> =
         SubtypeSettings.getEnabledSubtypes(true)

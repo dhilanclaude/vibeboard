@@ -1022,7 +1022,10 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         }
         if (text == null || text.length() == 0) return;
         final ClipboardManager cm = (ClipboardManager) mParent.getSystemService(Context.CLIPBOARD_SERVICE);
-        cm.setPrimaryClip(ClipData.newPlainText("copied text", text));
+        // text taken from a password or no-learning field is marked sensitive: not previewed, not kept in the clipboard history
+        final helium314.keyboard.latin.settings.SettingsValues sv = Settings.getValues();
+        final boolean sensitive = sv != null && sv.mInputAttributes != null && (sv.mInputAttributes.mIsPasswordField || sv.mInputAttributes.mNoLearning);
+        cm.setPrimaryClip(helium314.keyboard.compat.ClipboardManagerCompat.newCopiedTextClip(text, sensitive));
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2) {
             KeyboardSwitcher.getInstance().showToast(mParent.getString(R.string.toast_msg_clipboard_copy), true);
         }

@@ -15,6 +15,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import helium314.keyboard.latin.utils.ExecutorUtils;
 
@@ -48,12 +51,20 @@ public class FileUtils {
      * instead of an uncaught exception on the copying thread, and [maxBytes] (when not negative) bounds what is copied: a longer source is an IOException and the file is removed.
      */
     public static void copyContentUriToNewFile(final Uri uri, final Context context, final File outfile, final long maxBytes) throws IOException {
+        copyContentUriToNewFile(uri, context, outfile, maxBytes, 30000L);
+    }
+
+    public static void copyContentUriToNewFile(final Uri uri, final Context context, final File outfile, final long maxBytes, final long timeoutMillis) throws IOException {
         final boolean[] allOk = new boolean[] { true };
+        final AtomicBoolean abandoned = new AtomicBoolean(false);
+        final AtomicReference<InputStream> open = new AtomicReference<>();
         final CountDownLatch wait = new CountDownLatch(1);
-        ExecutorUtils.getBackgroundExecutor(ExecutorUtils.KEYBOARD).execute(() -> {
+        // vibeboard: a thread of its own (not the shared executor): a provider that never delivers a byte then blocks only this thread, and the caller gives up after the timeout
+        final Thread worker = new Thread(() -> {
             try {
                 final InputStream in = context.getContentResolver().openInputStream(uri);
                 if (in == null) throw new IOException("no content");
+                open.set(in);
                 try (in) {
                     copyStreamToNewFile(in, outfile, maxBytes);
                 }
@@ -61,11 +72,21 @@ public class FileUtils {
                 outfile.delete();
                 allOk[0] = false;
             } finally {
+                if (abandoned.get()) outfile.delete();
                 wait.countDown();
             }
-        });
+        }, "content-copy");
+        worker.setDaemon(true);
+        worker.start();
         try {
-            wait.await();
+            if (!wait.await(timeoutMillis, TimeUnit.MILLISECONDS)) {
+                abandoned.set(true);
+                allOk[0] = false;
+                final InputStream stuck = open.get();
+                if (stuck != null) try { stuck.close(); } catch (Exception ignored) { }
+                worker.interrupt();
+                outfile.delete();
+            }
         } catch (InterruptedException e) {
             allOk[0] = false;
         }

@@ -70,8 +70,13 @@ fun NewDictionaryDialog(
                 ?: locales.first())
         }
         val cacheDir = DictionaryInfoUtils.getCacheDirectoryForLocale(locale, ctx)
-        val dictFile = File(cacheDir, header.mIdString.substringBefore(":") + "_" + DictionaryInfoUtils.USER_DICTIONARY_SUFFIX)
+        val dictFile = DictionaryInfoUtils.userDictFile(cacheDir, header.mIdString) // the id is read from the file: only a plain name inside the cache folder is used
         val type = header.mIdString.substringBefore(":")
+        if (dictFile == null) {
+            InfoDialog(stringResource(R.string.dictionary_file_error), onDismissRequest)
+            cachedFile.delete()
+            return
+        }
         val info = header.info(LocalConfiguration.current.locale())
         ThreeButtonAlertDialog(
             onDismissRequest = { onDismissRequest(); cachedFile.delete() },
