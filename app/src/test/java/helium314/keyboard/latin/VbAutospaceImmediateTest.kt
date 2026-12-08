@@ -34,7 +34,7 @@ import kotlin.test.assertTrue
     VbShadowFacilitator::class,
     ShadowBinaryDictionaryUtils::class,
 ])
-class VbAutospaceImmediateTest : VbInputHarness() {
+open class VbAutospaceImmediateTest : VbInputHarness() {
     private fun typed(input: String): String {
         setText("")
         type(input)

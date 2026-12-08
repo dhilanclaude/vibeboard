@@ -29,10 +29,13 @@ class EmailTokens(private val keep: (String) -> Unit) {
      */
     fun commit(word: String, text: CharSequence, separator: String?, mayHold: Boolean, valid: () -> Boolean, learn: Runnable) {
         current()
-        val run = Handles.tokenBefore(text)
+        var run = Handles.tokenBefore(text)
         val last = held.lastOrNull()
         // the part of an address that follows a period is joined to it only when its "@" has come ("sam. jones@example." is "sam.jones@example." a moment later)
-        if (last != null && !piece(last, run) && !(run.contains('@') && text.endsWith(last.run + last.separator + " " + run))) flush()
+        val joined = last != null && run.contains('@') && text.endsWith(last.run + last.separator + " " + run)
+        if (last != null && !piece(last, run) && !joined) flush()
+        // with URL detection the "@" is no separator: the word committed is "jones@example.com" and the text still has the space the mark after "sam" got
+        if (joined) run = last!!.run + last.separator + run
         if (mayHold && separator != null && separator.length == 1 && separator[0] in INSIDE) {
             held.add(Held(word, run, separator, valid, learn))
             return

@@ -271,8 +271,9 @@ class ShadowInputMethodService {
             if (queueIfBatch { setComposingRegion(p0, p1) }) return true
             callLog.add("setComposingRegion")
             println("setComposingRegion, $p0, $p1")
-            composingStart = p0
-            composingEnd = p1
+            // like BaseInputConnection: the two ends are put in order and kept inside the text (the keyboard's expected cursor can be one ahead of the editor for a moment)
+            composingStart = minOf(p0, p1).coerceIn(0, text.length)
+            composingEnd = maxOf(p0, p1).coerceIn(0, text.length)
             return true // never checked
         }
         // sets composing text empty, but doesn't change actual text

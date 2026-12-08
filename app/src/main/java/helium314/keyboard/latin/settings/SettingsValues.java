@@ -266,7 +266,7 @@ public class SettingsValues {
         mSuggestionsOverridden = mOverrideShowingSuggestions && !mInputAttributes.mShouldShowSuggestions;
         mAutoCorrectEnabled = mAutoCorrectionEnabledPerUserSettings
                 && (mInputAttributes.mInputTypeShouldAutoCorrect || prefs.getBoolean(Settings.PREF_MORE_AUTO_CORRECTION, Defaults.PREF_MORE_AUTO_CORRECTION))
-                && (mUrlDetectionEnabled || !InputTypeUtils.isUriOrEmailType(mInputAttributes.mInputType))
+                && !InputTypeUtils.isUriOrEmailType(mInputAttributes.mInputType) // vibeboard: an address or e-mail field is not corrected, with URL detection on too; an address bar that turns into a search is, from its first space on (InputLogic)
                 && !(mSuggestionsOverridden && !prefs.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_CORRECT_IN_OVERRIDDEN, dev.vibeboard.typing.VbTypingSettings.DEFAULT_CORRECT_IN_OVERRIDDEN)); // vibeboard
         mCenterSuggestionTextToEnter = prefs.getBoolean(Settings.PREF_CENTER_SUGGESTION_TEXT_TO_ENTER, Defaults.PREF_CENTER_SUGGESTION_TEXT_TO_ENTER);
         float autoCorrectConfidence = prefs.getFloat(Settings.PREF_AUTO_CORRECT_CONFIDENCE, Defaults.PREF_AUTO_CORRECT_CONFIDENCE);

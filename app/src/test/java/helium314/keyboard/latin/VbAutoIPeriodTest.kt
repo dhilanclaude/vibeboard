@@ -31,7 +31,7 @@ import kotlin.test.assertTrue
     ShadowBinaryDictionaryUtils::class,
 ])
 /** "i.e." comes out as typed, "so do i." still gets the capital. */
-class VbAutoIPeriodTest : VbInputHarness() {
+open class VbAutoIPeriodTest : VbInputHarness() {
     private fun typed(input: String): String {
         setText("")
         type(input)

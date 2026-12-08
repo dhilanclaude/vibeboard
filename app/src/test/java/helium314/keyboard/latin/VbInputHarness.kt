@@ -81,8 +81,12 @@ abstract class VbInputHarness {
             putBoolean(Settings.PREF_MORE_AUTO_CORRECTION, true) // autocorrection on in every field, unless a test says otherwise
             putBoolean(Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, true) // HeliBoard behavior; VbBackspaceAutocorrectTest and VbHeldBackspaceTest use Vibeboard's default (off)
         }
+        if (urlDetection) latinIME.prefs().edit { putBoolean(Settings.PREF_URL_DETECTION, true) }
         setText("")
     }
+
+    /** a subclass that sets this runs the same tests with "URL detection" on (see VbUrlDetectionRunTest) */
+    protected open val urlDetection: Boolean get() = false
 
     // ---------- helpers ----------
 

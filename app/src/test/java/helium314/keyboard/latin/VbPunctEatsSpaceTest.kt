@@ -27,7 +27,7 @@ import kotlin.test.assertEquals
     VbShadowFacilitator::class,
     ShadowBinaryDictionaryUtils::class,
 ])
-class VbPunctEatsSpaceTest : VbInputHarness() {
+open class VbPunctEatsSpaceTest : VbInputHarness() {
     /** [before] is the text in the field (not typed, so no state of the keyboard is involved), then [typed] is typed after it */
     private fun after(before: String, typed: String, cursor: Int = before.length): String {
         setText(before)
