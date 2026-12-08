@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import helium314.keyboard.latin.R
 import dev.vibeboard.llm.LlmSetup.WizardStep
 import helium314.keyboard.latin.utils.JniUtils
@@ -69,9 +70,10 @@ fun WelcomeWizard(
     val imm = ctx.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
     // vibeboard: the order is enable the keyboard, language model, key targets, switch to the keyboard, done (see LlmSetup.wizardStep); the welcome screen stands for "not enabled yet"
     // the key targets step is asked once per run of the wizard (the flag is kept across a restart of the screen, not stored): never when the keyboard is already selected or the person already chose Off or Protected
-    var keysDone by rememberSaveable { mutableStateOf(UncachedInputMethodManagerUtils.isThisImeCurrent(ctx, imm) || !dev.vibeboard.settings.KeysSetup.offered(ctx.prefs())) }
+    // (the answers are also kept in preferences, removed when the wizard is done, so that leaving the wizard with Back and coming back does not ask again)
+    var keysDone by rememberSaveable { mutableStateOf(dev.vibeboard.settings.KeysSetup.done(ctx.prefs(), UncachedInputMethodManagerUtils.isThisImeCurrent(ctx, imm))) }
     // vibeboard: "Let the keyboard choose" (dev.vibeboard.auto.AutoSetupStep): asked once per run of the wizard, never when the keyboard is already selected
-    var autoDone by rememberSaveable { mutableStateOf(UncachedInputMethodManagerUtils.isThisImeCurrent(ctx, imm)) }
+    var autoDone by rememberSaveable { mutableStateOf(dev.vibeboard.auto.AutoSetup.done(ctx.prefs(), UncachedInputMethodManagerUtils.isThisImeCurrent(ctx, imm))) }
     // what was picked on the key targets step and on "Let the keyboard choose" is held here, next to `step`: a rememberSaveable inside a step is keyed by the step's place in the composition,
     // and the wide (landscape) and narrow layouts below place it differently, so the choice was lost on a rotation
     var keysChosen by rememberSaveable { mutableStateOf(dev.vibeboard.settings.KeysSetup.INITIAL) }
@@ -89,6 +91,10 @@ fun WelcomeWizard(
     var step by rememberSaveable { mutableIntStateOf(determineStep()) } // vibeboard: also the way back at the model step after the download page ended the app's task: the model step is not done yet, so it comes first
     val scope = rememberCoroutineScope { Dispatchers.IO }
     LaunchedEffect(step) {
+        if (step == WizardStep.DONE.number) { // the run is over: the next run asks again
+            dev.vibeboard.settings.KeysSetup.clearDone(ctx.prefs())
+            dev.vibeboard.auto.AutoSetup.clearDone(ctx.prefs())
+        }
         if (step == WizardStep.SWITCH.number)
             scope.launch {
                 while (step == WizardStep.SWITCH.number && !UncachedInputMethodManagerUtils.isThisImeCurrent(ctx, imm)) {
@@ -161,9 +167,9 @@ fun WelcomeWizard(
         else if (step == WizardStep.MODEL.number) // vibeboard: the language model step, between enabling and switching; leaves by Continue (imported) or Continue without a model
             dev.vibeboard.llm.LlmSetupStep(header = { StepIndicator(WizardStep.MODEL.number) }) { step = determineStep() }
         else if (step == WizardStep.KEYS.number) // vibeboard: Balanced or Free; leaves by Continue
-            dev.vibeboard.settings.KeysSetupStep(chosen = keysChosen, onChoose = { keysChosen = it }, header = { StepIndicator(WizardStep.KEYS.number) }) { keysDone = true; step = determineStep() }
+            dev.vibeboard.settings.KeysSetupStep(chosen = keysChosen, onChoose = { keysChosen = it }, header = { StepIndicator(WizardStep.KEYS.number) }) { keysDone = true; dev.vibeboard.settings.KeysSetup.markDone(ctx.prefs()); step = determineStep() }
         else if (step == WizardStep.AUTO.number) // vibeboard: let the keyboard choose; leaves by Continue
-            dev.vibeboard.auto.AutoSetupStep(chosen = autoChosen, onChoose = { autoChosen = it }, header = { StepIndicator(WizardStep.AUTO.number) }) { autoDone = true; step = determineStep() }
+            dev.vibeboard.auto.AutoSetupStep(chosen = autoChosen, onChoose = { autoChosen = it }, header = { StepIndicator(WizardStep.AUTO.number) }) { autoDone = true; dev.vibeboard.auto.AutoSetup.markDone(ctx.prefs()); step = determineStep() }
         else
             Column(Modifier.verticalScroll(rememberScrollState())) { // vibeboard: scrolls, so that the line about learning never hides the button on a small screen
                 val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {

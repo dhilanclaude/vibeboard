@@ -38,6 +38,12 @@ import helium314.keyboard.latin.utils.prefs
 object AutoSetup {
     const val YES = "yes"
     const val NO = "no"
+    /** set when the person leaves the step with Continue and removed when the wizard reaches its last step: a person who leaves the wizard with Back and opens it again is not asked again */
+    const val PREF_DONE = "vb_wizard_auto_done"
+    /** the wizard does not show the step: the keyboard is already selected or the person left it with Continue in this run */
+    fun done(prefs: SharedPreferences, keyboardSelected: Boolean): Boolean = keyboardSelected || prefs.getBoolean(PREF_DONE, false)
+    fun markDone(prefs: SharedPreferences) = prefs.edit { putBoolean(PREF_DONE, true) }
+    fun clearDone(prefs: SharedPreferences) = prefs.edit { remove(PREF_DONE) }
     /** the step opens with Yes selected */
     const val INITIAL = YES
     /** true when something was written */

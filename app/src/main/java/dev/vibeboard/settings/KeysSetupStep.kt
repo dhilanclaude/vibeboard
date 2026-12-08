@@ -49,6 +49,17 @@ object KeysSetup {
     const val BALANCED = "balanced"
     const val FREE = "free"
 
+    /**
+     * set when the person leaves the step with Continue and removed when the wizard reaches its last step: the wizard asks once per run, and a person who leaves it with Back and
+     * opens it again is not asked again (the answer is not kept in the preference [KeyPriors.MODE_PREF] when it is Balanced, which writes nothing)
+     */
+    const val PREF_DONE = "vb_wizard_keys_done"
+
+    /** the wizard does not show the step: the keyboard is already selected, the person is not offered it, or they left it with Continue in this run */
+    fun done(prefs: SharedPreferences, keyboardSelected: Boolean): Boolean = keyboardSelected || !offered(prefs) || prefs.getBoolean(PREF_DONE, false)
+    fun markDone(prefs: SharedPreferences) = prefs.edit { putBoolean(PREF_DONE, true) }
+    fun clearDone(prefs: SharedPreferences) = prefs.edit { remove(PREF_DONE) }
+
     /** what the step shows when it opens: no card selected (not the default, not what the keyboard has now) */
     val INITIAL: String? = null
 
