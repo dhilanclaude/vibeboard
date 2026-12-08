@@ -6309,3 +6309,10 @@ the safety net behind `SwipeTyping.canDecode`). Fixed: (1) `SwipeTyping.decode` 
 when all three were removed); (2) a selected word swiped over is not the answer again (`WordComposer.rejectedBatchModeSuggestion`: the second word comes first, as in HeliBoard's gesture path);
 (3) `Suggest` hands a swipe to the keyboard's own gesture library when `SwipeTyping.canDecode` is false (lexicon not built, layout without a..z); counter `swipe.stock_library`; (4) an empty swipe posts a strip
 update instead of leaving the previous swipe's words in the strip. Test `VbSwipeCorrectnessTest`. Not changed: a typed Space right after a swiped word is a real second space (with double-space-period on, a period).
+
+## 175. Key shapes heal themselves within a field (branch labelpause4; no setting; no rule change)
+A picture that is due and unusable is now looked for 0.5, 1.5, 5, 15 and 45 s after a field opens and, rate limited to once a second, at every key press ([KeyViz.invalidReason],
+[KeyViz.ensurePicture]): the reason is counted (`keyviz.field_checks`, `keyviz.field_nopic`, `keyviz.field_nopic_unasked|asked|otherkb|noshow|look|hold`, `keyviz.field_nopic_onkey`),
+the cause is undone and the picture is asked for again. New reasons: `look` (key borders made for another theme look, so the keys are drawn printed) and `hold` (the long-press picture was
+never ended, e.g. its end arrived while the view or the setting was gone: every later picture waited behind it, whatever was typed, until the keyboard was released). [KeyViz.holdChanged]
+now ends the long-press picture before it looks at the view or the settings. Test: KeyVizFieldOpenTest.
