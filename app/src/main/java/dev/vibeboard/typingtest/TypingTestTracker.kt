@@ -117,8 +117,19 @@ class TypingTestTracker(target: String, private val now: () -> Long) {
         val newWord = firstWord(text)
         val pend = pendingDeleted
         val old = pend?.let { lastWord(it) } ?: TypingTestScore.wordKey(composing)
+        val composingBefore = composing
         pendingDeleted = null
         composing = ""
+        // A Backspace the keyboard answers with a commit, not with a key event: (1) after a word and its space, it deletes both and commits the word again without the
+        // space (which re-opens it; the word may differ from what stood, as after a correction: that is the person undoing the correction); (2) with a single composing
+        // character left it commits an empty text. Seen on a device (typing test, real keyboard): neither was counted before.
+        val reopened = pend != null && pend.isNotEmpty() && pend.last().isWhitespace() && text.isNotEmpty() && !text.last().isWhitespace()
+        val emptied = pend == null && text.isEmpty() && composingBefore.isNotEmpty()
+        if (reopened || emptied) {
+            if (away) awayWords.add(curWord)
+            if (emptied && composingBefore.length >= 2) bksWord++
+            else if (justCorrected || (reopened && pend!!.trimEnd() != text)) { bksRevert++; justCorrected = false } else bksTypo++
+        }
         // what stood at commit
         if (away) awayWords.add(curWord)
         else if (pend != null) {   // the keyboard repaired earlier text: its repair stands in place of what it replaced
@@ -142,6 +153,13 @@ class TypingTestTracker(target: String, private val now: () -> Long) {
             lastX = old; lastW = newWord
             justCorrected = true
         }
+    }
+
+    /** the field was made again with the text typed so far (the phone was turned): the word that was being composed is part of that text now, and no edit is half done */
+    fun onFieldRestarted() {
+        flush()
+        if (composing.isNotEmpty() && !rewound && !away) committed.append(composing)
+        composing = ""; rewound = false; away = false
     }
 
     /** the end of one batch of calls: a bigger delete that no commit followed was a word delete */
