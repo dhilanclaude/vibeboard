@@ -41,7 +41,7 @@ data class InstalledModel(val file: File, val sizeBytes: Long, val sha256: Strin
     val identity: String get() = identityOf(sha256, sizeBytes)
     val profile: ModelProfile get() = ModelProfiles.forFile(sha256, sizeBytes)
     /** the file is one the app has verified to work: in the catalog or in the profile table */
-    val verified: Boolean get() = known != null || isVerifiedModel(sha256, sizeBytes)
+    val verified: Boolean get() = known != null || isVerifiedModel(sha256, sizeBytes)   // known is set only for a catalog entry with this hash AND size (installedIn); nothing a backup or the settings say counts
     /** the name to show: the table's, else the file's own (its header), else null */
     val displayName: String? get() = if (profile.known) profile.title else gguf?.name
 
@@ -303,7 +303,7 @@ class ModelStore(
             val sha = lines.firstOrNull()?.takeIf { it.length == 64 } ?: return null
             val size = lines.getOrNull(1)?.toLongOrNull() ?: return null
             if (f.length() != size) return null   // changed behind our back: treat as not installed
-            return InstalledModel(f, size, sha, catalog.firstOrNull { it.sha256.equals(sha, true) }, ggufFrom(lines, f))
+            return InstalledModel(f, size, sha, catalog.firstOrNull { it.sha256.equals(sha, true) && it.sizeBytes == size }, ggufFrom(lines, f))   // hash and size, like isVerifiedModel
         }
 
         /** Size and modification time of the model file and its info file (four stat calls): changes when a model is imported or deleted, by whichever process did it. */

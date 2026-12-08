@@ -100,9 +100,9 @@ object TestHook {
             if (!f.isFile) return
             f.delete()
             val lines = dev.vibeboard.feedback.HapticPlanner.tableLines()
-            for ((i, l) in lines.withIndex()) android.util.Log.d(TAG, "haptics $i $l")
-            android.util.Log.d(TAG, "haptics done lines=${lines.size} sha=${dev.vibeboard.feedback.HapticPlanner.tableSha()}")
-        } catch (_: Throwable) { android.util.Log.d(TAG, "haptics failed") }
+            for ((i, l) in lines.withIndex()) dev.vibeboard.engine.DiagLog.d(TAG, "haptics $i $l")
+            dev.vibeboard.engine.DiagLog.d(TAG, "haptics done lines=${lines.size} sha=${dev.vibeboard.feedback.HapticPlanner.tableSha()}")
+        } catch (_: Throwable) { dev.vibeboard.engine.DiagLog.d(TAG, "haptics failed") }
     }
 
 
@@ -123,7 +123,7 @@ object TestHook {
             storesLoop = Thread({
                 while (on) {
                     try {
-                        android.util.Log.d(TAG, "stores t=${SystemClock.uptimeMillis()} ${VbCollect.testCounts()} learner=${dev.vibeboard.collect.VbLearner.testMetric()} " +
+                        dev.vibeboard.engine.DiagLog.d(TAG, "stores t=${SystemClock.uptimeMillis()} ${VbCollect.testCounts()} learner=${dev.vibeboard.collect.VbLearner.testMetric()} " +
                             dev.vibeboard.personal.VbPersonal.counts().let { "pw=${it.words} pp=${it.pairs}" })
                     } catch (_: Throwable) {}
                     try { Thread.sleep(500) } catch (_: InterruptedException) { return@Thread }
@@ -134,7 +134,7 @@ object TestHook {
 
     /** the phases of a save (hook on): logged, and stalled when [SAVE_STALL] says so (only the half-written and the complete temporary file) */
     private fun logPhase(name: String, phase: String) {
-        android.util.Log.d(TAG, "savephase store=$name phase=$phase t=${SystemClock.uptimeMillis()}")
+        dev.vibeboard.engine.DiagLog.d(TAG, "savephase store=$name phase=$phase t=${SystemClock.uptimeMillis()}")
         if (stallMs > 0 && phase != "tmp_open") try { Thread.sleep(stallMs) } catch (_: InterruptedException) {}
     }
 
@@ -156,10 +156,10 @@ object TestHook {
             val n = eff.keys.size
             val cell = IntArray(n + 1); val own = IntArray(n + 1); val area = IntArray(n + 1)
             for (i in 0 until w * h) { val s = stock.grid[i]; val e = eff.grid[i]; cell[s]++; area[e]++; if (s == e) own[s]++ }
-            for (k in 1..n) android.util.Log.d(TAG, "shapes key=${eff.keys[k - 1].code} cell=${cell[k]} own=${own[k]} area=${area[k]}")
-            android.util.Log.d(TAG, "shapes done keys=$n w=$w h=$h mode=${KeyPriors.mode.pref} tail=${KeyPriors.touchTail} gamma=" + String.format(Locale.ROOT, "%.2f", KeyPriors.gammaInEffect()) +
+            for (k in 1..n) dev.vibeboard.engine.DiagLog.d(TAG, "shapes key=${eff.keys[k - 1].code} cell=${cell[k]} own=${own[k]} area=${area[k]}")
+            dev.vibeboard.engine.DiagLog.d(TAG, "shapes done keys=$n w=$w h=$h mode=${KeyPriors.mode.pref} tail=${KeyPriors.touchTail} gamma=" + String.format(Locale.ROOT, "%.2f", KeyPriors.gammaInEffect()) +
                 " prior=${if (prior != null) "yes" else "no"} model=${if (prior?.modelLive == true) "yes" else "no"}")
-        } catch (_: Throwable) { android.util.Log.d(TAG, "shapes failed") }
+        } catch (_: Throwable) { dev.vibeboard.engine.DiagLog.d(TAG, "shapes failed") }
     }
 
     @JvmStatic fun set(v: Boolean) {
@@ -174,7 +174,7 @@ object TestHook {
     private fun logSave(name: String, force: Boolean, minMs: Long, wrote: Boolean) {
         val c = Throwable().stackTrace.firstOrNull { it.className.startsWith("dev.vibeboard") && !it.className.contains("SecureStore") && !it.className.contains("TestHook") }
         val who = if (c == null) "?" else c.className.substringAfterLast('.') + "." + c.methodName + ":" + c.lineNumber
-        android.util.Log.d(TAG, "save store=$name force=${if (force) 1 else 0} min=$minMs wrote=${if (wrote) 1 else 0} caller=$who thread=${Thread.currentThread().name}")
+        dev.vibeboard.engine.DiagLog.d(TAG, "save store=$name force=${if (force) 1 else 0} min=$minMs wrote=${if (wrote) 1 else 0} caller=$who thread=${Thread.currentThread().name}")
     }
 
     private var rows: List<KeyOffset>? = null
@@ -231,7 +231,7 @@ object TestHook {
             if (!on || (!url && (!VbCollect.machinery() || Keep.isPrivate()))) return
             val sig = dev.vibeboard.collect.VbTouch.geometryFor(keyboard)?.profile?.signature
             val synthetic = sig != null && tableFor(sig) != null
-            android.util.Log.d(TAG, line(out.code, prior, why, info, HitEngine.hitIdentity(keyboard) != null, synthetic, KeyPriors.gammaInEffect()) + " gsrc=" + KeyPriors.gammaSource() + extra + (if (url) " url=1 alias=" + (if (KeyPriors.aliasFor(keyboard) != null) "1" else "0") else ""))   // the source of the context weight (docs section 73)
+            dev.vibeboard.engine.DiagLog.d(TAG, line(out.code, prior, why, info, HitEngine.hitIdentity(keyboard) != null, synthetic, KeyPriors.gammaInEffect()) + " gsrc=" + KeyPriors.gammaSource() + extra + (if (url) " url=1 alias=" + (if (KeyPriors.aliasFor(keyboard) != null) "1" else "0") else ""))   // the source of the context weight (docs section 73)
         } catch (_: Throwable) {}
     }
 }

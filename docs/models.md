@@ -47,7 +47,7 @@ by identity so that their settings apply; only published entries with a page are
 3. "Import the downloaded file" opens the system file picker. Choose the file. The keyboard copies it into its private storage, computes its
    SHA-256 on a background thread, and says which of these it is: a known file (matches the published one), an unknown model file (valid
    GGUF, not in the catalog: it asks before using it), or a damaged one (wrong size for a known name, or cut short: download it again).
-4. The model is excluded from backup and transfer. Remove it on the same screen ("Delete model").
+4. The model is not in the cloud backup, and not in a transfer before Android 12; a phone-to-phone transfer on Android 12 and up carries it, and the backup file carries it when you tick the box. Remove it on the same screen ("Delete model").
 
 ## What importing turns on, and how to take it back
 

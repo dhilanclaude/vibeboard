@@ -161,12 +161,12 @@ abstract class AndroidWordLevelSpellCheckerSession(private val mService: Android
             // Handle normal words.
             if (isInDictForAnyCapitalization(text, capitalizeType)) {
                 if (DebugFlags.DEBUG_ENABLED) {
-                    Log.i(TAG, "onGetSuggestionsInternal() : [$text] is a valid word")
+                    Log.i(TAG, "onGetSuggestionsInternal() : word of length ${text.length} is a valid word")
                 }
                 return AndroidSpellCheckerService.getInDictEmptySuggestions()
             }
             if (DebugFlags.DEBUG_ENABLED) {
-                Log.i(TAG, "onGetSuggestionsInternal() : [$text] is NOT a valid word")
+                Log.i(TAG, "onGetSuggestionsInternal() : word of length ${text.length} is NOT a valid word")
             }
 
             // unknown word -> don't show suggestions if switched off
@@ -183,15 +183,8 @@ abstract class AndroidWordLevelSpellCheckerSession(private val mService: Android
             val suggestionResults = mService
                 .getSuggestionResults(locale, composer.composedDataSnapshot, ngramContext, keyboard)
             val result = getResult(capitalizeType, locale, suggestionsLimit, mService.recommendedThreshold, text, suggestionResults)
-            if (DebugFlags.DEBUG_ENABLED && !result.mSuggestions.isNullOrEmpty()) {
-                val builder = StringBuilder()
-                for (suggestion in result.mSuggestions) {
-                    builder.append(" [")
-                    builder.append(suggestion)
-                    builder.append("]")
-                }
-                Log.i(TAG, "onGetSuggestionsInternal() : Suggestions =$builder")
-            }
+            if (DebugFlags.DEBUG_ENABLED && !result.mSuggestions.isNullOrEmpty())
+                Log.i(TAG, "onGetSuggestionsInternal() : ${result.mSuggestions.size} suggestions")
             // Handle word not in dictionary.
             // This is called only once per unique word, so entering multiple instances of the same word does not
             // result in more than one call to this method.

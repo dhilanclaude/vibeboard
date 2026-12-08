@@ -530,7 +530,7 @@ object LlmGlue {
 
     /** Model events (load time, unloads and why) go to the timing log: the phase gate counts how often Android makes us reload. */
     private val engineEvents = LlmEngine.EngineListener { kind, ms -> Timing.record(kind, ms, 1)
-        if (dev.vibeboard.engine.TestHook.on && (kind.startsWith("llm_decision_wait_") || kind.startsWith("llm_preempted_"))) android.util.Log.d(dev.vibeboard.engine.TestHook.TAG, "model $kind ms=" + String.format(java.util.Locale.ROOT, "%.1f", ms))
+        if (dev.vibeboard.engine.TestHook.on && (kind.startsWith("llm_decision_wait_") || kind.startsWith("llm_preempted_"))) dev.vibeboard.engine.DiagLog.d(dev.vibeboard.engine.TestHook.TAG, "model $kind ms=" + String.format(java.util.Locale.ROOT, "%.1f", ms))
         if (kind.startsWith("llm_unload")) try { core.markCold() } catch (_: Throwable) {} }
 
     /**
