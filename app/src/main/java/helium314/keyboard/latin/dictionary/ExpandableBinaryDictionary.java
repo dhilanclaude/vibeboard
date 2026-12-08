@@ -456,6 +456,25 @@ abstract public class ExpandableBinaryDictionary extends Dictionary {
         }
     }
 
+    /**
+     * vibeboard: whether this dictionary has an entry for [word], also one without a probability yet (a history entry of a word used once): the native
+     * lookup of a missing word gives no time of last use. Under the read lock; true (when in doubt, it has one) when the dictionary is not loaded or the
+     * lock was not free in time. Meant for the history dictionary, whose entries always have that time.
+     */
+    public boolean vbHasEntry(final String word) {
+        boolean lockAcquired = false;
+        try {
+            lockAcquired = mLock.readLock().tryLock(TIMEOUT_FOR_READ_OPS_IN_MILLISECONDS, TimeUnit.MILLISECONDS);
+            if (!lockAcquired || mBinaryDictionary == null) return true;
+            final WordProperty p = mBinaryDictionary.getWordProperty(word, false);
+            return p == null || p.mProbabilityInfo == null || p.mProbabilityInfo.mTimestamp >= 0;
+        } catch (final InterruptedException e) {
+            return true;
+        } finally {
+            if (lockAcquired) mLock.readLock().unlock();
+        }
+    }
+
     /** vibeboard: receives one entry of a dictionary: the word, its probability (NOT_A_PROBABILITY: kept but not yet shown) and the time it was last used, in seconds (-1: unknown) */
     public interface VbEntrySink { void entry(String word, int probability, int timestampSeconds); }
 

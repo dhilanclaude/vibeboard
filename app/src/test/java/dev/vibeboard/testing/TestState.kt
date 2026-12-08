@@ -86,7 +86,7 @@ object TestState {
         "dev.vibeboard.typing.LearnedCapitals" to listOf("model"),   // a word typed in capitals by one test ("HELLO") came out in capitals in a later one
         "dev.vibeboard.predict.VbPredict" to listOf("messages"),
         "dev.vibeboard.swipe.SwipeTyping" to listOf("outcomesForTest"),
-        "helium314.keyboard.latin.VbShadowFacilitator" to listOf("learnedWords", "restoredWords"),
+        "helium314.keyboard.latin.VbShadowFacilitator" to listOf("learnedWords", "restoredWords", "takenBackWords", "restoredBefore"),
         "helium314.keyboard.latin.VbShadowFeedback" to listOf("haptics", "sounds"),
     )
 

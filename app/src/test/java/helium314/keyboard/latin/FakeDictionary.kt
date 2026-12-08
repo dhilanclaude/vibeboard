@@ -112,14 +112,29 @@ class VbShadowFacilitator {
     fun learnRestoredWord(word: String, wasAutoCapitalized: Boolean, ngramContext: NgramContext,
                           timeStampInSeconds: Long, blockPotentiallyOffensive: Boolean) {
         restoredWords.add(word)
+        val w = word.lowercase()
+        restoredBefore[word] = Triple(FakeDictionary.user[w], FakeDictionary.valid[w], FakeDictionary.typing[w])
         FakeDictionary.user[word.lowercase()] = 111
         FakeDictionary.valid[word.lowercase()] = 111
         // and the keyboard's own suggestions then list the typed word first, which is why the stock corrector leaves a valid word alone
         FakeDictionary.typing[word.lowercase()] = listOf(FakeDictionary.word(word, 20000000)) + (FakeDictionary.typing[word.lowercase()] ?: emptyList()).filter { it.word != word }
     }
 
+    /** what the real facilitator does when a restored word is deleted right away: the entry the restore made goes (here: the fake's state from before the restore) */
+    @Implementation
+    fun takeBackRestoredWord(word: String) {
+        takenBackWords.add(word)
+        val (u, v, t) = restoredBefore.remove(word) ?: return
+        val w = word.lowercase()
+        if (u == null) FakeDictionary.user.remove(w) else FakeDictionary.user[w] = u
+        if (v == null) FakeDictionary.valid.remove(w) else FakeDictionary.valid[w] = v
+        if (t == null) FakeDictionary.typing.remove(w) else FakeDictionary.typing[w] = t
+    }
+
     companion object {
         val learnedWords = ArrayList<String>()
         val restoredWords = ArrayList<String>()
+        val takenBackWords = ArrayList<String>()
+        private val restoredBefore = HashMap<String, Triple<Int?, Int?, List<SuggestedWordInfo>?>>()
     }
 }

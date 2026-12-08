@@ -71,7 +71,7 @@ abstract class VbInputHarness {
         vbCurrentScript = ScriptUtils.SCRIPT_LATIN
         ShadowInputMethodService.reset()
         FakeDictionary.reset()
-        VbShadowFacilitator.learnedWords.clear(); VbShadowFacilitator.restoredWords.clear()
+        VbShadowFacilitator.learnedWords.clear(); VbShadowFacilitator.restoredWords.clear(); VbShadowFacilitator.takenBackWords.clear()
         TextReplacements.clear()
         dev.vibeboard.typing.LearnedCorrections.resetForTest() // learned corrections start empty in every test (the model is global)
         dev.vibeboard.personal.VbPersonal.resetForTest() // the personal store is not in use in these tests (VbPersonalStoreTest switches it on): a word typed once would be known at once

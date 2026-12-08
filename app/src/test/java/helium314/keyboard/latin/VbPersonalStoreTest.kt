@@ -242,6 +242,25 @@ class VbPersonalStoreTest : VbInputHarness() {
         assertEquals(1.0, m.countOf("cst"), 1e-3)
     }
 
+    @Test fun aRestoredWordDeletedRightAwayIsTakenBack() {
+        decoderOn()
+        type("so ")
+        slippedCat()
+        pick("cst")                                              // restored: kept and known at once
+        assertEquals("so cst ", text)
+        assertTrue(m.userF("cst") >= 100)
+        backspace()                                              // the space after the pick
+        assertTrue(m.userF("cst") >= 100, "still kept: only the space went")
+        backspace()                                              // into the word: the restore is taken back
+        assertEquals("so cs", text)
+        assertEquals(-1, m.userF("cst"), "no longer known")
+        assertEquals(0.0, m.countOf("cst"), 1e-9)
+        assertEquals(0.0, m.countOf("cst", "so"), 1e-9)
+        endField()
+        assertEquals(0.0, m.countOf("cst"), 1e-9, "the field ends without it")
+        assertEquals(1.0, m.countOf("so"), 1e-3, "the word before it stays kept")
+    }
+
     @Test fun inEmailAndAddressFieldsTheStoreIsNotUsedAtAll() {
         m.observe("seeded", null, null, 1); m.observe("seeded", null, null, 1)
         assertTrue(VbPersonal.modelForUse() != null)
