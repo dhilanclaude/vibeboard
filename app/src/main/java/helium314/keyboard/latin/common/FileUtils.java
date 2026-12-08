@@ -10,6 +10,7 @@ import android.content.Context;
 import android.net.Uri;
 
 import java.io.File;
+import java.io.FilterInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -17,6 +18,7 @@ import java.io.OutputStream;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 import helium314.keyboard.latin.utils.ExecutorUtils;
@@ -54,17 +56,35 @@ public class FileUtils {
         copyContentUriToNewFile(uri, context, outfile, maxBytes, 30000L);
     }
 
+    /**
+     * [timeoutMillis] is a no-progress timeout: the copy fails when no byte has arrived for that long (every successful read starts the time again), so a slow provider that keeps
+     * delivering completes however long it takes in total, and one that stalls does not hold the caller.
+     */
     public static void copyContentUriToNewFile(final Uri uri, final Context context, final File outfile, final long maxBytes, final long timeoutMillis) throws IOException {
         final boolean[] allOk = new boolean[] { true };
         final AtomicBoolean abandoned = new AtomicBoolean(false);
         final AtomicReference<InputStream> open = new AtomicReference<>();
+        final AtomicLong lastProgress = new AtomicLong(System.nanoTime());
         final CountDownLatch wait = new CountDownLatch(1);
         // vibeboard: a thread of its own (not the shared executor): a provider that never delivers a byte then blocks only this thread, and the caller gives up after the timeout
         final Thread worker = new Thread(() -> {
             try {
-                final InputStream in = context.getContentResolver().openInputStream(uri);
-                if (in == null) throw new IOException("no content");
-                open.set(in);
+                final InputStream raw = context.getContentResolver().openInputStream(uri);
+                if (raw == null) throw new IOException("no content");
+                open.set(raw);
+                lastProgress.set(System.nanoTime());
+                final InputStream in = new FilterInputStream(raw) {
+                    @Override public int read() throws IOException {
+                        final int b = super.read();
+                        if (b >= 0) lastProgress.set(System.nanoTime());
+                        return b;
+                    }
+                    @Override public int read(final byte[] b, final int off, final int len) throws IOException {
+                        final int n = super.read(b, off, len);
+                        if (n > 0) lastProgress.set(System.nanoTime());
+                        return n;
+                    }
+                };
                 try (in) {
                     copyStreamToNewFile(in, outfile, maxBytes);
                 }
@@ -79,13 +99,19 @@ public class FileUtils {
         worker.setDaemon(true);
         worker.start();
         try {
-            if (!wait.await(timeoutMillis, TimeUnit.MILLISECONDS)) {
-                abandoned.set(true);
-                allOk[0] = false;
-                final InputStream stuck = open.get();
-                if (stuck != null) try { stuck.close(); } catch (Exception ignored) { }
-                worker.interrupt();
-                outfile.delete();
+            while (true) {
+                final long idleMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - lastProgress.get());
+                final long remaining = timeoutMillis - idleMillis;
+                if (remaining <= 0) {
+                    abandoned.set(true);
+                    allOk[0] = false;
+                    final InputStream stuck = open.get();
+                    if (stuck != null) try { stuck.close(); } catch (Exception ignored) { }
+                    worker.interrupt();
+                    outfile.delete();
+                    break;
+                }
+                if (wait.await(remaining, TimeUnit.MILLISECONDS)) break;
             }
         } catch (InterruptedException e) {
             allOk[0] = false;
