@@ -600,6 +600,33 @@ public final class InputLogic {
         mConnection.commitText(again, 1);
     }
 
+    private int mVbSchemeColonEnd = -1; // vibeboard: the cursor position right after the automatic space that followed "scheme:", -1 when there is none
+
+    /**
+     * vibeboard: any other scheme than the known ones ("myapp://open") is left exactly as typed with URL detection on. The colon of a word that can be a scheme gets its automatic space as
+     * after any word, so the keyboard cannot know yet that "//" follows; when the first slash is typed right behind that space and then a second one, the space between the colon and the
+     * slashes is taken away. Only the space the keyboard added at that spot is touched, and only while nothing else was typed.
+     */
+    private void vbJoinSchemeSlashes(final SettingsValues settingsValues, final int codePoint) {
+        final int end = mVbSchemeColonEnd;
+        if (end < 0 || codePoint != Constants.CODE_SLASH || !settingsValues.mUrlDetectionEnabled) return;
+        final int cursor = mConnection.getExpectedSelectionEnd();
+        final CharSequence before = mConnection.getTextBeforeCursor(4, 0);
+        if (before == null) { mVbSchemeColonEnd = -1; return; }
+        final String b = before.toString();
+        if (cursor == end && b.length() >= 3 && b.endsWith(": ") && Character.isLetterOrDigit(b.charAt(b.length() - 3))) { // the first slash goes in after the space: watch for the second
+            mVbSchemeColonEnd = end + 1;
+            return;
+        }
+        mVbSchemeColonEnd = -1;
+        if (cursor == end && dev.vibeboard.typing.AutospaceExceptions.INSTANCE.joinsSchemeSlashes(b)) {
+            if (mWordComposer.isComposingWord()) commitTyped(settingsValues, LastComposedWord.NOT_A_SEPARATOR); // the first slash, when the word machinery holds it
+            mConnection.deleteTextBeforeCursor(2);
+            mConnection.commitText("/", 1);
+            mSpaceState = SpaceState.NONE;
+        }
+    }
+
     private boolean mVbKeepDomains() {
         return Settings.getValues().mVbTyping.getAutospaceKeepDomains();
     }
@@ -1644,6 +1671,7 @@ public final class InputLogic {
         }
         mSpaceState = SpaceState.NONE;
         final SettingsValues sv = inputTransaction.getSettingsValues();
+        vbJoinSchemeSlashes(sv, codePoint); // vibeboard: "myapp:" + "//" stays "myapp://" (URL detection on); a slash is a separator or part of the word, both come through here
         vbEmailTyped(sv); // vibeboard
         mVbEmails.typed(codePoint); // vibeboard
 
@@ -2013,6 +2041,9 @@ public final class InputLogic {
             vbFixAutoI(wasComposingWord, vbTypedWord, codePoint);
         }
         if (vbImmediateSpace && vbInsertAutoSpace(settingsValues, VB_SPACE_MARK, vbSwappedPickSpace) == VB_SPACE_ADDED) {
+            // vibeboard: a scheme-like word and its colon: the automatic space is taken away again if "//" follows at once (see vbJoinSchemeSlashes)
+            mVbSchemeColonEnd = codePoint == ':' && settingsValues.mUrlDetectionEnabled && dev.vibeboard.typing.AutospaceExceptions.INSTANCE.looksLikeScheme(vbTypedWord)
+                    ? mConnection.getExpectedSelectionEnd() : -1;
             if (codePoint == Constants.CODE_PERIOD) {
                 mVbPeriodSpaceWordStart = mConnection.getExpectedSelectionEnd();
                 if (settingsValues.mVbTyping.getAutospaceKeepDomains())
