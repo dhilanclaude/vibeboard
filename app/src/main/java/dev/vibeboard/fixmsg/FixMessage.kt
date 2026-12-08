@@ -16,6 +16,7 @@ import dev.vibeboard.engine.fixmsg.AppliedChange
 import dev.vibeboard.engine.fixmsg.FieldEditor
 import dev.vibeboard.engine.fixmsg.FieldSnapshot
 import dev.vibeboard.engine.fixmsg.FixField
+import dev.vibeboard.engine.fixmsg.FixKinds
 import dev.vibeboard.engine.fixmsg.FixParams
 import dev.vibeboard.engine.fixmsg.FixWords
 import dev.vibeboard.engine.fixmsg.MessageFixer
@@ -48,11 +49,16 @@ object FixCounters {
         "fixmsg.applied", "fixmsg.reviewed", "fixmsg.undone", "fixmsg.canceled", "fixmsg.stale", "fixmsg.verify_failed", "fixmsg.restore_failed",
         "fixmsg.refused.field", "fixmsg.refused.unreadable", "fixmsg.refused.too_long", "fixmsg.refused.no_model", "fixmsg.refused.not_ready", "fixmsg.untuned",
         "fixmsg.refused.no_answer",
+        "fixmsg.applied.spelling", "fixmsg.applied.caps", "fixmsg.applied.punct", "fixmsg.applied.word", "fixmsg.applied.taught", "fixmsg.applied.other",
+        "fixmsg.undone.spelling", "fixmsg.undone.caps", "fixmsg.undone.punct", "fixmsg.undone.word", "fixmsg.undone.taught", "fixmsg.undone.other",
         "fixmsg.ms.lt500", "fixmsg.ms.lt1000", "fixmsg.ms.lt3000", "fixmsg.ms.lt10000", "fixmsg.ms.ge10000",
     )
 
     /** where a count goes (tests replace it) */
     @Volatile @JvmField var sink: (String, Long) -> Unit = { n, by -> try { VbCollect.countOnly(n, by) } catch (_: Throwable) {} }
+
+    /** the counter of applied or undone changes of one kind ([prefix] "fixmsg.applied." or "fixmsg.undone."; [FixKinds]) */
+    fun countKind(prefix: String, kind: String, by: Long = 1) = count(prefix + kind, by)
 
     fun count(name: String, by: Long = 1) { if (by > 0) try { sink(name, by) } catch (_: Throwable) {} }
 
@@ -181,6 +187,8 @@ object FixMessage {
     /** the model of this run is not one the setting was measured for (its summary says so) */
     @Volatile private var untuned = false
     private var applied: List<AppliedChange> = emptyList()
+    /** the kind of each applied change by id ([FixKinds]), kept for the counters of the undone ones: numbers only, no text */
+    private var kinds: Map<Int, String> = emptyMap()
     private var reverted = HashSet<Int>()
     private val hideSummary = Runnable { hideScheduled = false; panel()?.takeIf { it.mode == FixMessagePanel.Mode.SUMMARY }?.let { FixPanelUi.hide(it) } }
 
@@ -192,7 +200,7 @@ object FixMessage {
         if (hideScheduled) { hideScheduled = false; main.removeCallbacks(hideSummary) }
         generation++
         state = State.IDLE
-        snapshot = null; applied = emptyList(); reverted = HashSet()
+        snapshot = null; applied = emptyList(); kinds = emptyMap(); reverted = HashSet()
     }
 
     /** a new field, a hidden keyboard: everything goes, panel included (main thread) */
@@ -316,6 +324,8 @@ object FixMessage {
             FixField.Outcome.APPLIED -> {
                 FixCounters.count("fixmsg.applied", abs.size.toLong())
                 applied = FixField.appliedList(snap.text, abs); reverted = HashSet(); snapshot = null
+                kinds = applied.associate { it.id to kindOf(snap.text, it) }
+                for (k in kinds.values) FixCounters.countKind("fixmsg.applied.", k)
                 state = State.APPLIED
                 val shown = applied.take(3).joinToString(", ") { it.proposed } + if (applied.size > 3) ", …" else ""
                 panel()?.showSummary((appContext?.resources?.getQuantityString(R.plurals.vb_fixmsg_summary, applied.size, applied.size, shown) ?: shown) + (if (untuned) "\n" + text(R_NOT_TUNED) else "")) { openReview() }
@@ -326,6 +336,12 @@ object FixMessage {
             FixField.Outcome.VERIFY_FAILED_RESTORED -> fail(text(R_VERIFY_RESTORED), "fixmsg.verify_failed")
             else -> { FixCounters.count("fixmsg.restore_failed"); fail(text(R_VERIFY_NOT_RESTORED), "fixmsg.verify_failed") }
         }
+    }
+
+    /** the kind of one applied change for the counters: a word the person taught (in the personal store) or a name (a capital letter inside the message, not after a sentence end) counts as such */
+    private fun kindOf(text: String, c: AppliedChange): String = FixKinds.kindOf(c.group, c.typed, c.proposed) { w ->
+        val name = w.isNotEmpty() && w[0].isUpperCase() && text.substring(0, c.origStart).trimEnd().let { it.isNotEmpty() && it.last() !in ".!?\n" }
+        name || (try { (dev.vibeboard.personal.VbPersonal.modelForUse()?.userF(w.lowercase()) ?: -1) >= 0 } catch (_: Throwable) { false })
     }
 
     /** the review of the applied changes: one chip each, a tap undoes that change (main thread) */
@@ -357,6 +373,7 @@ object FixMessage {
         when (out) {
             FixField.Outcome.APPLIED -> {
                 FixCounters.count("fixmsg.undone", which.size.toLong())
+                for (id in which) FixCounters.countKind("fixmsg.undone.", kinds[id] ?: FixKinds.OTHER)
                 reverted.addAll(which)
                 if (reverted.size >= list.size) { forget(); close() } else openReview()
             }
