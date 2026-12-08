@@ -111,7 +111,12 @@ open class KeyboardAccessibilityDelegate<KV : KeyboardView>(
             // Instantiate the provide only when requested. Since the system
             // will call this method multiple times it is a good practice to
             // cache the provider instance.
-            return mAccessibilityNodeProvider ?: KeyboardAccessibilityNodeProvider(mKeyboardView, this)
+            // (the provider was never stored, so every call built a new one: it forgot the view's place on the screen, the focused and the
+            // hovered key, and the keyboard that [keyboard] sets; every key reported screen bounds relative to the view)
+            return mAccessibilityNodeProvider ?: KeyboardAccessibilityNodeProvider(mKeyboardView, this).also {
+                mKeyboard?.let { k -> it.setKeyboard(k) }
+                mAccessibilityNodeProvider = it
+            }
         }
 
     /**

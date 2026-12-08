@@ -25,14 +25,9 @@
         <exclude domain="device_database" path="heliboard.db-shm" />
     </cloud-backup>
     <device-transfer>
+        <!-- the imported language model (llm/, llm2/, llm-swapped) goes along in a phone-to-phone transfer (no 25 MB quota there; Android 12 and up), never to the cloud: see BackupPolicy -->
         <exclude domain="file" path="vibeboard/" />
         <exclude domain="device_file" path="vibeboard/" />
-        <exclude domain="file" path="llm/" />
-        <exclude domain="file" path="llm2/" />
-        <exclude domain="file" path="llm-swapped" />
-        <exclude domain="device_file" path="llm/" />
-        <exclude domain="device_file" path="llm2/" />
-        <exclude domain="device_file" path="llm-swapped" />
         <exclude domain="file" path="gesture_data/" />
         <exclude domain="device_file" path="gesture_data/" />
         <!-- the clipboard history (database with its journal, wal and shm files, and the clip files) is never backed up or transferred -->

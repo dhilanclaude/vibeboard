@@ -132,6 +132,10 @@ object KeyViz {
             if (p.borders != null) {      // the keys' backgrounds are drawn from the regions: the lit key is the very shape drawn as its background
                 val sh = borderShapes(view, kb) ?: return null
                 for (j in sh.pathCode.indices) if (sh.pathCode[j] == code) return sh.paths[j]
+                // a key the shapes do not outline (function keys, space bar, comma, period): its printed cell less what the shapes cover, exactly the border drawn
+                val giver = FnKeys.plays(kb, key)
+                if (giver || code == 32 || code == 44 || code == 46) return KeyBorders.restOfCell(sh, key, view.paddingLeft, view.paddingTop, giver)
+                return null
             } else {
                 val sh = p.regions ?: return null
                 for (j in sh.codes.indices) if (sh.codes[j] == code) return sh.paths[j]
@@ -172,6 +176,7 @@ object KeyViz {
             if (!mayShow(p.gen, machineryOrUrl()) || !wantedOrUrl()) return false
             val c = VbTouch.mapKey(key.code)
             if (!(FnKeys.plays(kb, key) || (p.borders != null && (c == 32 || c == 44 || c == 46)))) return false
+            if (p.borders != null) return false   // under the shapes the region is made at once from the cell and the shapes ([KeyBorders.restOfCell])
             return p.extra?.codes?.contains(c) != true   // no region of its own (yet, or the trace failed): the printed key alone
         } catch (_: Throwable) { return false }
     }
@@ -368,7 +373,39 @@ object KeyViz {
     @JvmStatic fun fieldClosed() { fieldOpen = false; fieldChanged() }
 
     /** the class of the new field is known (end of [dev.vibeboard.collect.VbCollect.startField], main thread) */
-    @JvmStatic fun fieldOpened() { fieldChanged(); fieldOpen = true }
+    @JvmStatic fun fieldOpened() {
+        fieldChanged(); fieldOpen = true
+        // a request made while no field was open (between onStartInput and here: a browser restarts its input often) was dropped at its first line but left the keyboard marked as asked,
+        // so with no picture on screen nobody asked again until the next state change: ask again now, and check below that a picture is there
+        askedFor = null
+        if (active()) { try { main.post(requestRunnable); val g = fieldGen; main.postDelayed({ noPictureCheck(g) }, NOPIC_MS) } catch (_: Throwable) {} }
+    }
+
+    /** how long after a field opens a missing picture is counted (ms) */
+    private const val NOPIC_MS = 1500L
+
+    /**
+     * [NOPIC_MS] after a field opened (main thread): the field is still the same, a picture is due here (shapes or the overlay on, key targets in play for the keyboard on screen) and none can be drawn.
+     * Numbers only: `keyviz.field_checks` (denominator), `keyviz.field_nopic` and the reason, `_unasked` (no request was made for this keyboard), `_asked` (made, nothing arrived), `_otherkb`
+     * (the picture is of another keyboard or size), `_noshow` (it is of another field). The picture is asked for again.
+     */
+    private fun noPictureCheck(gen: Long) {
+        if (gen != fieldGen || !fieldOpen || !active()) return
+        val v = viewRef?.get() ?: return
+        val kb = detector?.keyboard ?: return
+        if (!KeyPriors.applicable(kb) || !machineryOrUrl() || (!enabled && !wantedOrUrl()) || v.width <= 0) return
+        VbTouch.counted(dev.vibeboard.collect.Counter.KEYVIZ_FIELD_CHECKS)
+        val p = picture
+        val why = when {
+            p == null -> if (askedFor === kb) "asked" else "unasked"
+            drawable(p, kb, v.width, v.height) == null -> "otherkb"
+            !mayShow(p.gen, machineryOrUrl()) -> "noshow"
+            else -> return
+        }
+        VbTouch.counted(dev.vibeboard.collect.Counter.KEYVIZ_FIELD_NOPIC); VbTouch.counted("keyviz.field_nopic_$why")
+        android.util.Log.d("VbKeyViz", "no picture $NOPIC_MS ms after the field opened: $why (hold ${KeyPriors.pauseState})")
+        askedFor = null; request()
+    }
 
     /** whether a picture made for field [gen] may be published or drawn now: a field is open, it is the one the picture was made for and it has the machinery */
     @JvmStatic fun mayShow(gen: Long, machinery: Boolean) = machinery && fieldOpen && gen == fieldGen

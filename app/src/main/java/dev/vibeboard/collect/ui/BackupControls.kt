@@ -106,9 +106,8 @@ fun BackupSetupRow(background: Color) {
     Column(Modifier.fillMaxWidth().background(background).padding(16.dp)) {
         Text(stringResource(R.string.vb_backup_setup_title))
         Text(stringResource(R.string.vb_backup_setup_text), style = MaterialTheme.typography.bodyLarge)
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        dev.vibeboard.settings.SwitchRow(checked = on, onCheckedChange = { on = it; prefs.edit { putBoolean(LearnedBackup.PREF, it) } }, modifier = Modifier.padding(top = 8.dp)) {
             Text(stringResource(R.string.vb_backup_title), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            Switch(checked = on, onCheckedChange = { on = it; prefs.edit { putBoolean(LearnedBackup.PREF, it) } })
         }
     }
 }

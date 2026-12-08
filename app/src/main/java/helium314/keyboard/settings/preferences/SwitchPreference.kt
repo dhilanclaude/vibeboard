@@ -83,11 +83,12 @@ fun SwitchPreference(
         modifier = modifier,
         description = description,
         enabled = enabled,
+        switchChecked = value,
     ) {
         Switch(
             enabled = enabled,
             checked = value,
-            onCheckedChange = { switched(it) },
+            onCheckedChange = null,
         )
     }
 }

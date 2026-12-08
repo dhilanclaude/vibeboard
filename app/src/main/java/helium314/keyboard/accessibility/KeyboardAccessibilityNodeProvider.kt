@@ -181,7 +181,11 @@ class KeyboardAccessibilityNodeProvider<KV : KeyboardView>(
         }
         val keyDescription = getKeyDescription(key)
         val boundsInParent = key.hitBox
-        // Calculate the key's in-screen bounds.
+        // Calculate the key's in-screen bounds. The keyboard view's place on the screen is read now, not when the root node was last built:
+        // the root is built once and the view moves (the keyboard opens at a place, the layout settles, the window moves), which left every
+        // key's screen bounds relative to the view (a key at y 1700 reported at y 155) and TalkBack's focus frame, Switch Access and Voice
+        // Access pointed at the wrong place.
+        updateParentLocation()
         mTempBoundsInScreen.set(boundsInParent)
         mTempBoundsInScreen.offset(CoordinateUtils.x(mParentLocation), CoordinateUtils.y(mParentLocation))
         val boundsInScreen = mTempBoundsInScreen

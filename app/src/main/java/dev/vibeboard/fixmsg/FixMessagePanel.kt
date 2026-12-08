@@ -9,7 +9,11 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.LinearLayout
+import androidx.core.view.AccessibilityDelegateCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import android.widget.ScrollView
 import android.widget.TextView
 import helium314.keyboard.latin.R
@@ -35,7 +39,9 @@ class FixMessagePanel(context: Context) : LinearLayout(context) {
 
     // the status face: one row of a fixed height, the text (two lines at most) and the buttons at its end
     private val statusRow = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-    private val statusText = text(14f, bold = true).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), 0, dp(8), 0) }
+    private val statusText = text(14f, bold = true).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), 0, dp(8), 0)
+        // TalkBack: "Checking the message", "No changes found" and the summary are spoken when they appear (no sight needed to learn that the fixes were applied)
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
     private val statusButtons = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
 
     // the review face
@@ -79,9 +85,19 @@ class FixMessagePanel(context: Context) : LinearLayout(context) {
         if (bold) typeface = android.graphics.Typeface.DEFAULT_BOLD
     }
 
+    /** a TextView that acts as a button: TalkBack says "button" (a plain TextView with a click listener is read as text) */
+    private fun asButton(v: View) = ViewCompat.setAccessibilityDelegate(v, object : AccessibilityDelegateCompat() {
+        override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
+            super.onInitializeAccessibilityNodeInfo(host, info)
+            info.className = Button::class.java.name
+        }
+    })
+
     private fun button(label: String, primary: Boolean, compact: Boolean = false, onClick: () -> Unit) = text(14f, bold = true).apply {
         this.text = label
         gravity = Gravity.CENTER
+        minimumHeight = dp(MIN_TARGET_DP); minimumWidth = dp(MIN_TARGET_DP) // a touch target of at least 48 dp (the compact buttons were about 32 dp high); the status row is 56 dp with the margins
+        asButton(this)
         setPadding(dp(16), if (compact) dp(6) else dp(10), dp(16), if (compact) dp(6) else dp(10))
         background = GradientDrawable().apply {
             cornerRadius = dp(18).toFloat()
@@ -129,7 +145,11 @@ class FixMessagePanel(context: Context) : LinearLayout(context) {
             val chip = text(15f, bold = true).apply {
                 this.text = r.proposed + " ← " + r.typed
                 setPadding(dp(12), dp(8), dp(12), dp(8))
-                contentDescription = this.text
+                minimumHeight = dp(MIN_TARGET_DP)
+                gravity = Gravity.CENTER_VERTICAL
+                // spoken as words, not as an arrow
+                contentDescription = context.getString(if (r.valid) R.string.vb_fixmsg_chip_desc else R.string.vb_fixmsg_chip_desc_changed, r.proposed, r.typed)
+                if (r.valid) asButton(this)
                 background = GradientDrawable().apply {
                     cornerRadius = dp(16).toFloat()
                     if (r.valid) setColor((fg and 0x00FFFFFF) or 0x33000000) else setStroke(dp(1), (fg and 0x00FFFFFF) or 0x66000000)
@@ -154,6 +174,8 @@ class FixMessagePanel(context: Context) : LinearLayout(context) {
         const val TAG = "vb_fix_message_panel"
         /** the height of the working, summary and message rows (two lines of 14 sp and a button fit) */
         const val STATUS_HEIGHT_DP = 56
+        /** the smallest touch target of a button or chip of the panel */
+        const val MIN_TARGET_DP = 48
     }
 }
 

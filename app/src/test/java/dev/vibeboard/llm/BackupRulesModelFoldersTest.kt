@@ -22,6 +22,8 @@ class BackupRulesModelFoldersTest {
 
     @Test fun bothModelFoldersAreExcludedFromTheDataExtractionRules() {
         val t = rules("vb_data_extraction_rules.xml")
-        assertTrue(t.contains("path=\"llm2/\""), "llm2/ is not excluded from cloud backup and device transfer")
+        val cloud = t.substringBefore("<device-transfer>")
+        assertTrue(cloud.contains("path=\"llm2/\""), "llm2/ is not excluded from cloud backup")
+        assertTrue(!t.substringAfter("<device-transfer>").contains("path=\"llm/\""), "the model goes along in a device transfer")
     }
 }

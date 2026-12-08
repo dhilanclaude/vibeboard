@@ -24,7 +24,7 @@ object LlmSetup {
      * The model step is done once a model is installed (imported in the step, or before) or the step was left: "Continue" after an import, or "Continue without a model"
      * ([markSeen]). Not decided by anything else: not by the keyboard being enabled or selected.
      */
-    fun modelStepDone(prefs: SharedPreferences, modelInstalled: Boolean): Boolean = modelInstalled || prefs.getBoolean(PREF_SEEN, false)
+    fun modelStepDone(prefs: SharedPreferences, modelInstalled: Boolean): Boolean = modelInstalled || (prefs.getBoolean(PREF_SEEN, false) && !ModelMemo.restoredMissing(prefs))   // restored settings that name a model that is not here: offered again
 
     /**
      * The step the wizard shows, from the system state and from [modelStepDone]: not enabled -> enable; enabled and the model step not done -> model (also when the keyboard is
@@ -40,7 +40,7 @@ object LlmSetup {
     }
 
     /** Leaving the model step (imported or skipped) is final: it is not shown again, and the trip to the download page (if one was pending) is over. */
-    fun markSeen(prefs: SharedPreferences) = prefs.edit { putBoolean(PREF_SEEN, true); remove(PREF_BROWSER_TRIP) }
+    fun markSeen(prefs: SharedPreferences) { prefs.edit { putBoolean(PREF_SEEN, true); remove(PREF_BROWSER_TRIP) }; ModelMemo.acknowledge(prefs) }
 
     /**
      * The card that suggests a model at the top of the main settings screen: while no model is installed and it was not dismissed. A person who skipped the model step gets it

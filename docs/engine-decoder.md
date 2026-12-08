@@ -6290,7 +6290,18 @@ a candidate), `unknownword.fix_target_unseen` (not generated and no store knew i
 
 Not changed, the owner's choice: known after one use instead of two for a word that was just fixed by hand (a word retyped over, or edited in place from, a near string, in no dictionary, not slip-like).
 
-## 173. Backspace undoes an autocorrection ended by a mark, behind its automatic space (branch punct-revert-sticks; no setting, no rule change, no new stored data, no export change)
+## 173. Key shapes after a field restart, and a keyboard built with stale insets (branch labelpause3; no setting; no rule change)
+(1) KeyViz.request marked the keyboard as asked before checking that a field is open; a draw between onStartInput (field closed) and the end of startField (a browser restarts its input
+often, a chat app reopens the keyboard) was turned away and left the keyboard marked asked, so with no picture on screen nothing asked again until a state change: a letter in a field with
+priors, never in an address field with moving keys off (no prior, no state change): no shapes until the next field. [KeyViz.fieldOpened] now clears the mark, asks again and, 1.5 s later,
+counts the fields that opened with a picture due and none to draw: `keyviz.field_checks`, `keyviz.field_nopic` and `keyviz.field_nopic_unasked|asked|otherkb|noshow` (numbers only), asking again
+when it finds one. Not reproduced on an emulator (trim-memory and reopen made the pictures every time); found by reading, covered by KeyVizFieldOpenTest.
+(2) From Android 15 the keyboard width is the window bounds minus the insets read at that moment; from a landscape app to a portrait one with the keyboard open the new bounds can arrive with the
+old insets: the keyboard is built 948 of 1080 px wide (an empty strip, shapes and labels for that width). [KeyboardSwitcher.reloadIfWidthStale] loads it again when its width differs from the width
+computed now (not floating or one-handed), checked 120, 500 and 1500 ms after a field start and a configuration change; counter `keyboard.width_stale`. Test KeyboardWidthStaleTest; not reproduced
+on the emulator (no cutout there).
+
+## 174. Backspace undoes an autocorrection ended by a mark, behind its automatic space (branch punct-revert-sticks; no setting, no rule change, no new stored data, no export change)
 
 With "Backspace reverts autocorrect" on (the default since generation 1), Backspace right after "monady " (corrected to "Monday ") gives "monady" back, and the undo teaches the typed word ("A restored word is learned at once", `vb_learn_on_restore`), so it is not corrected the next time. After a mark, the automatic space ("Insert the space after punctuation at once", `vb_autospace_immediate`, on by default) made that impossible: `vbInsertAutoSpace` deactivated the last word so that Backspace deletes just the space, and after the space Backspace deleted the mark, then letters of the correction. "monady," gave "Monday, ", Backspace never gave "monady" back, nothing was learned, and the same word was corrected again next time. Without the automatic space the first Backspace already undid it ("monady,").
 

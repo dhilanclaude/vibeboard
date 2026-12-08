@@ -111,6 +111,7 @@ class ModelImport(
     /** after the model file was deleted elsewhere (the settings screen) */
     fun deleted() {
         store.delete(); installed = null; justImported = null; turnedOn = null
+        if (turnOn) ModelMemo.forget(ctx.prefs())   // deleted on purpose: nothing to ask for again
         if (turnOn) ModelDependents.onModelRemoved(ctx)   // what the import turned on goes back; the user's own choices stay
         onChanged()
     }
@@ -122,6 +123,7 @@ class ModelImport(
         if (installed == null) fail(ctx.getString(R.string.vb_llm_import_failed))
         else {
             justImported = installed
+            installed?.let { m -> if (turnOn) try { ModelMemo.remember(ctx.prefs(), m, s.sourceName) } catch (_: Throwable) {} }   // the settings remember which model this was (backups carry the settings, not the file)
             if (turnOn) try { ModelDependents.turnOn(ctx).let { r -> if (r.any { it.newly }) turnedOn = r } } catch (_: Throwable) {}   // before the runtime is told, so that it reads the new switches
         }
         onChanged()

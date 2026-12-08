@@ -27,8 +27,8 @@ object KeyLook {
      * Whether a key is drawn lit: the setting is on, a finger holds it, and it is not a spacer or the space bar without its background.
      * [isSpaceBar]: the key has the space bar's background type.
      */
-    fun lit(setting: Boolean, held: Boolean, isSpacer: Boolean, isSpaceBar: Boolean, spaceBarBackground: Boolean): Boolean =
-        setting && held && !isSpacer && !(isSpaceBar && !spaceBarBackground)
+    fun lit(setting: Boolean, held: Boolean, isSpacer: Boolean, isSpaceBar: Boolean, spaceBarBackground: Boolean, lightSpaceBar: Boolean = false): Boolean =
+        setting && held && !isSpacer && !(isSpaceBar && !spaceBarBackground && !lightSpaceBar)
 
     /**
      * Whether a key is also drawn with the theme's ordinary (pressed) key background: always, except when it is lit as the resized area ([resizedArea] and the area
