@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Next draft (after 0.3.2-rc23, not yet released)
+
+- **Privacy: the backup file you make yourself no longer contains your clipboard history.** What you copied (and the pinned clips) was written into the zip next to your settings; now it is left out, as in the Android backup. A file made by an older version still restores its clipboard history.
+
 ## 0.3.2-rc23 (2026-12-09, pre-release)
 
 Everything that changed since 0.3.2-rc7, the last published build. **0.3.2-rc8 to rc22 were drafts that were never released**: their changes are part of this section, and there is no rc8 to rc22 build to install. Development builds (`0.3.2-devN`) in between were not published.
