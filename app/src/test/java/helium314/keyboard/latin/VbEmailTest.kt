@@ -41,7 +41,7 @@ import kotlin.test.assertTrue
     VbShadowFacilitator::class,
     ShadowBinaryDictionaryUtils::class,
 ])
-class VbEmailTest : VbInputHarness() {
+open class VbEmailTest : VbInputHarness() {
     private var t = 100_000L
     private val lexicon = Lexicon.of(
         "the" to 100000L, "and" to 90000L, "hello" to 20000L, "world" to 20000L, "john" to 9000L, "smith" to 6000L, "jane" to 5000L, "how" to 40000L,

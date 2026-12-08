@@ -31,7 +31,7 @@ import kotlin.test.assertEquals
     VbShadowFacilitator::class,
     ShadowBinaryDictionaryUtils::class,
 ])
-class VbAutospaceTest : VbInputHarness() {
+open class VbAutospaceTest : VbInputHarness() {
     // these tables describe the deferred (phantom) space, see VbAutospaceImmediateTest for the immediate one
     @kotlin.test.BeforeTest fun deferredSpace() {
         latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_AUTOSPACE_IMMEDIATE, false) }

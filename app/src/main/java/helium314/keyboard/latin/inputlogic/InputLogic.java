@@ -1719,6 +1719,8 @@ public final class InputLogic {
             CharSequence text = mConnection.textBeforeCursorUntilLastWhitespaceOrDoubleSlash();
             // vibeboard: a handle or hashtag ("@john_smith", "#my_tag") stays the personal store's token across the connectors, as with URL detection off
             if (!dev.vibeboard.typing.Handles.startsWithHandleSign(text)) {
+                // the pieces of the token already committed ("sam" of "sam.jones@example.com") are part of the word that is composed again: they were never words (EmailTokens)
+                for (final String vbPiece : text.toString().split("[.:_@]")) if (!vbPiece.isEmpty()) mVbEmails.forget(vbPiece);
                 isComposingWord = true;
                 restartSuggestions(new TextAtCursor(text, "").getAsWord());
             }
@@ -3013,6 +3015,11 @@ public final class InputLogic {
         if (numberOfCharsInWordBeforeCursor > expectedCursorPosition) return;
         ArrayList<SuggestedWordInfo> suggestions = new ArrayList<>();
         String typedWordString = word.getWord().toString();
+        // vibeboard: with URL detection a word range can start with the sign of a handle or hashtag ("@john"): the word is what follows the sign, as with it off
+        if (typedWordString.length() > 1 && numberOfCharsInWordBeforeCursor > 1 && "@#\\".indexOf(typedWordString.charAt(0)) >= 0) {
+            typedWordString = typedWordString.substring(1);
+            numberOfCharsInWordBeforeCursor--;
+        }
         SuggestedWordInfo typedWordInfo = new SuggestedWordInfo(typedWordString,
                 "", SuggestedWords.MAX_SUGGESTIONS + 1,
                 SuggestedWordInfo.KIND_TYPED, Dictionary.DICTIONARY_USER_TYPED,
@@ -3584,7 +3591,7 @@ public final class InputLogic {
         // vibeboard: in ordinary fields the word with such a connector is kept together only where the text is an address (AddressRule), not for any "e.g" or "a.m"
         if (settingsValues.mUrlDetectionEnabled && (vbUriOrEmailField(settingsValues)
                 ? settingsValues.mSpacingAndPunctuations.containsSometimesWordConnector(mWordComposer.getTypedWord())
-                : mConnection.addressBeforeCursor(mWordComposer.getTypedWord(), nextCodePoint, true)))
+                : mConnection.addressBeforeCursor(mWordComposer.getTypedWord(), nextCodePoint, false))) // vibeboard: an e-mail address is typed in pieces and kept whole by EmailTokens, with URL detection on too
             return true;
         // "://" before typed word -> very much looks like URL
         final CharSequence textBeforeCursor = mConnection.getTextBeforeCursor(mWordComposer.getTypedWord().length() + 3, 0);

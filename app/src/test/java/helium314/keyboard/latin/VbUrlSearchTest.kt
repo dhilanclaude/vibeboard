@@ -31,7 +31,7 @@ import kotlin.test.assertTrue
     ShadowBinaryDictionaryUtils::class,
 ])
 /** A URL field is a search as soon as its text contains a space (vb_url_field_search_mode). */
-class VbUrlSearchTest : VbInputHarness() {
+open class VbUrlSearchTest : VbInputHarness() {
     private val uri = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
 
     private fun field(inputType: Int) {

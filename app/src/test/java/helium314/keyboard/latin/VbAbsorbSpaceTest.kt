@@ -27,7 +27,7 @@ import kotlin.test.assertEquals
     VbShadowFacilitator::class,
     ShadowBinaryDictionaryUtils::class,
 ])
-class VbAbsorbSpaceTest : VbInputHarness() {
+open class VbAbsorbSpaceTest : VbInputHarness() {
     private fun helo() { FakeDictionary.typing["helo"] = listOf(word("hello", 10000), word("hell", 9000), word("help", 8000)) }
     private fun on() = latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_ABSORB_SPACE_AFTER_PICK, true) }
     private fun doubleSpacePeriod() = latinIME.prefs().edit { putBoolean(Settings.PREF_KEY_USE_DOUBLE_SPACE_PERIOD, true) }
