@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package helium314.keyboard.settings.preferences
 
-import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.Switch
+import dev.vibeboard.settings.SwitchRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -52,20 +51,22 @@ fun ReorderSwitchPreference(setting: Setting, default: String) {
             title = { Text(setting.title) },
             displayItem = { item ->
                 var checked by rememberSaveable { mutableStateOf(item.state) }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    KeyboardIconsSet.instance.GetIconOrEmpty(item.name)
-                    val text = item.name.lowercase().getStringResourceOrName("", ctx)
-                    val actualText = if (text != item.name.lowercase()) text
-                        else item.name.lowercase().getStringResourceOrName("popup_keys_", ctx)
-                    Text(actualText, Modifier.weight(1f))
-                    Switch(
-                        checked = checked,
-                        onCheckedChange = { item.state = it; checked = it }
-                    )
-                }
+                val text = item.name.lowercase().getStringResourceOrName("", ctx)
+                val actualText = if (text != item.name.lowercase()) text
+                    else item.name.lowercase().getStringResourceOrName("popup_keys_", ctx)
+                ReorderSwitchItem(actualText, { KeyboardIconsSet.instance.GetIconOrEmpty(item.name) }, checked) { item.state = it; checked = it }
             },
             getKey = { it.name }
         )
+    }
+}
+
+/** One row of a reorder dialog: icon, name and switch as ONE switch for TalkBack, 48 dp tall. Also used by the popup order dialog of the subtype screen. */
+@Composable
+internal fun ReorderSwitchItem(text: String, icon: @Composable () -> Unit, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    SwitchRow(checked, onCheckedChange) {
+        icon()
+        Text(text, Modifier.weight(1f))
     }
 }
 

@@ -69,6 +69,8 @@ import helium314.keyboard.latin.utils.mainLayoutName
 import helium314.keyboard.latin.utils.prefs
 import helium314.keyboard.latin.utils.withHtmlLink
 import helium314.keyboard.settings.ActionRow
+import helium314.keyboard.settings.preferences.ReorderSwitchItem
+import dev.vibeboard.settings.SwitchRow
 import helium314.keyboard.latin.utils.DefaultButton
 import helium314.keyboard.latin.utils.DeleteButton
 import helium314.keyboard.settings.DropDownField
@@ -208,25 +210,18 @@ fun SubtypeScreen(
                 if (LocaleKeyboardInfos.hasLocalizedNumberRow(currentSubtype.locale, ctx)) {
                     val checked = currentSubtype.getExtraValueOf(ExtraValue.LOCALIZED_NUMBER_ROW)?.toBoolean()
                     WithSmallTitle(stringResource(R.string.number_row)) {
-                        ActionRow {
-                            Text(stringResource(R.string.localized_number_row),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(start = 10.dp)
-                            )
-                            Switch(
-                                checked = checked ?: prefs.getBoolean(
-                                    Settings.PREF_LOCALIZED_NUMBER_ROW,
-                                    Defaults.PREF_LOCALIZED_NUMBER_ROW
-                                ),
-                                onCheckedChange = {
-                                    setCurrentSubtype(currentSubtype.with(ExtraValue.LOCALIZED_NUMBER_ROW, it.toString()))
-                                }
-                            )
-                            DefaultButton(checked == null) {
-                                setCurrentSubtype(currentSubtype.without(ExtraValue.LOCALIZED_NUMBER_ROW))
-                            }
-                        }
+                        SwitchWithDefaultRow(
+                            label = stringResource(R.string.localized_number_row),
+                            checked = checked ?: prefs.getBoolean(
+                                Settings.PREF_LOCALIZED_NUMBER_ROW,
+                                Defaults.PREF_LOCALIZED_NUMBER_ROW
+                            ),
+                            onCheckedChange = {
+                                setCurrentSubtype(currentSubtype.with(ExtraValue.LOCALIZED_NUMBER_ROW, it.toString()))
+                            },
+                            isDefault = checked == null,
+                            onDefault = { setCurrentSubtype(currentSubtype.without(ExtraValue.LOCALIZED_NUMBER_ROW)) },
+                        )
                     }
                 }
                 HorizontalDivider()
@@ -354,6 +349,15 @@ fun SubtypeScreen(
 }
 
 
+/** Label and switch as ONE switch for TalkBack (48 dp), then the "default" button as its own stop. */
+@Composable
+internal fun SwitchWithDefaultRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit, isDefault: Boolean, onDefault: () -> Unit) {
+    ActionRow {
+        SwitchRow(checked, onCheckedChange, Modifier.weight(1f).padding(start = 10.dp)) { Text(label, Modifier.weight(1f)) }
+        DefaultButton(isDefault, onDefault)
+    }
+}
+
 // from ReorderSwitchPreference
 @Composable
 private fun PopupOrderDialog(
@@ -380,15 +384,8 @@ private fun PopupOrderDialog(
         title = { Text(title) },
         displayItem = { item ->
             var checked by rememberSaveable { mutableStateOf(item.state) }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                KeyboardIconsSet.instance.GetIconOrEmpty(item.name)
-                val text = item.name.lowercase().getStringResourceOrName("popup_keys_", ctx)
-                Text(text, Modifier.weight(1f))
-                Switch(
-                    checked = checked,
-                    onCheckedChange = { item.state = it; checked = it }
-                )
-            }
+            val text = item.name.lowercase().getStringResourceOrName("popup_keys_", ctx)
+            ReorderSwitchItem(text, { KeyboardIconsSet.instance.GetIconOrEmpty(item.name) }, checked) { item.state = it; checked = it }
         },
         getKey = { it.name }
     )
