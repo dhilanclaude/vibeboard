@@ -1136,6 +1136,8 @@ New dictionary:
     <string name="vb_light_up_pressed_summary">A key you hold down is lit as a translucent highlight (its target area or the printed key, see "Lit key shape"), for as long as the finger is on it. Not drawn on the space bar when its background is hidden. While this is on, the popup on every tap ("Popup on keypress", Preferences) is off unless you set it yourself, so that it does not cover the lit key; long-press menus still open.</string>
 <string name="vb_light_up_space">Light up the space bar</string>
     <string name="vb_light_up_space_summary">Light the space bar too while it is held, also when its background is hidden. With its background shown it is lit like every key.</string>
+    <string name="vb_fill_strip_gap">No line above the keyboard</string>
+    <string name="vb_fill_strip_gap_summary">Paints the space between the suggestion strip and the keyboard in the keyboard color, so no dark line shows there. Nothing moves and the touch areas stay as they are.</string>
     <string name="vb_light_up_shape">Lit key shape</string>
     <string name="vb_light_up_shape_summary">Resized area: the lit shape is the key\'s current target area, as the key targets have resized it (the same shape as the key borders that follow moving keys; with the key targets off it is the printed key). Printed key: the rounded rectangle of the key as printed.</string>
     <string name="vb_light_up_shape_region">Resized area</string>

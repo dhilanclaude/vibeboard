@@ -701,6 +701,7 @@ class KeyboardSwitcher private constructor() {
             val newKeyboard = keyboardLayoutSet!!.getKeyboard(keyboardElement)
             inputView.keyboardView.setKeyboard(newKeyboard)
             inputView.root.setKeyboardTopPadding(newKeyboard.mTopPadding)
+            if (currentSettingsValues.mVbTyping.fillStripGap) inputView.mainKeyboardFrame.root.setBackgroundColor(currentSettingsValues.mColors.get(helium314.keyboard.latin.common.ColorType.MAIN_BACKGROUND)) // vibeboard: no dark line between the strip and the keyboard
             inputView.keyboardView.setKeyPreviewPopupEnabled(currentSettingsValues.mKeyPreviewPopupOn)
             inputView.keyboardView.updateShortcutKey(richImm.isShortcutImeReady)
             val subtypeChanged = (oldKeyboard == null) || newKeyboard.mId.subtype != oldKeyboard.mId.subtype
