@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -122,17 +123,18 @@ private fun TinyIcon(name: String?, size: Dp, tint: Color) {
 fun PopupMenusScreen(onClickBack: () -> Unit) {
     val ctx = LocalContext.current
     var version by remember { mutableIntStateOf(0) }
-    var layoutIndex by remember { mutableIntStateOf(0) }
-    var pageIndex by remember { mutableIntStateOf(0) }
-    var selected by remember { mutableStateOf<String?>(null) }
-    var adding by remember { mutableStateOf(false) }
-    var changingLetter by remember { mutableStateOf(false) }
+    // the page, layout, selected key and the open dialogs are saved (plain values), so that a rotation does not end the editing session; the text typed into a dialog is saved by the dialog
+    var layoutIndex by rememberSaveable { mutableIntStateOf(0) }
+    var pageIndex by rememberSaveable { mutableIntStateOf(0) }
+    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var changingLetter by rememberSaveable { mutableStateOf(false) }
     var pendingLetter by remember { mutableStateOf<KeyOverrides.Change?>(null) }
-    var pickSpecial by remember { mutableStateOf(false) }
-    var resetAll by remember { mutableStateOf(false) }
-    var fnAction by remember { mutableStateOf(false) }
-    var fnText by remember { mutableStateOf(false) }
-    var fnIcon by remember { mutableStateOf(false) }
+    var pickSpecial by rememberSaveable { mutableStateOf(false) }
+    var resetAll by rememberSaveable { mutableStateOf(false) }
+    var fnAction by rememberSaveable { mutableStateOf(false) }
+    var fnText by rememberSaveable { mutableStateOf(false) }
+    var fnIcon by rememberSaveable { mutableStateOf(false) }
     var fnRefused by remember { mutableStateOf<Set<FnKeys.Need>?>(null) }
     val layouts = remember(version) { PopupMenusModel.layouts(ctx) }
     val store = remember(version) { PopupMenusModel.readStore(ctx) }
