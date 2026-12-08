@@ -6324,3 +6324,17 @@ keys are the printed cells: no learned or function-key targets, no posture, no p
 (counter `touch.nonstandard_geometry`), so nothing reaches the learners, the ledgers or the stores; back in portrait everything is as it was (the stores are keyed by geometry and were not
 touched). The decoder, the model, corrections and swipe work on the printed geometry as before. Also [KeyViz.keyboardLoaded]: every keyboard load (a rotation while hidden, a reload, the width fix)
 clears the "asked" mark and asks for the shapes again. Tests: KeyStandardGeometryTest. Not reproduced: no shapes after a landscape video (emulator: pictures made in 4 of 4 rotation cycles).
+
+## 177. Typing test and setup survive a turn of the phone; the typing test counts every Backspace (bug hunt 18; branch p3-bughunt18; no setting, no rule change; two new internal flags)
+Hunt 18 covered what hunts 10 and 12 left: the typing test on the real keyboard, the research recorder, the setup wizard, and rotation of the settings screens. Typing test: SettingsActivity is not in
+`configChanges`, so a turn recreates it, and the screen kept its session in `remember`: the session (run, phase, result, length, the text of the phrase) now lives in [TypingTestHolder], which outlives the
+activity and is dropped when the screen is left (not on a turn: `isChangingConfigurations`); the field gets its text back and the tracker ends the word that was being composed ([TypingTestTracker.onFieldRestarted]).
+A recorded session of the research build ends at the turn (the file is written) and the test goes on unrecorded, with [ResearchHook.Ui.turnedNote] on the result card. The tracker missed two Backspaces that the real
+keyboard answers with a commit instead of a key event, found by logging the calls on a device: after a word and its space, `deleteSurroundingText(n)` plus `commitText(word)` without the space (the re-opened
+word; after a correction this is the person undoing it: one revert Backspace, and the next Backspace was wrongly filed as the revert), and `commitText("")` when the last composing letter goes. Tests use those call
+sequences (TypingTestTest) and TypingTestRotationTest. Checked and correct against what was typed (emulator, 5 sessions): errors at commit, fixes with the cursor moved back, cursor moves, backspace classes,
+autocorrections fixed or broken, a skipped phrase; typing in the test learns nothing (the learned words stay empty, the same words typed in an ordinary field are learned); HOME and return, a notification and Done on
+the keyboard behave. `tools/research_replay.py`: the candidates are in base codes and the decided key carries the shifted code, so every capital failed the key decision check on real sessions (564 of 586); it compares
+base codes now, and an empty recording is "REPLAY EMPTY" (exit 3). Setup and settings screens (the rest of the branch, from the other agent's findings): the wizard's chosen key-target mode and automatic-settings
+answer are hoisted next to `step`; the model import survives the activity being recreated ([ModelImportHolder]); the editor of the long-press menus, the settings search, the Import words and learned dialogs, the
+share screen's file view and slider dialogs use `rememberSaveable`; the wizard remembers answered steps in two new internal flags `vb_wizard_keys_done` and `vb_wizard_auto_done` (removed at the done step; not settings).
