@@ -97,6 +97,9 @@ object Counter {
     const val KEYVIZ_PICTURES = "keyviz.pictures"
     /** of those, the ones that were not made: the trace hit a limit or failed its self-check, or the decision changed under it (the last valid picture stays on screen) */
     const val KEYVIZ_NOT_MADE = "keyviz.not_made"
+    /** fields that opened with a key-shape picture due (numbers only): 1.5 s after the start, and of those the ones with no picture to draw (`keyviz.field_nopic`, with the reason in `keyviz.field_nopic_unasked|asked|otherkb|noshow`) */
+    const val KEYVIZ_FIELD_CHECKS = "keyviz.field_checks"
+    const val KEYVIZ_FIELD_NOPIC = "keyviz.field_nopic"
     /** taps labeled as aimed at the space bar although they landed on a letter key (the space was missed) */
     const val MISSED_SPACE = "words.missed_space"
     /** taps on the space bar labeled as aimed at the letter the final word has there */
