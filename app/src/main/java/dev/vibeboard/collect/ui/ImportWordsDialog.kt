@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
@@ -136,7 +138,11 @@ fun ImportWordsDialog(onClose: () -> Unit) {
         onDismissRequest = onClose,
         title = { Text(stringResource(if (stage == Stage.LIST) R.string.vb_import_list_title else R.string.vb_import_words_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            // The dialog's text slot does not scroll: on a small phone with a large font the four source buttons were cut off and could not be reached.
+            // The stages with a list scroll the list itself (it takes the room that is left); the others scroll as a whole.
+            val listStage = stage == Stage.PREVIEW || (stage == Stage.LIST && !imported.isNullOrEmpty())
+            val scroll = rememberScrollState()
+            Column(if (listStage) Modifier else Modifier.verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 when (stage) {
                     Stage.SOURCES -> {
                         Text(stringResource(R.string.vb_import_intro), style = MaterialTheme.typography.bodySmall)
@@ -158,7 +164,7 @@ fun ImportWordsDialog(onClose: () -> Unit) {
                             TextButton(onClick = { ticked = rows.map { it.word }.toSet() }) { Text(stringResource(R.string.vb_import_all)) }
                             TextButton(onClick = { ticked = emptySet() }) { Text(stringResource(R.string.vb_import_none_button)) }
                         }
-                        LazyColumn(Modifier.heightIn(max = 300.dp)) {
+                        LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 300.dp)) {
                             items(rows, key = { it.word }) { r ->
                                 dev.vibeboard.settings.CheckboxRow(checked = r.word in ticked, onCheckedChange = { on -> ticked = if (on) ticked + r.word else ticked - r.word }) {
                                     Text(r.word, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
@@ -175,7 +181,7 @@ fun ImportWordsDialog(onClose: () -> Unit) {
                             l.isEmpty() -> Text(stringResource(R.string.vb_import_list_empty))
                             else -> {
                                 Text(stringResource(R.string.vb_import_list_count, l.size), style = MaterialTheme.typography.bodySmall)
-                                LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                                LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 320.dp)) {
                                     items(l, key = { it }) { w ->
                                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                             Text(w, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)

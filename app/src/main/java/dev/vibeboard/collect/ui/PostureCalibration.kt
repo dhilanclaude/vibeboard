@@ -2,7 +2,10 @@
 package dev.vibeboard.collect.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
@@ -31,6 +34,7 @@ import kotlinx.coroutines.delay
  * size, angle and pressure) and the round's posture are kept, in the collector's encrypted store, and only when the user finishes a round;
  * any round can be redone (it replaces the earlier one). Nothing is recorded outside a round.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun PostureCalibrationDialog(onClose: () -> Unit) {
     val names = listOf(R.string.vb_posture_two, R.string.vb_posture_right, R.string.vb_posture_left)
@@ -48,12 +52,12 @@ fun PostureCalibrationDialog(onClose: () -> Unit) {
         onDismissRequest = close,
         title = { Text(stringResource(R.string.vb_posture_round, round + 1, stringResource(names[round]))) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {   // scrolls: at a large font on a small phone the text and the field were taller than the dialog
                 if (refresh < 0) Text("")   // read so that a finished round redraws the counts
                 val labels = names.map { stringResource(it) }
                 Text((0..2).joinToString("  ·  ") { p -> labels[p] + ": " + (kept(p).takeIf { it > 0 }?.let { "$it ✓" } ?: "–") },
                     style = MaterialTheme.typography.bodySmall)
-                Row {
+                FlowRow {   // wraps instead of squeezing the three buttons
                     for (p in 0..2) TextButton(onClick = { VbPosture.cancelCalibration(); recording = false; text = ""; round = p }) { Text(stringResource(names[p])) }
                 }
                 Text(stringResource(hints[round]), Modifier.padding(vertical = 6.dp))

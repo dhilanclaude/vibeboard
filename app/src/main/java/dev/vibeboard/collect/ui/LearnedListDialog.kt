@@ -64,7 +64,8 @@ fun LearnedListDialog(onClose: () -> Unit) {
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.vb_learned_list_title)) },
         text = {
-            Column {
+            // scrolls as a whole: on a small phone with a large font the heading, the search field and the filters alone fill the dialog (the list was cut off)
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (items == null) { Text(stringResource(R.string.vb_learned_list_loading)); return@Column }
                 Text(stringResource(R.string.vb_learned_list_intro), style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),

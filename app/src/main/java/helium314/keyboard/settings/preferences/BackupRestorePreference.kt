@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Looper
 import android.widget.Toast
+import androidx.compose.foundation.verticalScroll
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.result.ActivityResult
 import androidx.compose.material3.Text
@@ -74,7 +75,7 @@ fun BackupRestorePreference(setting: Setting) {
         ConfirmationDialog(
             onDismissRequest = { showDialog = false },
             title = { Text(stringResource(R.string.backup_restore_title)) },
-            content = { androidx.compose.foundation.layout.Column { Text(stringResource(R.string.vb_backup_restore_message)); dev.vibeboard.llm.BackupModelOption(includeModel) { includeModel = it } } }, // vibeboard: says plainly that the file is not encrypted and holds the vocabulary
+            content = { androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) { Text(stringResource(R.string.vb_backup_restore_message)); dev.vibeboard.llm.BackupModelOption(includeModel) { includeModel = it } } }, // vibeboard: says plainly that the file is not encrypted and holds the vocabulary
             confirmButtonText = stringResource(R.string.button_backup),
             neutralButtonText = stringResource(R.string.button_restore),
             onNeutral = {
