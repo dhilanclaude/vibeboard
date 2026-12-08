@@ -717,6 +717,7 @@ public final class InputLogic {
         dev.vibeboard.swipe.SwipeTyping.committed(vbCapital);
         if (spaced) {
             mVbAutoSpace.armSwipe();
+            mVbAbsorbedNow = false; mVbAbsorbedPrev = false; // vibeboard: a swiped word is a new start: the flags of an earlier absorbed space (set only by a key) must not make this word's first space a real one
             mVbSwipeWord = word;
         } else {
             mSpaceState = SpaceState.PHANTOM;
@@ -863,6 +864,7 @@ public final class InputLogic {
         dev.vibeboard.typing.EditorTrace.callback(VB_SPACE_TRACE[kind], (inserted ? "added:" : "skipped:not-allowed:") + described);
         if (!inserted) return VB_SPACE_REFUSED;
         mSpaceState = SpaceState.WEAK;
+        mVbAbsorbedNow = false; mVbAbsorbedPrev = false; // vibeboard: a tapped suggestion is a new start, as a swiped word is
         if (kind != VB_SPACE_MARK) { mVbAutoSpace.armPick(); mDoubleSpacePeriodCountdownStart = SystemClock.uptimeMillis(); } // vibeboard: with double-space-period on, a typed space now counts as the second one
         else mVbAutoSpace.armMark();
         mLastComposedWord.deactivate(); // Backspace deletes just the space

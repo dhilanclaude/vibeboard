@@ -8,11 +8,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import helium314.keyboard.latin.R
+import helium314.keyboard.latin.utils.getActivity
 import helium314.keyboard.latin.utils.prefs
 import helium314.keyboard.settings.dialogs.ConfirmationDialog
 import helium314.keyboard.settings.dialogs.InfoDialog
@@ -21,6 +21,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -130,34 +131,65 @@ class ModelImport(
     }
 }
 
-@Composable
-fun rememberModelImport(store: ModelStore): ModelImport {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    return remember(store) { ModelImport(ctx.applicationContext, scope, { store }) }
+/**
+ * Keeps each [ModelImport] alive while the activity is re-created (a rotation) and drops it when the screen that uses it is left for good. The import's state (progress, the result,
+ * "what the import turned on") lives in the instance and its copy runs in [scope], which outlives the activity: with a scope and an instance owned by the composition, a rotation
+ * right after picking the file finished the copy in an instance nobody looked at any more, and the new screen still offered "Continue without a model" with the model installed.
+ * Main thread only.
+ */
+object ModelImportHolder {
+    private class Entry(val import: ModelImport) { var users = 0 }
+    private val entries = HashMap<String, Entry>()
+    /** the copies run here: it is not cancelled with the screen */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    /** the import held for [key], made by [make] the first time */
+    fun get(key: String, make: (CoroutineScope) -> ModelImport): ModelImport = entries.getOrPut(key) { Entry(make(scope)) }.import
+
+    /** a screen starts using the import of [key] */
+    fun hold(key: String) { entries[key]?.let { it.users++ } }
+
+    /**
+     * a screen stops using it. When the last one stops the import is dropped, except for a re-creation of the activity: then it is kept for a few seconds, for the screen that
+     * comes back at once (and dropped if nobody does, so that an old result is not shown the next time the screen is opened).
+     */
+    fun release(key: String, recreating: Boolean) {
+        val e = entries[key] ?: return
+        e.users--
+        if (e.users > 0) return
+        if (!recreating) { entries.remove(key); return }
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ if (entries[key] === e && e.users <= 0) entries.remove(key) }, RECREATION_GRACE_MS)
+    }
+
+    const val RECREATION_GRACE_MS = 5000L
+
+    /** for tests */
+    internal fun clear() { entries.clear() }
 }
+
+@Composable
+private fun heldImport(key: String, make: (Context, CoroutineScope) -> ModelImport): ModelImport {
+    val ctx = LocalContext.current
+    val import = remember(key) { ModelImportHolder.get(key) { scope -> make(ctx.applicationContext, scope) } }
+    androidx.compose.runtime.DisposableEffect(key) {
+        ModelImportHolder.hold(key)
+        onDispose { ModelImportHolder.release(key, recreating = ctx.getActivity()?.isChangingConfigurations == true) }
+    }
+    return import
+}
+
+@Composable
+fun rememberModelImport(store: ModelStore): ModelImport = heldImport("wizard") { app, scope -> ModelImport(app, scope, { store }) }
 
 /** The import into the comparison slot of the second model; it follows the slot when the roles are swapped. */
 @Composable
-fun rememberComparisonImport(): ModelImport {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    return remember {
-        val app = ctx.applicationContext
-        ModelImport(app, scope, { LlmRuntime.comparisonStoreFor(app) }, { LlmRuntime.comparisonChanged(app) }, turnOn = false)
-    }
-}
+fun rememberComparisonImport(): ModelImport =
+    heldImport("comparison") { app, scope -> ModelImport(app, scope, { LlmRuntime.comparisonStoreFor(app) }, { LlmRuntime.comparisonChanged(app) }, turnOn = false) }
 
 /** The import of the main model that follows the live slot when the roles are swapped. */
 @Composable
-fun rememberLiveImport(): ModelImport {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    return remember {
-        val app = ctx.applicationContext
-        ModelImport(app, scope, { LlmRuntime.get(app, app.prefs()).store })
-    }
-}
+fun rememberLiveImport(): ModelImport =
+    heldImport("live") { app, scope -> ModelImport(app, scope, { LlmRuntime.get(app, app.prefs()).store }) }
 
 /** The "use anyway" question and the failure message of [import]. */
 @Composable

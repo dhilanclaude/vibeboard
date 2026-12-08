@@ -86,6 +86,16 @@ class ModelMemoTest {
         assertNull(ModelMemo.missing(p, false), "and the card is gone too")
     }
 
+    @Test fun leavingTheStepWithAModelInstalledStoresNoAcknowledgmentThatABackupWouldCarryToAPhoneWithoutIt() {
+        val p = prefs()
+        ModelMemo.remember(p, own, "m.gguf")
+        LlmSetup.markSeen(p, modelInstalled = true)   // imported in the step, then "Continue"
+        assertFalse(p.contains(ModelMemo.ACK))
+        // an Android backup restore copies the preferences as they are (no afterRestore runs): the new phone has no model
+        assertNotNull(ModelMemo.missing(p, modelInstalled = false), "the card asks for the model again")
+        assertFalse(LlmSetup.modelStepDone(p, modelInstalled = false))
+    }
+
     @Test fun anAcknowledgmentInsideTheFileDoesNotHideTheNotice() {
         val p = prefs()
         ModelMemo.remember(p, own, "m.gguf"); ModelMemo.acknowledge(p)

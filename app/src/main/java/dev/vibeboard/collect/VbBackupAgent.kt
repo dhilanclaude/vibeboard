@@ -132,12 +132,24 @@ object BackupZip {
     /** restores one entry, named [name] (`vb_backup/<part>.vbt`), from [input]; false: not a name of a part */
     fun restore(ctx: Context, name: String, input: java.io.InputStream): Boolean = restoreInto(dir(ctx), name, input)
 
+    private fun readAtMost(input: java.io.InputStream, max: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        var left = max
+        while (left > 0) {
+            val n = input.read(buf, 0, minOf(buf.size, left))
+            if (n < 0) break
+            out.write(buf, 0, n); left -= n
+        }
+        return out.toByteArray()
+    }
+
     fun restoreInto(dir: File, name: String, input: java.io.InputStream): Boolean {
         val file = name.removePrefix(ENTRY_DIR)
         if (BackupTransport.Part.values().none { it.fileName == file }) return false
         val target = File(dir, file)
         // read whole (a copy is at most MAX_COPY_BYTES), blank its instance id so that a zip made on this very phone is merged too (the phone's own automatic copy is still never re-imported), write in one atomic step
-        val bytes = input.readNBytes(BackupTransport.MAX_COPY_BYTES + 1)
+        val bytes = readAtMost(input, BackupTransport.MAX_COPY_BYTES + 1)   // not InputStream.readNBytes: it needs Android 13 and the backup restores on every Android version from 5
         if (bytes.size > BackupTransport.MAX_COPY_BYTES) return false
         AtomicFiles.write(target, BackupTransport.asForeignCopy(bytes))   // a kill mid-restore leaves the old file or the new one, never a cut-off one
         return true

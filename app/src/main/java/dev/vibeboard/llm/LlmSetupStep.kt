@@ -111,7 +111,7 @@ fun LlmSetupStep(header: @Composable () -> Unit = {}, onDone: () -> Unit) {
         }
         if (imported == null) Text(stringResource(R.string.vb_llm_setup_skip_note), Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.bodyMedium)
         Action(stringResource(if (imported != null) R.string.vb_llm_setup_done else R.string.vb_llm_setup_skip), enabled = busy == null, modifier = Modifier.bringIntoViewRequester(continueRequester)) {
-            LlmSetup.markSeen(ctx.prefs())
+            LlmSetup.markSeen(ctx.prefs(), modelInstalled = imported != null)
             onDone()
         }
     }
