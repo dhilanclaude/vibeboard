@@ -284,17 +284,46 @@ object KeyBorders {
      * the shapes, less what the shapes of the letters cover there, so that the lit fill is exactly the border the person sees: for a function key the cell less [Shapes.bite] (what its own
      * background leaves out), for the others the cell less all the letters' shapes. Made once per picture and key; null where path operations are not available.
      */
-    @JvmStatic fun restOfCell(sh: Shapes, key: Key, padL: Int, padT: Int, isGiver: Boolean): Path? {
+    @JvmStatic fun restOfCell(sh: Shapes, key: Key, padL: Int, padT: Int, isGiver: Boolean, radius: Float = sh.look.radius): Path? {
         sh.rest[key.code]?.let { return it }
         if (android.os.Build.VERSION.SDK_INT < 19) return null
         val x = (key.drawX + padL).toFloat(); val y = (key.y + padT).toFloat()
         val cell = android.graphics.RectF(x, y, x + key.drawWidth, y + key.height)
-        val r = minOf(sh.look.radius, cell.width() / 2f, cell.height() / 2f)
+        val r = minOf(radius, cell.width() / 2f, cell.height() / 2f)
         val p = Path(); p.addRoundRect(cell, r, r, Path.Direction.CW)
         val cut = if (isGiver) (if (sh.bite != null && sh.bitten.any { it === key }) sh.bite else null) else sh.allBase
         if (cut != null && !p.op(cut, Path.Op.DIFFERENCE)) return null
         sh.rest[key.code] = p
         return p
+    }
+
+    private val radiusCache = HashMap<Int, Float>()
+
+    /**
+     * The corner radius (px) of what [d] draws for a key of [w] x [h] px, read from the corner of a bitmap it is drawn into (as [sample] does, but at the key's own size, skipping a margin of the
+     * drawable's own): the lit fill uses it, so its corners are the drawn key's (main thread).
+     */
+    @JvmStatic fun measuredRadius(d: Drawable, w: Int, h: Int): Float {
+        if (w < 8 || h < 8) return 0f
+        val ck = System.identityHashCode(d) * 31 + w * 7 + h
+        radiusCache[ck]?.let { return it }
+        val bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val old = d.copyBounds()
+        var r = 0f
+        try {
+            d.state = IntArray(0); d.setBounds(0, 0, w, h); d.draw(Canvas(bm))
+            var il = 0; while (il < w / 2 && Color.alpha(bm.getPixel(il, h / 2)) < 200) il++
+            var it = 0; while (it < h / 2 && Color.alpha(bm.getPixel(w / 2, it)) < 200) it++
+            val m = minOf(48, w / 2 - il, h / 2 - it)
+            if (m > 2) {
+                var deficit = 0.0
+                for (y in it until it + m) for (x in il until il + m) deficit += (255 - Color.alpha(bm.getPixel(x, y))) / 255.0
+                r = Math.sqrt(deficit / (1.0 - Math.PI / 4)).toFloat().coerceIn(0f, 40f)
+            }
+        } catch (_: Throwable) {} finally { d.bounds = old; bm.recycle() }
+        if (radiusCache.size > 64) radiusCache.clear()
+        radiusCache[ck] = r
+        return r
     }
 
     // ---- drawing (main thread)

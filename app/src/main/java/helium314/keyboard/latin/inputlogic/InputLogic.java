@@ -1624,7 +1624,7 @@ public final class InputLogic {
             mVbAutoSpaceActive = false;
             mVbAutoSpaceKind = dev.vibeboard.typing.AutoSpace.NONE;
         }
-        if (Constants.CODE_SPACE == codePoint && mVbAutoSpaceActive && (mVbAutoSpaceKind == dev.vibeboard.typing.AutoSpace.PICK || mVbAutoSpaceKind == dev.vibeboard.typing.AutoSpace.MARK)
+        if (Constants.CODE_SPACE == codePoint && mVbAutoSpaceActive && (mVbAutoSpaceKind == dev.vibeboard.typing.AutoSpace.PICK || mVbAutoSpaceKind == dev.vibeboard.typing.AutoSpace.MARK || mVbAutoSpaceKind == dev.vibeboard.typing.AutoSpace.SWIPE)
                 && !mWordComposer.isComposingWord() && inputTransaction.getSettingsValues().mVbTyping.getAbsorbSpaceAfterPick()) {
             cancelDoubleSpacePeriodCountdown();
             mSpaceState = SpaceState.WEAK;

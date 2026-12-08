@@ -285,6 +285,53 @@ class KeyLookTest {
         } finally { KeyViz.setLitRegions(false); dev.vibeboard.engine.FnKeys.on = dev.vibeboard.engine.FnKeys.DEFAULT }
     }
 
+    /**
+     * Every key, the edge keys included (q, p, a, l, z, m, 1, 0 ...): the lit regions come from a trace whose cells are open towards the edge of the view for the keys at the edge of the keyboard, so no
+     * region is closed by a chord, each fill covers at least 98 percent of its key's pixels of the decision map and spills under 2 percent, and the fill of an edge key reaches the edge of the view.
+     */
+    @Test fun everyKeyOfTheLitRegionsFillsItsRegionAndTheEdgeKeysReachTheEdgeOfTheView() {
+        val snap = setUp(dev.vibeboard.engine.decode.TapMode.FREE, 's')
+        val ki = KeyViz.keyIndex(kb)
+        val padL = 12; val padT = 4
+        val w = kb.mOccupiedWidth + 2 * padL; val h = kb.mOccupiedHeight + padT + 40
+        val hit = HitEngine.keyHitFor(kb)
+        val lit = assertNotNull(dev.vibeboard.testing.retryRandomSelfCheck { KeyViz.litRegionsFor(kb, -padL, -padT, hit, snap, w, h, padL, padT, 0f) }, "the lit regions")
+        val dec = KeyViz.decider(kb, -padL, -padT, hit, snap, ki)
+        fun open(k: Key) = intArrayOf(
+            if (k.x - k.horizontalGap / 2 <= 0) Int.MIN_VALUE / 2 else k.x - k.horizontalGap / 2 - 1, if (k.y <= 0) Int.MIN_VALUE / 2 else k.y - 1,
+            if (k.x + k.width + (k.horizontalGap + 1) / 2 >= kb.mOccupiedWidth - 1) Int.MAX_VALUE / 2 else k.x + k.width + (k.horizontalGap + 1) / 2 + 1,
+            if (k.y + k.height + k.verticalGap >= kb.mOccupiedHeight - 1) Int.MAX_VALUE / 2 else k.y + k.height + k.verticalGap + 1)
+        var tested = 0; var edgeKeys = 0
+        for (i in ki.keys.indices) {
+            val key = ki.keys[i]; val code = VbTouch.mapKey(key.code)
+            val outs = lit.outlines.filter { VbTouch.mapKey(ki.keys[it.label - 1].code) == code }
+            val cl = open(key)
+            fun inRegion(x: Int, y: Int): Boolean {
+                val s = KeyDetector.stockKeyAt(kb, x - padL, y - padT) ?: return false
+                val c = if (s === key) cl else open(s)
+                val kx = x - padL; val ky = y - padT
+                return kx >= c[0] && ky >= c[1] && kx < c[2] && ky < c[3] && dec.at(x, y) == i + 1
+            }
+            fun inLit(x: Int, y: Int): Boolean = outs.count { it.contains(x + 0.5f, y + 0.5f) } % 2 == 1
+            var area = 0; var covered = 0; var spill = 0
+            for (y in 1 until h - 1) for (x in 1 until w - 1) {
+                val a = inRegion(x, y); val b = inLit(x, y)
+                var edge = false; for (dy in -1..1) for (dx in -1..1) if (inRegion(x + dx, y + dy) != a) edge = true
+                if (edge) continue
+                if (a) { area++; if (b) covered++ } else if (b) spill++
+            }
+            if (area < 300) continue
+            assertTrue(outs.isNotEmpty(), "the key ${key.code} (region $area px) has a lit region")
+            assertTrue(covered >= area * 0.98, "key ${key.code}: the outline covers only $covered of $area px of the key's region")
+            assertTrue(spill < area * 0.02, "key ${key.code}: $spill px outside the key's region ($area px)")
+            tested++
+            if (cl[0] < 0) { edgeKeys++; assertTrue(outs.minOf { it.left } <= padL + 1.5f, "key ${key.code} at the left edge: the fill starts at ${outs.minOf { it.left }}") }
+            if (cl[2] > kb.mOccupiedWidth) { edgeKeys++; assertTrue(outs.maxOf { it.right } >= padL + kb.mOccupiedWidth - 1.5f, "key ${key.code} at the right edge: the fill ends at ${outs.maxOf { it.right }} of $w") }
+        }
+        assertTrue(tested >= 30, "most keys were compared ($tested)")
+        assertTrue(edgeKeys >= 4, "edge keys were compared ($edgeKeys)")
+    }
+
     @Test fun theLitRegionHasNoVerticalOffset() {
         // the number row is on in this keyboard (as in the owner's layout). The top and the bottom edge of the lit shape are the top and bottom rows of the key's region,
         // within 1 px (what the lines enclose); the former shape (made like a key background) lost the whole vertical gap at the bottom

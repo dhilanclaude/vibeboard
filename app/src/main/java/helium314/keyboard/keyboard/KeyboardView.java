@@ -348,6 +348,7 @@ public class KeyboardView extends View {
         final boolean vbSpaceBarBare = !mVbSpaceBarBackground && key.getBackgroundType() == Key.BACKGROUND_TYPE_SPACEBAR; // vibeboard: the space bar without its background
         // vibeboard: "Light up keys while pressed": the lit key; lit as the resized area its shape is the whole picture of the held key (no pressed background under it)
         final boolean vbLit = dev.vibeboard.engine.KeyLook.INSTANCE.lit(mVbLightUp, key.vbHeld(), key.isSpacer(), key.getBackgroundType() == Key.BACKGROUND_TYPE_SPACEBAR, mVbSpaceBarBackground, mVbLightSpace);
+        if (vbLit) vbLitRadius(key);
         final android.graphics.Path vbLitRegion = vbLit && mVbLightRegion ? dev.vibeboard.engine.KeyViz.litPath(this, getKeyboard(), key) : null;
         if (!key.isSpacer() && !vbSpaceBarBare && !(this instanceof MainKeyboardView && dev.vibeboard.engine.KeyBorders.owns(key))
                 && dev.vibeboard.engine.KeyLook.INSTANCE.drawsPressedBackground(vbLit, mVbLightRegion, vbLitRegion != null || (vbLit && mVbLightRegion && dev.vibeboard.engine.KeyViz.litPending(this, getKeyboard(), key)))) { // vibeboard: a key whose background the shapes draw
@@ -370,6 +371,15 @@ public class KeyboardView extends View {
         onDrawKeyTopVisuals(key, canvas, paint, params);
 
         canvas.translate(-keyDrawX, -keyDrawY);
+    }
+
+    /** vibeboard: the corner radius (px) of the background this key is drawn with, read at its own size (the lit fill uses it, so its corners are the drawn key's); a normal key's also goes to the pictures made for the lit regions */
+    public float vbLitRadius(@NonNull final Key key) {
+        final Drawable d = key.selectBackgroundDrawable(mKeyBackground, mFunctionalKeyBackground, mSpacebarBackground, mActionKeyBackground);
+        float r = d == null ? 0f : dev.vibeboard.engine.KeyBorders.measuredRadius(d, key.getDrawWidth(), key.getHeight());
+        if (r <= 0f) r = dev.vibeboard.engine.KeyLook.LIT_RADIUS_DP * getResources().getDisplayMetrics().density;
+        if (key.getBackgroundType() == Key.BACKGROUND_TYPE_NORMAL) dev.vibeboard.engine.KeyViz.litRadiusPx = r;
+        return r;
     }
 
     private boolean mVbSpaceBarBackground = true, mVbLightUp = false, mVbLightRegion = true, mVbLightSpace = false;

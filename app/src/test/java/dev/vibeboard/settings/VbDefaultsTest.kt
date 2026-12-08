@@ -102,6 +102,7 @@ class VbDefaultsTest {
         D("vb_space_swipe_step",dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_SWIPE_STEP, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_SWIPE_STEP, 45),   // new key (0.3.2): tenths of a dp per cursor step; 4.5 dp (the fixed 10 dp before, defaults generation 7, a correction)
         D("vb_space_bar_background", dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_BAR_BACKGROUND, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_BAR_BACKGROUND, true),   // new key (0.3.2): the space bar is drawn as before
         D("vb_light_up_space", dev.vibeboard.typing.VbTypingSettings.PREF_LIGHT_UP_SPACE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LIGHT_UP_SPACE, false),   // new key: off, nothing changes
+        D("vb_fill_strip_gap", dev.vibeboard.typing.VbTypingSettings.PREF_FILL_STRIP_GAP, dev.vibeboard.typing.VbTypingSettings.DEFAULT_FILL_STRIP_GAP, false),   // new key: off, nothing changes
         D("vb_light_up_pressed", dev.vibeboard.typing.VbTypingSettings.PREF_LIGHT_UP_PRESSED, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LIGHT_UP_PRESSED, false),   // new key (0.3.2): off for everyone
         D("vb_light_up_shape", dev.vibeboard.typing.VbTypingSettings.PREF_LIGHT_UP_SHAPE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LIGHT_UP_SHAPE, "region"),   // new key (0.3.2): the lit key's shape (only with the switch on)
         D("vb_spellcheck_underline",dev.vibeboard.typing.VbTypingSettings.PREF_SPELLCHECK_UNDERLINE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPELLCHECK_UNDERLINE, false),
