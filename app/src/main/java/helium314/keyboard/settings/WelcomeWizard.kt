@@ -72,6 +72,10 @@ fun WelcomeWizard(
     var keysDone by rememberSaveable { mutableStateOf(UncachedInputMethodManagerUtils.isThisImeCurrent(ctx, imm) || !dev.vibeboard.settings.KeysSetup.offered(ctx.prefs())) }
     // vibeboard: "Let the keyboard choose" (dev.vibeboard.auto.AutoSetupStep): asked once per run of the wizard, never when the keyboard is already selected
     var autoDone by rememberSaveable { mutableStateOf(UncachedInputMethodManagerUtils.isThisImeCurrent(ctx, imm)) }
+    // what was picked on the key targets step and on "Let the keyboard choose" is held here, next to `step`: a rememberSaveable inside a step is keyed by the step's place in the composition,
+    // and the wide (landscape) and narrow layouts below place it differently, so the choice was lost on a rotation
+    var keysChosen by rememberSaveable { mutableStateOf(dev.vibeboard.settings.KeysSetup.INITIAL) }
+    var autoChosen by rememberSaveable { mutableStateOf(dev.vibeboard.auto.AutoSetup.INITIAL) }
     fun determineStep(): Int {
         val s = dev.vibeboard.llm.LlmSetup.wizardStep(
             enabled = UncachedInputMethodManagerUtils.isThisImeEnabled(ctx, imm),
@@ -157,9 +161,9 @@ fun WelcomeWizard(
         else if (step == WizardStep.MODEL.number) // vibeboard: the language model step, between enabling and switching; leaves by Continue (imported) or Continue without a model
             dev.vibeboard.llm.LlmSetupStep(header = { StepIndicator(WizardStep.MODEL.number) }) { step = determineStep() }
         else if (step == WizardStep.KEYS.number) // vibeboard: Balanced or Free; leaves by Continue
-            dev.vibeboard.settings.KeysSetupStep(header = { StepIndicator(WizardStep.KEYS.number) }) { keysDone = true; step = determineStep() }
+            dev.vibeboard.settings.KeysSetupStep(chosen = keysChosen, onChoose = { keysChosen = it }, header = { StepIndicator(WizardStep.KEYS.number) }) { keysDone = true; step = determineStep() }
         else if (step == WizardStep.AUTO.number) // vibeboard: let the keyboard choose; leaves by Continue
-            dev.vibeboard.auto.AutoSetupStep(header = { StepIndicator(WizardStep.AUTO.number) }) { autoDone = true; step = determineStep() }
+            dev.vibeboard.auto.AutoSetupStep(chosen = autoChosen, onChoose = { autoChosen = it }, header = { StepIndicator(WizardStep.AUTO.number) }) { autoDone = true; step = determineStep() }
         else
             Column(Modifier.verticalScroll(rememberScrollState())) { // vibeboard: scrolls, so that the line about learning never hides the button on a small screen
                 val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {

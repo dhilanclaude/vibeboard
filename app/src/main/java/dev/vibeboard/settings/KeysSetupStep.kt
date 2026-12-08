@@ -22,10 +22,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -78,18 +74,21 @@ object KeysSetup {
     }
 }
 
-/** The wizard step: two cards with a picture and one sentence each, "Continue", and where to change it later. [header] is the step indicator; [onDone] returns to the wizard. */
+/**
+ * The wizard step: two cards with a picture and one sentence each, "Continue", and where to change it later. [header] is the step indicator; [onDone] returns to the wizard.
+ * [chosen] (the selected card; [KeysSetup.INITIAL] until the person taps one) is held by the wizard, next to its step, and changed through [onChoose]: state saved inside this function
+ * is lost when the wizard's layout changes on a rotation, because the step then sits at another place in the composition.
+ */
 @Composable
-fun KeysSetupStep(header: @Composable () -> Unit = {}, onDone: () -> Unit) {
+fun KeysSetupStep(chosen: String?, onChoose: (String) -> Unit, header: @Composable () -> Unit = {}, onDone: () -> Unit) {
     val ctx = LocalContext.current
     val prefs = ctx.prefs()
     val bg = Color(ContextCompat.getColor(ctx, R.color.setup_step_background))
-    var chosen by rememberSaveable { mutableStateOf(KeysSetup.INITIAL) }   // neither card is selected until the person taps one
     @Composable fun Option(mode: String, @StringRes name: Int, @StringRes text: Int, @DrawableRes picture: Int, @StringRes description: Int) {
         val on = chosen == mode
         Spacer(Modifier.height(4.dp))
         Column(
-            Modifier.fillMaxWidth().selectable(selected = on, role = Role.RadioButton) { chosen = mode }
+            Modifier.fillMaxWidth().selectable(selected = on, role = Role.RadioButton) { onChoose(mode) }
                 .background(bg).border(if (on) 3.dp else 0.dp, if (on) MaterialTheme.colorScheme.primary else Color.Transparent).padding(16.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
