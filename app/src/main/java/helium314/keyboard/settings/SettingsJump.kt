@@ -49,7 +49,7 @@ object SettingsJump {
 
     fun request(title: String?) {
         requestedAt = android.os.SystemClock.elapsedRealtime()
-        android.util.Log.i("VbJump", "request " + title)
+        dev.vibeboard.engine.DiagLog.i("VbJump", "request " + title)
         target.value = title
     }
 
@@ -86,7 +86,7 @@ private fun highlightModifier(name: String): Modifier {
     LaunchedEffect(name) {
         delay(350) // the screen is laid out and the navigation animation has started
         requester.bringIntoView(Rect(0f, -margin, size.width.toFloat(), size.height + margin))
-        android.util.Log.i("VbJump", "lit " + name) // the row was found and is highlighted (read by the emulator sweep of the jumps)
+        dev.vibeboard.engine.DiagLog.i("VbJump", "lit " + name) // the row was found and is highlighted (read by the emulator sweep of the jumps)
         SettingsJump.litHook?.invoke(name)
         delay(1800)
         lit = false

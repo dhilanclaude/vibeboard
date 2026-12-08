@@ -345,7 +345,7 @@ object KeyBorders {
         try { beginImpl(canvas, view, keyboard) } catch (_: Throwable) { owned = null; applied = null }   // never a crash in onDraw: the keys are drawn as they are
         if (applied != null) {
             drawNs += System.nanoTime() - t0; drawN++
-            if (drawN >= DRAW_LOG) { android.util.Log.d("VbKeyBorders", "onDraw of the shapes: mean ${drawNs / drawN / 1000} us over $drawN draws"); drawNs = 0L; drawN = 0 }
+            if (drawN >= DRAW_LOG) { dev.vibeboard.engine.DiagLog.d("VbKeyBorders", "onDraw of the shapes: mean ${drawNs / drawN / 1000} us over $drawN draws"); drawNs = 0L; drawN = 0 }
         }
     }
 
@@ -363,7 +363,7 @@ object KeyBorders {
         }
         if (sh !== applied) {
             applied = sh; KeyLabels.attach(view); KeyLabels.shapeTargets(sh.labelTargets, sh.covered)
-            android.util.Log.d("VbKeyBorders", "shapes drawn: ${sh.outlines.size} outlines, ${sh.owned.size} keys, ${sh.covered.size} without a region")
+            dev.vibeboard.engine.DiagLog.d("VbKeyBorders", "shapes drawn: ${sh.outlines.size} outlines, ${sh.owned.size} keys, ${sh.covered.size} without a region")
         }
         owned = sh.owned
         val l = sh.look
@@ -403,7 +403,7 @@ object KeyBorders {
         val i = java.util.Arrays.binarySearch(sh.labelCodes, VbTouch.mapKey(key.code))
         if (i < 0) return null
         shiftOut[0] = sh.previewDx[i]; shiftOut[1] = sh.previewDy[i]
-        if (shiftOut[0] != 0f || shiftOut[1] != 0f) android.util.Log.d("VbKeyBorders", "preview and popup anchor move by %.0f, %.0f px".format(shiftOut[0], shiftOut[1]))
+        if (shiftOut[0] != 0f || shiftOut[1] != 0f) dev.vibeboard.engine.DiagLog.d("VbKeyBorders", "preview and popup anchor move by %.0f, %.0f px".format(shiftOut[0], shiftOut[1]))
         return shiftOut
     }
 

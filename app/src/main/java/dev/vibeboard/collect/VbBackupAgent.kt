@@ -19,7 +19,7 @@ import java.io.File
  * the `.vbt` files of `vb_backup/` need no extra step: [BackupTransport] writes them only while the switch is on and deletes them when it goes off, and the list below drops them too.
  *
  * Never, in either position: the encrypted stores in `vibeboard/` (their keys stay on the phone; the learned data goes as the plain copy in `vb_backup/`, see
- * [BackupTransport]), the imported language model in `llm/` (hundreds of MB: import it again on the new phone), `gesture_data/`, and the clipboard history: its database
+ * [BackupTransport]), the imported language model in `llm/` (hundreds of MB: not in the cloud backup, so import it again on the new phone; only a phone-to-phone transfer on Android 12 and up carries it, see [included]), `gesture_data/`, and the clipboard history: its database
  * `heliboard.db` with its journal, `-wal` and `-shm` files, and the clip files in `clipboard/` (the clipboard settings are ordinary preferences and stay).
  *
  * On: everything else (the settings, custom layouts, and the learned data below).

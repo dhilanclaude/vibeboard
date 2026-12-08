@@ -713,7 +713,7 @@ class TuningLog(private val day: () -> Long) {
         // "Let the keyboard choose" (dev.vibeboard.auto): the model's answer time and lag for the wait, the shadow rate and the thread arrangement
         try { d.cascade?.let { c -> if (c.asked == 1 && c.inTime >= 0) dev.vibeboard.auto.AutoSettings.onAsked(c.inTime == 1, c.answerMs, c.commitMs) } } catch (_: Throwable) {}
         // the test hook (off by default): one line per word the model was asked about, numbers only (the acceptance and timing measurements read it)
-        try { d.cascade?.let { c -> if (dev.vibeboard.engine.TestHook.on && c.asked == 1) android.util.Log.d(dev.vibeboard.engine.TestHook.TAG, "cascade asked=1 inTime=${c.inTime} answerMs=${c.answerMs ?: -1f} commitMs=${c.commitMs ?: -1f}") } } catch (_: Throwable) {}
+        try { d.cascade?.let { c -> if (dev.vibeboard.engine.TestHook.on && c.asked == 1) dev.vibeboard.engine.DiagLog.d(dev.vibeboard.engine.TestHook.TAG, "cascade asked=1 inTime=${c.inTime} answerMs=${c.answerMs ?: -1f} commitMs=${c.commitMs ?: -1f}") } } catch (_: Throwable) {}
     }
 
     /**
