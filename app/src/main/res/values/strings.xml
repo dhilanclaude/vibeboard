@@ -2119,6 +2119,11 @@ New dictionary:
         <item quantity="other">%d fixes applied. Tap one to undo it.</item>
     </plurals>
     <string name="vb_fixmsg_undo_all">Undo all</string>
+    <string name="vb_fixmsg_chip_desc">Undo change: %1$s back to %2$s</string>
+    <string name="vb_fixmsg_chip_desc_changed">Changed to %1$s from %2$s, can no longer be undone</string>
+    <string name="vb_paste_chip_desc">Paste: %1$s</string>
+    <string name="vb_paste_chip_desc_sensitive">Paste copied text, hidden</string>
+    <string name="vb_paste_chip_dismiss">Dismiss paste suggestion</string>
     <string name="vb_fixmsg_none">No changes found.</string>
     <string name="vb_fixmsg_empty">There is no text to check.</string>
     <string name="vb_fixmsg_too_long">The selection is too long to check.</string>

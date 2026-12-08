@@ -397,6 +397,9 @@ class ClipboardHistoryManager(
         textView.setCompoundDrawablesRelative(clipIcon, null, null, null)
         KeyboardTypeface.applyToTextView(textView)
         textView.text = if (hasText) PasteStrip.preview(content, sensitive) else latinIME.getString(R.string.vb_strip_paste_image)
+        // TalkBack: the chip is ONE stop that says what it does ("Paste: text"; the text is not read twice; a sensitive clip is not read out as dots)
+        binding.root.contentDescription = PasteStrip.spoken(latinIME, textView.text, sensitive && hasText)
+        textView.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         val closeButton = binding.clipboardSuggestionClose
         closeButton.setImageDrawable(KeyboardIconsSet.instance.getIconDrawable(ToolbarKey.CLOSE_HISTORY.name.lowercase()))
         closeButton.isGone = true // SuggestionStripView.vbSetPasteChip shows it when the chip is the whole strip and the clip is kept: HeliBoard's own close button of the clipboard suggestion
