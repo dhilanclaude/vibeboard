@@ -106,6 +106,9 @@ object CascadeLive {
     @Volatile @JvmField var clockNs: () -> Long = System::nanoTime
     fun now(): Long = clockNs()
 
+    /** how [beforeCommit] waits for the answer: (the ticket's latch, the planned wait in ms) -> true when the answer came; tests replace it so that no test depends on the wall clock */
+    @Volatile @JvmField var awaitAnswer: (CountDownLatch, Long) -> Boolean = { l, ms -> l.await(ms, TimeUnit.MILLISECONDS) }
+
     /** this device's recent answer times: how long a commit waits for an answer that is not there yet ([beforeCommit]) */
     @JvmField val answerTimes = AdaptiveWait()
 
@@ -339,7 +342,7 @@ object CascadeLive {
             return false
         }
         val t0 = System.nanoTime()
-        val ok = try { t.latch.await(plan.waitMs, TimeUnit.MILLISECONDS) } catch (_: InterruptedException) { false }
+        val ok = try { awaitAnswer(t.latch, plan.waitMs) } catch (_: InterruptedException) { false }
         val w = (System.nanoTime() - t0) / 1e6f
         t.waitedMs = w
         Timing.record(when (plan.kind) {
@@ -411,7 +414,7 @@ object CascadeLive {
     fun reset() { synchronized(lock) { tickets.clear() }; pending = null; current = null; prefetched = null; whyTyped = "" }
 
     /** tests: also forget the answer times and use the real clock */
-    fun resetForTest() { reset(); answerTimes.reset(); clockNs = System::nanoTime }
+    fun resetForTest() { reset(); answerTimes.reset(); clockNs = System::nanoTime; awaitAnswer = { l, ms -> l.await(ms, TimeUnit.MILLISECONDS) } }
 
     private const val MAX_TICKETS = 6
 }

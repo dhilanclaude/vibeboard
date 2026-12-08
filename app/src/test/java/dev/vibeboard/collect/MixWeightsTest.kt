@@ -32,6 +32,9 @@ class MixWeightsTest {
     private val savedActive = ModelProfiles.active
 
     @BeforeTest fun setUp() {
+        // App.onCreate starts jobs in the background (layouts, dictionaries, emojis), of this test's application and of earlier ones, that read and write the preferences: let them finish first,
+        // or a key they add between the test's two readings of the stored keys fails nothingIsStoredUnlessTheUserChangesSomething
+        assertTrue(dev.vibeboard.startup.StartupJobs.awaitBackgroundIdle(), "start-up jobs did not finish")
         Keep.resetForTest(); VbLearner.resetForTest(); VbLearner.inlineForTest = true; VbLearner.lockedForTest = false
         MixWeights.setCustom(null)
         ctx.prefs().edit { clear() }
