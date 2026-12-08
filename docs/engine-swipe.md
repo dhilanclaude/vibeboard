@@ -374,7 +374,7 @@ With the setting off nothing changes: every hook below is behind it, and without
 - **Not in password fields:** upstream's gate (`GestureEnabler.setPasswordMode`), and `SwipeTyping` returns nothing there as well.
 - **Recorded (privacy).** No trace, no resampled path and no per-word residual is stored, exported or logged; the points live only during the
   decode call. Counters only: `swipe.made`, `swipe.kept.first` / `.second` / `.third` / `.none`, `swipe.deleted` (Backspace right after),
-  `swipe.no_result`; and the timing stage `swipe_decode` (only where data is collected).
+  `swipe.no_result` (with one reason counter beside it, `swipe.no_result.trace` / `.words` / `.blocked` / `.ends` / `.failed` / `.not_ready`; docs/engine-decoder.md section 174) and `swipe.stock_library`; and the timing stage `swipe_decode` (only where data is collected).
 - **Tests.** `VbSwipeTypingTest` (InputLogic level, synthetic traces along the key centers with 4 px noise): a swiped word is committed with a
   space, twice in a row; Backspace right after removes the whole word, later Backspace is ordinary; a strip pick replaces the word; lower case,
   Shift, automatic I; the switch opens the gesture value and off leaves the decoder untouched; popups on slide suspended only on letters and only
