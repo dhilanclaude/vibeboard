@@ -18,10 +18,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -42,6 +38,12 @@ import helium314.keyboard.latin.utils.prefs
 object AutoSetup {
     const val YES = "yes"
     const val NO = "no"
+    /** set when the person leaves the step with Continue and removed when the wizard reaches its last step: a person who leaves the wizard with Back and opens it again is not asked again */
+    const val PREF_DONE = "vb_wizard_auto_done"
+    /** the wizard does not show the step: the keyboard is already selected or the person left it with Continue in this run */
+    fun done(prefs: SharedPreferences, keyboardSelected: Boolean): Boolean = keyboardSelected || prefs.getBoolean(PREF_DONE, false)
+    fun markDone(prefs: SharedPreferences) = prefs.edit { putBoolean(PREF_DONE, true) }
+    fun clearDone(prefs: SharedPreferences) = prefs.edit { remove(PREF_DONE) }
     /** the step opens with Yes selected */
     const val INITIAL = YES
     /** true when something was written */
@@ -54,17 +56,17 @@ object AutoSetup {
     }
 }
 
+/** The wizard step. [chosen] ([AutoSetup.INITIAL] at first) is held by the wizard, next to its step, and changed through [onChoose]: see [dev.vibeboard.settings.KeysSetupStep]. */
 @Composable
-fun AutoSetupStep(header: @Composable () -> Unit = {}, onDone: () -> Unit) {
+fun AutoSetupStep(chosen: String, onChoose: (String) -> Unit, header: @Composable () -> Unit = {}, onDone: () -> Unit) {
     val ctx = LocalContext.current
     val prefs = ctx.prefs()
     val bg = Color(ContextCompat.getColor(ctx, R.color.setup_step_background))
-    var chosen by rememberSaveable { mutableStateOf(AutoSetup.INITIAL) }
     @Composable fun Option(value: String, name: Int, text: Int) {
         val on = chosen == value
         Spacer(Modifier.height(4.dp))
         Column(
-            Modifier.fillMaxWidth().selectable(selected = on, role = Role.RadioButton) { chosen = value }
+            Modifier.fillMaxWidth().selectable(selected = on, role = Role.RadioButton) { onChoose(value) }
                 .background(bg).border(if (on) 3.dp else 0.dp, if (on) MaterialTheme.colorScheme.primary else Color.Transparent).padding(16.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {

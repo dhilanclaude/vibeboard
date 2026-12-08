@@ -54,6 +54,8 @@ object ResearchHook {
     interface Ui {
         /** the person ticked "Recorded session" */
         val chosen: Boolean
+        /** the note shown on the result card when the phone was turned in the middle of a recorded session (the recording ended there, the test went on) */
+        val turnedNote: String? get() = null
         /** the option and the recorded files on the start screen */
         @Composable fun StartPanel()
         /** a recorded session starts: arms the recorder and returns the marker the test field must carry (null: not possible) */

@@ -16,7 +16,7 @@ reproduce, so that a recording that lost something is found before any analysis 
   5. TEXT               the text events of each phrase chain (every "before" is the previous "after"), the last "after" is the recorded final text, the times rise.
   6. SESSION            every time is inside the session, phrase times are in order, the table widths match their field lists.
 
-Exit status 0 when every check passes (a check with nothing to check is reported as "no data", not as a pass). The decision checks need the key-target mode on in the
+Exit status 0 when every check passes (a check with nothing to check is reported as "no data", not as a pass), 1 when one fails, 3 for a recording with nothing in it. The decision checks need the key-target mode on in the
 recorded settings (with it off the keyboard has no decision function to explain: the candidates are empty); the report says so.
 """
 import gzip
@@ -104,7 +104,12 @@ def main(argv):
 
     # 3. key decision on the recorded candidates
     withc = [d for d in decs if d["candidates"]]
-    ok = sum(1 for d in withc if int(max(d["candidates"], key=lambda c: c[1])[0]) == d["decided"])
+    # the candidate list is in base codes (the lower-case letter) while printed/stock/decided carry the code the keyboard showed: the shifted letter on an auto-shifted or shifted
+    # keyboard (found by bug hunt 18: every capital counted as a wrong decision). The same letter is the same key.
+    def base(code):
+        code = int(code)
+        return ord(chr(code).lower()) if 0 < code < 0x110000 and len(chr(code).lower()) == 1 else code
+    ok = sum(1 for d in withc if base(max(d["candidates"], key=lambda c: c[1])[0]) == base(d["decided"]))
     sums = sum(1 for d in withc for c in d["candidates"] if abs(c[1] - (c[2] + c[3] - c[4])) < 1e-3)
     nsums = sum(len(d["candidates"]) for d in withc)
     mode = s.get("key_target_mode", "")
@@ -137,6 +142,10 @@ def main(argv):
         okc = okc and (not last or p["t_end"] is None or last[-1][3] == p["final"])
         chains += 1 if okc else 0
     check("text: the events of each phrase chain to its final text", nchain > 0 and chains == nchain, "%d of %d phrases" % (chains, nchain), nodata=nchain == 0)
+
+    if not s["touch"] and not s["key_decisions"] and not any(p["text_events"] for p in ph):
+        print("REPLAY EMPTY (the recording holds no touch and no text: nothing was checked)")   # a file with nothing in it is not a pass
+        return 3
 
     width = max(len(n) for n, _, _ in results)
     for n, st, detail in results:
