@@ -5,7 +5,12 @@ import android.content.Context
 import android.os.Build
 import android.view.inputmethod.InputMethodSubtype
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -86,23 +91,43 @@ fun LanguageScreen(
 @Composable
 private fun SubtypeRow(subtype: InputMethodSubtype, isEnabled: Boolean) {
     val ctx = LocalContext.current
+    var showNoDictDialog by remember { mutableStateOf(false) }
+    val description = if (SubtypeSettings.isAdditionalSubtype(subtype)) {
+        val secondaryLocales = subtype.getExtraValueOf(ExtraValue.SECONDARY_LOCALES)?.split(Separators.KV)
+            ?.joinToString(", ") { it.constructLocale().localizedDisplayName(ctx.resources) }
+        stringResource(R.string.custom_subtype) + (secondaryLocales?.let { "\n$it" } ?: "")
+    } else null
+    SubtypeToggleRow(
+        title = subtype.displayName(),
+        description = description,
+        isEnabled = isEnabled,
+        onOpen = { SettingsDestination.navigateTo(SettingsDestination.Subtype + subtype.toSettingsSubtype().toPref()) },
+        onToggle = {
+            if (it && !dictsAvailable(subtype.locale(), ctx))
+                showNoDictDialog = true
+            if (it) SubtypeSettings.addEnabledSubtype(ctx.prefs(), subtype)
+            else SubtypeSettings.removeEnabledSubtype(ctx, subtype)
+        },
+    )
+    if (showNoDictDialog)
+        MissingDictionaryDialog({ showNoDictDialog = false }, subtype.locale())
+}
+
+/**
+ * The text opens the subtype (a button, 48 dp tall); the switch beside it is its own stop and is named after the subtype, so TalkBack reads
+ * "Name, switch, on" instead of an unnamed switch.
+ */
+@Composable
+internal fun SubtypeToggleRow(title: String, description: String?, isEnabled: Boolean, onOpen: () -> Unit, onToggle: (Boolean) -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable {
-                SettingsDestination.navigateTo(SettingsDestination.Subtype + subtype.toSettingsSubtype().toPref())
-            }
-            .padding(vertical = 6.dp, horizontal = 16.dp)
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp)
     ) {
-        var showNoDictDialog by remember { mutableStateOf(false) }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(subtype.displayName(), style = MaterialTheme.typography.bodyLarge)
-            val description = if (SubtypeSettings.isAdditionalSubtype(subtype)) {
-                val secondaryLocales = subtype.getExtraValueOf(ExtraValue.SECONDARY_LOCALES)?.split(Separators.KV)
-                    ?.joinToString(", ") { it.constructLocale().localizedDisplayName(ctx.resources) }
-                stringResource(R.string.custom_subtype) + (secondaryLocales?.let { "\n$it" } ?: "")
-            } else null
+        Column(
+            Modifier.weight(1f).heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onOpen).padding(vertical = 6.dp),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
             if (description != null)
                 Text(
                     text = description,
@@ -110,17 +135,7 @@ private fun SubtypeRow(subtype: InputMethodSubtype, isEnabled: Boolean) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
         }
-        Switch(
-            checked = isEnabled,
-            onCheckedChange = {
-                if (it && !dictsAvailable(subtype.locale(), ctx))
-                    showNoDictDialog = true
-                if (it) SubtypeSettings.addEnabledSubtype(ctx.prefs(), subtype)
-                else SubtypeSettings.removeEnabledSubtype(ctx, subtype)
-            }
-        )
-        if (showNoDictDialog)
-            MissingDictionaryDialog({ showNoDictDialog = false }, subtype.locale())
+        Switch(checked = isEnabled, onCheckedChange = onToggle, modifier = Modifier.semantics { contentDescription = title })
     }
 }
 
