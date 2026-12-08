@@ -394,33 +394,63 @@ object KeyViz {
         // a request made while no field was open (between onStartInput and here: a browser restarts its input often) was dropped at its first line but left the keyboard marked as asked,
         // so with no picture on screen nobody asked again until the next state change: ask again now, and check below that a picture is there
         askedFor = null
-        if (active()) { try { main.post(requestRunnable); val g = fieldGen; main.postDelayed({ noPictureCheck(g) }, NOPIC_MS) } catch (_: Throwable) {} }
+        if (active()) { try { main.post(requestRunnable); val g = fieldGen; main.postDelayed({ ensureAt(g, 0) }, ENSURE_MS[0]) } catch (_: Throwable) {} }
     }
 
-    /** how long after a field opens a missing picture is counted (ms) */
-    private const val NOPIC_MS = 1500L
+    /** after a field opens a missing or unusable picture is looked for again at these times (ms), then at every key press (rate limited): the keyboard heals itself within the field */
+    private val ENSURE_MS = longArrayOf(500L, 1500L, 5000L, 15000L, 45000L)
 
     /**
-     * [NOPIC_MS] after a field opened (main thread): the field is still the same, a picture is due here (shapes or the overlay on, key targets in play for the keyboard on screen) and none can be drawn.
-     * Numbers only: `keyviz.field_checks` (denominator), `keyviz.field_nopic` and the reason, `_unasked` (no request was made for this keyboard), `_asked` (made, nothing arrived), `_otherkb`
-     * (the picture is of another keyboard or size), `_noshow` (it is of another field). The picture is asked for again.
+     * Why the keyboard on screen has no usable picture although one is due (main thread): null when none is due here (no field open, shapes and overlay off, key targets not in play, no keyboard
+     * view yet), "" when there is one, else the reason: `unasked` (no request was made for this keyboard), `asked` (made, nothing arrived), `otherkb` (the picture is of another keyboard or size),
+     * `noshow` (it is of another field), `look` (the key borders were made for another theme look, so the keys are drawn printed), `hold` (the long-press picture was never ended: every new picture
+     * waits behind it).
      */
-    private fun noPictureCheck(gen: Long) {
-        if (gen != fieldGen || !fieldOpen || !active()) return
-        val v = viewRef?.get() ?: return
-        val kb = detector?.keyboard ?: return
-        if (!KeyPriors.applicable(kb) || !machineryOrUrl() || (!enabled && !wantedOrUrl()) || v.width <= 0) return
+    internal fun invalidReason(): String? {
+        if (!fieldOpen || !active()) return null
+        val v = viewRef?.get() ?: return null
+        val kb = detector?.keyboard ?: return null
+        if (!KeyPriors.applicable(kb) || !machineryOrUrl() || (!enabled && !wantedOrUrl()) || v.width <= 0) return null
+        if (holdingPic && SymbolPos.hold == null) return "hold"
+        val p = picture ?: return if (askedFor === kb) "asked" else "unasked"
+        if (drawable(p, kb, v.width, v.height) == null) return "otherkb"
+        if (!mayShow(p.gen, machineryOrUrl())) return "noshow"
+        val look = KeyBorders.wantedLook(v)
+        if ((p.borders != null || p.shapesOnly) && p.borders?.look !== look && (p.borders != null || look != null)) return "look"
+        return ""
+    }
+
+    /**
+     * One look (main thread): if a picture is due and unusable, the reason is counted (numbers only: `keyviz.field_checks` the looks with one due, `keyviz.field_nopic` the failures, with the
+     * reason in `keyviz.field_nopic_<reason>` and, when found at a key press, in `keyviz.field_nopic_onkey`), the cause is undone and the picture is asked for again. Returns whether it healed something.
+     */
+    internal fun ensurePicture(onKey: Boolean): Boolean {
+        val why = invalidReason() ?: return false
         VbTouch.counted(dev.vibeboard.collect.Counter.KEYVIZ_FIELD_CHECKS)
-        val p = picture
-        val why = when {
-            p == null -> if (askedFor === kb) "asked" else "unasked"
-            drawable(p, kb, v.width, v.height) == null -> "otherkb"
-            !mayShow(p.gen, machineryOrUrl()) -> "noshow"
-            else -> return
-        }
+        if (why.isEmpty()) return false
         VbTouch.counted(dev.vibeboard.collect.Counter.KEYVIZ_FIELD_NOPIC); VbTouch.counted("keyviz.field_nopic_$why")
-        android.util.Log.d("VbKeyViz", "no picture $NOPIC_MS ms after the field opened: $why (hold ${KeyPriors.pauseState})")
-        askedFor = null; request()
+        if (onKey) VbTouch.counted("keyviz.field_nopic_onkey")
+        android.util.Log.d("VbKeyViz", "no usable picture: $why${if (onKey) " (at a key press)" else ""} (hold ${KeyPriors.pauseState})")
+        if (why == "hold") endHoldPic(viewRef?.get())
+        askedFor = null; if (why == "look" || why == "otherkb") picture = null; request()
+        return true
+    }
+
+    private fun ensureAt(gen: Long, step: Int) {
+        if (gen != fieldGen || !fieldOpen) return
+        try { ensurePicture(false) } catch (_: Throwable) {}
+        val next = ENSURE_MS.getOrNull(step + 1) ?: return
+        try { main.postDelayed({ ensureAt(gen, step + 1) }, next - ENSURE_MS[step]) } catch (_: Throwable) {}
+    }
+
+    private var lastKeyLook = 0L
+    /** a state changed (a key press): a look, at most once a second, a moment later */
+    private fun lookAtKey() {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastKeyLook < 1000L) return
+        lastKeyLook = now
+        val g = fieldGen
+        try { main.postDelayed({ if (g == fieldGen) try { ensurePicture(true) } catch (_: Throwable) {} }, 400L) } catch (_: Throwable) {}
     }
 
     /** whether a picture made for field [gen] may be published or drawn now: a field is open, it is the one the picture was made for and it has the machinery */
@@ -857,6 +887,8 @@ object KeyViz {
      * rendered if there is none yet) and return to the live picture when it ends.
      */
     @JvmStatic fun holdChanged() {
+        // the end of a long press is handled first and whatever the view or the settings are now: a picture held behind a long press that was never ended shows no new picture at all
+        if (SymbolPos.hold == null && holdingPic) { endHoldPic(viewRef?.get()); return }
         if (!active()) return
         try {
             val v = viewRef?.get() ?: return
@@ -874,6 +906,14 @@ object KeyViz {
                 v.invalidate(); changed()
             }
         } catch (_: Throwable) {}
+    }
+
+    /** the long press's picture is over (main thread): the live picture returns, and the next one is asked for */
+    private fun endHoldPic(v: View?) {
+        holdingPic = false
+        val s = liveSaved; liveSaved = null
+        if (s != null) picture = s
+        v?.invalidate(); changed()
     }
 
     /** render thread: the picture of rule [r].hold; shown if that long press still lasts, kept for the next one */
@@ -999,7 +1039,7 @@ object KeyViz {
 
     /** the composing state changed (any thread; [KeyPriors]): a new picture after this event */
     @Volatile private var eventAt = 0L
-    @JvmStatic fun changed() { KeyLabels.changed(); SymbolPos.changed(); if (active()) { eventAt = SystemClock.uptimeMillis(); changes.incrementAndGet(); try { main.post(requestRunnable) } catch (_: Throwable) {} } }
+    @JvmStatic fun changed() { KeyLabels.changed(); SymbolPos.changed(); if (active()) { eventAt = SystemClock.uptimeMillis(); changes.incrementAndGet(); try { main.post(requestRunnable) } catch (_: Throwable) {}; lookAtKey() } }
 
     /** how many redraws were asked for (tests) */
     val changes = java.util.concurrent.atomic.AtomicInteger()
