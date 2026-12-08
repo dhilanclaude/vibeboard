@@ -11,6 +11,11 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Unreleased
+- **Fix: a restore of the backup's copies no longer fails on Android 5 to 12.** Restoring the statistics and learned-data copies of an Android backup used a call that exists only from Android 13 and would have stopped the restore on older phones; it now reads the copy in a loop. A new test scans the code for such calls.
+- **Fix: after a swiped word or a tapped suggestion, the first typed space is swallowed again.** With "Absorb a space typed after an automatic space" on, swiping a word, typing a space, swiping another word and typing a space gave two spaces on the second word.
+- **Fix: a backup restored on a new phone asks for the language model again.** Leaving the setup step after importing a model stored a "notice left" mark that an Android backup carried to the new phone, which hid the request for the missing model.
+- **Fix: restoring a settings file keeps the second model slot.** The in-app restore brought back the first model folder but lost the comparison or swapped slot and the swap marker.
 ## 0.3.2-rc21 (2026-12-08, pre-release)
 
 Everything that changed since 0.3.2-rc7, the last published build. **0.3.2-rc8 to rc20 were drafts that were never released**: their changes are part of this section, and there is no rc8 to rc20 build to install. Development builds (`0.3.2-devN`) in between were not published.

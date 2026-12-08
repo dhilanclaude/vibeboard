@@ -272,7 +272,7 @@ private fun restoreLauncher(onPassphraseFile: (Uri) -> Unit, onError: (String) -
 
                 Database.copyFromDb(restoredDb, ctx)
                 // vibeboard: what the file does not carry stays: the encrypted learned data and the imported model (restoring replaced the whole files folder before)
-                for (keep in listOf("vibeboard", "llm")) carryBackFolder(filesDir2, filesDir, keep)
+                for (keep in RESTORE_KEEP) carryBackFolder(filesDir2, filesDir, keep)
                 stagedModel?.let { dev.vibeboard.llm.ModelZip.install(ctx, it) } // a model of the file replaces one that is here, like any import
                 filesDir2.deleteRecursively()
                 deviceProtectedFilesDir2.deleteRecursively()
@@ -455,6 +455,9 @@ internal fun carryBackFolder(oldDir: File, newDir: File, keep: String) {
     if (target.exists()) target.deleteRecursively()
     old.renameTo(target)
 }
+
+/** what a settings-file restore brings back from the replaced files folder: the learned data and every imported model slot (llm, the comparison or swapped slot llm2, and the swap marker) */
+internal val RESTORE_KEEP = listOf("vibeboard", "llm", "llm2", "llm-swapped")
 
 private const val PREFS_FILE_NAME = "preferences.json"
 private const val PROTECTED_PREFS_FILE_NAME = "protected_preferences.json"
