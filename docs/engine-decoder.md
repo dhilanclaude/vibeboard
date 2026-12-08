@@ -6338,3 +6338,19 @@ the keyboard behave. `tools/research_replay.py`: the candidates are in base code
 base codes now, and an empty recording is "REPLAY EMPTY" (exit 3). Setup and settings screens (the rest of the branch, from the other agent's findings): the wizard's chosen key-target mode and automatic-settings
 answer are hoisted next to `step`; the model import survives the activity being recreated ([ModelImportHolder]); the editor of the long-press menus, the settings search, the Import words and learned dialogs, the
 share screen's file view and slider dialogs use `rememberSaveable`; the wizard remembers answered steps in two new internal flags `vb_wizard_keys_done` and `vb_wizard_auto_done` (removed at the done step; not settings).
+
+## 178. Typing features with "URL detection" on (bug hunt 19; no setting, no rule change, no new stored data)
+The unit tests run with the defaults, so the settings a person changes were never combined with the typing features. Hunt 19 ran the latin-package tests with one person's changed settings on top (a temporary harness switch,
+not kept) and compared with the same tests on the defaults: the classes that failed only with "URL detection" on were abbreviations, handles, hashtags, e-mail addresses and the address rule. With it on, a letter typed
+right after a "." or "_" restarts the word from the start of the token (HeliBoard's own rule, `restartSuggestions`), so the word the typing rules see is "e.g", "I.e" or "@john_smith" and not the last piece.
+**Abbreviations.** The exception to the automatic space after a period ("e.g.", "U.S.A.", "a.m.") and the rule that "i.e." keeps its small i looked for a single letter in the whole token: "e.g. " got a space,
+"U.S.A." became "U.S. A.", "i.e." became "I.e.". `AutospaceExceptions.noSpaceAfter` now takes the part after the last period (`lastSegment`) and `vbFixAutoI` also reads the token "I.e". A domain
+("google.com ") and a sentence ("hello.world") are unchanged (VbAbbreviationUrlDetectionTest, on and off).
+**URL schemes.** A typed "https" is not in the dictionary and was corrected to "http" the first times it was typed (at ":" and at a space). `AutospaceExceptions.isTypedScheme` ("https", "ftps", "sftp"; "http" is a
+word anyway) stops the correction in `commitCurrentAutoCorrection`, whichever corrector acted (VbTypedSchemeTest).
+**Handles and hashtags.** The restart is not made for a token that starts with "@", "#" or a backslash (`Handles.startsWithHandleSign`), so "@john_smith" and "#my_tag" stay the personal store's tokens across the underscore as with
+URL detection off (two tests in VbHandleTest and VbHashtagTest).
+**Not fixed.** E-mail addresses typed in full are not kept as one entry with URL detection on (VbEmailTest, 3 of 4 tests fail with it on; the word the e-mail rule sees contains the dots); a handle brought back by Backspace
+in a resumed word is the token "@johnsmith" (VbHandleTest, one test); the first word of an address field is autocorrected with it on (VbUrlSearchTest, 3 tests); VbSigilTest throws in the test shadow with it on
+(composing start behind the end of the text; not seen on a device). Open question: how these features should work with URL detection on.
+

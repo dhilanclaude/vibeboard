@@ -60,6 +60,14 @@ object Handles {
     /** [kindOf]'s answer when the word belongs to no handle or hashtag */
     const val NONE = '\u0000'
 
+    /** whether the token [text] (the text back to the last whitespace) starts with "@", "#" or "\\" (after opening brackets or quotes): a handle, a hashtag or a TeX command */
+    @JvmStatic fun startsWithHandleSign(text: CharSequence?): Boolean {
+        if (text == null) return false
+        var i = 0
+        while (i < text.length && text[i] in "([{\"'\u201c\u2018") i++
+        return i < text.length && (text[i] == '@' || text[i] == '#' || text[i] == '\\')
+    }
+
     /** characters that continue a hashtag across the keyboard's word separators (#first_last) */
     private const val HASHTAG_INSIDE = "_"
 
