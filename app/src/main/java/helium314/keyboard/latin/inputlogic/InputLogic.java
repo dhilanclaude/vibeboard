@@ -3588,7 +3588,7 @@ public final class InputLogic {
         // vibeboard: in ordinary fields the word with such a connector is kept together only where the text is an address (AddressRule), not for any "e.g" or "a.m"
         if (settingsValues.mUrlDetectionEnabled && (vbUriOrEmailField(settingsValues)
                 ? settingsValues.mSpacingAndPunctuations.containsSometimesWordConnector(mWordComposer.getTypedWord())
-                : mConnection.addressBeforeCursor(mWordComposer.getTypedWord(), nextCodePoint, true)))
+                : mConnection.addressBeforeCursor(mWordComposer.getTypedWord(), nextCodePoint, false))) // vibeboard: an e-mail address is typed in pieces and kept whole by EmailTokens, with URL detection on too
             return true;
         // "://" before typed word -> very much looks like URL
         final CharSequence textBeforeCursor = mConnection.getTextBeforeCursor(mWordComposer.getTypedWord().length() + 3, 0);
