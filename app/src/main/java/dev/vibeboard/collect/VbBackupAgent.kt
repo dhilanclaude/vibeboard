@@ -29,10 +29,13 @@ import java.io.File
  */
 object BackupPolicy {
     private val never = listOf(
-        Regex("(vibeboard|llm|gesture_data)(/.*)?"),
+        Regex("(vibeboard|gesture_data)(/.*)?"),
         Regex("clipboard(/.*)?"),
         Regex("heliboard\\.db.*"),   // the clipboard database (helium314.keyboard.latin.database.Database.NAME) and its -journal, -wal and -shm files
     )
+
+    /** the imported models (llm/, llm2/ and the swap marker): never in a cloud backup (25 MB quota), carried only by a phone-to-phone transfer on Android 12 and up */
+    private val models = Regex("(llm|llm2)(/.*)?|llm-swapped")
 
     /** what only the position "on" carries: the learned data */
     private val learned = listOf(
@@ -47,20 +50,21 @@ object BackupPolicy {
     fun switchOn(read: () -> Boolean): Boolean = try { read() } catch (_: Throwable) { LearnedBackup.DEFAULT }
 
     /** whether the file at [relPath] (relative to files/, databases/ or shared_prefs/, with "/" as separator) goes into the backup */
-    fun included(relPath: String, includeLearned: Boolean): Boolean {
+    fun included(relPath: String, includeLearned: Boolean, deviceTransfer: Boolean = false): Boolean {
         if (never.any { it.matches(relPath) }) return false
+        if (!deviceTransfer && models.matches(relPath)) return false
         if (!includeLearned && learned.any { it.matches(relPath) }) return false
         return true
     }
 
     /** the files under [roots] that the backup carries: every file of every root, with the path below its root judged by [included] */
-    fun select(roots: List<File>, includeLearned: Boolean): List<File> {
+    fun select(roots: List<File>, includeLearned: Boolean, deviceTransfer: Boolean = false): List<File> {
         val out = ArrayList<File>()
         val seen = HashSet<String>()
         for (root in roots) {
             if (!root.isDirectory || !seen.add(root.canonicalPath)) continue
             root.walkTopDown().filter { it.isFile }.forEach { f ->
-                if (included(f.relativeTo(root).path.replace(File.separatorChar, '/'), includeLearned)) out.add(f)
+                if (included(f.relativeTo(root).path.replace(File.separatorChar, '/'), includeLearned, deviceTransfer)) out.add(f)
             }
         }
         return out
@@ -78,7 +82,8 @@ class VbBackupAgent : BackupAgent() {
     override fun onFullBackup(data: FullBackupDataOutput) {
         val includeLearned = BackupPolicy.switchOn { prefs().getBoolean(LearnedBackup.PREF, LearnedBackup.DEFAULT) }
         if (includeLearned) { super.onFullBackup(data); return }
-        for (f in BackupPolicy.select(roots(), false)) try { fullBackupFile(f, data) } catch (_: Throwable) {}
+        val d2d = Build.VERSION.SDK_INT >= 31 && (data.transportFlags and FLAG_DEVICE_TO_DEVICE_TRANSFER) != 0 // the XML rules of Android 12 and up name the transfer apart from the cloud
+        for (f in BackupPolicy.select(roots(), false, d2d)) try { fullBackupFile(f, data) } catch (_: Throwable) {}
     }
 
     /** files, databases and shared preferences, of the credential-protected and of the device-protected storage */

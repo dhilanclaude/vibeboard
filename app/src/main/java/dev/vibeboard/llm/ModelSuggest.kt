@@ -137,7 +137,12 @@ fun MainModelCard() {
     val ctx = LocalContext.current
     val import = rememberLiveImport()
     var dismissed by remember { mutableStateOf(ctx.prefs().getBoolean(PREF_MODEL_CARD_DISMISSED, false)) }
-    if (LlmSetup.mainCardShown(import.installed != null, dismissed)) ModelSuggestCard(import, dismissible = true) { ctx.prefs().edit { putBoolean(PREF_MODEL_CARD_DISMISSED, true) }; dismissed = true }
+    androidx.compose.runtime.LaunchedEffect(import.installed) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ModelMemo.sync(ctx.prefs(), LlmRuntime.installedModel(ctx)) } }   // a model imported before the settings remembered it
+    var left by remember { mutableStateOf(false) }
+    ModelMemo.restoreNotice   // read, so that a restore that just ended shows the card
+    val notice = if (left) null else ModelMemo.missing(ctx.prefs(), import.installed != null)
+    if (notice != null) ModelRestoreCard(notice, import) { ModelMemo.acknowledge(ctx.prefs()); left = true }
+    else if (LlmSetup.mainCardShown(import.installed != null, dismissed)) ModelSuggestCard(import, dismissible = true) { ctx.prefs().edit { putBoolean(PREF_MODEL_CARD_DISMISSED, true) }; dismissed = true }
     ModelImportDialogs(import)
 }
 

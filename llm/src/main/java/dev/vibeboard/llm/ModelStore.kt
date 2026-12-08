@@ -181,6 +181,16 @@ class ModelStore(
         }
     }
 
+    /**
+     * The model carried in the user's own backup file: the same stage as an import (GGUF magic, header guards, SHA-256), accepted only when its SHA-256 is [expectedSha], the one the
+     * restored settings remember. A damaged, cut-off or different file leaves nothing behind and gives null.
+     */
+    fun stageExpecting(open: () -> InputStream, expectedSha: String?): StagedModel? {
+        val staged = when (val r = try { stage(open, null, null) } catch (_: Throwable) { return null }) { is ImportResult.Verified -> r.staged; is ImportResult.Unknown -> r.staged; else -> return null }
+        if (expectedSha == null || !staged.sha256.equals(expectedSha, true)) { discard(staged); return null }
+        return staged
+    }
+
     /** Moves a staged model into place, replacing the installed one. */
     fun install(staged: StagedModel): InstalledModel? {
         if (!staged.file.isFile || staged.file.length() != staged.sizeBytes) return null

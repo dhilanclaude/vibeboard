@@ -12,7 +12,12 @@ import helium314.keyboard.latin.utils.prefs
 object SupportedEmojis {
     private val unsupportedEmojis = hashSetOf<String>()
 
+    /** Counts loads: caches built from the supported set are stale after a load. */
+    @Volatile var version = 0
+        private set
+
     fun load(context: Context) {
+        version++
         determineMaxSdk(context)
         val maxSdk = context.prefs().getInt(Settings.PREF_EMOJI_MAX_SDK, 0)
         unsupportedEmojis.clear()

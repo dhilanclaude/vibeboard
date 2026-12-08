@@ -699,6 +699,7 @@ public class LatinIME extends InputMethodService implements
         }
         // KeyboardSwitcher will check by itself if theme update is necessary
         mKeyboardSwitcher.updateKeyboardTheme(KtxKt.getDisplayContext(this));
+        mKeyboardSwitcher.checkWidthSoon(); // vibeboard: a keyboard built with the insets of the other orientation is loaded again
         super.onConfigurationChanged(conf);
     }
 
@@ -1230,6 +1231,7 @@ public class LatinIME extends InputMethodService implements
         if (needsToLoadKeyboard) {
             loadKeyboard();
         }
+        mKeyboardSwitcher.checkWidthSoon(); // vibeboard: see KeyboardSwitcher.reloadIfWidthStale
     }
 
     public void stopShowingInputView() {

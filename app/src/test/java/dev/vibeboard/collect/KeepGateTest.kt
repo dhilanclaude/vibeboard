@@ -97,6 +97,7 @@ class KeepGateTest {
         "settings/DefaultsMigration.kt" to "exception: preferences only (the one-time migration of defaults and the recommended-defaults action write setting values, never anything typed)",
         "llm/LanguageModelScreen.kt" to "exception: settings screen",
         "llm/LlmSetup.kt" to "exception: model import and its settings",
+        "llm/ModelMemo.kt" to "exception: the installed model name, size, SHA-256 and file name in the settings (no typed text)",
         "auto/AutoSettings.kt" to "exception: \"Let the keyboard choose\": one list of integers (counts of answer times, chosen values, a log of changes), no text and no field; fed from the decision record, which exists only for fields that are collected from",
         "auto/AutoSettingsScreen.kt" to "exception: settings screen",
         "auto/AutoSetupStep.kt" to "exception: setup step (the switch)",

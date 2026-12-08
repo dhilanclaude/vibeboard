@@ -392,6 +392,32 @@ class KeyboardSwitcher private constructor() {
         reloadMainKeyboard()
     }
 
+    /** vibeboard: the width a keyboard loaded now would get (tests replace it) */
+    internal var widthNow: () -> Int = { ResourceUtils.getKeyboardWidth(themeContext, Settings.getValues()) }
+
+    /**
+     * vibeboard: from Android 15 the keyboard width is the window's width minus the insets read at that moment; switching from a landscape app to a portrait one with the keyboard open
+     * can read the new bounds with the old (landscape) insets, so the keyboard is built narrower (e.g. 948 of 1080 px: an empty strip at the right, and shapes, labels and taps for that
+     * geometry). A keyboard whose width differs from what is computed now is loaded again. Not with the floating or the one-handed keyboard (their width is their own). True if it reloaded.
+     */
+    fun reloadIfWidthStale(): Boolean {
+        val kb = keyboard ?: return false
+        val sv = Settings.getValues()
+        if (sv.mIsFloatingKeyboard || sv.mOneHandedModeEnabled) return false
+        val w = try { widthNow() } catch (_: Throwable) { return false }
+        if (w <= 0 || Math.abs(kb.mOccupiedWidth - w) <= 1) return false
+        android.util.Log.i("VbKeyboardWidth", "keyboard is ${kb.mOccupiedWidth} px wide, the window now gives $w: loaded again")
+        try { dev.vibeboard.collect.VbTouch.counted("keyboard.width_stale") } catch (_: Throwable) {}
+        reloadMainKeyboard()
+        return true
+    }
+
+    /** vibeboard: the check above shortly after a field starts and after a configuration change (the insets settle a moment after the window does) */
+    fun checkWidthSoon() {
+        val root = inputView?.root ?: return
+        for (ms in longArrayOf(120L, 500L, 1500L)) root.postDelayed({ try { reloadIfWidthStale() } catch (_: Throwable) {} }, ms)
+    }
+
     fun reloadMainKeyboard() {
         // Reload the entire keyboard, and switch to the previous layout
         val wasEmoji = isShowingEmojiPalettes
