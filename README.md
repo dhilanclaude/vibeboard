@@ -112,7 +112,7 @@ The full statement, checked against the code, is [PRIVACY.md](PRIVACY.md). In sh
   Format: [docs/vibeboard-collect-schema.md](docs/vibeboard-collect-schema.md).
 - **Share statistics with the developer** (optional, Settings > Your data and privacy): a small file of numbers only, made by an allowlist, with no words or text of any kind, no phone maker or model and no time finer than a week, plus a random identifier you can reset. You read the exact file on the screen first; nothing is built, sent or shared until you tap Share, and then Android's share sheet asks which app should send it (the keyboard itself still has no internet permission). The developer uses the files only in aggregate, to tune defaults, and never publishes a person's file or its rows. Format: [docs/vibeboard-collect-schema.md](docs/vibeboard-collect-schema.md), "The share export".
 - **Backup**: "Include learned data in Android backup" is on by default and puts a readable copy of the learned data (including your
-  words) into the Android/Google backup. Switch it off if you do not want that. To move to a new phone, make the backup file under Settings > Advanced > Backup and restore: one file with the settings, the typing history and everything learned. It is not encrypted and contains your vocabulary, so keep it somewhere private. Restoring also accepts the passphrase-protected file that the pre-release 0.3.0-rc2 could make.
+  words) into the Android/Google backup. Switch it off if you do not want that. To move to a new phone, make the backup file under Settings > Advanced > Backup and restore: one file with the settings, the typing history and everything learned (and the language model, if you tick that box). It is not encrypted and contains your vocabulary, so keep it somewhere private. Restoring also accepts the passphrase-protected file that the pre-release 0.3.0-rc2 could make.
 
 ## Language model
 
@@ -123,7 +123,7 @@ the numbers behind it, where to get it and how to import it are in [docs/models.
 file with a browser and import it (system file picker), which copies it into the app's private storage and checks its SHA-256 on a background
 thread. A successful import turns on the word decoder, asking the model about every word and the model-based key targets, shows you exactly what
 it turned on with an undo, and never changes a switch you set yourself. After a few hundred words the keyboard checks by itself whether the model
-answers in time and says so on the Language model screen if it does not. The model is excluded from backup and can be removed on the same screen,
+answers in time and says so on the Language model screen if it does not. The model is not in the cloud backup (a phone-to-phone transfer on Android 12 and up carries it; the backup file carries it only if you tick the box) and can be removed on the same screen,
 which returns what the import turned on.
 
 A model has its own license, separate from this repository's license; read it before use. The models the app knows by name and their
