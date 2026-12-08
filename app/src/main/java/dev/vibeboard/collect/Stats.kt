@@ -328,9 +328,35 @@ class StatsStore(private val random: Random = Random()) {
     }
 
     /** Folds old weeks of counters that arrived by a load or a merge (count() folds as time moves forward). */
-    fun foldCounters() = synchronized(counterLock) {
-        val newest = maxOf(prunedFor, counters.keys.maxOfOrNull { it.week } ?: 0)
-        if (newest > 0) { prunedFor = newest; foldBefore(newest) }
+    fun foldCounters() {
+        synchronized(counterLock) {
+            val newest = maxOf(prunedFor, counters.keys.maxOfOrNull { it.week } ?: 0)
+            if (newest > 0) { prunedFor = newest; foldBefore(newest) }
+        }
+        foldTouchWeeks()
+    }
+
+    /**
+     * The same fold for the statistics keyed by week besides the counters (touch cells, confusion, race, near-edge, swipe sums): every week more than [COUNTER_WEEKS] before the newest week is
+     * summed into [OLDER_WEEK], key by key (all of them are additive sums or counts, so the totals over all weeks, which the learners and the analyses read, stay exact; only the split by
+     * week of the old weeks goes). Without it these grew by about 1,200 cells and 300 other rows per week of use, for ever. Idempotent; called at every save and export, after a load and a merge.
+     */
+    @Synchronized fun foldTouchWeeks() {
+        var newest = synchronized(counterLock) { prunedFor }
+        for (k in cells.keys) if (k.week > newest) newest = k.week
+        for (k in confusion.keys) if (k.week > newest) newest = k.week
+        for (k in race.keys) if (k.week > newest) newest = k.week
+        for (k in edge.keys) if (k.week > newest) newest = k.week
+        for (k in swipeSums.keys) if (k.week > newest) newest = k.week
+        if (newest <= 0) return
+        val cutoff = weeksBefore(newest, COUNTER_WEEKS)
+        var any = false
+        for (k in cells.keys.filter { it.week in 1 until cutoff }) { val c = cells.remove(k)!!; cells.getOrPut(k.copy(week = OLDER_WEEK)) { TouchCell() }.add(c); any = true }
+        for (k in confusion.keys.filter { it.week in 1 until cutoff }) { val n = confusion.remove(k)!!; val o = k.copy(week = OLDER_WEEK); confusion[o] = (confusion[o] ?: 0L) + n; any = true }
+        for (k in race.keys.filter { it.week in 1 until cutoff }) { val n = race.remove(k)!!; val o = k.copy(week = OLDER_WEEK); race[o] = (race[o] ?: 0L) + n; any = true }
+        for (k in edge.keys.filter { it.week in 1 until cutoff }) { val a = edge.remove(k)!!; val m = edge.getOrPut(k.copy(week = OLDER_WEEK)) { LongArray(a.size) }; for (i in a.indices) m[i] += a[i]; any = true }
+        for (k in swipeSums.keys.filter { it.week in 1 until cutoff }) { val a = swipeSums.remove(k)!!; val m = swipeSums.getOrPut(k.copy(week = OLDER_WEEK)) { DoubleArray(a.size) }; for (i in a.indices) m[i] += a[i]; any = true }
+        if (any) changes++
     }
 
     /** A copy of the counters, for readers that walk them. */

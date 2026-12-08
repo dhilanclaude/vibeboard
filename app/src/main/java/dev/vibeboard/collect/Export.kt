@@ -128,6 +128,7 @@ object CollectCodec {
     }
 
     fun write(data: CollectData, meta: Map<String, String>, out: Writer, settings: String? = null, typingTest: String? = null, pieces: Pieces? = null) {
+        data.stats.foldCounters()   // weeks older than the window are summed into week 0, so the document stays bounded (docs: "Bounds of the statistics file")
         val stats = data.stats.snapshot()
         val stages = synchronized(data.timing) { data.timing.stages.entries.sortedBy { it.key }.map { it.key to it.value.copy() } }
         val timingRing = data.timing.ring.toList()
