@@ -123,6 +123,7 @@ class VbDefaultsTest {
         D("vb_prevmsg_shadow", dev.vibeboard.predict.VbPredict.PREF_PREVMSG_SHADOW, dev.vibeboard.predict.VbPredict.DEFAULT_PREVMSG_SHADOW, false),   // generation 1 (was on)
         D("show_emoji_key", Settings.PREF_SHOW_EMOJI_KEY, Defaults.PREF_SHOW_EMOJI_KEY, true),   // generation 2 (was off)
         D("theme_colors", Settings.PREF_THEME_COLORS, Defaults.PREF_THEME_COLORS, "light"),   // generation 2 (was swiftkey, the black theme)
+        D("emoji_font_scale", Settings.PREF_EMOJI_FONT_SCALE, Defaults.PREF_EMOJI_FONT_SCALE, 0.67f),   // generation 16 (was 1.0, HeliBoard's); fresh installs only
         D("vb_swipe_start_ms", VbTypingSettings.PREF_SWIPE_START_MS, VbTypingSettings.DEFAULT_SWIPE_START_MS, 200),   // generation 1 (was off); a slider in ms since 0.3.2, stored as "off" or text
         D("vb_swipe_start_distance", VbTypingSettings.PREF_SWIPE_START_DISTANCE, VbTypingSettings.DEFAULT_SWIPE_START_DISTANCE, 100),   // new key (0.3.2): percent of a key width; 50 (what the guard always used) until defaults generation 8, a correction
         D("auto_cap", Settings.PREF_AUTO_CAP, Defaults.PREF_AUTO_CAP, true),   // generation 1 (was off)

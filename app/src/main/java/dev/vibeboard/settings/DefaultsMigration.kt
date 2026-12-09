@@ -41,6 +41,7 @@ object DefaultsMigration {
             is Boolean -> e.putBoolean(k, v)
             is String -> e.putString(k, v)
             is Int -> e.putInt(k, v)
+            is Float -> e.putFloat(k, v)   // a slider of HeliBoard's (emoji_font_scale, generation 16)
             else -> throw IllegalArgumentException("no writer for $k: ${v::class}")
         }
         e.putInt(DefaultGenerations.MARKER, plan.marker)
