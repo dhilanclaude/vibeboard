@@ -11,7 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
-## Next draft (after 0.3.2-rc24, not yet released)
+## 0.3.2-rc24 (2026-12-09, pre-release)
+
+Everything that changed since 0.3.2-rc23, the last published build. Development builds (`0.3.2-devN`) in between were not published.
+Updating keeps your settings and everything the keyboard learned. A value you set yourself is kept in every case. No default changes for existing installs since rc23.
 
 - **Fix: the keyboard no longer crashes while typing on a slow phone.** When a word was committed before the suggestions of its last letters were ready, the keyboard computed them a second time on the main thread while the suggestion thread was still working on the same dictionary session, and the two overwrote each other's state; the dictionary code then read freed stack memory and the keyboard process died (seen a few minutes after a restart on a very slow test phone). Each thread now gets its own session while it asks the dictionary.
 - **Labels at learned key centers** (Settings > Typing accuracy, under "Move key labels"; on for new installs, off for an install made before until you turn it on). With Move key labels off, each letter is now drawn still at the middle of the area its key has without context, which is where your learned key centers put it, instead of the middle of the printed key. The letters don't move as you type; they shift only when the keyboard learns new centers. Turn the new switch off for the printed places. Nothing changes with Move key labels on. (Contributed by dmanam-claude, pull request #13.)
@@ -22,11 +25,6 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 - **A flat portrait keyboard keeps learning.** The check that tells landscape from portrait also treated a keyboard more than three times as wide as high as landscape. With the keyboard height setting below about 55 percent on a phone (down to 30 percent is allowed), or below about 90 percent on a tablet held upright, a portrait keyboard was taken for landscape: nothing was learned from it and the learned key positions, shapes and hit regions were off. The shape now only counts when the keyboard is also wider than the screen's shorter side.
 - **Light theme: the lit key keeps its label in every color theme.** The stronger highlight of a lit key made the fill opaque in themes whose key text barely differs from the key (chocolate, ocean, violette, cloudy, holo white), which hid the label of the lit key. The highlight is now only as strong as keeps the label readable on it; the light and dark themes look as in the last build.
 - **Web addresses: "Content:", "Market:" and "Intent:" are ordinary words again.** With URL detection on they lost the automatic space after their colon when they were made schemes. They get it again, and "content://", "market://" and "intent://" are still typed as they are.
-
-## 0.3.2-rc24 (2026-12-09, pre-release)
-
-Everything that changed since 0.3.2-rc23, the last published build. Development builds (`0.3.2-devN`) in between were not published.
-Updating keeps your settings and everything the keyboard learned. A value you set yourself is kept in every case. No default changes for existing installs since rc23.
 
 - **Light theme: lit keys and dimmed labels are easier to see.** In the light theme the highlight of a lit key was only about 2:1 against the key, and the dimmed label of a key covered by a neighbor's area about 2:1 against its background. The highlight now reaches at least 3:1 against the key and a dimmed label at least 4.5:1. The dark theme looks as before.
 - **Typing test: the speed no longer counts time away from the test.** If you left the test screen in the middle of a phrase (another app, the notification shade, the screen turned off), the minutes away were counted as typing time and the words per minute came out far too low. Time when the test is not in front is now left out; the whole time of the phrase is still kept as its own number.
