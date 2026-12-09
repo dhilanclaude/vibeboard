@@ -11,7 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
-## Next draft (after 0.3.2-rc23, not yet released)
+## 0.3.2-rc24 (2026-12-09, pre-release)
+
+Everything that changed since 0.3.2-rc23, the last published build. Development builds (`0.3.2-devN`) in between were not published.
+Updating keeps your settings and everything the keyboard learned. A value you set yourself is kept in every case. No default changes for existing installs since rc23.
 
 - **Light theme: lit keys and dimmed labels are easier to see.** In the light theme the highlight of a lit key was only about 2:1 against the key, and the dimmed label of a key covered by a neighbor's area about 2:1 against its background. The highlight now reaches at least 3:1 against the key and a dimmed label at least 4.5:1. The dark theme looks as before.
 - **Typing test: the speed no longer counts time away from the test.** If you left the test screen in the middle of a phrase (another app, the notification shade, the screen turned off), the minutes away were counted as typing time and the words per minute came out far too low. Time when the test is not in front is now left out; the whole time of the phrase is still kept as its own number.
