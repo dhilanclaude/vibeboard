@@ -226,8 +226,7 @@ class VbInputTest : VbInputHarness() {
         backspace()
         assertEquals("I'm,", text) // Backspace deletes the automatic space only
         backspace()
-        assertEquals("I'm", text) // and the word is back with its candidates, I'm in the middle
-        assertTrue(composer.isResumedFromMemory)
+        assertEquals("i'm,", text) // then undoes the automatic I behind its mark, as after a space (InputLogic.vbRevertBehindSpace)
     }
 
     @Test fun `ill, id, im and ive are committed as the dictionary's I forms`() {
@@ -357,7 +356,7 @@ class VbInputTest : VbInputHarness() {
         backspace()
         assertEquals("On my way,", text) // the first Backspace deletes the automatic space after the comma
         backspace()
-        assertEquals("On my way", text) // a multi word expansion is not resumed as a word (the cursor touches only "way")
+        assertEquals("omw,", text) // then the expansion is undone behind its mark, as after a space (InputLogic.vbRevertBehindSpace)
     }
 
     @Test fun `picking the shortcut expansion from the strip`() {
