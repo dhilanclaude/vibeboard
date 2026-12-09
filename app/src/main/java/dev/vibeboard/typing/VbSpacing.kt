@@ -60,11 +60,32 @@ object AutospaceExceptions {
 
     private fun isSingleLetterWord(word: String) = word.isNotEmpty() && word.codePointCount(0, word.length) == 1 && Character.isLetter(word.codePointAt(0))
 
-    private val SCHEMES = setOf("http", "https", "ftp", "ftps", "sftp", "ws", "wss", "file", "ssh", "git")
+    private val SCHEMES = setOf("http", "https", "ftp", "ftps", "sftp", "ws", "wss", "file", "ssh", "git", "mailto", "tel", "sms", "geo", "content", "intent", "market")
+
+    /** a word that can be the scheme of an address (letters first, then letters, digits, plus, period, hyphen): "myapp" before the "://" of "myapp://open" */
+    fun looksLikeScheme(word: String) = SCHEME_SHAPE.matches(word)
+    private val SCHEME_SHAPE = Regex("[A-Za-z][A-Za-z0-9+.-]{0,31}")
+
+    /**
+     * [before] is the text up to the cursor. True when it ends with "scheme: /": the person typed a scheme, its colon (the keyboard added a space after it) and the first slash. The second slash
+     * then takes the space away, so that "myapp: /" + "/" reads "myapp://".
+     */
+    fun joinsSchemeSlashes(before: String): Boolean = before.length >= 4 && before.endsWith(": /") && before[before.length - 4].isLetterOrDigit()
 
     /** no space after the period of "e.g.", "i.e.", "J.R.R." and "a.b.c", nor after the colon of a web address's scheme ("https:" before "//") */
     fun noSpaceAfter(typedWordBeforeMark: String, codePoint: Int) =
-        (codePoint == '.'.code && isSingleLetterWord(lastSegment(typedWordBeforeMark))) || (codePoint == ':'.code && typedWordBeforeMark.lowercase(Locale.ROOT) in SCHEMES)
+        (codePoint == '.'.code && isSingleLetterWord(lastSegment(typedWordBeforeMark))) || (codePoint == ':'.code && typedWordBeforeMark.lowercase(Locale.ROOT) in SCHEMES) ||
+            ((codePoint == '.'.code || codePoint == ','.code || codePoint == ';'.code) && isNumberAddress(typedWordBeforeMark))
+
+    private val NUMBER_SCHEMES = setOf("geo", "tel", "sms")
+
+    /** the numbers of "geo:48.1,11.5", "tel:+1-555-0100" and "sms:5551234": a period, comma or semicolon inside them is part of the address (the token is typed so far, URL detection on keeps the scheme in it) */
+    fun isNumberAddress(token: String): Boolean {
+        val i = token.indexOf(':')
+        if (i <= 0 || token.substring(0, i).lowercase(Locale.ROOT) !in NUMBER_SCHEMES) return false
+        val rest = token.substring(i + 1)
+        return rest.isNotEmpty() && rest.last().isDigit() && rest.all { it.isDigit() || it in "+-.,;=*#()" }
+    }
 
     /**
      * With "URL detection" on, a letter typed right after a period restarts the word from the start of the token, so the word before the next
@@ -74,7 +95,12 @@ object AutospaceExceptions {
 
     /** URL schemes that are no word of the dictionary: typed in full ("https") they are never corrected to a word ("http") */
     private val TYPED_SCHEMES = setOf("https", "ftps", "sftp")
-    fun isTypedScheme(word: String) = word.lowercase(Locale.ROOT) in TYPED_SCHEMES
+    /** schemes that are also words or likely typos of words ("tel", "file", "market", "content"): left alone only when the colon is what ends the word */
+    private val TYPED_SCHEMES_BEFORE_COLON = setOf("ftp", "mailto", "tel", "sms", "geo", "file", "content", "intent", "market")
+    fun isTypedScheme(word: String, separator: String? = null): Boolean {
+        val w = word.lowercase(Locale.ROOT)
+        return w in TYPED_SCHEMES || (separator == ":" && w in TYPED_SCHEMES_BEFORE_COLON)
+    }
 
     /**
      * A period that follows no word (nothing, a space typed twice, another mark such as an opening bracket) gets no automatic space while the

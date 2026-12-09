@@ -130,6 +130,8 @@ object AutoSettings {
     // the safety fallbacks: the in-time share of the asked decisions since the last choice of the wait or the arrangement (a running window), the share before that choice (x 1000), and the word count until which choosing is paused after a crash
     private var safeAsked = 0; private var safeInTime = 0; private var safeBefore = 1000L
     private var pausedUntil = -1L
+    /** options during which the keyboard crashed or hit an ANR, never tried again: (chooser * 100000 + value) of each, numbers only; cleared when the device or the model changes (see [resetDevice]) */
+    private val banned = ArrayList<Long>()
 
     private class ArmAcc { var words = 0L; var asked = 0; var inTime = 0; var cpuUs = 0L; var bad = false; val hist = IntArray(NANS); fun clear() { words = 0; asked = 0; inTime = 0; cpuUs = 0; bad = false; hist.fill(0) } }
 
@@ -236,6 +238,7 @@ object AutoSettings {
         states[C_WAIT] = ChooserState(); states[C_ARM] = ChooserState(); states[C_SAMPLE] = ChooserState()
         lag.fill(0); never = 0; asked = 0; inTime = 0; tourActive = false; tourRound = 0; tourArm = 0; tour.forEach { it.clear() }
         safeAsked = 0; safeInTime = 0; safeBefore = 1000L
+        banned.clear()   // another phone or another model: what crashed before says nothing about it
         LlmAuto.preset = -1; LlmAuto.wait = -1
     }
 
@@ -294,6 +297,21 @@ object AutoSettings {
         safeAsked = 0; safeInTime = 0
     }
 
+    // ---- options that went with a crash are remembered and never tried again
+    private const val BANNED_MAX = 32
+    private fun banCode(c: Int, v: Int): Long = c * 100_000L + v
+    private fun isBanned(c: Int, v: Int): Boolean = banned.contains(banCode(c, v))
+    /** remembers [v] of chooser [c] (never the standard, which is what everything falls back to) */
+    private fun ban(c: Int, v: Int) {
+        if (v == baseOf(c) || isBanned(c, v) || banned.size >= BANNED_MAX) return
+        banned += banCode(c, v)
+    }
+    /** a proposal for chooser [c] that names a remembered option is no proposal */
+    private fun allowed(c: Int, p: Int?): Int? = if (p != null && isBanned(c, p)) null else p
+    @Synchronized internal fun bannedForTest(c: Int, v: Int): Boolean = isBanned(c, v)
+    @Synchronized internal fun bannedCountForTest(): Int = banned.size
+    @Synchronized internal fun clearBansForTest() { banned.clear() }
+
     /** puts the standard back at once for chooser [c] if it holds a choice (a value other than the default), logs it as numbers; true when it changed. Only the chooser's own state: a value the person stored is never touched. */
     private fun revertToStandard(c: Int, reason: Int): Boolean {
         val base = baseOf(c); val st = states[c]
@@ -338,7 +356,9 @@ object AutoSettings {
         if (legacyFailed) return
         ensureLoaded(prefs)
         if (!on) return
-        for (c in 0 until NCHOOSERS) if (AutoRules.recentChange(states[c], baseOf(c), totalWords)) revertToStandard(c, AutoRules.Reason.CRASH)
+        // the option that was in effect when it happened is remembered and never chosen or measured again: the arm of a tournament in progress, and every choice made in the look-back window (before it is put back)
+        if (tourActive) ban(C_ARM, AutoRules.ARMS[tourArm.coerceIn(0, AutoRules.ARMS.size - 1)].id)
+        for (c in 0 until NCHOOSERS) if (AutoRules.recentChange(states[c], baseOf(c), totalWords)) { ban(c, states[c].value); revertToStandard(c, AutoRules.Reason.CRASH) }
         pausedUntil = totalWords + AutoRules.CRASH_PAUSE_WORDS
         safeAsked = 0; safeInTime = 0
         if (tourActive) { tourActive = false; tourArm = 0; tourRound = 0; tour.forEach { it.clear() } }
@@ -357,7 +377,7 @@ object AutoSettings {
         // the model wait and the shadow rate decide on the same window of asked decisions, then the window starts again
         if (!prefs.contains(K_WAIT)) {
             val p = AutoRules.proposeWait(lag, never, states[C_WAIT].effective(dev.vibeboard.typing.VbTypingSettings.DEFAULT_LLM_WAIT_MS))   // one step from the wait in effect
-            val o =AutoRules.decide(states[C_WAIT], AutoRules.Evidence(p), dev.vibeboard.typing.VbTypingSettings.DEFAULT_LLM_WAIT_MS, totalWords)
+            val o =AutoRules.decide(states[C_WAIT], AutoRules.Evidence(allowed(C_WAIT, p)), dev.vibeboard.typing.VbTypingSettings.DEFAULT_LLM_WAIT_MS, totalWords)
             val old = states[C_WAIT].effective(dev.vibeboard.typing.VbTypingSettings.DEFAULT_LLM_WAIT_MS)
             states[C_WAIT] = o.state
             // the percent x 10 of the window that was in time at the shortest candidate: the number the sentence quotes
@@ -368,7 +388,7 @@ object AutoSettings {
         if (!prefs.contains(K_SAMPLE)) {
             val p = AutoRules.proposeSample(inTime, asked, states[C_SAMPLE].effective(AutoRules.SAMPLE_DEFAULT))   // with a dead band around the wait in effect
             val old = states[C_SAMPLE].effective(AutoRules.SAMPLE_DEFAULT)
-            val o = AutoRules.decide(states[C_SAMPLE], AutoRules.Evidence(p), AutoRules.SAMPLE_DEFAULT, totalWords)
+            val o = AutoRules.decide(states[C_SAMPLE], AutoRules.Evidence(allowed(C_SAMPLE, p)), AutoRules.SAMPLE_DEFAULT, totalWords)
             states[C_SAMPLE] = o.state
             evidence[C_SAMPLE] = (inTime * 1000L / maxOf(1, asked))
             if (o.changedTo != null) { addLog(3, old, o.changedTo, o.reason); ch = true }
@@ -450,7 +470,7 @@ object AutoSettings {
                 if (c != null) {
                     learnedSeen = c.first + c.second
                     val old = st.effective(0)
-                    val o = AutoRules.decide(st, AutoRules.Evidence(AutoRulesB.proposeLearned(c.first, c.second)), 0, totalWords)
+                    val o = AutoRules.decide(st, AutoRules.Evidence(allowed(C_LEARN, AutoRulesB.proposeLearned(c.first, c.second))), 0, totalWords)
                     states[C_LEARN] = o.state
                     evidence[C_LEARN] = if (learnedSeen > 0) c.first * 1000 / learnedSeen else -1L
                     if (o.changedTo != null) addLog(4, old, o.changedTo, o.reason)
@@ -475,7 +495,9 @@ object AutoSettings {
         if (st.phase == AutoRules.LEARNING) {
             val base = if (d.default) 1 else 0
             val old = st.effective(base)
-            val o = AutoRules.decide(st, AutoRules.Evidence(AutoRulesB.proposeDuel(curOn, d.cur, d.alt, d.min, d.lower)), base, totalWords)
+            // the other state went with a crash once: it is not proposed again, the comparison ends keeping the state in effect
+            val proposal = AutoRulesB.proposeDuel(curOn, d.cur, d.alt, d.min, d.lower)?.let { if (isBanned(d.c, it)) (if (curOn) 1 else 0) else it }
+            val o = AutoRules.decide(st, AutoRules.Evidence(proposal), base, totalWords)
             states[d.c] = o.state
             val n = d.cur + d.alt
             evidence[d.c] = if (n > 0) d.alt * 1000 / n else -1L
@@ -554,14 +576,15 @@ object AutoSettings {
         if (!advance) return false
         slotWords = 0
         tourArm++
+        while (tourArm < AutoRules.ARMS.size && isBanned(C_ARM, AutoRules.ARMS[tourArm].id)) tourArm++   // an arm that went with a crash is not measured again
         if (tourArm >= AutoRules.ARMS.size) { tourArm = 0; tourRound++ }
         if (tourRound >= AutoRules.ARM_ROUNDS) {
             tourActive = false; tourRound = 0; tourArm = 0
             val stats = tour.map { t ->
-                if (t.bad) AutoRules.ArmStats(AutoRules.ARM_WORDS * AutoRules.ARM_ROUNDS, AutoRules.ARM_MIN_ASKED * AutoRules.ARM_ROUNDS, 0, Long.MAX_VALUE / 4, IntArray(NANS).also { h -> h[NANS - 1] = 1 })
+                if (t.bad || isBanned(C_ARM, AutoRules.ARMS[tour.indexOf(t)].id)) AutoRules.ArmStats(AutoRules.ARM_WORDS * AutoRules.ARM_ROUNDS, AutoRules.ARM_MIN_ASKED * AutoRules.ARM_ROUNDS, 0, Long.MAX_VALUE / 4, IntArray(NANS).also { h -> h[NANS - 1] = 1 })
                 else AutoRules.ArmStats(t.words, t.asked, t.inTime, t.cpuUs, t.hist.copyOf())
             }
-            val p = AutoRules.proposeArm(stats)
+            val p = allowed(C_ARM, AutoRules.proposeArm(stats))
             val base = AutoRules.ARMS[0].id
             val old = st.effective(base)
             val o = AutoRules.decide(st, AutoRules.Evidence(p), base, totalWords)
@@ -714,7 +737,7 @@ object AutoSettings {
         for (c in 0 until NCHOOSERS) { states[c] = ChooserState(); evidence[c] = -1L }
         lag.fill(0); never = 0; asked = 0; inTime = 0; tourActive = false; tourRound = 0; tourArm = 0; tour.forEach { it.clear() }; log.clear()
         slotWords = 0; safeAsked = 0; safeInTime = 0; safeBefore = 1000L; pausedUntil = -1L
-        learnedSeen = 0; learnedEvents = 0
+        learnedSeen = 0; learnedEvents = 0; banned.clear()
         for (d in ALL) d.forget()
     }
 
@@ -763,6 +786,8 @@ object AutoSettings {
         for (d in DUELS) { states[d.c].write(n, evidence[d.c]); d.writeTally(n) }
         // the safety fallbacks (an older list stops before them)
         n += safeAsked.toLong(); n += safeInTime.toLong(); n += safeBefore; n += pausedUntil
+        // the options remembered after a crash (an older list stops before them, an older build ignores them)
+        if (banned.isNotEmpty()) { n += banned.size.toLong(); n.addAll(banned) }   // nothing is written when none: the list stays as it was
         return n.joinToString(",")
     }
 
@@ -785,6 +810,7 @@ object AutoSettings {
             if (i + 12 * DUELS.size <= v.size) {
                 for (d in DUELS) { states[d.c] = ChooserState.read(::nx) { evidence[d.c] = it }; d.readTally(::nx) }
                 if (i + 4 <= v.size) { safeAsked = nx().toInt(); safeInTime = nx().toInt(); safeBefore = nx(); pausedUntil = nx() }
+                if (i + 1 <= v.size) { val nb = nx().toInt(); banned.clear(); if (nb in 0..BANNED_MAX && i + nb <= v.size) repeat(nb) { banned += nx() } }
             }
         }
     }
@@ -799,7 +825,7 @@ object AutoSettings {
         lag.fill(0); never = 0; asked = 0; inTime = 0; tourActive = false; tourRound = 0; tourArm = 0; tour.forEach { it.clear() }; log.clear()
         probe = null; probeRequestedAt = -1L
         lastWordsSeen = -1; lastCpuNs = -1; slotWords = 0; dirtyWords = 0; safeAsked = 0; safeInTime = 0; safeBefore = 1000L; pausedUntil = -1L
-        learnedSeen = 0; lastBEval = -1
+        learnedSeen = 0; lastBEval = -1; banned.clear()
         for (d in ALL) { d.forget(); d.wanted = false; states[d.c] = ChooserState(); evidence[d.c] = -1L }
         dev.vibeboard.engine.FnKeys.shadowWanted = false
         LlmAuto.preset = -1; LlmAuto.wait = -1

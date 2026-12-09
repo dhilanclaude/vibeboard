@@ -151,6 +151,7 @@ object VbTouch {
             if (!standardGeometry(keyboard)) { VbCollect.countOnly("touch.nonstandard_geometry"); return }   // landscape, one-handed, split, floating: nothing is learned from the touch (numbers only)
             val tap = Tap(mapKey(key.code), s.x, s.y, s.downMs, geometry, pointerId, s.major, s.minor, s.orientation, s.pressure)
             tap.upMs = upMs
+            tap.assistive = exploring()
             tap.priorState = s.priorState
             dev.vibeboard.engine.KeyPriors.unpackInfo(s.priorInfo, tap)
             tap.fromFunction = s.fromFunction
@@ -172,6 +173,10 @@ object VbTouch {
             VbCollect.onTap(tap)
         } catch (_: Throwable) {}
     }
+
+    /** whether touch exploration (TalkBack) is on: its taps arrive centered on the key. Tests replace it. */
+    @Volatile internal var exploringProbe: () -> Boolean = { helium314.keyboard.accessibility.AccessibilityUtils.instance.isTouchExplorationEnabled }
+    private fun exploring(): Boolean = try { exploringProbe() } catch (_: Throwable) { false }
 
     /** Counts events that are not tap records: popup long-press, key repeat, space/backspace swipe. */
     @JvmStatic fun counted(name: String) { try { VbCollect.countOnly(name) } catch (_: Throwable) {} }

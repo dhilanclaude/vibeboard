@@ -12,7 +12,7 @@ import java.util.Locale
 
 /**
  * What the keyboard inherited from HeliBoard and keeps in plain files: the typing history (one dictionary per language, `files/UserHistoryDictionary.<language>.dict`)
- * and the clipboard history (`databases/heliboard.db` and `files/clipboard/`). Both are carried by the Android backup and by the settings backup file, so the buttons
+ * and the clipboard history (`databases/heliboard.db` and `files/clipboard/`). The typing history is carried by the Android backup and by the settings backup file (the clipboard history by neither), so the buttons
  * that forget what was typed or erase what was collected must reach them too: this object is the one place they do it, with the inherited code's own clearing path for
  * the history (the dictionaries of every language, in memory and on disk) and the clipboard database's own delete (cache and rows).
  */
