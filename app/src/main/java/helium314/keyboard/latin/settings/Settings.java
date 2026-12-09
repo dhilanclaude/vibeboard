@@ -348,6 +348,17 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
         mPrefs.edit().putBoolean(Settings.PREF_AUTO_CORRECTION, !oldValue).apply();
     }
 
+    /** vibeboard: the settings of the current field are made again (the "Force autocorrect" key changed: dev.vibeboard.typing.ForceAutocorrect); nothing is stored */
+    public void vbReloadForCurrentField() {
+        mSettingsValuesLock.lock();
+        try {
+            if (mSettingsValues == null) return;
+            loadSettings(mContext, mSettingsValues.mLocale, mSettingsValues.mInputAttributes);
+        } finally {
+            mSettingsValuesLock.unlock();
+        }
+    }
+
     public static boolean readGestureDynamicPreviewEnabled(final SharedPreferences prefs) {
         final boolean followSystem = prefs.getBoolean(PREF_GESTURE_DYNAMIC_PREVIEW_FOLLOW_SYSTEM, Defaults.PREF_GESTURE_DYNAMIC_PREVIEW_FOLLOW_SYSTEM);
         final boolean defValue = Defaults.PREF_GESTURE_DYNAMIC_PREVIEW_FOLLOW_SYSTEM;

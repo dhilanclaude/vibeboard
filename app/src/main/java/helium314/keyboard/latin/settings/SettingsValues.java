@@ -171,6 +171,8 @@ public class SettingsValues {
     private final boolean mOverrideShowingSuggestions;
     /** vibeboard: the app asked for no suggestions (TYPE_TEXT_FLAG_NO_SUGGESTIONS) and "Always show suggestions" overrides that: see mIncognitoModeEnabled, mAutoCorrectEnabled, VbTypingSettings */
     public final boolean mSuggestionsOverridden;
+    /** vibeboard: the "Force autocorrect" toolbar key is on and this is not a password field (dev.vibeboard.typing.ForceAutocorrect): the field is corrected like a text field */
+    public final boolean mVbForcedAutocorrect;
     /** HeliBoard's incognito conditions without the override above */
     public final boolean mIncognitoWithoutOverride;
     public final boolean mSuggestClipboardContent;
@@ -258,16 +260,19 @@ public class SettingsValues {
         mBlockPotentiallyOffensive = prefs.getBoolean(Settings.PREF_BLOCK_POTENTIALLY_OFFENSIVE, Defaults.PREF_BLOCK_POTENTIALLY_OFFENSIVE);
         mUrlDetectionEnabled = prefs.getBoolean(Settings.PREF_URL_DETECTION, Defaults.PREF_URL_DETECTION);
         mAutoCorrectionEnabledPerUserSettings = prefs.getBoolean(Settings.PREF_AUTO_CORRECTION, Defaults.PREF_AUTO_CORRECTION);
+        mVbForcedAutocorrect = dev.vibeboard.typing.ForceAutocorrect.lifts(mInputAttributes.mIsPasswordField); // vibeboard
         mOverrideShowingSuggestions = mInputAttributes.mMayOverrideShowingSuggestions
-                && prefs.getBoolean(Settings.PREF_ALWAYS_SHOW_SUGGESTIONS, Defaults.PREF_ALWAYS_SHOW_SUGGESTIONS)
-                && ((inputAttributes.mInputType & InputType.TYPE_MASK_VARIATION) != InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT
-                  || !prefs.getBoolean(Settings.PREF_ALWAYS_SHOW_SUGGESTIONS_EXCEPT_WEB_TEXT, Defaults.PREF_ALWAYS_SHOW_SUGGESTIONS_EXCEPT_WEB_TEXT));
+                && (mVbForcedAutocorrect // vibeboard: a field that asked for no suggestions gets them while autocorrect is forced (it is corrected with them)
+                    || prefs.getBoolean(Settings.PREF_ALWAYS_SHOW_SUGGESTIONS, Defaults.PREF_ALWAYS_SHOW_SUGGESTIONS)
+                    && ((inputAttributes.mInputType & InputType.TYPE_MASK_VARIATION) != InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT
+                      || !prefs.getBoolean(Settings.PREF_ALWAYS_SHOW_SUGGESTIONS_EXCEPT_WEB_TEXT, Defaults.PREF_ALWAYS_SHOW_SUGGESTIONS_EXCEPT_WEB_TEXT)));
         // vibeboard: the app asked for no suggestions and the keyboard shows them anyway: nothing is learned or recorded, no automatic correction
         mSuggestionsOverridden = mOverrideShowingSuggestions && !mInputAttributes.mShouldShowSuggestions;
         mAutoCorrectEnabled = mAutoCorrectionEnabledPerUserSettings
-                && (mInputAttributes.mInputTypeShouldAutoCorrect || prefs.getBoolean(Settings.PREF_MORE_AUTO_CORRECTION, Defaults.PREF_MORE_AUTO_CORRECTION))
-                && !InputTypeUtils.isUriOrEmailType(mInputAttributes.mInputType) // vibeboard: an address or e-mail field is not corrected, with URL detection on too; an address bar that turns into a search is, from its first space on (InputLogic)
-                && !(mSuggestionsOverridden && !prefs.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_CORRECT_IN_OVERRIDDEN, dev.vibeboard.typing.VbTypingSettings.DEFAULT_CORRECT_IN_OVERRIDDEN)); // vibeboard
+                && (mVbForcedAutocorrect // vibeboard: "Force autocorrect" lifts the field's restrictions below (never a password field: ForceAutocorrect.lifts)
+                    || (mInputAttributes.mInputTypeShouldAutoCorrect || prefs.getBoolean(Settings.PREF_MORE_AUTO_CORRECTION, Defaults.PREF_MORE_AUTO_CORRECTION))
+                    && !InputTypeUtils.isUriOrEmailType(mInputAttributes.mInputType) // vibeboard: an address or e-mail field is not corrected, with URL detection on too; an address bar that turns into a search is, from its first space on (InputLogic)
+                    && !(mSuggestionsOverridden && !prefs.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_CORRECT_IN_OVERRIDDEN, dev.vibeboard.typing.VbTypingSettings.DEFAULT_CORRECT_IN_OVERRIDDEN))); // vibeboard
         mCenterSuggestionTextToEnter = prefs.getBoolean(Settings.PREF_CENTER_SUGGESTION_TEXT_TO_ENTER, Defaults.PREF_CENTER_SUGGESTION_TEXT_TO_ENTER);
         float autoCorrectConfidence = prefs.getFloat(Settings.PREF_AUTO_CORRECT_CONFIDENCE, Defaults.PREF_AUTO_CORRECT_CONFIDENCE);
         // confidence -> threshold and score limit are just some formulas that give something similar to the old values, so that confidence can be in a nice 0-1 range
@@ -386,7 +391,7 @@ public class SettingsValues {
         mFontSizeMultiplierEmoji = prefs.getFloat(Settings.PREF_EMOJI_FONT_SCALE, Defaults.PREF_EMOJI_FONT_SCALE);
         mEmojiKeyFit = prefs.getBoolean(Settings.PREF_EMOJI_KEY_FIT, Defaults.PREF_EMOJI_KEY_FIT);
         mPunctuationSuggestions = Settings.readPunctuationSuggestions(context);
-        mVbTyping = new dev.vibeboard.typing.VbTypingSettings(prefs, inputAttributes, mSuggestionsOverridden); // vibeboard
+        mVbTyping = new dev.vibeboard.typing.VbTypingSettings(prefs, inputAttributes, mSuggestionsOverridden, mVbForcedAutocorrect); // vibeboard
         mSpacingAndPunctuations.mVbDigitsAreWords = mVbTyping::digitsAreWords; // vibeboard
         mVbStart = new dev.vibeboard.start.VbStartSettings(prefs); // vibeboard
     }

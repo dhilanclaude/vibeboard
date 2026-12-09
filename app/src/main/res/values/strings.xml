@@ -2121,6 +2121,7 @@ New dictionary:
     <string name="vb_auto_setup_later">You can change this later in Settings > Let the keyboard choose.</string>
     <string name="vb_auto_setup_continue">Continue</string>
     <string name="fix_message" tools:keep="@string/fix_message">Fix message</string>
+    <string name="force_autocorrect" tools:keep="@string/force_autocorrect">Force autocorrect</string>
     <string name="vb_fixmsg_working">Checking the message…</string>
     <string name="vb_fixmsg_cancel">Cancel</string>
     <string name="vb_fixmsg_close">Close</string>

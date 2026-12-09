@@ -12,8 +12,10 @@ import helium314.keyboard.latin.utils.InputTypeUtils
  * [overridden]: the app asked for no suggestions and the keyboard shows them anyway (SettingsValues.mSuggestionsOverridden). With
  * vb_correct_in_overridden_fields off nothing here rewrites the user's text in such a field (no automatic I, shortcuts, learned capitals, decoder
  * decision, cascade, digit fixes or automatic spacing); on, the field is typed in like any text field.
+ * [forcedAutocorrect]: the "Force autocorrect" toolbar key is on (ForceAutocorrect): the decoder decides and the cascade asks the model in such a field too, whatever
+ * vb_correct_in_overridden_fields says; the rest stays as above.
  */
-class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: InputAttributes, private val overridden: Boolean = false) {
+class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: InputAttributes, private val overridden: Boolean = false, private val forcedAutocorrect: Boolean = false) {
     /** vb_correct_in_overridden_fields: an overridden field is typed in like a normal text field (off: nothing rewrites the text there) */
     private val correctsInOverridden = !overridden || prefs.getBoolean(PREF_CORRECT_IN_OVERRIDDEN, DEFAULT_CORRECT_IN_OVERRIDDEN)
     /** the field is typed in like a normal text field: the app allows suggestions, or it does not and the keyboard corrects there anyway */
@@ -109,7 +111,7 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     val wordMemory = prefs.getBoolean(PREF_WORD_MEMORY, DEFAULT_WORD_MEMORY)
 
     /** experimental: the word decoder (see dev.vibeboard.shadow.LiveDecoder) makes the autocorrection decision instead of the keyboard's own */
-    val decoderCorrects = correctsInOverridden && prefs.getBoolean(PREF_DECODER_CORRECTS, DEFAULT_DECODER_CORRECTS)
+    val decoderCorrects = (correctsInOverridden || forcedAutocorrect) && prefs.getBoolean(PREF_DECODER_CORRECTS, DEFAULT_DECODER_CORRECTS)
 
     /** missing-space repair (dev.vibeboard.shadow.SpaceRepair): with the keyboard's own corrector acting, a token the decoder reads as two words is committed as them */
     val repairMissingSpaces = prefs.getBoolean(PREF_REPAIR_MISSING_SPACES, DEFAULT_REPAIR_MISSING_SPACES)
@@ -119,7 +121,7 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
      * it has no effect with the decoder switch off. Hidden preferences (no screen, set through adb or the debug tools): vb_cascade_threshold (nats, default 2.5) and vb_cascade_wait_ms
      * (the most that committing a word may wait for the model, default 40).
      */
-    val decoderCascade = correctsInOverridden && prefs.getBoolean(PREF_DECODER_CASCADE, DEFAULT_DECODER_CASCADE)
+    val decoderCascade = (correctsInOverridden || forcedAutocorrect) && prefs.getBoolean(PREF_DECODER_CASCADE, DEFAULT_DECODER_CASCADE)
     /** ask the on-device model about every word of 3 or more letters (no effect without an imported model): with the decoder switch and the cascade on its in-time answer decides by the mixture; with the decoder switch off the same request is made and timed in shadow, nothing visible changes */
     val modelEveryWord = prefs.getBoolean(PREF_MODEL_EVERY_WORD, DEFAULT_MODEL_EVERY_WORD)
     /** the decision weights learned on the phone act (word decision and key targets; dev.vibeboard.collect.VbLearner); off: they are learned in shadow only */
