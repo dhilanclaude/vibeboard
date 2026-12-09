@@ -60,7 +60,8 @@ object AutospaceExceptions {
 
     private fun isSingleLetterWord(word: String) = word.isNotEmpty() && word.codePointCount(0, word.length) == 1 && Character.isLetter(word.codePointAt(0))
 
-    private val SCHEMES = setOf("http", "https", "ftp", "ftps", "sftp", "ws", "wss", "file", "ssh", "git", "mailto", "tel", "sms", "geo", "content", "intent", "market")
+    // "content", "intent" and "market" are ordinary words ("Content: ..."): their colon gets the usual space, which is taken away again when "//" follows (InputLogic.vbJoinSchemeSlashes)
+    private val SCHEMES = setOf("http", "https", "ftp", "ftps", "sftp", "ws", "wss", "file", "ssh", "git", "mailto", "tel", "sms", "geo")
 
     /** a word that can be the scheme of an address (letters first, then letters, digits, plus, period, hyphen): "myapp" before the "://" of "myapp://open" */
     fun looksLikeScheme(word: String) = SCHEME_SHAPE.matches(word)

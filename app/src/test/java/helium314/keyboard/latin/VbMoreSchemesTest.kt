@@ -55,6 +55,16 @@ class VbMoreSchemesTest : VbInputHarness() {
         assertEquals("Note: see the app ", typed("Note:see the app "))
     }
 
+    /** Review 3: "Content:", "Market:" and "Intent:" are ordinary words; with URL detection on they lost the automatic space after their colon when they were made schemes. */
+    @Test fun `an ordinary word that is also a scheme keeps the space after its colon`() {
+        latinIME.prefs().edit { putBoolean(Settings.PREF_URL_DETECTION, true) }
+        assertEquals("Content: this ", typed("Content:this "))
+        assertEquals("Market: this ", typed("Market:this "))
+        assertEquals("Intent: this ", typed("Intent:this "))
+        assertEquals("see content://media/1 now ", typed("see content://media/1 now "), "and the scheme is still joined")
+        assertEquals("see market://details now ", typed("see market://details now "))
+    }
+
     @Test fun `coordinates and numbers of geo tel and sms keep their commas and periods`() {
         latinIME.prefs().edit { putBoolean(Settings.PREF_URL_DETECTION, true) }
         assertEquals("see geo:48.1,11.5 now ", typed("see geo:48.1,11.5 now "))
@@ -72,9 +82,8 @@ class VbMoreSchemesTest : VbInputHarness() {
     @Test fun `the pure rules`() {
         assertTrue(AutospaceExceptions.looksLikeScheme("myapp")); assertTrue(AutospaceExceptions.looksLikeScheme("svn+ssh")); assertFalse(AutospaceExceptions.looksLikeScheme("9lives")); assertFalse(AutospaceExceptions.looksLikeScheme(""))
         assertTrue(AutospaceExceptions.joinsSchemeSlashes("a myapp: /")); assertFalse(AutospaceExceptions.joinsSchemeSlashes("a : /")); assertFalse(AutospaceExceptions.joinsSchemeSlashes("myapp:/"))
-        for (s in listOf("mailto", "tel", "sms", "geo", "ftp", "file", "content", "intent", "market")) {
-            assertTrue(AutospaceExceptions.isTypedScheme(s, ":"), s)
-            assertTrue(AutospaceExceptions.noSpaceAfter(s, ':'.code), "colon of $s")
-        }
+        for (s in listOf("mailto", "tel", "sms", "geo", "ftp", "file", "content", "intent", "market")) assertTrue(AutospaceExceptions.isTypedScheme(s, ":"), s)
+        for (s in listOf("mailto", "tel", "sms", "geo", "ftp", "file")) assertTrue(AutospaceExceptions.noSpaceAfter(s, ':'.code), "colon of $s")
+        for (s in listOf("content", "intent", "market")) assertFalse(AutospaceExceptions.noSpaceAfter(s, ':'.code), "colon of the ordinary word $s gets its space (joined when // follows)")
     }
 }
