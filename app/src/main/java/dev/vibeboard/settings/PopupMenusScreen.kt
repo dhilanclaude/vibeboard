@@ -368,6 +368,17 @@ fun PopupMenusScreen(onClickBack: () -> Unit) {
 /** the settings about hints (moved here from Preferences): "Show functional hints" and "Show hints on number row" */
 @Composable
 private fun PopupHintSection(ctx: android.content.Context) {
+    var urlSame by remember { mutableStateOf(dev.vibeboard.typing.UrlKeys.sameMenus(ctx.prefs().getBoolean(Settings.PREF_VB_URL_FIELD_KEYS, Defaults.PREF_VB_URL_FIELD_KEYS))) }
+    SwitchRow(urlSame, { on ->
+        urlSame = on
+        ctx.prefs().edit().putBoolean(Settings.PREF_VB_URL_FIELD_KEYS, dev.vibeboard.typing.UrlKeys.sameMenus(on)).apply()
+        helium314.keyboard.keyboard.KeyboardSwitcher.getInstance().setThemeNeedsReload()
+    }, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.vb_url_same_title), style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(R.string.vb_url_same_summary), style = MaterialTheme.typography.bodySmall)
+        }
+    }
     Text(stringResource(R.string.vb_popups_hints_title), Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), style = MaterialTheme.typography.titleSmall)
     for (row in popupHintRows(ctx)) when (row) {
         is String -> SettingsActivity.settingsContainer[row]?.Preference()
