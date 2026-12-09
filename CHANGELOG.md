@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Next draft (after 0.3.2-rc24, not yet released)
+
+- **Emoji search happens inside the keyboard.** The search key of the emoji panel used to bring up a window of its own over the app, darken it, and show the keyboard a second time, and then undo all of that when you picked an emoji. Now the keyboard simply shows its letters with a search bar and a row of matching emoji where the suggestions usually are; the app stays as it is. Type to search (what you type goes into the search, not into the app), tap an emoji to type it into the app, or use the back arrow (or Android's Back button) to return to the emoji panel. Enter types the first match when autocorrect is on. With nothing typed yet, the row shows your recent emoji. Gesture typing is off while searching.
+
 ## 0.3.2-rc24 (2026-12-09, pre-release)
 
 Everything that changed since 0.3.2-rc23, the last published build. Development builds (`0.3.2-devN`) in between were not published.

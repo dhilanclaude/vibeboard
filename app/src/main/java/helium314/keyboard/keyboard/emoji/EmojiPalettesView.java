@@ -481,7 +481,7 @@ public final class EmojiPalettesView extends LinearLayout
             var locale = RichInputMethodManager.getInstance().getCurrentSubtype().getLocale();
             if (sDictionaryFacilitator == null || ! sDictionaryFacilitator.isForLocale(locale)) {
                 closeDictionaryFacilitator();
-                sDictionaryFacilitator = EmojiSearchActivity.createEmojiDictFacilitatorForCurrentSettings(getContext());
+                sDictionaryFacilitator = KeyboardEmojiSearch.createEmojiDictFacilitatorForCurrentSettings(getContext());
             }
         } else {
             closeDictionaryFacilitator();

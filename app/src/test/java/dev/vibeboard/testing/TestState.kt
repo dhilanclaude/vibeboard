@@ -51,7 +51,7 @@ object TestState {
         "dev.vibeboard.llm.ModelProfiles", "dev.vibeboard.llm.ThreadCpu",
         "helium314.keyboard.settings.SettingsJump", "helium314.keyboard.latin.utils.JniUtils",
         "helium314.keyboard.latin.RichInputMethodManager", "helium314.keyboard.latin.define.DebugFlags",
-        "dev.vibeboard.strip.EmojiWords", "dev.vibeboard.strip.EmojiWeights", "dev.vibeboard.strip.EmojiStrip",
+        "dev.vibeboard.strip.EmojiWords", "dev.vibeboard.strip.EmojiWeights", "dev.vibeboard.strip.EmojiStrip", "helium314.keyboard.keyboard.emoji.KeyboardEmojiSearch",
         "helium314.keyboard.ShadowInputMethodService", "helium314.keyboard.latin.FakeDictionary", "helium314.keyboard.latin.FakeKeyboard",
     )
 

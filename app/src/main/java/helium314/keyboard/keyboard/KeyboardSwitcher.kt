@@ -28,6 +28,8 @@ import helium314.keyboard.keyboard.KeyboardLayoutSet.Companion.KeyboardLayoutSet
 import helium314.keyboard.keyboard.KeyboardTheme.Companion.getKeyboardTheme
 import helium314.keyboard.keyboard.clipboard.ClipboardHistoryView
 import helium314.keyboard.keyboard.emoji.EmojiPalettesView
+import helium314.keyboard.keyboard.emoji.KeyboardEmojiSearch
+import helium314.keyboard.keyboard.emoji.KeyboardEmojiSearchPanel
 import helium314.keyboard.keyboard.internal.KeyboardState
 import helium314.keyboard.keyboard.internal.LayoutDirective
 import helium314.keyboard.keyboard.internal.ShiftMode
@@ -176,7 +178,7 @@ class KeyboardSwitcher private constructor() {
             settings.loadSettings(displayContext, settings.current.mLocale, settings.current.mInputAttributes)
             if (inputView != null) latinIME.setInputView(onCreateInputView(displayContext, isHardwareAcceleratedDrawingEnabled))
         } else if (inputView != null
-            && (latinIME.hasSuggestionStripView() == (Settings.getValues().mToolbarMode == ToolbarMode.HIDDEN || latinIME.isEmojiSearch))) {
+            && (latinIME.hasSuggestionStripView() == (Settings.getValues().mToolbarMode == ToolbarMode.HIDDEN))) {
             latinIME.updateSuggestionStripView(inputView!!.root)
         }
     }
@@ -227,7 +229,7 @@ class KeyboardSwitcher private constructor() {
         }
         val stripContainer = inputView.stripContainer
         val stripHeight = if (stripContainer.isShown) stripContainer.height else 0
-        var visibleTopY = inputHeight - (if (visibleKeyboardView.isShown) visibleKeyboardView.height else 0) - stripHeight - dev.vibeboard.inspect.InspectorUi.heightOf(inputView.root) - dev.vibeboard.fixmsg.FixPanelUi.heightOf(inputView.root) // vibeboard: the decision inspector's panel above the strip is touchable content
+        var visibleTopY = inputHeight - (if (visibleKeyboardView.isShown) visibleKeyboardView.height else 0) - stripHeight - dev.vibeboard.inspect.InspectorUi.heightOf(inputView.root) - dev.vibeboard.fixmsg.FixPanelUi.heightOf(inputView.root) - emojiSearchHeight(inputView) // vibeboard: the decision inspector's panel above the strip is touchable content
         if (Settings.getValues().mIsFloatingKeyboard)
             visibleTopY = themeContext.resources.displayMetrics.heightPixels
 
@@ -254,16 +256,46 @@ class KeyboardSwitcher private constructor() {
             outInsets.touchableRegion.set(touchLeft, touchTop, touchRight, touchBottom)
         }
 
-
-        // Has to be subtracted after calculating touchableRegion
-        visibleTopY -= latinIME.emojiSearchActivityHeight
-
         outInsets.contentTopInsets = visibleTopY
         outInsets.visibleTopInsets = visibleTopY
         insetsUpdater.setInsets(outInsets, inputView.root)
     }
 
-    private fun hasSuggestionStripView() = Settings.getValues().mToolbarMode != ToolbarMode.HIDDEN && !latinIME.isEmojiSearch
+    private fun hasSuggestionStripView() = Settings.getValues().mToolbarMode != ToolbarMode.HIDDEN
+
+    /** vibeboard: the height of the open emoji search panel (in place of the strip): content, like the strip */
+    private fun emojiSearchHeight(inputView: InputViewBinding): Int =
+        inputView.mainKeyboardFrame.root.findViewWithTag<View>(KeyboardEmojiSearchPanel.TAG)?.let { if (it.isShown) it.height else 0 } ?: 0
+
+    /** vibeboard: the emoji search key was pressed ([KeyboardEmojiSearch.start]): the letters, with the search panel in place of the strip */
+    fun showEmojiSearch() {
+        resetKeyboardStateToAlphabet()
+        syncEmojiSearch()
+    }
+
+    /**
+     * vibeboard: the emoji search panel in the frame while the search is open, in the place of the strip (which is hidden), and gone with the strip back when
+     * it is closed. Called whenever the letters are shown (a new input view after a rotation gets a new panel) and when the search ends.
+     */
+    fun syncEmojiSearch() {
+        val inputView = inputView ?: return
+        val frame = inputView.mainKeyboardFrame.root
+        val open = KeyboardEmojiSearch.isActive()
+        var panel = frame.findViewWithTag<View>(KeyboardEmojiSearchPanel.TAG) as? KeyboardEmojiSearchPanel
+        if (open && panel == null) {
+            panel = KeyboardEmojiSearchPanel(themeContext)
+            frame.addView(panel, frame.indexOfChild(inputView.stripContainer).coerceAtLeast(0))
+        } else if (!open && panel != null) {
+            frame.removeView(panel)
+            panel = null
+            inputView.stripContainer.isVisible = latinIME.hasSuggestionStripView()
+        }
+        KeyboardEmojiSearch.panel = panel
+        if (panel != null) {
+            inputView.stripContainer.isGone = true
+            panel.refresh()
+        }
+    }
 
     fun loadKeyboard(
         editorInfo: EditorInfo?, settingsValues: SettingsValues, currentAutoCapsState: Int,
@@ -328,6 +360,7 @@ class KeyboardSwitcher private constructor() {
         inputView.suggestionStripView.isVisible = latinIME.hasSuggestionStripView()
         clipboardHistory?.isGone = true
         clipboardHistory?.stopClipboardHistory()
+        syncEmojiSearch() // vibeboard: the emoji search panel in place of the strip while the search is open
     }
 
     fun onToggleKeyboard(toggleState: KeyboardSwitchState) {
@@ -598,6 +631,7 @@ class KeyboardSwitcher private constructor() {
             if (KeyboardState.SwitchActions.DEBUG_ACTION) {
                 Log.d(TAG, "setEmojiKeyboard")
             }
+            KeyboardEmojiSearch.end() // vibeboard: the emoji key, or back from the search
             inputView.wrapperView.isGone = false
             inputView.keyboardFrame.isGone = false
             inputView.keyboardView.isGone = true
@@ -618,6 +652,7 @@ class KeyboardSwitcher private constructor() {
             if (KeyboardState.SwitchActions.DEBUG_ACTION) {
                 Log.d(TAG, "setClipboardKeyboard")
             }
+            KeyboardEmojiSearch.end() // vibeboard
             inputView.wrapperView.isGone = false
             inputView.keyboardFrame.isGone = false
             inputView.keyboardView.isGone = true
