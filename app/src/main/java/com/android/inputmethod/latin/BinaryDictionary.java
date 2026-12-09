@@ -85,19 +85,13 @@ public final class BinaryDictionary extends Dictionary {
     private final boolean mIsUpdatable;
     private boolean mHasUpdated;
 
-    private final SparseArray<DicTraverseSession> mDicTraverseSessions = new SparseArray<>();
+    // vibeboard: a session is used by one thread at a time (see TraverseSessionPool): the main thread's recompute at a commit
+    // and the suggestion thread used to share the one session of an id and crashed the native code on a slow CPU.
+    private final TraverseSessionPool<DicTraverseSession> mDicTraverseSessions = new TraverseSessionPool<>(
+            () -> newTraverseSession(), DicTraverseSession::close);
 
-    // TODO: There should be a way to remove used DicTraverseSession objects from
-    // {@code mDicTraverseSessions}.
-    private DicTraverseSession getTraverseSession(final int traverseSessionId) {
-        synchronized(mDicTraverseSessions) {
-            DicTraverseSession traverseSession = mDicTraverseSessions.get(traverseSessionId);
-            if (traverseSession == null) {
-                traverseSession = new DicTraverseSession(mLocale, mNativeDict, mDictSize);
-                mDicTraverseSessions.put(traverseSessionId, traverseSession);
-            }
-            return traverseSession;
-        }
+    private DicTraverseSession newTraverseSession() {
+        return new DicTraverseSession(mLocale, mNativeDict, mDictSize);
     }
 
     /**
@@ -256,7 +250,19 @@ public final class BinaryDictionary extends Dictionary {
         if (!isValidDictionary()) {
             return null;
         }
-        final DicTraverseSession session = getTraverseSession(sessionId);
+        final DicTraverseSession session = mDicTraverseSessions.acquire(sessionId);
+        try {
+            return getSuggestionsWithSession(session, composedData, ngramContext, proximityInfoHandle,
+                    settingsValuesForSuggestion, weightForLocale, inOutWeightOfLangModelVsSpatialModel);
+        } finally {
+            mDicTraverseSessions.release(sessionId, session);
+        }
+    }
+
+    private ArrayList<SuggestedWordInfo> getSuggestionsWithSession(final DicTraverseSession session,
+            final ComposedData composedData, final NgramContext ngramContext, final long proximityInfoHandle,
+            final SettingsValuesForSuggestion settingsValuesForSuggestion, final float weightForLocale,
+            final float[] inOutWeightOfLangModelVsSpatialModel) {
         Arrays.fill(session.mInputCodePoints, Constants.NOT_A_CODE);
         ngramContext.outputToArray(session.mPrevWordCodePointArrays,
                 session.mIsBeginningOfSentenceArray);
@@ -288,7 +294,7 @@ public final class BinaryDictionary extends Dictionary {
         }
         // TOOD: Pass multiple previous words information for n-gram.
         getSuggestionsNative(mNativeDict, proximityInfoHandle,
-                getTraverseSession(sessionId).getSession(), inputPointers.getXCoordinates(),
+                session.getSession(), inputPointers.getXCoordinates(),
                 inputPointers.getYCoordinates(), inputPointers.getTimes(),
                 inputPointers.getPointerIds(), session.mInputCodePoints, inputSize,
                 session.mNativeSuggestOptions.getOptions(), session.mPrevWordCodePointArrays,
@@ -628,16 +634,7 @@ public final class BinaryDictionary extends Dictionary {
 
     @Override
     public void close() {
-        synchronized (mDicTraverseSessions) {
-            final int sessionsSize = mDicTraverseSessions.size();
-            for (int index = 0; index < sessionsSize; ++index) {
-                final DicTraverseSession traverseSession = mDicTraverseSessions.valueAt(index);
-                if (traverseSession != null) {
-                    traverseSession.close();
-                }
-            }
-            mDicTraverseSessions.clear();
-        }
+        mDicTraverseSessions.closeAll();
         closeInternalLocked();
     }
 
