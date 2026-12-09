@@ -90,6 +90,7 @@ fun advancedItems(context: Context): List<Any> {
         rowIf(touchpad, Settings.PREF_TOUCHPAD_SENSITIVITY, Settings.PREF_SPACE_VERTICAL_SWIPE, reason = R.string.vb_needs_touchpad),
         rowIf(touchpad, Settings.PREF_TOUCHPAD_EDGE_SCROLL, Settings.PREF_SPACE_VERTICAL_SWIPE, reason = R.string.vb_needs_touchpad),
         Settings.PREF_DELETE_SWIPE,
+        VbTypingSettings.PREF_TAP_WORD_END,
         Settings.PREF_SPACE_TO_CHANGE_LANG,
         Settings.PREFS_LONG_PRESS_SYMBOLS_FOR_NUMPAD,
         Settings.PREF_ENABLE_EMOJI_ALT_PHYSICAL_KEY,
@@ -218,6 +219,9 @@ fun createAdvancedSettings(context: Context) = listOf(
             stringResource(R.string.delete_swipe_words) to 2
         )
         ListPreference(it, items, Defaults.PREF_DELETE_SWIPE, description = stringResource(R.string.delete_swipe_summary))
+    },
+    Setting(context, VbTypingSettings.PREF_TAP_WORD_END, R.string.vb_tap_word_end, R.string.vb_tap_word_end_summary) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_TAP_WORD_END)
     },
     Setting(context, Settings.PREF_SPACE_TO_CHANGE_LANG,
         R.string.prefs_long_press_keyboard_to_change_lang,

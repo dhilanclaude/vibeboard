@@ -166,6 +166,11 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     // the editor's news and is applied (a held Backspace on a wrong belief dropped every update of the editor as an echo of its own deletions).
     private long mVbLastWriteMs = -1_000_000L;
     private static final long VB_ECHO_WINDOW_MS = 1500;
+    // vibeboard: the last key of a hardware keyboard (it goes to the editor, which may move the cursor: TapWordEnd)
+    private long mVbLastHardwareKeyMs = -1_000_000L;
+    public void vbNoteHardwareKey() { mVbLastHardwareKeyMs = SystemClock.uptimeMillis(); }
+    /** vibeboard: ms since the keyboard last wrote to the editor or sent it a key (its own keys, a hardware keyboard's): a cursor move right after is the editor's news, not a tap (TapWordEnd) */
+    public long vbMsSinceKeyboardActed() { return SystemClock.uptimeMillis() - Math.max(mVbLastWriteMs, mVbLastHardwareKeyMs); }
     private void vbWrote() {
         final long now = SystemClock.uptimeMillis();
         mVbLastWriteMs = now;

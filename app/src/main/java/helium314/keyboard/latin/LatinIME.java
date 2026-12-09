@@ -1734,6 +1734,7 @@ public class LatinIME extends InputMethodService implements
     // Hooks for hardware keyboard
     @Override
     public boolean onKeyDown(final int keyCode, final KeyEvent keyEvent) {
+        mInputLogic.mConnection.vbNoteHardwareKey(); // vibeboard: a cursor move that follows is the key's (TapWordEnd)
         if (mKeyboardActionListener.onKeyDown(keyCode, keyEvent))
             return true;
         return super.onKeyDown(keyCode, keyEvent);
