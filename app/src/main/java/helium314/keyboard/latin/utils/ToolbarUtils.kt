@@ -58,6 +58,7 @@ private fun setToolbarButtonActivatedState(button: ImageButton) {
         AUTOCORRECT -> Settings.getValues().mAutoCorrectionEnabledPerUserSettings
         BACKGROUND_GATHERING -> useBackgroundGathering
         KEY_TARGETS_PAUSE -> dev.vibeboard.engine.PauseButton.bright(dev.vibeboard.engine.KeyPriors.pauseState) // vibeboard: dimmed while the key targets move, like the other toggles when off
+        FORCE_AUTOCORRECT -> dev.vibeboard.typing.ForceAutocorrect.isOn() // vibeboard: lit while on
         else -> true
     }
 }
@@ -99,6 +100,7 @@ fun getCodeForToolbarKey(key: ToolbarKey) = Settings.getInstance().getCustomTool
     INSPECTOR -> KeyCode.UNSPECIFIED // the strip opens the panel itself
     KEY_TARGETS_PAUSE -> KeyCode.UNSPECIFIED // the strip pauses and resumes the key targets itself
     FIX_MESSAGE -> KeyCode.UNSPECIFIED // the strip runs the action itself (dev.vibeboard.fixmsg.FixMessage)
+    FORCE_AUTOCORRECT -> KeyCode.UNSPECIFIED // the strip switches it itself (dev.vibeboard.typing.ForceAutocorrect)
 }
 
 fun getCodeForToolbarKeyLongClick(key: ToolbarKey) = Settings.getInstance().getCustomToolbarLongpressCode(key) ?: when (key) {
@@ -128,6 +130,8 @@ enum class ToolbarKey {
     PAGE_UP, PAGE_DOWN, FULL_LEFT, FULL_RIGHT, PAGE_START, PAGE_END, BACKGROUND_GATHERING,
     /** vibeboard: "Fix message" (docs/engine-decoder.md, "Fix this message"): reads the text field and proposes corrections with the whole message as context; off until switched on in the toolbar settings */
     FIX_MESSAGE,
+    /** vibeboard: "Force autocorrect" (dev.vibeboard.typing.ForceAutocorrect): autocorrection in the field even where the keyboard does not correct by itself, until the keyboard closes; off until added in the toolbar settings */
+    FORCE_AUTOCORRECT,
     /** vibeboard: the decision inspector (setting vb_decision_inspector): pinned at the right end of the suggestion strip by the setting, in no list the user edits */
     INSPECTOR,
     /** vibeboard: "Pause key resizing" (setting vb_key_targets_pause_button): pinned at the right end of the suggestion strip next to the inspector key, in no list the user edits */
