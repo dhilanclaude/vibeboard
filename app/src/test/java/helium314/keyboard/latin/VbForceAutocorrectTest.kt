@@ -93,6 +93,16 @@ class VbForceAutocorrectTest : VbInputHarness() {
         assertEquals("monady ", typedIn(notCorrected[0]), "closed and opened again: off")
     }
 
+    @Test fun `in an e-mail field that asked for no suggestions it wins over the addresses-only strip`() {
+        val f = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        setInputType(f)
+        assertTrue(Settings.getValues().mVbEmailOnlyStrip, "without the key: the learned addresses alone (section 186)")
+        assertEquals("monady ", typedIn(f))
+        tapKey(); setInputType(f)
+        assertFalse(Settings.getValues().mVbEmailOnlyStrip, "with it: the ordinary strip")
+        assertEquals("monday", typedIn(f).trimEnd(), "and corrected")
+    }
+
     @Test fun `a second tap switches it off`() {
         setInputType(notCorrected[0]); tapKey(); tapKey()
         assertFalse(Settings.getValues().mAutoCorrectEnabled)
