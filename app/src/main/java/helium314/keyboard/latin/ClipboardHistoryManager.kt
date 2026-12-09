@@ -402,7 +402,7 @@ class ClipboardHistoryManager(
         textView.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         val closeButton = binding.clipboardSuggestionClose
         closeButton.setImageDrawable(KeyboardIconsSet.instance.getIconDrawable(ToolbarKey.CLOSE_HISTORY.name.lowercase()))
-        closeButton.isGone = true // SuggestionStripView.vbSetPasteChip shows it when the chip is the whole strip and the clip is kept: HeliBoard's own close button of the clipboard suggestion
+        // the close x is always on the chip (every clip, kept or not): it dismisses the offer; PasteChipLayout reserves its width, the text gives way
         closeButton.setOnClickListener { vbDismiss() }
         binding.root.setPaddingRelative(0, 0, 0, 0)
         val onClick = View.OnClickListener {

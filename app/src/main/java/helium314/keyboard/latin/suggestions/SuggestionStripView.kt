@@ -299,8 +299,8 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             suggestionsStrip.getChildAt(0).layoutParams = params(2f)
             suggestionsStrip.addView(chip, params(1f))
         }
-        // while the clip is kept the close button is on the chip wherever it sits (the way to dismiss it); the chip's layout never cuts it, the text gives way first
-        if (keep) chip.findViewById<View>(R.id.clipboard_suggestion_close)?.isVisible = true
+        // the close button is on the chip wherever it sits, for every clip (the way to dismiss it); the chip layout never cuts it, the text gives way first
+        chip.findViewById<View>(R.id.clipboard_suggestion_close)?.isVisible = true
         if (!toolbarContainer.isVisible) suggestionsStrip.isVisible = true
     }
 

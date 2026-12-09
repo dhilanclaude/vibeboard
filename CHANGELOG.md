@@ -15,6 +15,7 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 - **Light theme: lit keys and dimmed labels are easier to see.** In the light theme the highlight of a lit key was only about 2:1 against the key, and the dimmed label of a key covered by a neighbor's area about 2:1 against its background. The highlight now reaches at least 3:1 against the key and a dimmed label at least 4.5:1. The dark theme looks as before.
 - **Typing test: the speed no longer counts time away from the test.** If you left the test screen in the middle of a phrase (another app, the notification shade, the screen turned off), the minutes away were counted as typing time and the words per minute came out far too low. Time when the test is not in front is now left out; the whole time of the phrase is still kept as its own number.
+- **Paste suggestion: the close button is always there.** The little x of the paste suggestion in the strip was shown only for a kept suggestion and could be pushed out by a long clip. It now shows for every clip (text, image, hidden), has its own reserved width and a bigger tap area, and a long text is shortened with "..." in the rest of the space, at every strip width and font size.
 
 ## 0.3.2-rc23 (2026-12-09, pre-release)
 
