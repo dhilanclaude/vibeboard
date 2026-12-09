@@ -657,6 +657,37 @@ object AutoSettings {
 
     // ------------------------------------------------------------------ what the screen and the export show
 
+    /** the default of a setting that [rows] lists, as its number (1 on, 0 off): what acts when nothing was decided */
+    private fun defaultValueOf(key: String): Int = when (key) {
+        K_WAIT -> dev.vibeboard.typing.VbTypingSettings.DEFAULT_LLM_WAIT_MS
+        K_PRESET -> AutoRules.ARMS[0].preset
+        K_SPIN -> if (AutoRules.ARMS[0].wait) 1 else 0
+        K_SAMPLE -> AutoRules.SAMPLE_DEFAULT
+        K_LEARN -> 0
+        else -> if (duelOf(key)?.default == true) 1 else 0
+    }
+
+    /**
+     * The settings the keyboard chose that are not at their default: automatic rows (switch on, nothing stored) whose value in effect differs from the default. Reads only. The thread arrangement
+     * is left out while a tournament runs (it holds the arm being tried, not a choice).
+     */
+    @JvmStatic @Synchronized fun chosenRows(prefs: SharedPreferences): List<RowInfo> =
+        rows(prefs).filter { it.state == 0 && it.value != defaultValueOf(it.key) && !(tourActive && (it.key == K_PRESET || it.key == K_SPIN)) }
+
+    /** "Keep as my setting" for ONE chosen setting: stores the value in effect as the person's own (the same type a manual change writes), which takes it out of automatic. False: it is not a chosen setting now. */
+    @JvmStatic @Synchronized fun keepOne(context: Context, prefs: SharedPreferences, key: String): Boolean {
+        val r = chosenRows(prefs).firstOrNull { it.key == key } ?: return false
+        val e = prefs.edit()
+        when (key) {
+            K_WAIT, K_PRESET -> e.putInt(key, r.value)
+            K_SAMPLE -> e.putString(key, r.value.toString())
+            else -> e.putBoolean(key, r.value == 1)
+        }
+        e.apply()
+        applyArm(prefs); applyEngine(context, prefs)
+        return true
+    }
+
     /** one row of the screen: [state] 0 automatic, 1 manual, 2 switch off; [reason] 0 learning, 1 standard kept, 2 changed; [evidence] the number behind it (percent x 10 or ms), -1 none */
     class RowInfo(val key: String, val state: Int, val value: Int, val phase: Int, val changes: Int, val evidence: Long, val sinceWords: Long)
 

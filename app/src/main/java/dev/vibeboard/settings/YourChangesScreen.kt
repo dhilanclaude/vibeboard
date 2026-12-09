@@ -31,6 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import helium314.keyboard.latin.R
 import helium314.keyboard.latin.utils.getActivity
 import helium314.keyboard.latin.utils.prefs
@@ -64,7 +66,7 @@ fun YourChangesScreen(onClickBack: () -> Unit) {
         Scaffold(contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)) { innerPadding ->
             Column(Modifier.verticalScroll(rememberScrollState()).then(Modifier.padding(innerPadding))) {
                 Text(stringResource(R.string.vb_yc_intro), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
-                if (rows.isEmpty())
+                if (rows.isEmpty() && dev.vibeboard.auto.AutoSettings.chosenRows(prefs).isEmpty())
                     Text(stringResource(R.string.vb_yc_none), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyLarge)
                 Box(Modifier.size(0.dp).clearAndSetSemantics { }) {
                     CompositionLocalProvider(LocalInSearchResults provides true, LocalChoiceSink provides { k, items -> choices[k] = items }) {
@@ -86,6 +88,7 @@ fun YourChangesScreen(onClickBack: () -> Unit) {
                 }
                 if (rows.size > 1)
                     TextButton(onClick = { confirmAll = true }, Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) { Text(stringResource(R.string.vb_yc_revert_all, rows.size)) }
+                ChosenGroup(ctx, prefs, changed, reverts) { reverts++ }
             }
         }
     }
@@ -114,4 +117,30 @@ fun YourChangesScreen(onClickBack: () -> Unit) {
             }) { Text(stringResource(R.string.vb_yc_revert_all_button)) } },
             dismissButton = { TextButton(onClick = { confirmAll = false }) { Text(stringResource(android.R.string.cancel)) } },
         )
+}
+
+/**
+ * "Chosen by the keyboard": the automatic settings whose value in effect is not the default (AutoSettings.chosenRows; reading stores nothing). "Keep as my setting" stores the value as the person's
+ * own, as a manual change would; "Why?" opens the automatic settings screen.
+ */
+@Composable
+private fun ChosenGroup(ctx: android.content.Context, prefs: android.content.SharedPreferences, changed: Any?, reverts: Int, onKept: () -> Unit) {
+    val chosen = remember(changed, reverts) { dev.vibeboard.auto.AutoSettings.chosenRows(prefs) }
+    if (chosen.isEmpty()) return
+    Text(stringResource(R.string.vb_yc_auto_title), Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp), style = MaterialTheme.typography.titleSmall)
+    Text(stringResource(R.string.vb_yc_auto_intro), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
+    CompositionLocalProvider(LocalInSearchResults provides true) {
+        for (r in chosen) {
+            val line = dev.vibeboard.auto.AutoText.line(ctx, prefs, r.key) ?: continue
+            Preference(name = line.name, description = stringResource(R.string.vb_yc_auto_value, line.current) + (line.reason?.let { "\n$it" } ?: ""), onClick = { })
+            val keepDesc = stringResource(R.string.vb_yc_auto_keep_desc, line.name)
+            val whyDesc = stringResource(R.string.vb_yc_auto_why_desc, line.name)
+            androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = 12.dp)) {
+                TextButton(onClick = {
+                    if (dev.vibeboard.auto.AutoSettings.keepOne(ctx, prefs, r.key)) { Toast.makeText(ctx, R.string.vb_yc_auto_kept, Toast.LENGTH_SHORT).show(); onKept() }
+                }, modifier = Modifier.semantics { contentDescription = keepDesc }) { Text(stringResource(R.string.vb_yc_auto_keep)) }
+                TextButton(onClick = { SettingsDestination.navigateTo(SettingsDestination.AutoSettings, line.name) }, modifier = Modifier.semantics { contentDescription = whyDesc }) { Text(stringResource(R.string.vb_yc_auto_why)) }
+            }
+        }
+    }
 }

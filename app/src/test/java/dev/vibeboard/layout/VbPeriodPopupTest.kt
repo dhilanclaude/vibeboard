@@ -74,6 +74,21 @@ class VbPeriodPopupTest {
     private fun Key.labels(): List<String> = popupKeys?.map { it.mLabel ?: "" }.orEmpty()
     private fun pref(block: android.content.SharedPreferences.Editor.() -> Unit) = latinIME.prefs().edit { block() }
 
+    @Test fun sameMenusSwitchGivesAddressFieldsTheOrdinaryMenusWithTheUsersEdits() {
+        // as before: the top level domains in a URL field
+        assertTrue(".com" in period(mode = KeyboardMode.URL, stock = true).labels())
+        val d = listOf("?", "!")
+        pref { putString(PopupEdits.PREF, PopupEdits.render(PopupEdits.with(PopupEdits.EMPTY, "qwerty", ".", PopupEdits.diff(d, listOf(PopupEdits.literal("€")) + d)))) }
+        try {
+            val text = period(mode = KeyboardMode.TEXT, stock = true).labels()
+            assertEquals("€", text.first(), "the edit applies in a text field: $text")
+            // the Long-press menus switch on (the stored key is the opposite and keeps its name)
+            pref { putBoolean(Settings.PREF_VB_URL_FIELD_KEYS, dev.vibeboard.typing.UrlKeys.sameMenus(true)) }
+            assertEquals(text, period(mode = KeyboardMode.URL, stock = true).labels(), "a URL field has the same menu, the edit included")
+            assertEquals(".com", period(mode = KeyboardMode.EMAIL, stock = true).labels().first(), "e-mail fields are not part of the switch")
+        } finally { PopupEdits.publish(null) }
+    }
+
     @Test fun englishTextFieldHasQuestionMarkThenExclamationMark() {
         for (locale in listOf("en_US", "en_GB", "en_AU", "en_CA", "en_IN")) {
             assertEquals(listOf("?", "!"), period(locale).labels(), locale) // the SwiftKey-like layout the English subtypes ship with

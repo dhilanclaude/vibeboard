@@ -93,6 +93,7 @@ class KeepGateTest {
         "settings/MergedRows.kt" to "exception: settings screen (rows that write the stored preferences of the old switches)",
         "settings/SwipeStartSlider.kt" to "exception: settings screen (the swipe start allowance slider writes its one setting value, never anything typed)",
         "settings/PopupMenusModel.kt" to "exception: settings screen (the long-press menus the person makes on purpose: entries chosen on the screen, never text typed in a field; kept in one preference that no statistics or share export reads)",
+        "settings/PopupMenusScreen.kt" to "exception: settings screen (the switch for web address fields writes one boolean setting value, never anything typed)",
         "settings/YourChanges.kt" to "exception: settings screen (a revert removes the stored values of the settings it lists, never anything typed)",
         "settings/DefaultsMigration.kt" to "exception: preferences only (the one-time migration of defaults and the recommended-defaults action write setting values, never anything typed)",
         "llm/LanguageModelScreen.kt" to "exception: settings screen",

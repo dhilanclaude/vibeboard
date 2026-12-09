@@ -19,4 +19,7 @@ object UrlKeys {
 
     /** the long press of the replacing key (and, where the key is not replaced, of the period key) holds the comma */
     @JvmStatic fun commaInPopup(url: Boolean, email: Boolean, switchOn: Boolean, tabletKeys: Boolean) = !tabletKeys && commaReplaced(url, email, switchOn)
+
+    /** the Long-press menus screen's switch "use the same long-press menus as elsewhere" is the opposite of the stored [PREF] (never renamed: off there = as before) */
+    @JvmStatic fun sameMenus(storedPref: Boolean) = !storedPref
 }
