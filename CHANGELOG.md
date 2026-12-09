@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Next draft (after 0.3.2-rc23, not yet released)
+
+- **Light theme: lit keys and dimmed labels are easier to see.** In the light theme the highlight of a lit key was only about 2:1 against the key, and the dimmed label of a key covered by a neighbor's area about 2:1 against its background. The highlight now reaches at least 3:1 against the key and a dimmed label at least 4.5:1. The dark theme looks as before.
+
 ## 0.3.2-rc23 (2026-12-09, pre-release)
 
 Everything that changed since 0.3.2-rc7, the last published build. **0.3.2-rc8 to rc22 were drafts that were never released**: their changes are part of this section, and there is no rc8 to rc22 build to install. Development builds (`0.3.2-devN`) in between were not published.

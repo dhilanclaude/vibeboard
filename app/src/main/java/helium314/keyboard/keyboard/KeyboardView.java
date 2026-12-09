@@ -386,10 +386,20 @@ public class KeyboardView extends View {
     private final Paint mVbLitPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final android.graphics.RectF mVbLitRect = new android.graphics.RectF();
 
+    /** vibeboard: the colors a lit fill or a dimmed label is read against: the key and the functional key (opaque RGB) */
+    private int[] vbBackgrounds() {
+        return new int[] { mColors.get(ColorType.KEY_BACKGROUND) | 0xFF000000, mColors.get(ColorType.FUNCTIONAL_KEY_BACKGROUND) | 0xFF000000 };
+    }
+
+    /** vibeboard: the key background alone (a lit fill is read against the key it lights) */
+    private int[] vbLitBackground() {
+        return new int[] { mColors.get(ColorType.KEY_BACKGROUND) | 0xFF000000 };
+    }
+
     /** the lit key: a rounded, translucent rectangle of the key's printed size (the canvas is at the key's printed top left corner), in the key text color */
     private void vbDrawLit(@NonNull final Key key, @NonNull final Canvas canvas, @Nullable final android.graphics.Path region) {
         mVbLitPaint.setStyle(Paint.Style.FILL);
-        mVbLitPaint.setColor(dev.vibeboard.engine.KeyLook.INSTANCE.litColor(mColors.get(ColorType.KEY_TEXT)));
+        mVbLitPaint.setColor(dev.vibeboard.engine.KeyLook.INSTANCE.litColor(mColors.get(ColorType.KEY_TEXT), vbLitBackground()));
         // "Resized area": the key's current decision region (the same shape the key borders use for moving keys), where there is one; else the printed key
         if (mVbLightRegion) {
             if (region != null) {
@@ -545,7 +555,7 @@ public class KeyboardView extends View {
             }
             // vibeboard: a key whose printed middle another key's region covers right now has its label dimmed (KeyLabels.isCovered): it reads as covered, not as a missing border
             final int vbAlpha = paint.getAlpha();
-            if (dev.vibeboard.engine.KeyLabels.on && this instanceof MainKeyboardView && dev.vibeboard.engine.KeyLabels.isCovered(this, key)) paint.setAlpha(vbAlpha * 2 / 5);
+            if (dev.vibeboard.engine.KeyLabels.on && this instanceof MainKeyboardView && dev.vibeboard.engine.KeyLabels.isCovered(this, key)) paint.setAlpha(dev.vibeboard.engine.KeyLook.INSTANCE.dimmedAlpha(vbAlpha, paint.getColor(), vbBackgrounds()));
             canvas.drawText(label, 0, label.length(), labelX + vbDx, labelBaseline + vbDy, paint);
             paint.setAlpha(vbAlpha);
             // Turn off drop shadow and reset x-scale.
