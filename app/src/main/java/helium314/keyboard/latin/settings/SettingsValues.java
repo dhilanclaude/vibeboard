@@ -172,6 +172,8 @@ public class SettingsValues {
     private final boolean mOverrideShowingSuggestions;
     /** vibeboard: the app asked for no suggestions (TYPE_TEXT_FLAG_NO_SUGGESTIONS) and "Always show suggestions" overrides that: see mIncognitoModeEnabled, mAutoCorrectEnabled, VbTypingSettings */
     public final boolean mSuggestionsOverridden;
+    /** vibeboard: an e-mail field that asked for no suggestions shows the strip for the learned e-mail addresses alone (dev.vibeboard.typing.EmailOnlyStrip); it counts as overridden */
+    public final boolean mVbEmailOnlyStrip;
     /** HeliBoard's incognito conditions without the override above */
     public final boolean mIncognitoWithoutOverride;
     public final boolean mSuggestClipboardContent;
@@ -259,10 +261,16 @@ public class SettingsValues {
         mBlockPotentiallyOffensive = prefs.getBoolean(Settings.PREF_BLOCK_POTENTIALLY_OFFENSIVE, Defaults.PREF_BLOCK_POTENTIALLY_OFFENSIVE);
         mUrlDetectionEnabled = prefs.getBoolean(Settings.PREF_URL_DETECTION, Defaults.PREF_URL_DETECTION);
         mAutoCorrectionEnabledPerUserSettings = prefs.getBoolean(Settings.PREF_AUTO_CORRECTION, Defaults.PREF_AUTO_CORRECTION);
-        mOverrideShowingSuggestions = mInputAttributes.mMayOverrideShowingSuggestions
+        final boolean vbOverride = mInputAttributes.mMayOverrideShowingSuggestions
                 && prefs.getBoolean(Settings.PREF_ALWAYS_SHOW_SUGGESTIONS, Defaults.PREF_ALWAYS_SHOW_SUGGESTIONS)
                 && ((inputAttributes.mInputType & InputType.TYPE_MASK_VARIATION) != InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT
                   || !prefs.getBoolean(Settings.PREF_ALWAYS_SHOW_SUGGESTIONS_EXCEPT_WEB_TEXT, Defaults.PREF_ALWAYS_SHOW_SUGGESTIONS_EXCEPT_WEB_TEXT));
+        mVbEmailOnlyStrip = dev.vibeboard.typing.EmailOnlyStrip.applies(mInputAttributes.mInputType, mInputAttributes.mShouldShowSuggestions, mInputAttributes.mIsPasswordField,
+                mInputAttributes.mNoLearning, prefs.getBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, Defaults.PREF_ALWAYS_INCOGNITO_MODE),
+                prefs.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_LEARN_EMAILS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_LEARN_EMAILS),
+                prefs.getBoolean(Settings.PREF_SHOW_SUGGESTIONS, Defaults.PREF_SHOW_SUGGESTIONS), mToolbarMode == ToolbarMode.HIDDEN || mToolbarMode == ToolbarMode.TOOLBAR_KEYS,
+                prefs.getBoolean(Settings.PREF_KEY_USE_PERSONALIZED_DICTS, Defaults.PREF_KEY_USE_PERSONALIZED_DICTS)); // vibeboard
+        mOverrideShowingSuggestions = vbOverride || mVbEmailOnlyStrip;
         // vibeboard: the app asked for no suggestions and the keyboard shows them anyway: nothing is learned or recorded, no automatic correction
         mSuggestionsOverridden = mOverrideShowingSuggestions && !mInputAttributes.mShouldShowSuggestions;
         mAutoCorrectEnabled = mAutoCorrectionEnabledPerUserSettings

@@ -74,13 +74,31 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
     fun getSuggestedWords(wordComposer: WordComposer, textAtCursor: TextAtCursor?, ngramContext: NgramContext, keyboard: Keyboard,
                           settingsValuesForSuggestion: SettingsValuesForSuggestion, isCorrectionEnabled: Boolean,
                           inputStyle: InputStyle, sequenceNumber: Int): SuggestedWords =
-        if (wordComposer.isBatchMode) {
+        if (Settings.getValues().mVbEmailOnlyStrip) vbEmailOnly(wordComposer, inputStyle, sequenceNumber) // vibeboard: the learned addresses alone (EmailOnlyStrip)
+        else if (wordComposer.isBatchMode) {
             getSuggestedWordsForBatchInput(wordComposer, ngramContext, keyboard, settingsValuesForSuggestion,
                 inputStyle, isCorrectionEnabled, sequenceNumber)
         } else {
             getSuggestedWordsForNonBatchInput(wordComposer, textAtCursor, ngramContext, keyboard, settingsValuesForSuggestion,
                 inputStyle, isCorrectionEnabled, sequenceNumber)
         }
+
+    /**
+     * vibeboard: an e-mail field that asked for no suggestions (dev.vibeboard.typing.EmailOnlyStrip): the learned e-mail addresses that begin with the token typed so far,
+     * from its first character, and nothing else (no dictionary word, no prediction, no correction). A pick replaces the whole token, as in an ordinary e-mail field (InputLogic).
+     */
+    private fun vbEmailOnly(wordComposer: WordComposer, inputStyle: InputStyle, sequenceNumber: Int): SuggestedWords {
+        val typed = wordComposer.typedWord
+        val emails = if (wordComposer.isBatchMode || !wordComposer.isComposingWord || typed.isEmpty()) emptyList()
+            else dev.vibeboard.shadow.HandleCorrect.emailCompletions((wordComposer.vbTokenBefore ?: "") + typed, true, dev.vibeboard.typing.EmailOnlyStrip.MAX)
+        dev.vibeboard.shadow.HandleCorrect.offeredAddresses = emails.toSet()
+        if (typed.isEmpty()) return SuggestedWords(ArrayList(), null, null, false, false, false, inputStyle, sequenceNumber)
+        val typedInfo = SuggestedWordInfo(typed, "", SuggestedWordInfo.MAX_SCORE, SuggestedWordInfo.KIND_TYPED, Dictionary.DICTIONARY_USER_TYPED,
+            SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE)
+        val list = arrayListOf(typedInfo)
+        VbDecoderStrip.putAlternatives(list, emails, 1)
+        return SuggestedWords(list, null, typedInfo, true, false, false, inputStyle, sequenceNumber)
+    }
 
     // Retrieves suggestions for non-batch input (typing, recorrection, predictions...)
     // and calls the callback function with the suggestions.

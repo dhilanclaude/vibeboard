@@ -191,6 +191,43 @@ open class VbEmailTest : VbInputHarness() {
         assertEquals(setOf("sam@example.com"), addresses()); VbPersonal.forgetAll(); assertTrue(addresses().isEmpty())
     }
 
+    // an e-mail field that asked for no suggestions (EmailOnlyStrip): the strip shows the learned addresses alone, and nothing is learned there
+    private val noSuggestionEmail = emailField or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+    private fun learnInEmailField(mail: String) { setInputType(emailField); repeat(2) { setText(""); type(mail); setText("") }; assertEquals(2, uses(mail)) }
+
+    @Test fun offeredAloneInAnEmailFieldThatAskedForNoSuggestions() {
+        learnInEmailField("sam.jones@example.com")
+        for (always in listOf(true, false)) for (f in listOf(noSuggestionEmail, webEmailField or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)) {
+            latinIME.prefs().edit { putBoolean(Settings.PREF_ALWAYS_SHOW_SUGGESTIONS, always) }   // on by default: the field would show dictionary words and skip the addresses
+            setInputType(f); setText(""); type("s")
+            assertTrue(Settings.getValues().mVbEmailOnlyStrip, "input type $f, always show suggestions $always")
+            assertEquals(listOf("s", "sam.jones@example.com"), strip, "the typed string and the address, nothing else")
+            type("am.jo"); assertEquals(listOf("sam.jo", "sam.jones@example.com"), strip, "after the period too (one token in an e-mail field)")
+            pick("sam.jones@example.com"); assertEquals("sam.jones@example.com", text.trimEnd(), "the pick replaces the whole token")
+            assertEquals(2, uses("sam.jones@example.com"), "nothing is learned in a field that asked for no suggestions")
+            setText(""); type("hello"); assertTrue(strip.all { it == "hello" }, "no dictionary word: $strip")
+            setText(""); type("x"); assertTrue(strip.all { it == "x" }, "no address begins so: $strip")
+        }
+        assertTrue(learned().isEmpty(), learned().toString())
+    }
+
+    @Test fun noAddressOnlyStripWhereAddressesAreNotOffered() {
+        learnInEmailField("sam@example.com")
+        setInputType(plain or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS); setText(""); type("s")
+        assertFalse(Settings.getValues().mVbEmailOnlyStrip, "only e-mail fields"); assertTrue(strip.none { '@' in it }, strip.toString())
+        ShadowInputMethodService.currentImeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+        setInputType(noSuggestionEmail); setText(""); type("s")
+        ShadowInputMethodService.currentImeOptions = 0
+        assertFalse(Settings.getValues().mVbEmailOnlyStrip, "no learning"); assertTrue(strip.none { '@' in it }, strip.toString())
+        latinIME.prefs().edit { putBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, true) }
+        setInputType(noSuggestionEmail); setText(""); type("s")
+        val incognitoStrip = Settings.getValues().mVbEmailOnlyStrip; val incognitoWords = strip   // (read before the switch goes back: that reloads the settings)
+        latinIME.prefs().edit { putBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, false) }
+        assertFalse(incognitoStrip, "incognito"); assertTrue(incognitoWords.none { '@' in it }, incognitoWords.toString())
+        off(); setInputType(noSuggestionEmail); setText(""); type("s")
+        assertFalse(Settings.getValues().mVbEmailOnlyStrip, "Learn e-mail addresses off"); assertTrue(strip.none { '@' in it }, strip.toString())
+    }
+
     @Test fun offeredInLowerCaseAtASentenceStart() {
         repeat(2) { setText(""); type("to sam@example.com now ") }
         setText(""); typeShifted("sam"); assertTrue("sam@example.com" in strip, strip.toString())
