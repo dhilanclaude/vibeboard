@@ -222,7 +222,7 @@ class DefaultGenerationsTest {
         assertEquals(mapOf("vb_show_key_shapes" to true), DefaultGenerations.GENERATIONS.single { it.id == 3 }.changes.associate { it.key to it.new })
         assertEquals(false, DefaultGenerations.GENERATIONS.single { it.id == 3 }.changes.single().old)
         assertEquals(true, dev.vibeboard.engine.KeyViz.DEFAULT_SHAPES)
-        assertEquals(14, DefaultGenerations.CURRENT)
+        assertEquals(15, DefaultGenerations.CURRENT)
         assertEquals(mapOf<String, Any>("vb_show_key_shapes" to false), DefaultGenerations.freezeWrites(mapOf(DefaultGenerations.MARKER to 2), 2, DefaultGenerations.GENERATIONS.filter { it.id <= 13 }))   // (generations up to 13: this test is about generation 3)
         assertEquals(emptyMap<String, Any>(), DefaultGenerations.freezeWrites(mapOf(DefaultGenerations.MARKER to 2, "vb_show_key_shapes" to true), 2, DefaultGenerations.GENERATIONS.filter { it.id <= 13 }))
         assertEquals(DefaultGenerations.Kind.FRESH, DefaultGenerations.plan(emptyMap(), false, 1000L, 1000L).kind)
@@ -243,7 +243,7 @@ class DefaultGenerationsTest {
             val plan = DefaultGenerations.plan(stored, false, 1_000, 900_000)
             assertEquals(Kind.MARKED, plan.kind)
             assertFalse(key in plan.writes, "marker $seen: the old default 'on' must not be written for the tail")
-            assertEquals(14, plan.marker)
+            assertEquals(15, plan.marker)
             assertEquals(false, effective(applied(stored, plan.writes), key, DefaultGenerations.newTable()), "marker $seen: off after the update")
         }
         // an install that stored a value keeps it, both ways (a person turned it on; or turned it off by hand)
@@ -337,6 +337,43 @@ class DefaultGenerationsTest {
         assertEquals(2, DefaultsMigration.recommendedCount(prefs))   // labels, key targets (the old switch); completions already equals the new default
         DefaultsMigration.useRecommended(prefs)
         assertFalse("vb_key_priors" in prefs.all)
+    }
+
+    @Test fun theDecidedDefaultOfGeneration15LabelsAtLearnedCentersOnForFreshInstallsOnly() {
+        val key = dev.vibeboard.engine.KeyLabels.LEARNED_PREF
+        assertEquals("vb_key_labels_learned", key)
+        val gen = DefaultGenerations.GENERATIONS.single { it.id == 15 }
+        val row = gen.changes.single()
+        assertEquals(key, row.key); assertEquals(false, row.old); assertEquals(true, row.new)
+        assertFalse(row.correction, "not a correction: existing installs keep the printed places")
+        assertEquals(true, dev.vibeboard.engine.KeyLabels.LEARNED_DEFAULT)
+        assertEquals(true, DefaultGenerations.newTable()[key]); assertEquals(false, DefaultGenerations.oldTable()[key])
+        // a fresh install: nothing stored, the new default (on)
+        val fresh = DefaultGenerations.plan(emptyMap(), false, 5_000, 5_000)
+        assertEquals(Kind.FRESH, fresh.kind); assertTrue(key !in fresh.writes)
+        assertEquals(true, effective(applied(emptyMap(), fresh.writes), key, DefaultGenerations.newTable()))
+        // an upgrade of an install that never saw the setting (marker 14, or from before generations): frozen off
+        for (stored in listOf(mapOf<String, Any?>(DefaultGenerations.MARKER to 14, "auto_cap" to true), mapOf<String, Any?>("auto_cap" to true))) {
+            val plan = DefaultGenerations.plan(stored, false, 1_000, 900_000)
+            assertEquals(false, plan.writes[key], "the old behavior (off) is stored: $stored")
+            assertEquals(false, effective(applied(stored, plan.writes), key, DefaultGenerations.newTable()))
+        }
+        // an install that set it, on or off, keeps it
+        for (v in listOf(true, false)) for (seen in listOf(14, 5)) {
+            val stored = mapOf<String, Any?>(DefaultGenerations.MARKER to seen, key to v)
+            val plan = DefaultGenerations.plan(stored, false, 1_000, 900_000)
+            assertFalse(key in plan.writes)
+            assertEquals(v, effective(applied(stored, plan.writes), key, DefaultGenerations.newTable()))
+        }
+        // on the real preferences: an upgrade reads off, "use the recommended defaults" gives on, a fresh install on
+        val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("vb_gen15", Context.MODE_PRIVATE)
+        prefs.edit().clear().putInt(DefaultGenerations.MARKER, 14).putString("some_old_setting", "x").commit()
+        DefaultsMigration.apply(prefs, DefaultGenerations.plan(prefs.all, false, 1, 900_000))
+        assertFalse(prefs.getBoolean(key, dev.vibeboard.engine.KeyLabels.LEARNED_DEFAULT), "an upgrade keeps the printed places")
+        DefaultsMigration.useRecommended(prefs)
+        assertTrue(prefs.getBoolean(key, dev.vibeboard.engine.KeyLabels.LEARNED_DEFAULT), "after the recommended defaults an existing install gets on")
+        prefs.edit().clear().commit()
+        assertTrue(prefs.getBoolean(key, dev.vibeboard.engine.KeyLabels.LEARNED_DEFAULT), "a fresh install gets on")
     }
 
     @Test fun theDecidedDefaultOfGeneration14SwipeTypingOnForFreshInstallsOnly() {
