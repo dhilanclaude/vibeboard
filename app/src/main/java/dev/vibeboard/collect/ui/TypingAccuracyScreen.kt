@@ -108,8 +108,14 @@ fun TypingAccuracyScreen(onClickBack: () -> Unit) {
                     onClick = { KeyTargets.setLabels(prefs, !labelsOn); VbCollect.refreshConfig(ctx) }, switchChecked = labelsOn) {
                     Switch(checked = labelsOn, enabled = keyOn, onCheckedChange = null)
                 }
+                // "Labels at learned key centers": for when the labels do not move, the letters drawn still at the middle of each key's area without context; grayed while the labels move (or key targets are off)
+                val learnedOn = prefs.getBoolean(dev.vibeboard.engine.KeyLabels.LEARNED_PREF, dev.vibeboard.engine.KeyLabels.LEARNED_DEFAULT)
+                SwitchPreference(stringResource(R.string.vb_key_labels_learned_title), key = dev.vibeboard.engine.KeyLabels.LEARNED_PREF, default = dev.vibeboard.engine.KeyLabels.LEARNED_DEFAULT,
+                    description = (if (keyOn && labelsOn) stringResource(R.string.vb_key_labels_learned_moving_note) + "\n" else "") + stringResource(R.string.vb_key_labels_learned_summary),
+                    enabled = keyOn && !labelsOn) { VbCollect.refreshConfig(ctx) }
+                val lettersOff = labelsOn || learnedOn   // the letters are drawn off their printed middle: moving, or still at the learned centers
                 SwitchPreference(stringResource(R.string.vb_hints_follow_title), key = dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_PREF, default = dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_DEFAULT,
-                    description = stringResource(R.string.vb_hints_follow_summary) + (if (keyOn && symbolChoice != dev.vibeboard.engine.SymbolKeys.MOVING) "\n" + stringResource(R.string.vb_symbol_keys_follow_note) else ""), enabled = keyOn && labelsOn && symbolChoice == dev.vibeboard.engine.SymbolKeys.MOVING)
+                    description = stringResource(R.string.vb_hints_follow_summary) + (if (keyOn && symbolChoice != dev.vibeboard.engine.SymbolKeys.MOVING) "\n" + stringResource(R.string.vb_symbol_keys_follow_note) else ""), enabled = keyOn && lettersOff && symbolChoice == dev.vibeboard.engine.SymbolKeys.MOVING)
                 // "Long-press symbols use": which key a long press takes its symbol from (the moving keys, the learned positions without context, the printed keys); grayed while key targets are off
                 val symbolSetting = remember { Setting(ctx, dev.vibeboard.engine.SymbolPos.PREF, R.string.vb_symbol_keys_title) { } }
                 ListPreference(symbolSetting,

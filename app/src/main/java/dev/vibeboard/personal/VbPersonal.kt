@@ -349,6 +349,33 @@ object VbPersonal {
     /** the kind of token the strip is working on now (the composing word's or the sign before the cursor): "Remove suggestion" then also forgets that token */
     @Volatile @JvmField var currentKind: Char = '\u0000'
 
+    /** the last restore, while it can still be taken back (this store's thread only) */
+    private var lastRestore: PersonalModel.Restore? = null
+    /** the last restore while the store was not loaded yet: its entry of [waiting] (this store's thread only) */
+    private var lastWaitingRestore: Array<Any?>? = null
+
+    /**
+     * The user deleted [word], which they had just restored (Backspace into it before anything else was typed, InputLogic.vbTakeBackRestore): what the
+     * restore kept of it is taken back (its use, its pairs, "known"), as if it had not been restored. Nothing when anything changed the store since.
+     */
+    @JvmStatic fun takeBackRestore(word: String) {
+        try {
+            if (!recorder.dropRestored(word)) return
+            val f = PersonalFilter.accept(word) ?: return
+            val r = rt ?: return
+            run {
+                val waited = lastWaitingRestore
+                lastWaitingRestore = null
+                if (waited != null) { if (waited[0] == f && waiting.lastOrNull() === waited) waiting.removeAt(waiting.size - 1); return@run }
+                val undo = lastRestore ?: return@run
+                lastRestore = null
+                if (undo.word != f || !model.takeBack(undo)) return@run
+                wordBecameKnown()
+                scheduleSave(r)
+            }
+        } catch (_: Throwable) {}
+    }
+
     /** InputLogic unlearns [word] (Backspace into it, a reverted autocorrection, a rejected suggestion). */
     @JvmStatic fun onUnlearn(word: String) { try { recorder.onUnlearn(word) } catch (_: Throwable) {} }
 
@@ -359,8 +386,16 @@ object VbPersonal {
         run {
             // a string no dictionary knows that looks like a slip (a typo of, or the beginning of, a common word) counts half a use towards being known
             val sus = !restored && suspectNow(w)
-            if (!loaded) { if (waiting.size < 2000) waiting.add(arrayOf(w, c1, c2, hour, restored, boundary, before, sus)); return@run }
-            val becameKnown = model.observe(w, c1, c2, hour, boundary, before, sus) or (restored && model.markKnown(w))
+            if (!loaded) {
+                lastRestore = null
+                lastWaitingRestore = null
+                if (waiting.size < 2000) waiting.add(arrayOf<Any?>(w, c1, c2, hour, restored, boundary, before, sus).also { if (restored) lastWaitingRestore = it })
+                return@run
+            }
+            lastWaitingRestore = null
+            // a restored word is kept so that deleting it right away can take it back (takeBackRestore)
+            val becameKnown = if (restored) model.observeRestored(w, c1, c2, hour, boundary, before).let { (known, undo) -> lastRestore = undo; known }
+                else { lastRestore = null; model.observe(w, c1, c2, hour, boundary, before, sus) }
             if (sus) VbCollect.countOnly("personal.kept_suspect")
             if (becameKnown) wordBecameKnown()
             scheduleSave(r)

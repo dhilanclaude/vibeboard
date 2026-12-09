@@ -213,6 +213,7 @@ object VbCollect {
         dev.vibeboard.typing.AcroWord.trust = p.getBoolean(dev.vibeboard.typing.AcroWord.PREF, dev.vibeboard.typing.AcroWord.DEFAULT)   // "Trust taps more in acronyms"
         ModesShadow.on = !quiet && p.getBoolean(ModesShadow.PREF, ModesShadow.DEFAULT)   // "Compare key-target modes" (a measurement, off by default)
         GammaFeedHook.apply(p)   // the hidden test hook of that learner (absent: nothing)
+        dev.vibeboard.engine.KeyLabels.learnedStill = p.getBoolean(dev.vibeboard.engine.KeyLabels.LEARNED_PREF, dev.vibeboard.engine.KeyLabels.LEARNED_DEFAULT)   // "Labels at learned key centers" (when the labels do not move; on by default)
         dev.vibeboard.engine.KeyLabels.setEnabled(dev.vibeboard.engine.KeyPriors.labelsFrom(p, keyMode))
         dev.vibeboard.engine.KeyLabels.hintsFollow = p.getBoolean(dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_PREF, dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_DEFAULT)
         dev.vibeboard.engine.SymbolPos.load(p)   // "Long-press symbols use"

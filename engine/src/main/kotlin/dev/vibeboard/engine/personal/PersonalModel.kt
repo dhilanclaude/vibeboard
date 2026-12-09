@@ -101,6 +101,7 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
     }
 
     private fun add(key: Long, amt: Double, day: Int, suspect: Boolean = false): Boolean {
+        note(key)
         val s = t.getOrAdd(key)
         val u = t.uses[s]
         val fresh = nUses(u) == 0
@@ -110,6 +111,7 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
     }
 
     private fun touch(hour: Long, key: Long, amt: Double) {
+        journalTouches?.add(Touch(hour, key, amt))
         val b = buckets.getOrPut(hour) { HashMap() }.getOrPut(key) { DoubleArray(2) }
         b[0] += amt; b[1] += 1.0
     }
@@ -174,6 +176,60 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
         dropOldBuckets(hour)
         changes++
         becameKnown
+    }
+
+    // ---- a restore that can be taken back
+
+    internal class Prior(val cnt: Double, val day: Int, val uses: Int)
+    internal class Touch(val hour: Long, val key: Long, val amt: Double)
+
+    /** What [observeRestored] changed, for [takeBack]. */
+    class Restore internal constructor(/** the folded word */ val word: String, internal val prior: Map<Long, Prior?>, internal val touches: List<Touch>, internal val changesAfter: Long)
+
+    /** while [observeRestored] runs: the entries it changes, with their values before (null: the entry did not exist), and the hourly amounts it added */
+    private var journal: HashMap<Long, Prior?>? = null
+    private var journalTouches: ArrayList<Touch>? = null
+    private var journalBroken = false
+
+    private fun note(key: Long) {
+        val j = journal ?: return
+        if (j.containsKey(key)) return
+        val s = t.find(key)
+        j[key] = if (s >= 0) Prior(t.cnt[s], t.day[s], t.uses[s]) else null
+    }
+
+    /**
+     * The word [w] the user restored (rejected its correction): [observe] and [markKnown] as one step, which [takeBack] can undo while nothing else has
+     * changed the store. Returns whether it became known (as [observe] or [markKnown] would), and the undo.
+     */
+    fun observeRestored(w: String, c1: String?, c2: String?, hour: Long, boundary: Int = -1, before: String? = null): Pair<Boolean, Restore> = write {
+        journal = HashMap(); journalTouches = ArrayList(); journalBroken = false
+        try {
+            val known = observe(w, c1, c2, hour, boundary, before) or markKnown(w)
+            known to Restore(w, HashMap(journal!!), ArrayList(journalTouches!!), if (journalBroken) -1L else changes)
+        } finally { journal = null; journalTouches = null }
+    }
+
+    /**
+     * Takes back the restore [r] (the user deleted the restored word right away): every entry it changed has its values from before, one it created is gone
+     * (with its pairs and triples), the hourly amounts are taken out. False, and nothing done, when the store has changed since.
+     */
+    fun takeBack(r: Restore): Boolean = write {
+        if (r.changesAfter < 0 || changes != r.changesAfter) return@write false
+        for ((key, p) in r.prior) {
+            if (p == null) t.remove(key)
+            else { val s = t.getOrAdd(key); t.cnt[s] = p.cnt; t.day[s] = p.day; t.uses[s] = p.uses }
+        }
+        for (x in r.touches) {
+            val b = buckets[x.hour] ?: continue
+            val d = b[x.key] ?: continue
+            d[0] -= x.amt; d[1] -= 1.0
+            if (d[1] <= 0.0) b.remove(x.key)
+            if (b.isEmpty()) buckets.remove(x.hour)
+        }
+        cleanUp()
+        changes++
+        true
     }
 
     private fun dropOldBuckets(nowHour: Long) {
@@ -327,6 +383,7 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
         val id = ids[w] ?: return@write false
         val s = t.find(wordKey(id))
         if (s < 0 || vouched(t.uses[s])) return@write false
+        note(wordKey(id))
         val was = knownSlot(s)
         t.uses[s] = pack(max(nUses(t.uses[s]), KNOWN_USES), 0, 0, true, imported(t.uses[s]))   // the user vouched for it: restore, "add to my words", "keep" in the clean-up
         changes++
@@ -549,6 +606,7 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
     }
 
     private fun rebase() {
+        if (journal != null) journalBroken = true   // every count is scaled: a restore's earlier values no longer fit
         val s = scale()
         if (s == 1.0) { base = clock; return }
         val f = 1.0 / s

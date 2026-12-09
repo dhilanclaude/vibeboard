@@ -99,5 +99,71 @@ class VbBackspaceAutocorrectTest : VbInputHarness() {
         assertEquals("monday, ", text)
         backspace()
         assertEquals("monday,", text)
+        backspace()
+        assertEquals("monady,", text) // then the correction is undone, the mark kept
+    }
+
+    private fun revertsOn(learn: Boolean = true) = latinIME.prefs().edit { putBoolean(Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, true); putBoolean(VbTypingSettings.PREF_LEARN_ON_RESTORE, learn) }
+
+    @Test fun `with the setting on, a correction ended by a mark is undone behind its automatic space, and the word is learned`() {
+        revertsOn()
+        monady()
+        typeAt("monady,")
+        assertEquals("monday, ", text)
+        backspace()
+        assertEquals("monday,", text, "the automatic space goes first")
+        backspace()
+        assertEquals("monady,", text, "then the correction is undone with the mark kept: as after a space, and as without the automatic space")
+        assertEquals(listOf("monady"), VbShadowFacilitator.restoredWords, "learned at the undo, as after a space")
+        type(" ")
+        assertEquals("monady, ", text)
+        // the same word typed again is not corrected: the undo protects it
+        setText("")
+        typeAt("monady,")
+        assertEquals("monady, ", text)
+    }
+
+    @Test fun `every mark that gets an automatic space`() {
+        revertsOn(learn = false) // (each undo would otherwise protect the word for the next mark)
+        monady()
+        for (mark in ".,;:!?") {
+            setText("")
+            typeAt("monady$mark")
+            assertEquals("monday$mark ", text, "mark $mark")
+            backspace(); backspace()
+            assertEquals("monady$mark", text, "mark $mark")
+        }
+    }
+
+    @Test fun `a key typed after the space was removed keeps the correction`() {
+        revertsOn()
+        monady()
+        typeAt("monady,")
+        backspace()
+        type("x")
+        assertEquals("monday,x", text)
+        backspace()
+        backspace()
+        assertEquals("monday", text, "Backspace deletes: no undo after another key")
+        assertTrue(VbShadowFacilitator.restoredWords.isEmpty())
+    }
+
+    @Test fun `a held Backspace deletes and does not undo`() {
+        revertsOn()
+        monady()
+        typeAt("monady,")
+        backspace()
+        backspaceRepeat()
+        releaseBackspace()
+        assertTrue(VbShadowFacilitator.restoredWords.isEmpty(), "text \"$text\"")
+        assertTrue(text.startsWith("monda") && !text.startsWith("monady"), "text \"$text\"")
+    }
+
+    @Test fun `with the setting off Backspace only deletes, as before`() {
+        monady()
+        typeAt("monady,")
+        backspace(); backspace()
+        assertEquals("monday", text)
+        assertTrue(VbShadowFacilitator.restoredWords.isEmpty())
     }
 }
