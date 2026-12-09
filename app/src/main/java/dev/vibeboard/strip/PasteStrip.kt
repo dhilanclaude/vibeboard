@@ -18,7 +18,7 @@ package dev.vibeboard.strip
  * is made in every field it was made in before the keep setting existed (HeliBoard's own chip, with the setting off, also in password fields, masked).
  *
  * "Keep the paste suggestion until used or dismissed" (`vb_strip_paste_keep`, off by default): typing no longer ends or hides the offer; it ends only when the clip
- * is pasted, dismissed (the close button of the wide chip, a swipe or a long press), replaced by a newer copy, or older than the chosen timeout
+ * is pasted, dismissed (the close button of the chip, a swipe or a long press), replaced by a newer copy, or older than the chosen timeout
  * (`vb_strip_paste_keep_minutes`, 2 to 60, 15 by default). It never applies to a clip that Android marks as sensitive, nor to a clip whose sensitivity cannot be known (before
  * Android 7), nor in a password, incognito or no-learning field: those keep the rule above.
  */

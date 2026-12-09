@@ -195,6 +195,19 @@ fun TypingTestScreen(onClickBack: () -> Unit) {
             }
         }
     }
+    // time away from the screen (another app, the notification shade, the screen off) is not typing time: the run is told when the screen is resumed / has window focus
+    val lifeOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val hostView = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(lifeOwner, hostView) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, ev ->
+            if (ev == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) st.run?.setResumed(false)
+            else if (ev == androidx.lifecycle.Lifecycle.Event.ON_RESUME) st.run?.setResumed(true)
+        }
+        val focus = android.view.ViewTreeObserver.OnWindowFocusChangeListener { f -> st.run?.setFocused(f) }
+        lifeOwner.lifecycle.addObserver(obs)
+        hostView.viewTreeObserver.addOnWindowFocusChangeListener(focus)
+        onDispose { lifeOwner.lifecycle.removeObserver(obs); hostView.viewTreeObserver.removeOnWindowFocusChangeListener(focus) }
+    }
     fun endPhrase(text: String, skipped: Boolean) { if (recMarker != null) researchUi?.phraseEnd(text, skipped) }
     fun finish(r: TypingTestRun) {
         val prev = stored.last()
@@ -228,6 +241,7 @@ fun TypingTestScreen(onClickBack: () -> Unit) {
                             run = TypingTestRun(n, lp, if (length == 2) 5 else 0, meta) { System.currentTimeMillis() }.also { it.start() }
                             phase = 1
                         }) { Text(stringResource(R.string.vb_tt_start)) }
+                        researchUi?.StartFiles()   // the recorded files (newest few, "show all"), below Start so that it is always in sight: the research build only
                         if (stored.sessions.isNotEmpty()) {
                             Text(stringResource(R.string.vb_tt_recent), style = MaterialTheme.typography.titleSmall)
                             for (s in stored.sessions.takeLast(5).reversed())

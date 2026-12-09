@@ -56,7 +56,7 @@ class TypingTestRun(
     val currentPhraseId: Int get() = order[index.coerceAtMost(order.size - 1)]
 
     /** the tracker for the phrase on show (made when asked for the first time; its clock starts with the first call on it) */
-    fun tracker(): TypingTestTracker = tracker ?: TypingTestTracker(target, now).also { tracker = it }
+    fun tracker(): TypingTestTracker = tracker ?: TypingTestTracker(target, now).also { tracker = it; if (!(resumed && focused)) it.onForeground(false) }
 
     fun elapsedMs(): Long = if (startMs < 0) 0 else now() - startMs
     /** 0 to 1: the larger of the share of phrases and of the time */
@@ -66,6 +66,13 @@ class TypingTestRun(
         return maxOf(byPhrases, byTime).coerceIn(0f, 1f)
     }
     fun timeUp(): Boolean = limitMinutes > 0 && startMs >= 0 && elapsedMs() >= limitMinutes * 60_000L
+
+    private var resumed = true; private var focused = true
+    /** the screen is resumed / not (another app, the screen off); the phrase on show does not count the time the screen is away ([TypingTestTracker.onForeground]) */
+    fun setResumed(b: Boolean) { val was = resumed && focused; resumed = b; changed(was) }
+    /** the window has input focus / not (the notification shade, a system dialog over it) */
+    fun setFocused(b: Boolean) { val was = resumed && focused; focused = b; changed(was) }
+    private fun changed(was: Boolean) { val now = resumed && focused; if (now != was) tracker?.onForeground(now) }
 
     /** the person starts: the clock of the session runs from here */
     fun start() { if (startMs < 0) startMs = now() }

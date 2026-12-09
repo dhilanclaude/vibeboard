@@ -58,6 +58,8 @@ object ResearchHook {
         val turnedNote: String? get() = null
         /** the option and the recorded files on the start screen */
         @Composable fun StartPanel()
+        /** the recorded files, shown BELOW the Start button so that a long list never pushes Start off the screen (the newest few, a "show all" expander) */
+        @Composable fun StartFiles() {}
         /** a recorded session starts: arms the recorder and returns the marker the test field must carry (null: not possible) */
         fun begin(number: Int, phraseSet: Int): String?
         fun phraseStart(index: Int, phraseId: Int, target: String)
