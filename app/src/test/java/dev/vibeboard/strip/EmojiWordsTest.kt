@@ -29,7 +29,12 @@ class EmojiWordsTest {
     private fun asset() = listOf("src/main/assets/", "app/src/main/assets/").map { File(it + EmojiWords.ASSET) }.first { it.exists() }
     private fun panel() = listOf("src/main/assets/emoji", "app/src/main/assets/emoji").map { File(it) }.first { it.exists() }
 
-    @BeforeTest fun load() { EmojiWeights.forget(); EmojiWeights.free(); EmojiWords.setForTest(words); EmojiWeights.inlineForTest = true }
+    @BeforeTest fun load() {
+        // EmojiWords.lookup drops the emojis the device cannot draw (SupportedEmojis, a static set that every application's start-up job rebuilds from ITS preferences, and that other test classes
+        // load with settings of their own): a load racing with this test, or one left by an earlier class, made "foxes" come back null. Let start-up work finish, then fix the set.
+        assertTrue(dev.vibeboard.startup.StartupJobs.awaitBackgroundIdle(), "start-up jobs did not finish")
+        helium314.keyboard.keyboard.emoji.SupportedEmojis.setUnsupportedForTest(emptySet())
+        EmojiWeights.forget(); EmojiWeights.free(); EmojiWords.setForTest(words); EmojiWeights.inlineForTest = true }
     @AfterTest fun forget() { EmojiWords.setForTest(null); EmojiWeights.inlineForTest = false; EmojiWeights.forget(); EmojiWeights.free() }
 
     @Test fun `the shipped list`() {

@@ -46,4 +46,7 @@ object SupportedEmojis {
     }
 
     fun isUnsupported(emoji: String) = emoji in unsupportedEmojis
+
+    /** tests: a known set of unsupported emojis (the real one depends on the preferences of whichever application loaded last) */
+    @Synchronized fun setUnsupportedForTest(emojis: Set<String>) { unsupportedEmojis = emojis; version++ }
 }
