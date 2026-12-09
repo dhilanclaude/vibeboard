@@ -14,4 +14,10 @@ class ClipRuleTest {
     @Test fun passwordFieldIsNotRecorded() = assertFalse(ClipRule.mayRecord(false, false, true, null))
     @Test fun clipMarkedSensitiveIsNotRecorded() = assertFalse(ClipRule.mayRecord(false, false, false, true))
     @Test fun noSettingsYetRecordsLikeBefore() = assertTrue(ClipRule.mayRecord(null, null))
+
+    // "Keep clips copied in incognito fields" (vb_clip_private_fields)
+    @Test fun incognitoAndNoLearningFieldsAreRecordedWithTheSwitchOn() { assertTrue(ClipRule.mayRecord(true, false, false, null, privateFields = true)); assertTrue(ClipRule.mayRecord(false, true, false, null, privateFields = true)); assertTrue(ClipRule.mayRecord(true, true, false, false, privateFields = true)) }
+    @Test fun passwordFieldIsNotRecordedWithTheSwitchOn() = assertFalse(ClipRule.mayRecord(true, true, true, null, privateFields = true))
+    @Test fun clipMarkedSensitiveIsNotRecordedWithTheSwitchOn() = assertFalse(ClipRule.mayRecord(true, false, false, true, privateFields = true))
+    @Test fun theSwitchIsOffByDefault() = assertFalse(ClipRule.DEFAULT_PRIVATE_FIELDS)
 }
