@@ -128,6 +128,12 @@ public interface DictionaryFacilitator {
         addToUserHistory(word, wasAutoCapitalized, ngramContext, timeStampInSeconds, blockPotentiallyOffensive);
     }
 
+    /**
+     * vibeboard: the user deleted [word], which [learnRestoredWord] had just learned (Backspace into it before anything else was typed): the history entry
+     * the restore made is removed again. A word the history already had before the restore keeps its entry (the native dictionary cannot take one use back).
+     */
+    default void takeBackRestoredWord(final String word) { }
+
     /** adjust confidences for multilingual typing */
     void adjustConfidences(final String word, final boolean wasAutoCapitalized);
 

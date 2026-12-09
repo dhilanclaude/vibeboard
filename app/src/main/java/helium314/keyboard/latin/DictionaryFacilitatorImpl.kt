@@ -289,7 +289,25 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
     override fun learnRestoredWord(
         word: String, wasAutoCapitalized: Boolean, ngramContext: NgramContext,
         timeStampInSeconds: Long, blockPotentiallyOffensive: Boolean
-    ) = addToUserHistory(word, wasAutoCapitalized, ngramContext, timeStampInSeconds, blockPotentiallyOffensive, true)
+    ) {
+        synchronized(restoredAdds) { restoredAdds.clear() }
+        addToUserHistory(word, wasAutoCapitalized, ngramContext, timeStampInSeconds, blockPotentiallyOffensive, true)
+    }
+
+    // vibeboard: the history additions of the last restored word, so that deleting the word right away removes what the restore added (takeBackRestoredWord)
+    private class RestoredAdd(val dict: ExpandableBinaryDictionary, val word: String, val typed: String) {
+        @Volatile var hadEntry = true   // until the addition has looked: when in doubt the entry stays
+        @Volatile var job: Job? = null
+    }
+    private val restoredAdds = ArrayList<RestoredAdd>()
+
+    override fun takeBackRestoredWord(word: String) {
+        val adds = synchronized(restoredAdds) { restoredAdds.filter { it.typed == word }.also { restoredAdds.removeAll(it) } }
+        for (a in adds) scope.launch(Dispatchers.IO) {
+            a.job?.join()   // the addition has been handed to the dictionary (its own thread then removes after adding)
+            if (!a.hadEntry) a.dict.removeUnigramEntryDynamically(a.word)
+        }
+    }
 
     private fun addToUserHistory(
         suggestion: String, wasAutoCapitalized: Boolean, ngramContext: NgramContext,
@@ -420,9 +438,11 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
         // count now, which is the state HeliBoard's own rule reaches at the second use (frequency about 111).
         val isValid = mainFreq > 0 || restored
 
+        val restoredAdd = if (restored) RestoredAdd(userHistoryDictionary, wordToUse, word).also { synchronized(restoredAdds) { restoredAdds.add(it) } } else null
         var addJob: Job? = null
         addJob = scope.launch(Dispatchers.IO) {
             if (!restored) delay(unlearnDuration)
+            if (restoredAdd != null) restoredAdd.hadEntry = userHistoryDictionary.vbHasEntry(wordToUse)
             synchronized(wordsWaitingForHistory) {
                 if (wordsWaitingForHistory[word] == addJob)
                     wordsWaitingForHistory.remove(word)
@@ -438,6 +458,7 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
         }
         // we use the original word, because that's the one that is "unlearned" when the user corrects the word
         if (!restored) synchronized(wordsWaitingForHistory) { wordsWaitingForHistory[word] = addJob }
+        restoredAdd?.job = addJob
     }
 
     private fun addToPersonalDictionaryIfInvalidButInHistory(word: String) {
