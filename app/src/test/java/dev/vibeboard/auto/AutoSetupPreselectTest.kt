@@ -9,6 +9,7 @@ import org.robolectric.RuntimeEnvironment
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /** The setup step "Let the keyboard choose" opens on what the person stored. */
 @RunWith(RobolectricTestRunner::class)
@@ -29,6 +30,12 @@ class AutoSetupPreselectTest {
         assertEquals(AutoSetup.NO, AutoSetup.initial(prefs))
         AutoSetup.apply(prefs, AutoSetup.initial(prefs))   // Continue with the preselected answer
         assertFalse(AutoSettings.enabled(prefs), "still off after Continue")
+    }
+
+    @Test fun theWizardAsksForTheStoredChoice() {
+        val f = listOf("src/main/java", "app/src/main/java").map { java.io.File(it, "helium314/keyboard/settings/WelcomeWizard.kt") }.first { it.isFile }.readText()
+        assertTrue(f.contains("AutoSetup.initial(ctx.prefs())"), "the wizard preselects the stored choice")
+        assertFalse(f.contains("AutoSetup.INITIAL"), "the wizard must not preselect Yes whatever is stored")
     }
 
     @Test fun aStoredOnIsYes() {

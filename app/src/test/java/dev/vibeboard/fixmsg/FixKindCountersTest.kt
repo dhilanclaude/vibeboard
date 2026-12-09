@@ -20,6 +20,12 @@ class FixKindCountersTest {
         assertTrue(!ShareAllowlist.counterAllowed("fixmsg.applied.recieve"), "a counter named after a word is refused")
     }
 
+    @Test fun applyingAndUndoingAreCountedByKindInTheSource() {
+        val f = listOf("src/main/java", "app/src/main/java").map { java.io.File(it, "dev/vibeboard/fixmsg/FixMessage.kt") }.first { it.isFile }.readText()
+        assertTrue(f.contains('countKind("fixmsg.applied.", k)'), "applied changes are counted by kind")
+        assertTrue(f.contains('countKind("fixmsg.undone.", kinds[id]'), "undone changes are counted by kind")
+    }
+
     @Test fun aCountWritesTheKindNameAndTheNumberOnly() {
         val seen = ArrayList<Pair<String, Long>>()
         FixCounters.sink = { n, by -> seen.add(n to by) }

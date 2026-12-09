@@ -62,11 +62,18 @@ class VbMoreSchemesTest : VbInputHarness() {
         assertTrue(AutospaceExceptions.isNumberAddress("geo:48")); assertFalse(AutospaceExceptions.isNumberAddress("geo:abc")); assertFalse(AutospaceExceptions.isNumberAddress("note:5"))
     }
 
+    @Test fun `a scheme that is also a word is only left alone before its colon`() {
+        assertTrue(AutospaceExceptions.isTypedScheme("tel", ":")); assertTrue(AutospaceExceptions.isTypedScheme("market", ":"))
+        assertFalse(AutospaceExceptions.isTypedScheme("tel", " "), "a typed tel and a space is still corrected as before")
+        assertFalse(AutospaceExceptions.isTypedScheme("tel")); assertFalse(AutospaceExceptions.isTypedScheme("file", "."))
+        assertTrue(AutospaceExceptions.isTypedScheme("https", " "), "https stays exempt whatever follows")
+    }
+
     @Test fun `the pure rules`() {
         assertTrue(AutospaceExceptions.looksLikeScheme("myapp")); assertTrue(AutospaceExceptions.looksLikeScheme("svn+ssh")); assertFalse(AutospaceExceptions.looksLikeScheme("9lives")); assertFalse(AutospaceExceptions.looksLikeScheme(""))
         assertTrue(AutospaceExceptions.joinsSchemeSlashes("a myapp: /")); assertFalse(AutospaceExceptions.joinsSchemeSlashes("a : /")); assertFalse(AutospaceExceptions.joinsSchemeSlashes("myapp:/"))
         for (s in listOf("mailto", "tel", "sms", "geo", "ftp", "file", "content", "intent", "market")) {
-            assertTrue(AutospaceExceptions.isTypedScheme(s), s)
+            assertTrue(AutospaceExceptions.isTypedScheme(s, ":"), s)
             assertTrue(AutospaceExceptions.noSpaceAfter(s, ':'.code), "colon of $s")
         }
     }

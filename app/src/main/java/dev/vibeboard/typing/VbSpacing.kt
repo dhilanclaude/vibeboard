@@ -94,8 +94,13 @@ object AutospaceExceptions {
     fun lastSegment(word: String) = word.substringAfterLast('.')
 
     /** URL schemes that are no word of the dictionary: typed in full ("https") they are never corrected to a word ("http") */
-    private val TYPED_SCHEMES = setOf("https", "ftp", "ftps", "sftp", "mailto", "tel", "sms", "geo", "file", "content", "intent", "market")
-    fun isTypedScheme(word: String) = word.lowercase(Locale.ROOT) in TYPED_SCHEMES
+    private val TYPED_SCHEMES = setOf("https", "ftps", "sftp")
+    /** schemes that are also words or likely typos of words ("tel", "file", "market", "content"): left alone only when the colon is what ends the word */
+    private val TYPED_SCHEMES_BEFORE_COLON = setOf("ftp", "mailto", "tel", "sms", "geo", "file", "content", "intent", "market")
+    fun isTypedScheme(word: String, separator: String? = null): Boolean {
+        val w = word.lowercase(Locale.ROOT)
+        return w in TYPED_SCHEMES || (separator == ":" && w in TYPED_SCHEMES_BEFORE_COLON)
+    }
 
     /**
      * A period that follows no word (nothing, a space typed twice, another mark such as an opening bracket) gets no automatic space while the

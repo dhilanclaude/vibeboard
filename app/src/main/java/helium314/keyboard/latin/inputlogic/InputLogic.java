@@ -3752,7 +3752,7 @@ public final class InputLogic {
         }
         // vibeboard: a URL scheme typed in full ("https://") is not a typo of the word "http", whichever corrector acted
         if (autoCorrectionOrNull != null && !mWordComposer.isBatchMode() && !typedWord.isEmpty()
-                && dev.vibeboard.typing.AutospaceExceptions.INSTANCE.isTypedScheme(typedWord)) {
+                && dev.vibeboard.typing.AutospaceExceptions.INSTANCE.isTypedScheme(typedWord, separator)) {
             autoCorrectionOrNull = null;
             stringToCommit = typedWord;
         }
