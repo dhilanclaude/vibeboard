@@ -1879,6 +1879,8 @@ New dictionary:
     <string name="vb_popups_special_button">Add %1$s</string>
     <string name="vb_popups_special_have">%1$s (already in the menu)</string>
     <string name="vb_popups_hints_title">Hints on the keys</string>
+    <string name="vb_url_same_title">Web address fields: use the same long-press menus as elsewhere</string>
+    <string name="vb_url_same_summary">Off (as before): in web address fields the comma key becomes a slash key and the period key lists top level domains. On: those fields have the ordinary keys and the same long-press menus as every other field, including the changes you made on this screen.</string>
     <string name="vb_special_language_switch">Language switch</string>
     <string name="vb_special_emoji_search">Emoji search</string>
     <string name="vb_special_delete">Backspace</string>
