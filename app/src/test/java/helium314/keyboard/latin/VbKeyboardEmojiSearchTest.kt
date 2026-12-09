@@ -113,18 +113,39 @@ class VbKeyboardEmojiSearchTest : VbInputHarness() {
         assertFalse(KeyboardEmojiSearch.isActive())
     }
 
-    @Test fun `a tapped emoji is typed, then the keys type into the field again`() {
+    @Test fun `a tapped emoji is typed and the search stays open for more`() {
         setText("ok ")
         openSearch()
         type("heart")
-        val second = KeyboardEmojiSearch.results[1]
-        KeyboardEmojiSearch.pick(second)
+        val row = KeyboardEmojiSearch.results
+        KeyboardEmojiSearch.pick(row[1])
         handleMessages()
-        assertEquals("ok $second", text)
-        assertFalse(KeyboardEmojiSearch.isActive())
-        assertEquals("", KeyboardEmojiSearch.query(), "nothing of the query is kept")
+        assertEquals("ok ${row[1]}", text)
+        assertTrue(KeyboardEmojiSearch.isActive(), "still searching")
+        assertEquals("heart", KeyboardEmojiSearch.query(), "with the same query")
+        assertEquals(row, KeyboardEmojiSearch.results, "and the same row")
+        KeyboardEmojiSearch.pick(row[0]); KeyboardEmojiSearch.pick(row[0])
+        handleMessages()
+        assertEquals("ok ${row[1]}${row[0]}${row[0]}", text, "several from one search")
+        assertEquals(listOf(row[0], row[1]), RecentEmojis.get().take(2))
+        type("s")
+        assertEquals("hearts", KeyboardEmojiSearch.query(), "the keys still type into the search")
+        assertEquals("ok ${row[1]}${row[0]}${row[0]}", text)
+        assertEquals(Constants.TextUtils.CAP_MODE_OFF, latinIME.currentAutoCapsState)
+        KeyboardEmojiSearch.back()
         type(" yes")
-        assertEquals("ok $second yes", text)
+        assertEquals("ok ${row[1]}${row[0]}${row[0]} yes", text, "after the search the keys type into the field again")
+    }
+
+    @Test fun `a picked emoji after a sentence end does not capitalize the search`() {
+        latinIME.prefs().edit { putBoolean(Settings.PREF_AUTO_CAP, true) }
+        setInputType(android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES); setText("Done. ")
+        openSearch()
+        type("cat")
+        KeyboardEmojiSearch.pick(KeyboardEmojiSearch.results[0])
+        handleMessages()
+        assertTrue(KeyboardEmojiSearch.isActive())
+        assertEquals(Constants.TextUtils.CAP_MODE_OFF, latinIME.currentAutoCapsState)
     }
 
     @Test fun `back closes the search without typing anything`() {

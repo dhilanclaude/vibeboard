@@ -13,7 +13,7 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Next draft (after 0.3.2-rc24, not yet released)
 
-- **Emoji search happens inside the keyboard.** The search key of the emoji panel used to bring up a window of its own over the app, darken it, and show the keyboard a second time, and then undo all of that when you picked an emoji. Now the keyboard simply shows its letters with a search bar and a row of matching emoji where the suggestions usually are; the app stays as it is. Type to search (what you type goes into the search, not into the app), tap an emoji to type it into the app, or use the back arrow (or Android's Back button) to return to the emoji panel. Enter types the first match when autocorrect is on. With nothing typed yet, the row shows your recent emoji. Gesture typing is off while searching.
+- **Emoji search happens inside the keyboard.** The search key of the emoji panel used to bring up a window of its own over the app, darken it, and show the keyboard a second time, and then undo all of that when you picked an emoji. Now the keyboard simply shows its letters with a search bar and a row of matching emoji where the suggestions usually are; the app stays as it is. Type to search (what you type goes into the search, not into the app). Tap an emoji to type it into the app; the search stays open, so you can tap several. Enter types the first match (when autocorrect is on) and closes the search; the back arrow (or Android's Back button) returns to the emoji panel. With nothing typed yet, the row shows your recent emoji. Gesture typing is off while searching.
 
 ## 0.3.2-rc24 (2026-12-09, pre-release)
 

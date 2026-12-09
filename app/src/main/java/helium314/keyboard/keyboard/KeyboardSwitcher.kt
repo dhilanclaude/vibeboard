@@ -280,7 +280,7 @@ class KeyboardSwitcher private constructor() {
     fun syncEmojiSearch() {
         val inputView = inputView ?: return
         val frame = inputView.mainKeyboardFrame.root
-        val open = KeyboardEmojiSearch.isActive()
+        val open = KeyboardEmojiSearch.isOpen()
         var panel = frame.findViewWithTag<View>(KeyboardEmojiSearchPanel.TAG) as? KeyboardEmojiSearchPanel
         if (open && panel == null) {
             panel = KeyboardEmojiSearchPanel(themeContext)

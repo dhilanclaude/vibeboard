@@ -60,6 +60,29 @@ class KeyboardEmojiSearchPanelTest {
         assertTrue(find(p, TextView::class.java).any { it.text.toString() == "cat" }, "the query is shown")
     }
 
+    @Test fun `the caret is at the start of the empty field, before the hint, and at the end of what is typed`() {
+        KeyboardEmojiSearch.start(latinIME)
+        val q = assertNotNull(panel()).queryView
+        fun layout() { q.measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(80, View.MeasureSpec.EXACTLY)); q.layout(0, 0, 600, 80) }
+        layout()
+        assertTrue(q.hint.isNotEmpty(), "the hint is shown")
+        assertEquals(q.compoundPaddingLeft.toFloat(), assertNotNull(q.caretX()), "empty: at the start, not after the hint")
+        latinIME.onTextInput("c"); layout()
+        val one = assertNotNull(q.caretX())
+        latinIME.onTextInput("at"); layout()
+        val three = assertNotNull(q.caretX())
+        assertTrue(one > q.compoundPaddingLeft && three > one, "it follows the text: $one, $three")
+        assertTrue(three < q.compoundPaddingLeft + q.paint.measureText(q.hint.toString()), "right after \"cat\", not after the hint")
+    }
+
+    @Test fun `picking an emoji keeps the panel`() {
+        KeyboardEmojiSearch.start(latinIME)
+        latinIME.onTextInput("cat")
+        KeyboardEmojiSearch.pick("🐱")
+        assertNotNull(panel(), "the panel stays")
+        assertEquals(View.GONE, strip.visibility)
+    }
+
     @Test fun `closing the search puts the strip back and removes the panel`() {
         KeyboardEmojiSearch.start(latinIME)
         assertNotNull(panel())

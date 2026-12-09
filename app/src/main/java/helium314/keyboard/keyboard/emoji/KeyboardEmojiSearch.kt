@@ -44,9 +44,10 @@ import helium314.keyboard.latin.utils.prefs
 /**
  * Emoji search inside the keyboard (docs/engine-decoder.md, "Emoji search inside the keyboard"). The search key of the emoji palette shows the letters with a
  * search bar and a row of found emoji in place of the suggestion strip ([KeyboardEmojiSearchPanel]); what is typed goes into the search, never into the app's
- * field, and the app stays as it is (no window of its own over it, as the search activity of before had). Tapping an emoji (or Enter, for the first one, with
- * autocorrect on) types it into the field and goes back to the emoji palette, as the back arrow does without an emoji. The search ends without anything typed
- * when the keyboard is hidden or another field is started, or when the emoji or clipboard key is pressed.
+ * field, and the app stays as it is (no window of its own over it, as the search activity of before had). Tapping an emoji types it into the field and the
+ * search stays open, so several can be typed from one search. Enter types the first one found (with autocorrect on) and goes back to the emoji palette, as the
+ * back arrow does without an emoji. The search ends without anything typed when the keyboard is hidden or another field is started, or when the emoji or
+ * clipboard key is pressed.
  *
  * Only the keyboard's own keys are taken: letters, digits and symbols, Space, Delete, Enter, and the keys that switch layouts. Keys that act on the field (cursor
  * keys, paste, the space and delete swipes) do nothing while it is open, gesture typing is off ([helium314.keyboard.keyboard.internal.GestureEnabler]), and
@@ -60,6 +61,8 @@ object KeyboardEmojiSearch {
     const val MAX_RESULTS = 60
 
     @Volatile private var active = false
+    /** a picked emoji is being typed into the field ([pick]): for that moment the keyboard acts as without the search */
+    @Volatile private var committing = false
     private val query = StringBuilder()
     private var ime: LatinIME? = null
     private var dict: SingleDictionaryFacilitator? = null
@@ -70,7 +73,10 @@ object KeyboardEmojiSearch {
     /** the panel of the open search (set by [KeyboardSwitcher.syncEmojiSearch]); redrawn when the query or the results change */
     internal var panel: KeyboardEmojiSearchPanel? = null
 
-    @JvmStatic fun isActive() = active
+    @JvmStatic fun isActive() = active && !committing
+
+    /** whether the search is open, also while a picked emoji is being typed (its panel stays) */
+    @JvmStatic fun isOpen() = active
 
     @JvmStatic fun query(): String = query.toString()
 
@@ -118,20 +124,23 @@ object KeyboardEmojiSearch {
         search()
     }
 
-    /** Enter: the first emoji found, with autocorrect on (as Done in the search field of before); else back to the palette */
+    /** Enter (Done): the first emoji found, with autocorrect on (as Done in the search field of before), and back to the palette */
     @JvmStatic fun enter() {
         val first = results.firstOrNull()
-        if (first != null && !showingRecents && Settings.getValues().mAutoCorrectionEnabledPerUserSettings) pick(first) else back()
+        if (first != null && !showingRecents && Settings.getValues().mAutoCorrectionEnabledPerUserSettings) pick(first)
+        back()
     }
 
-    /** an emoji of the row was tapped: typed into the field, and back to the emoji palette */
+    /** an emoji of the row was tapped: typed into the field; the search stays open with its query and row */
     @JvmStatic fun pick(emoji: String) {
         val ime = ime ?: return
+        if (!active) return
         Log.d(TAG, "picked $emoji")
         RecentEmojis.add(emoji)
-        end()
-        KeyboardSwitcher.getInstance().setEmojiKeyboard()
-        ime.onTextInput(emoji)
+        committing = true
+        try { ime.onTextInput(emoji) } finally { committing = false }
+        // the field's capitalization after the emoji is not the search's: the letters stay lower case
+        KeyboardSwitcher.getInstance().updateShiftState(Constants.TextUtils.CAP_MODE_OFF, null)
     }
 
     /** the back arrow (or the Back button): the emoji palette, nothing typed */
@@ -188,7 +197,7 @@ object KeyboardEmojiSearch {
     }
 
     /** tests: closed, nothing kept */
-    fun resetForTest() { active = false; ime = null; query.setLength(0); results = emptyList(); showingRecents = false; panel = null }
+    fun resetForTest() { active = false; committing = false; ime = null; query.setLength(0); results = emptyList(); showingRecents = false; panel = null }
 }
 
 /**
@@ -198,8 +207,7 @@ object KeyboardEmojiSearch {
 class KeyboardEmojiSearchPanel(context: Context) : LinearLayout(context) {
     private val colors = Settings.getValues().mColors
     private val textColor = colors.get(ColorType.EMOJI_SEARCH_TEXT)
-    private val queryView = TextView(context)
-    private val caret = View(context)
+    internal val queryView = QueryView(context)
     private val clearButton = ImageButton(context)
     private val emojiView = EmojiPageKeyboardView(context, null)
     private val scroll = HorizontalScrollView(context)
@@ -211,7 +219,32 @@ class KeyboardEmojiSearchPanel(context: Context) : LinearLayout(context) {
     private val keyHeight: Float
     private var shown: List<String>? = null
     private val blink = object : Runnable {
-        override fun run() { caret.visibility = if (caret.visibility == VISIBLE) INVISIBLE else VISIBLE; postDelayed(this, BLINK_MS) }
+        override fun run() { queryView.caretOn = !queryView.caretOn; queryView.invalidate(); postDelayed(this, BLINK_MS) }
+    }
+
+    /**
+     * The query, with the caret drawn at the end of the typed text, at the start of the field while it is empty (before the gray hint, as a text field shows it).
+     * A caret as a view of its own after the text would stand after the hint: a TextView as wide as its content is as wide as its hint while it is empty.
+     */
+    internal class QueryView(c: Context) : TextView(c) {
+        var caretOn = true
+        private val caretPaint = android.graphics.Paint().apply { strokeWidth = 2 * c.resources.displayMetrics.density }
+
+        /** where the caret is drawn (x in the view), null before the text is laid out */
+        fun caretX(): Float? {
+            val l = layout ?: return null
+            val end = if (text.isEmpty()) 0f else l.getPrimaryHorizontal(text.length)
+            return (compoundPaddingLeft + end - scrollX).coerceIn(compoundPaddingLeft.toFloat(), maxOf(compoundPaddingLeft.toFloat(), width - compoundPaddingRight - caretPaint.strokeWidth / 2))
+        }
+
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            super.onDraw(canvas)
+            if (!caretOn) return
+            val x = caretX() ?: return
+            caretPaint.color = currentTextColor
+            val half = textSize * 0.6f
+            canvas.drawLine(x, height / 2f - half, x, height / 2f + half, caretPaint)
+        }
     }
 
     init {
@@ -239,10 +272,8 @@ class KeyboardEmojiSearchPanel(context: Context) : LinearLayout(context) {
             hint = context.getString(R.string.emoji_search_title); isSingleLine = true; ellipsize = TextUtils.TruncateAt.START
             accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        field.addView(queryView, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { weight = 0f })
-        caret.setBackgroundColor(textColor)
-        field.addView(caret, LayoutParams(dp(2), dp(20)))
-        field.addView(View(context), LayoutParams(0, 1, 1f)) // the clear button at the end
+        queryView.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        field.addView(queryView, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)) // the rest of the field; the clear button at the end
         clearButton.apply {
             setImageResource(R.drawable.ic_close); setColorFilter(textColor); background = null
             contentDescription = context.getString(R.string.vb_emoji_search_clear)
@@ -282,6 +313,7 @@ class KeyboardEmojiSearchPanel(context: Context) : LinearLayout(context) {
     fun refresh() {
         val q = KeyboardEmojiSearch.query()
         queryView.text = q
+        queryView.caretOn = true; removeCallbacks(blink); if (isAttachedToWindow) postDelayed(blink, BLINK_MS) // the caret stays lit while typing, as in a text field
         clearButton.visibility = if (q.isEmpty()) INVISIBLE else VISIBLE
         val results = KeyboardEmojiSearch.results
         if (results == shown && emojiView.keyboard != null) return
