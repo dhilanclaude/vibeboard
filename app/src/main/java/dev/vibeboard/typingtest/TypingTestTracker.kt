@@ -19,7 +19,8 @@ package dev.vibeboard.typingtest
  *    phrase is finished ([finish]) stands as it is.
  *  - Cursor: [cursorMoves] counts the times the cursor went from the end of the text into earlier text; [cursorWords] the distinct words (by place) that were edited
  *    while it was there. The caller reports the cursor with [onCursor].
- *  - Time: from the first call to the last (the press on "Next" does not count).
+ *  - Time: [activeMs] runs from the first call to the last (the press on "Next" does not count) MINUS the times the test screen was not in the foreground
+ *    (another app, the notification shade, the screen off; see [onForeground]); [totalMs] is the whole span, away time included.
  */
 class TypingTestTracker(target: String, private val now: () -> Long) {
     private val targetWords: Set<String> = TypingTestScore.words(target).toSet()
@@ -48,8 +49,29 @@ class TypingTestTracker(target: String, private val now: () -> Long) {
     private var firstMs = -1L
     private var lastMs = -1L
 
-    /** milliseconds from the first to the last call (0 when there was at most one) */
-    val activeMs: Long get() = if (firstMs < 0) 0 else lastMs - firstMs
+    /** the times the screen was away, as start to end pairs ([awaySince] is the start of one that is still going on) */
+    private val awaySpans = ArrayList<LongArray>()
+    private var awaySince = -1L
+
+    /** milliseconds from the first to the last call, away time included (0 when there was at most one) */
+    val totalMs: Long get() = if (firstMs < 0) 0 else lastMs - firstMs
+
+    /** [totalMs] without the time the screen was not in the foreground in between: this is the time the person spent typing (speed is computed from it) */
+    val activeMs: Long get() {
+        if (firstMs < 0) return 0
+        var away = 0L
+        for (s in awaySpans) away += overlap(s[0], s[1])
+        if (awaySince >= 0) away += overlap(awaySince, lastMs)
+        return (lastMs - firstMs - away).coerceAtLeast(0)
+    }
+    private fun overlap(a: Long, b: Long): Long = (minOf(b, lastMs) - maxOf(a, firstMs)).coerceAtLeast(0)
+
+    /** the test screen left the foreground ([foreground] false: another app, the notification shade, the screen off) or came back; away time is not typing time */
+    fun onForeground(foreground: Boolean) {
+        val t = now()
+        if (!foreground) { if (awaySince < 0) awaySince = t }
+        else if (awaySince >= 0) { awaySpans.add(longArrayOf(awaySince, t)); awaySince = -1L }
+    }
 
     /** the text as the keyboard committed it (see the class comment); complete after [finish] */
     fun committedText(): String = committed.toString()
