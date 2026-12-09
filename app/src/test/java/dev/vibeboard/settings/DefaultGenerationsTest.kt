@@ -33,7 +33,7 @@ class DefaultGenerationsTest {
         "vb_posture_touch" to false,   // generation 1 turned it on for fresh installs
     )
     /** the defaults of build 150 (the build before generation 2) for the two settings generation 2 changed */
-    private val build150: Map<String, Any> = build143 + mapOf("show_emoji_key" to false, "theme_colors" to "swiftkey", "vb_show_key_shapes" to false, "vb_swipe_typing" to false, "vb_free_rest_limits" to true, "vb_punct_by_touch" to false, "vb_punct_context_lead" to false, "vb_space_swipe_step" to 100, "vb_llm_wait_ms" to 40, "suggest_emojis" to true, "vb_swipe_start_distance" to 50, "vb_space_swipe_vibration" to 100, "vb_eager_split" to false)   // 150 + generation 3 (the 0.3.0 release candidates had shapes off)
+    private val build150: Map<String, Any> = build143 + mapOf("show_emoji_key" to false, "theme_colors" to "swiftkey", "vb_show_key_shapes" to false, "vb_swipe_typing" to false, "vb_free_rest_limits" to true, "vb_punct_by_touch" to false, "vb_punct_context_lead" to false, "vb_space_swipe_step" to 100, "vb_llm_wait_ms" to 40, "suggest_emojis" to true, "vb_swipe_start_distance" to 50, "vb_space_swipe_vibration" to 100, "vb_eager_split" to false, "vb_key_labels_learned" to false)   // 150 + generation 3 (the 0.3.0 release candidates had shapes off)
     /** the rows that freeze an old default on an upgrade (a correction row is followed by existing installs, nothing is frozen for it) */
     private val correctedKeys get() = DefaultGenerations.GENERATIONS.flatMap { it.changes }.filter { it.correction }.map { it.key }.toSet()
     private val active get() = DefaultGenerations.GENERATIONS.flatMap { it.changes }.filter { it.active && !it.correction }
@@ -135,7 +135,7 @@ class DefaultGenerationsTest {
         assertEquals(Kind.MARKED, p2.kind)
         assertTrue(p2.writes.isEmpty())
         // a backup of generation 1 (build 150) has not seen generation 2 or 3: those settings are frozen
-        assertEquals(setOf("show_emoji_key", "theme_colors", "vb_show_key_shapes", "vb_swipe_typing", "vb_swipe_start_distance"), DefaultGenerations.plan(restored + (DefaultGenerations.MARKER to 1), false, 5_000, 5_000).writes.keys)
+        assertEquals(setOf("show_emoji_key", "theme_colors", "vb_show_key_shapes", "vb_swipe_typing", "vb_swipe_start_distance", "vb_key_labels_learned"), DefaultGenerations.plan(restored + (DefaultGenerations.MARKER to 1), false, 5_000, 5_000).writes.keys)
     }
 
     @Test fun theInAppRestoreOfAnOldBackupKeepsItsOldDefaults() {
@@ -222,7 +222,7 @@ class DefaultGenerationsTest {
         assertEquals(mapOf("vb_show_key_shapes" to true), DefaultGenerations.GENERATIONS.single { it.id == 3 }.changes.associate { it.key to it.new })
         assertEquals(false, DefaultGenerations.GENERATIONS.single { it.id == 3 }.changes.single().old)
         assertEquals(true, dev.vibeboard.engine.KeyViz.DEFAULT_SHAPES)
-        assertEquals(14, DefaultGenerations.CURRENT)
+        assertEquals(15, DefaultGenerations.CURRENT)
         assertEquals(mapOf<String, Any>("vb_show_key_shapes" to false), DefaultGenerations.freezeWrites(mapOf(DefaultGenerations.MARKER to 2), 2, DefaultGenerations.GENERATIONS.filter { it.id <= 13 }))   // (generations up to 13: this test is about generation 3)
         assertEquals(emptyMap<String, Any>(), DefaultGenerations.freezeWrites(mapOf(DefaultGenerations.MARKER to 2, "vb_show_key_shapes" to true), 2, DefaultGenerations.GENERATIONS.filter { it.id <= 13 }))
         assertEquals(DefaultGenerations.Kind.FRESH, DefaultGenerations.plan(emptyMap(), false, 1000L, 1000L).kind)
@@ -243,7 +243,7 @@ class DefaultGenerationsTest {
             val plan = DefaultGenerations.plan(stored, false, 1_000, 900_000)
             assertEquals(Kind.MARKED, plan.kind)
             assertFalse(key in plan.writes, "marker $seen: the old default 'on' must not be written for the tail")
-            assertEquals(14, plan.marker)
+            assertEquals(15, plan.marker)
             assertEquals(false, effective(applied(stored, plan.writes), key, DefaultGenerations.newTable()), "marker $seen: off after the update")
         }
         // an install that stored a value keeps it, both ways (a person turned it on; or turned it off by hand)
@@ -264,7 +264,7 @@ class DefaultGenerationsTest {
         DefaultsMigration.apply(prefs, DefaultGenerations.plan(prefs.all, false, 1, 900_000))
         assertFalse(prefs.contains(key))
         assertFalse(prefs.getBoolean(key, KeyPriors.DEFAULT_TOUCH_TAIL))
-        assertEquals(14, prefs.getInt(DefaultGenerations.MARKER, -1))
+        assertEquals(15, prefs.getInt(DefaultGenerations.MARKER, -1))
         prefs.edit().clear().putInt(DefaultGenerations.MARKER, 3).putBoolean(key, true).commit()
         DefaultsMigration.apply(prefs, DefaultGenerations.plan(prefs.all, false, 1, 900_000))
         assertTrue(prefs.getBoolean(key, KeyPriors.DEFAULT_TOUCH_TAIL))
@@ -289,7 +289,7 @@ class DefaultGenerationsTest {
         prefs.edit().clear().putInt(DefaultGenerations.MARKER, 3).putBoolean(key, true).commit()
         DefaultsMigration.apply(prefs, DefaultGenerations.plan(prefs.all, false, 1, 900_000))
         assertTrue(prefs.getBoolean(key, KeyPriors.DEFAULT_FREE_REST_LIMITS))
-        assertEquals(3, DefaultsMigration.recommendedCount(prefs))   // this one, and the two frozen by generation 14 (swipe typing off, start distance 75)
+        assertEquals(4, DefaultsMigration.recommendedCount(prefs))   // this one, and the three frozen by generations 14 and 15 (swipe typing off, start distance 75, labels at learned centers off)
         DefaultsMigration.useRecommended(prefs)
         assertFalse(prefs.contains(key))
         assertFalse(prefs.getBoolean(key, KeyPriors.DEFAULT_FREE_REST_LIMITS))
@@ -318,9 +318,9 @@ class DefaultGenerationsTest {
         val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("vb_gen_recommended", Context.MODE_PRIVATE)
         prefs.edit().clear().putString("theme_style", "Holo").putBoolean("vb_posture_touch", false).putBoolean("vb_quiet", true).commit()
         DefaultsMigration.apply(prefs, DefaultGenerations.plan(prefs.all, false, 1, 1))   // frozen install
-        assertEquals(21, DefaultsMigration.recommendedCount(prefs))   // (generation 14 adds swipe typing and the start distance) 22 settings had a frozen old default; the touch tail's frozen "off" is the default again since generation 4
+        assertEquals(22, DefaultsMigration.recommendedCount(prefs))   // (generation 14 adds swipe typing and the start distance) 22 settings had a frozen old default; the touch tail's frozen "off" is the default again since generation 4
         val n = DefaultsMigration.useRecommended(prefs)
-        assertEquals(21, n)
+        assertEquals(22, n)
         assertEquals(0, DefaultsMigration.recommendedCount(prefs))
         // only the covered settings were cleared (posture too): the marker, an unrelated setting and quiet stay
         assertEquals(setOf("theme_style", "vb_quiet", DefaultGenerations.MARKER), prefs.all.keys)
@@ -337,6 +337,43 @@ class DefaultGenerationsTest {
         assertEquals(2, DefaultsMigration.recommendedCount(prefs))   // labels, key targets (the old switch); completions already equals the new default
         DefaultsMigration.useRecommended(prefs)
         assertFalse("vb_key_priors" in prefs.all)
+    }
+
+    @Test fun theDecidedDefaultOfGeneration15LabelsAtLearnedCentersOnForFreshInstallsOnly() {
+        val key = dev.vibeboard.engine.KeyLabels.LEARNED_PREF
+        assertEquals("vb_key_labels_learned", key)
+        val gen = DefaultGenerations.GENERATIONS.single { it.id == 15 }
+        val row = gen.changes.single()
+        assertEquals(key, row.key); assertEquals(false, row.old); assertEquals(true, row.new)
+        assertFalse(row.correction, "not a correction: existing installs keep the printed places")
+        assertEquals(true, dev.vibeboard.engine.KeyLabels.LEARNED_DEFAULT)
+        assertEquals(true, DefaultGenerations.newTable()[key]); assertEquals(false, DefaultGenerations.oldTable()[key])
+        // a fresh install: nothing stored, the new default (on)
+        val fresh = DefaultGenerations.plan(emptyMap(), false, 5_000, 5_000)
+        assertEquals(Kind.FRESH, fresh.kind); assertTrue(key !in fresh.writes)
+        assertEquals(true, effective(applied(emptyMap(), fresh.writes), key, DefaultGenerations.newTable()))
+        // an upgrade of an install that never saw the setting (marker 14, or from before generations): frozen off
+        for (stored in listOf(mapOf<String, Any?>(DefaultGenerations.MARKER to 14, "auto_cap" to true), mapOf<String, Any?>("auto_cap" to true))) {
+            val plan = DefaultGenerations.plan(stored, false, 1_000, 900_000)
+            assertEquals(false, plan.writes[key], "the old behavior (off) is stored: $stored")
+            assertEquals(false, effective(applied(stored, plan.writes), key, DefaultGenerations.newTable()))
+        }
+        // an install that set it, on or off, keeps it
+        for (v in listOf(true, false)) for (seen in listOf(14, 5)) {
+            val stored = mapOf<String, Any?>(DefaultGenerations.MARKER to seen, key to v)
+            val plan = DefaultGenerations.plan(stored, false, 1_000, 900_000)
+            assertFalse(key in plan.writes)
+            assertEquals(v, effective(applied(stored, plan.writes), key, DefaultGenerations.newTable()))
+        }
+        // on the real preferences: an upgrade reads off, "use the recommended defaults" gives on, a fresh install on
+        val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("vb_gen15", Context.MODE_PRIVATE)
+        prefs.edit().clear().putInt(DefaultGenerations.MARKER, 14).putString("some_old_setting", "x").commit()
+        DefaultsMigration.apply(prefs, DefaultGenerations.plan(prefs.all, false, 1, 900_000))
+        assertFalse(prefs.getBoolean(key, dev.vibeboard.engine.KeyLabels.LEARNED_DEFAULT), "an upgrade keeps the printed places")
+        DefaultsMigration.useRecommended(prefs)
+        assertTrue(prefs.getBoolean(key, dev.vibeboard.engine.KeyLabels.LEARNED_DEFAULT), "after the recommended defaults an existing install gets on")
+        prefs.edit().clear().commit()
+        assertTrue(prefs.getBoolean(key, dev.vibeboard.engine.KeyLabels.LEARNED_DEFAULT), "a fresh install gets on")
     }
 
     @Test fun theDecidedDefaultOfGeneration14SwipeTypingOnForFreshInstallsOnly() {

@@ -74,6 +74,9 @@ class VbHunt6BTest {
     @Test fun aRequestThatEndedWithoutAnAnswerIsAskedAgainWhenTheSameStringIsTypedAgain() {
         backend.stepDelayMs = 60
         ask("aone", "I said ")
+        // the first request must be running before the next two come: a decision request replaces a waiting one, never a running one. Without this wait,
+        // when the worker had not taken "aone" yet, "btwo" replaced it, and a pause of this thread (the full suite) let the worker take "btwo" before "cthr" came
+        until("the first request runs") { engine.workState() == "decision" }
         val b = ask("btwo", "I said ").ticket!!
         ask("cthr", "I said ")          // replaces the waiting request of "btwo" (or it never ran): that one ends without an answer
         until("the replaced request ended") { b.finished }

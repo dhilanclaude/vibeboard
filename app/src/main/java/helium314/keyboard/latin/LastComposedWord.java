@@ -71,6 +71,11 @@ public final class LastComposedWord {
         mActive = false;
     }
 
+    // vibeboard: Backspace removed the automatic space after the mark that ended this word, so the next Backspace may undo the correction (InputLogic.vbRevertBehindSpace)
+    public void reactivate() {
+        mActive = true;
+    }
+
     public boolean canRevertCommit() {
         return mActive && !TextUtils.isEmpty(mCommittedWord) && !didCommitTypedWord();
     }

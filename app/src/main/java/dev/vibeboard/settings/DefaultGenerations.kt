@@ -127,6 +127,12 @@ object DefaultGenerations {
             // stored a value keeps it. Same key as generation 10, whose row stays: old is 75 here. The start delay is unchanged.
             Change(dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_START_DISTANCE, dev.vibeboard.typing.VbTypingSettings.OLD2_SWIPE_START_DISTANCE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SWIPE_START_DISTANCE),
         )),
+        Generation(15, "2026-12-09", listOf(
+            // "Labels at learned key centers" (vb_key_labels_learned; docs section 184): on for a FRESH install; "old" is the behavior of before (the setting did not exist: the letters were printed in the middle of the keys
+            // while "Move key labels" is off). NOT a correction: an install made before keeps the printed places (nothing stored is frozen at off, a stored value is never touched); "Use the recommended defaults" removes a
+            // stored value, so after it an existing install gets on, like a fresh one. Drawing only: not a change of the key decision or of the touch term.
+            Change(dev.vibeboard.engine.KeyLabels.LEARNED_PREF, false, dev.vibeboard.engine.KeyLabels.LEARNED_DEFAULT),
+        )),
     )
 
     val CURRENT: Int get() = GENERATIONS.last().id

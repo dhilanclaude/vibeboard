@@ -100,6 +100,18 @@ class PersonalRecorder(
         if (PersonalFilter.fold(word) == p.word) pending = null
     }
 
+    /**
+     * The user deleted the word they had just restored ([word]), and the store took its use back: it is no longer the word just restored, and the next
+     * word does not follow it. True if it was the word just restored.
+     */
+    fun dropRestored(word: String): Boolean {
+        val r = justRestored ?: return false
+        if (PersonalFilter.accept(word) != r.word) return false
+        justRestored = null
+        if (chain.lastOrNull() == r.word) chain.removeAt(chain.size - 1)
+        return true
+    }
+
     /** The field ended (or the keyboard was hidden): the pending word is kept, the chain ends. */
     fun endOfField() { confirm(); chain.clear(); justRestored = null }
 
