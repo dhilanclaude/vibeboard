@@ -190,6 +190,7 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
     public static final String PREF_CLIPBOARD_HISTORY_RETENTION_TIME = "clipboard_history_retention_time";
     public static final String PREF_CLIPBOARD_HISTORY_PINNED_FIRST = "clipboard_history_pinned_first";
     public static final String PREF_CLIPBOARD_USE_FILES = "clipboard_histor_usey_files";
+    public static final String PREF_VB_CLIP_PRIVATE_FIELDS = "vb_clip_private_fields"; // vibeboard: clips copied in incognito and no-learning fields go into the history too (dev.vibeboard.personal.ClipRule)
     public static final String PREF_CLIPBOARD_FILES_SIZE_LIMIT = "clipboard_history_files_size_limit";
 
     public static final String PREF_ADD_TO_PERSONAL_DICTIONARY = "add_to_personal_dictionary";
@@ -346,6 +347,17 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
     public void toggleAutoCorrect() {
         final boolean oldValue = mPrefs.getBoolean(PREF_AUTO_CORRECTION, Defaults.PREF_AUTO_CORRECTION);
         mPrefs.edit().putBoolean(Settings.PREF_AUTO_CORRECTION, !oldValue).apply();
+    }
+
+    /** vibeboard: the settings of the current field are made again (the "Force autocorrect" key changed: dev.vibeboard.typing.ForceAutocorrect); nothing is stored */
+    public void vbReloadForCurrentField() {
+        mSettingsValuesLock.lock();
+        try {
+            if (mSettingsValues == null) return;
+            loadSettings(mContext, mSettingsValues.mLocale, mSettingsValues.mInputAttributes);
+        } finally {
+            mSettingsValuesLock.unlock();
+        }
     }
 
     public static boolean readGestureDynamicPreviewEnabled(final SharedPreferences prefs) {

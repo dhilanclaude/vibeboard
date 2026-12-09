@@ -44,7 +44,7 @@ object TestState {
         "dev.vibeboard.swipe.SwipeModel", "dev.vibeboard.swipe.SwipeTyping",
         "dev.vibeboard.inspect.SuggestInspector", "dev.vibeboard.inspect.DecisionInspector",
         // found by running the whole suite in random order (tests assign to these and leave them)
-        "dev.vibeboard.typing.AcroWord", "dev.vibeboard.typing.LearnedCapitals", "dev.vibeboard.typing.VbTypingSettings",
+        "dev.vibeboard.typing.AcroWord", "dev.vibeboard.typing.LearnedCapitals", "dev.vibeboard.typing.VbTypingSettings", "dev.vibeboard.typing.ForceAutocorrect",
         "dev.vibeboard.predict.VbPredict", "dev.vibeboard.predict.StripHold",
         "dev.vibeboard.collect.Quiet", "dev.vibeboard.collect.VbPosture", "dev.vibeboard.collect.BuildMark", "dev.vibeboard.collect.SecureStore",
         "dev.vibeboard.swipe.GestureGuard", "dev.vibeboard.glue.ContextProbe", "dev.vibeboard.layout.PopupEdits", "dev.vibeboard.layout.SelfPopup",

@@ -1068,6 +1068,11 @@ public class LatinIME extends InputMethodService implements
         KeyboardEmojiSearch.end(); // vibeboard: the emoji search does not outlive the keyboard
         dev.vibeboard.typing.EditorTrace.lifeWindow = false; dev.vibeboard.typing.EditorTrace.callback("onWindowHidden", ""); // vibeboard
         VbCollect.keyboardHidden(); // vibeboard
+        // vibeboard: "Force autocorrect" lasts until the keyboard closes: the field's own settings again
+        if (dev.vibeboard.typing.ForceAutocorrect.reset()) {
+            mSettings.vbReloadForCurrentField();
+            if (hasSuggestionStripView()) mSuggestionStripView.vbRefreshForcedAutocorrect();
+        }
         closeMainKeyboard();
         clearNavigationBarColor();
     }

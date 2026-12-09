@@ -160,6 +160,7 @@ class KeyboardIconsSet private constructor() {
                     ToolbarKey.INSPECTOR -> R.drawable.ic_vb_inspector
                     ToolbarKey.KEY_TARGETS_PAUSE -> R.drawable.ic_vb_key_targets
                     ToolbarKey.FIX_MESSAGE -> R.drawable.ic_vb_fix_message
+                    ToolbarKey.FORCE_AUTOCORRECT -> R.drawable.ic_vb_force_autocorrect
                 })
             }
         } }
@@ -227,6 +228,7 @@ class KeyboardIconsSet private constructor() {
                     ToolbarKey.INSPECTOR -> R.drawable.ic_vb_inspector
                     ToolbarKey.KEY_TARGETS_PAUSE -> R.drawable.ic_vb_key_targets
                     ToolbarKey.FIX_MESSAGE -> R.drawable.ic_vb_fix_message
+                    ToolbarKey.FORCE_AUTOCORRECT -> R.drawable.ic_vb_force_autocorrect
                 })
             }
         } }
@@ -294,6 +296,7 @@ class KeyboardIconsSet private constructor() {
                     ToolbarKey.INSPECTOR -> R.drawable.ic_vb_inspector
                     ToolbarKey.KEY_TARGETS_PAUSE -> R.drawable.ic_vb_key_targets
                     ToolbarKey.FIX_MESSAGE -> R.drawable.ic_vb_fix_message
+                    ToolbarKey.FORCE_AUTOCORRECT -> R.drawable.ic_vb_force_autocorrect
                 })
             }
         } }
