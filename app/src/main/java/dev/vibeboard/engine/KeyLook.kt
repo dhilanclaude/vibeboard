@@ -34,6 +34,8 @@ object KeyLook {
     }
 
     private fun reaches(text: Int, alpha: Int, bgs: IntArray, min: Double): Boolean = bgs.all { contrast(over(text, alpha, it), it) >= min }
+    /** the key text drawn over its own lit fill ([text] at [alpha] over each background) is at least [LIT_MIN_CONTRAST] against it */
+    private fun labelReadable(text: Int, alpha: Int, bgs: IntArray): Boolean = bgs.all { contrast(text, over(text, alpha, it)) >= LIT_MIN_CONTRAST }
     private fun textDarker(text: Int, bgs: IntArray): Boolean = bgs.all { luminance(text) < luminance(it) }
 
     private var litMemo: IntArray? = null; private var litMemoAlpha = 0
@@ -44,8 +46,10 @@ object KeyLook {
     fun litAlpha(keyText: Int, bgs: IntArray): Int {
         val key = intArrayOf(keyText and 0xFFFFFF) + bgs.map { it and 0xFFFFFF }
         litMemo?.let { if (it.contentEquals(key)) return litMemoAlpha }
+        // the label is drawn over the fill in the same color, so the fill never rises past the point where the label stops being readable on it (3:1; review 3: a theme whose text
+        // barely differs from its key, such as chocolate or ocean, got an opaque fill and lost its label); a label unreadable even at LIT_ALPHA keeps the old alpha
         var a = LIT_ALPHA
-        while (a < 255 && !reaches(keyText, a, bgs, LIT_MIN_CONTRAST)) a++
+        while (a < 255 && !reaches(keyText, a, bgs, LIT_MIN_CONTRAST) && labelReadable(keyText, a + 1, bgs)) a++
         litMemo = key; litMemoAlpha = a
         return a
     }

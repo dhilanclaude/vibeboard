@@ -223,10 +223,22 @@ object VbTouch {
     /** whether the keyboard is in landscape now: the view's configuration (fresh), else the application context's, or a keyboard that is more than three times as wide as it is high whatever they say */
     @JvmStatic fun landscapeNow(kb: Keyboard): Boolean = isLandscape(
         try { viewRef?.get()?.resources?.configuration?.orientation } catch (_: Throwable) { null },
-        try { appContext?.resources?.configuration?.orientation } catch (_: Throwable) { null }, kb.mOccupiedWidth, kb.mOccupiedHeight)
+        try { appContext?.resources?.configuration?.orientation } catch (_: Throwable) { null }, kb.mOccupiedWidth, kb.mOccupiedHeight, displayShortSide())
 
-    @JvmStatic fun isLandscape(viewOrientation: Int?, appOrientation: Int?, keyboardWidth: Int, keyboardHeight: Int): Boolean =
-        keyboardWidth > 3 * keyboardHeight || viewOrientation == Configuration.ORIENTATION_LANDSCAPE || (viewOrientation == null && appOrientation == Configuration.ORIENTATION_LANDSCAPE)
+    /** the display's shorter side in px: the same in portrait and landscape, so a stale configuration cannot change it (0 when unknown) */
+    private fun displayShortSide(): Int = try {
+        val m = (viewRef?.get()?.resources ?: appContext?.resources)?.displayMetrics
+        if (m == null) 0 else minOf(m.widthPixels, m.heightPixels)
+    } catch (_: Throwable) { 0 }
+
+    /**
+     * The shape rule (wider than three times its height) backs up a stale configuration, but a portrait keyboard can be that flat too: the height setting goes down to 30 percent, and a
+     * tablet's default keyboard is already 2.5 times as wide as high. A portrait keyboard is never wider than the display's shorter side ([shortSide], 0 = unknown), so the shape
+     * only says landscape when the keyboard is wider than that.
+     */
+    @JvmStatic @JvmOverloads fun isLandscape(viewOrientation: Int?, appOrientation: Int?, keyboardWidth: Int, keyboardHeight: Int, shortSide: Int = 0): Boolean =
+        (keyboardWidth > 3 * keyboardHeight && (shortSide <= 0 || keyboardWidth > shortSide * 1.05)) || viewOrientation == Configuration.ORIENTATION_LANDSCAPE ||
+            (viewOrientation == null && appOrientation == Configuration.ORIENTATION_LANDSCAPE)
 
     /** the rule: portrait now ([landscapeNow]; [p].landscape too), not one-handed, split or floating, and the keyboard is at least 80 % of the display's width (a narrower one is another mode) */
     @JvmStatic fun isStandard(p: Profile, keyboardWidth: Int, keyboardHeight: Int, displayWidth: Int, landscapeNow: Boolean = isLandscape(null, null, keyboardWidth, keyboardHeight)): Boolean =

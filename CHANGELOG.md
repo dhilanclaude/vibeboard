@@ -11,6 +11,12 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Next draft (after 0.3.2-rc24, not yet released)
+
+- **A flat portrait keyboard keeps learning.** The check that tells landscape from portrait also treated a keyboard more than three times as wide as high as landscape. With the keyboard height setting below about 55 percent on a phone (down to 30 percent is allowed), or below about 90 percent on a tablet held upright, a portrait keyboard was taken for landscape: nothing was learned from it and the learned key positions, shapes and hit regions were off. The shape now only counts when the keyboard is also wider than the screen's shorter side.
+- **Light theme: the lit key keeps its label in every color theme.** The stronger highlight of a lit key made the fill opaque in themes whose key text barely differs from the key (chocolate, ocean, violette, cloudy, holo white), which hid the label of the lit key. The highlight is now only as strong as keeps the label readable on it; the light and dark themes look as in the last build.
+- **Web addresses: "Content:", "Market:" and "Intent:" are ordinary words again.** With URL detection on they lost the automatic space after their colon when they were made schemes. They get it again, and "content://", "market://" and "intent://" are still typed as they are.
+
 ## 0.3.2-rc24 (2026-12-09, pre-release)
 
 Everything that changed since 0.3.2-rc23, the last published build. Development builds (`0.3.2-devN`) in between were not published.

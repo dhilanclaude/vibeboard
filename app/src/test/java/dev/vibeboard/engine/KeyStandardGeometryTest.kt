@@ -6,6 +6,7 @@ import androidx.core.content.edit
 import dev.vibeboard.collect.Profile
 import dev.vibeboard.collect.VbCollect
 import dev.vibeboard.collect.VbTouch
+import helium314.keyboard.latin.InputAttributes
 import dev.vibeboard.engine.decode.TapMode
 import dev.vibeboard.engine.decode.TouchModel
 import dev.vibeboard.shadow.ShadowTouch
@@ -89,6 +90,40 @@ class KeyStandardGeometryTest {
             assertFalse(VbTouch.isLandscape(port, land, 1080, 700), "round $i: portrait with a stale landscape application context")
             assertTrue(VbTouch.isStandard(profile(), 1080, 700, 1080, VbTouch.isLandscape(port, land, 1080, 700)), "round $i: portrait restored")
         }
+    }
+
+    /**
+     * Review 3: the shape rule (keyboard wider than three times its height = landscape) called a FLAT PORTRAIT keyboard landscape and switched every learner off for it: the height setting goes
+     * down to 30 percent (a phone's keyboard is 1.6 times as wide as high at 100 percent, so 3 times at about 54 percent), and a tablet's default keyboard is 2.5 times as wide as high.
+     */
+    @Test fun aFlatPortraitKeyboardIsStillPortraitAndStandard() {
+        val port = android.content.res.Configuration.ORIENTATION_PORTRAIT; val land = android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        latinIME.prefs().edit { putFloat("keyboard_height_scale_false_false", 0.35f) }
+        try {
+            Settings.getInstance().loadSettings(latinIME, java.util.Locale.ENGLISH, InputAttributes(EditorInfo(), false, latinIME.packageName))
+            ks.reloadMainKeyboard()
+            val flat = ks.keyboard!!
+            assertTrue(flat.mOccupiedWidth > 3 * flat.mOccupiedHeight, "the setting makes the keyboard more than 3 times as wide as high: ${flat.mOccupiedWidth}x${flat.mOccupiedHeight}")
+            assertFalse(VbTouch.landscapeNow(flat), "portrait at a 35 percent height is not landscape")
+            assertTrue(VbTouch.standardGeometry(flat), "and it learns as the standard keyboard does")
+        } finally {
+            latinIME.prefs().edit { remove("keyboard_height_scale_false_false") }
+            Settings.getInstance().loadSettings(latinIME, java.util.Locale.ENGLISH, InputAttributes(EditorInfo(), false, latinIME.packageName))
+            ks.reloadMainKeyboard()
+        }
+    }
+
+    @Test fun theShapeRuleNeedsTheDisplayToCallAKeyboardLandscape() {
+        val port = android.content.res.Configuration.ORIENTATION_PORTRAIT; val land = android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        // the pure rule with real numbers: a phone at 40 percent, a tablet at 80 percent, both portrait (the display's short side is the keyboard's width)
+        assertFalse(VbTouch.isLandscape(port, port, 1080, 267, 1080), "phone, 40 percent height")
+        assertFalse(VbTouch.isLandscape(port, land, 1080, 267, 1080), "phone, 40 percent height, stale landscape application context")
+        assertFalse(VbTouch.isLandscape(port, port, 1600, 530, 1600), "tablet, portrait, 80 percent height")
+        // landscape stays landscape: by the view, and by the shape when both configurations are stale (the keyboard is wider than the display's short side)
+        assertTrue(VbTouch.isLandscape(land, port, 2264, 467, 1080))
+        assertTrue(VbTouch.isLandscape(port, port, 2264, 467, 1080), "both stale: the keyboard is wider than the short side")
+        assertTrue(VbTouch.isLandscape(null, port, 2264, 467, 1080))
+        assertTrue(VbTouch.isLandscape(port, port, 2400, 540), "no display known: the shape alone, as before")
     }
 
     private fun tapMap(): List<Key?> {
