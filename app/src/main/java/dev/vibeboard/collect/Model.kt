@@ -183,6 +183,8 @@ class Tap(
 ) {
     val code: Int = Keys.fold(code)
     var upMs: Long = NO_TIME
+    /** made while TalkBack or another explore-by-touch service was on: such a tap is injected at the exact center of the key, so it says nothing about where the person's fingers land; counters count it, no learner sees it */
+    var assistive = false
 
     val side: Side = if (x < geometry.profile.widthPx / 2f) Side.L else Side.R
     val pitch: Float get() = geometry.profile.pitch

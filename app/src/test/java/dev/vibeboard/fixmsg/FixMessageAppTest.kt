@@ -57,7 +57,7 @@ class FixMessageAppTest {
         for (f in sources()) {
             for (m in Regex("\"(fixmsg\\.[a-z_.0-9]+)\"").findAll(f.readText())) {
                 found++
-                if (f.name == "FixMessage.kt") assertTrue(m.groupValues[1] in names || m.groupValues[1] == "fixmsg.proposed.", "unknown counter ${m.groupValues[1]} in ${f.name}")
+                if (f.name == "FixMessage.kt") assertTrue(m.groupValues[1] in names || m.groupValues[1] in setOf("fixmsg.proposed.", "fixmsg.applied.", "fixmsg.undone."), "unknown counter ${m.groupValues[1]} in ${f.name}")
             }
         }
         assertTrue(found >= 20, "found only $found counter names in the source")

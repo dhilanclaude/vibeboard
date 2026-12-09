@@ -28,6 +28,15 @@ object PauseButton {
     /** the key's look as (bright, highlighted): the three states differ in it, and in nothing else about the key */
     @JvmStatic fun look(s: KeyPriors.PauseState): Pair<Boolean, Boolean> = bright(s) to highlighted(s)
 
+    /**
+     * The "Lock" action of the button for TalkBack: locking needs a double tap within the system's double-tap time, and a TalkBack activation is itself the double tap that
+     * clicks the button once, so the locked state was out of reach. The action holds the key targets still until the next tap, like the double tap does. Sighted use is unchanged
+     * (one tap is the next key only, a double tap locks). Added once, when the button is made.
+     */
+    @JvmStatic fun addLockAction(view: android.view.View, label: CharSequence) {
+        androidx.core.view.ViewCompat.addAccessibilityAction(view, label) { _, _ -> KeyPriors.setPauseState(KeyPriors.PauseState.LOCKED); true }
+    }
+
     /** the alpha of the highlight over the key's own color (0 to 255) */
     const val HIGHLIGHT_ALPHA = 0x48
 }

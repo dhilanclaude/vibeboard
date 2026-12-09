@@ -226,6 +226,7 @@ class Collector(
     /** A key press on the alphabet layout. [Tap.upMs] must be set (or left unset if unknown). */
     fun onTap(tap: Tap) {
         if (!seeingTaps) return
+        if (tap.assistive) { countAssistiveTap(tap); return }   // taps of explore by touch (TalkBack) are exactly centered: counted, never followed, linked, labeled or learned from
         // Backspace sent at the touch-down (vb_backspace_on_press): its tap comes at the release, after the deletion it belongs to
         if (tap.code == Keys.BACKSPACE) buf?.bksp?.lastOrNull()?.let { if (it.tap == null && tap.downMs >= it.deleted.downMs) { it.tap = tap; publish() } }
         val t0 = Cpu.begin()
@@ -258,6 +259,18 @@ class Collector(
             }
         }
         Cpu.end(Cpu.Stage.TOUCH_LEARN, t2)
+    }
+
+    /** a tap made with explore by touch: only the counters (numbers) count it; no tap observation, no link to the word, no posture, no shadow, no sample row */
+    private fun countAssistiveTap(tap: Tap) {
+        if (!collectingTaps) return
+        val w = week()
+        store.count(w, "touch.assistive_taps")
+        when {
+            Keys.isAlignable(tap.code) -> store.count(w, Counter.CHARS)
+            tap.code == Keys.OTHER -> store.count(w, Counter.OTHER_KEY_TAPS)
+            tap.code == Keys.BACKSPACE -> store.count(w, Counter.BACKSPACES)
+        }
     }
 
     /** the posture posterior: needed for the text while the posture setting (or its test override) is on, else measuring only, and not computed at all with the quiet switch */

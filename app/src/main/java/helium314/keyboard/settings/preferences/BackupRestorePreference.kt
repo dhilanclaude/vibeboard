@@ -118,7 +118,7 @@ private fun backupLauncher(includeModel: () -> Boolean, onError: (String) -> Uni
         val files = mutableListOf<File>()
         filesDir.walk().forEach { file ->
             val path = file.path.replace(filesPath, "")
-            if (file.isFile && backupFilePatterns.any { path.matches(it) })
+            if (file.isFile && isBackupFile(path))
                 files.add(file)
         }
         val protectedFilesDir = DeviceProtectedUtils.getFilesDir(ctx)
@@ -126,7 +126,7 @@ private fun backupLauncher(includeModel: () -> Boolean, onError: (String) -> Uni
         val protectedFiles = mutableListOf<File>()
         protectedFilesDir.walk().forEach { file ->
             val path = file.path.replace(protectedFilesPath, "")
-            if (file.isFile && backupFilePatterns.any { path.matches(it) })
+            if (file.isFile && isBackupFile(path))
                 protectedFiles.add(file)
         }
         val wait = CountDownLatch(1)
@@ -159,14 +159,7 @@ private fun backupLauncher(includeModel: () -> Boolean, onError: (String) -> Uni
                         zipStream.write(bytes)
                         zipStream.closeEntry()
                     }
-                    val dbFile = ctx.getDatabasePath(Database.NAME)
-                    if (dbFile.exists()) {
-                        val fileStream = FileInputStream(dbFile).buffered()
-                        zipStream.putNextEntry(ZipEntry(Database.NAME))
-                        fileStream.copyTo(zipStream, 1024)
-                        fileStream.close()
-                        zipStream.closeEntry()
-                    }
+                    // vibeboard: the clipboard history (its database and the clip files) is not written: it is what the person copied, kept only for a short time, and the cloud backup leaves it out too
                     zipStream.putNextEntry(ZipEntry(PREFS_FILE_NAME))
                     settingsToJsonStream(ctx.prefs().all, zipStream)
                     zipStream.closeEntry()
@@ -227,7 +220,7 @@ private fun restoreLauncher(onPassphraseFile: (Uri) -> Unit, onError: (String) -
                             checkBackupEntryCount(++entryCount)
                             if (entry.name.startsWith("unprotected${File.separator}")) {
                                 val adjustedName = entry.name.substringAfter("unprotected${File.separator}")
-                                if (backupFilePatterns.any { adjustedName.matches(it) }) {
+                                if (restoreFilePatterns.any { adjustedName.matches(it) }) {
                                     if (!restoreEntryToDir(zip, deviceProtectedFilesDir, adjustedName)) {
                                         Log.w("AdvancedScreen", "skipping unsafe backup entry $adjustedName")
                                     }
@@ -236,7 +229,7 @@ private fun restoreLauncher(onPassphraseFile: (Uri) -> Unit, onError: (String) -
                             } else if (entry.name.startsWith(dev.vibeboard.collect.BackupZip.ENTRY_DIR)) {
                                 if (!dev.vibeboard.collect.BackupZip.restore(ctx, entry.name, zip)) Log.w("AdvancedScreen", "skipping backup entry ${entry.name}")
                                 anyMatch = true
-                            } else if (backupFilePatterns.any { entry.name.matches(it) }) {
+                            } else if (restoreFilePatterns.any { entry.name.matches(it) }) {
                                 if (!restoreEntryToDir(zip, filesDir, entry.name)) {
                                     Log.w("AdvancedScreen", "skipping unsafe backup entry ${entry.name}")
                                 }
@@ -470,8 +463,14 @@ private val backupFilePatterns by lazy { listOf(
     "custom_background_image.*".toRegex(),
     "custom_font".toRegex(),
     "custom_emoji_font".toRegex(),
-    "clipboard/.*".toRegex(),
 ) }
+
+/** the clip files of an older backup file: they are still read when such a file is restored, and never written (the clipboard history is not part of a backup file made now) */
+internal val oldClipboardFilePattern = "clipboard/.*".toRegex()
+private val restoreFilePatterns by lazy { backupFilePatterns + oldClipboardFilePattern }
+
+/** whether the file at [path] (relative to the files folder) goes into the backup file the person makes */
+internal fun isBackupFile(path: String): Boolean = backupFilePatterns.any { path.matches(it) }
 
 /**
  * Whether a setting of a backup file may be restored. The hidden test hooks and the debug switches of Vibeboard (vb_test_*, vb_debug_*) are never restored: a

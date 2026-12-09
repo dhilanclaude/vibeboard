@@ -86,7 +86,7 @@ class DuelIdentityTest {
             }
             if (r.nextInt(400) == 0) { val k = keys[r.nextInt(keys.size)]; if (prefs.contains(k)) prefs.edit().remove(k).commit() else prefs.edit().putBoolean(k, r.nextBoolean()).commit() }
             if (r.nextInt(800) == 0) { prefs.edit().putBoolean(AutoSettings.PREF_ON, !AutoSettings.enabled(prefs)).commit(); AutoSettings.refresh(prefs) }
-            if (r.nextInt(700) == 0) AutoSettings.onCrash(ctx)
+            if (r.nextInt(700) == 0) { AutoSettings.onCrash(ctx); AutoSettings.clearBansForTest() }   // the revert and the pause are pinned here as they were; the remembered option is new and has its own test (AutoCrashBanTest)
             AutoSettings.evaluateTypingForTest(prefs, words)
             setStatics { k -> if (prefs.contains(k)) prefs.getBoolean(k, false) else AutoSettings.valueFor(prefs, k)?.let { it == 1 } ?: defaults.getValue(k) }
             val rows = AutoSettings.rows(prefs)
