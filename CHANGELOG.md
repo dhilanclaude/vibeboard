@@ -12,6 +12,11 @@ Until a version has no dash, expect bugs and changes from one build to the next.
 the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Next draft (after 0.3.2-rc24, not yet released)
+## Unreleased (after 0.3.2-rc10)
+
+- **Labels at learned key centers** (Settings > Typing accuracy, under "Move key labels"; on by default). With Move key labels off, each letter is now drawn still at the middle of the area its key has without context, which is where your learned key centers put it, instead of the middle of the printed key. The letters don't move as you type; they shift only when the keyboard learns new centers. Turn the new switch off for the printed places. Nothing changes with Move key labels on.
+
+## 0.3.2-rc10 (2026-12-04, pre-release)
 
 - **Fix: a word you get back by undoing a correction and then delete right away is no longer learned.** Undoing an autocorrection (Backspace, or tapping the typed word) teaches the keyboard that word at once, so it isn't corrected again. If you then also deleted the word, for example to type something else, it still stayed learned. Now deleting into it before typing anything else takes that back: it is corrected as before the next time. A word deleted later, after you typed something else, stays learned as before. (Contributed by dmanam-claude, pull requests #14 and #16.)
 - **Fix: Backspace undoes an autocorrection that a punctuation mark ended, as after a space.** With "Backspace reverts autocorrect" on (the default) and the space after punctuation inserted at once (the default), typing "monady," gave "Monday, ", and Backspace only deleted the automatic space, the comma and then letters: the typed word never came back and was corrected again the next time. Now the first Backspace removes the automatic space and the second gives back "monady," and, as after a space, the keyboard learns the word so it isn't corrected again. (Contributed by dmanam-claude, pull requests #14 and #16.)

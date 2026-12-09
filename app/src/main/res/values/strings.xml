@@ -1444,7 +1444,7 @@ New dictionary:
     <string name="vb_key_targets_protected">Protected</string>
     <string name="vb_key_targets_free">Free</string>
     <string name="vb_hints_follow_title">Hint symbols follow the letters</string>
-    <string name="vb_hints_follow_summary">When the letters move (Move key labels), the small symbols at the top right of the keys move with them, a little up and to the right of their letter. Off: the symbols stay at the corner of the printed key</string>
+    <string name="vb_hints_follow_summary">When the letters are moved (Move key labels, or Labels at learned key centers), the small symbols at the top right of the keys move with them, a little up and to the right of their letter. Off: the symbols stay at the corner of the printed key</string>
     <string name="vb_symbol_keys_title">Long-press symbols use</string>
     <string name="vb_symbol_keys_summary">Which key a long press takes its symbol from (the small symbol at the top right of a key, or its popup). A tap is decided as always. Only when a press becomes a long press, the key is chosen from the spot where the finger went down. The moving keys: the key a tap there gets, so the symbols move with the key targets (as before). Learned key positions, without context: the key regions around your learned key centers, with no help from the language model, so the symbol does not depend on what you typed. Printed keys: the key printed under the finger. If that is another key than the tap picked, the long press opens the popup of that key and types nothing of the tap\'s key. With the second and third choice the small symbols are drawn where the long press will find them, and while you hold a key the moved letters and key shapes show that rule\'s regions.</string>
     <string name="vb_symbol_keys_moving">The moving keys</string>
@@ -1616,6 +1616,9 @@ New dictionary:
     <string name="vb_cat_key_targets">Key targets</string>
     <string name="vb_cat_touch_learning">Learned from your taps</string>
     <string name="vb_key_labels_title">Move key labels</string>
+    <string name="vb_key_labels_learned_title">Labels at learned key centers</string>
+    <string name="vb_key_labels_learned_summary">When Move key labels is off: each letter is drawn still at the middle of the area its key has without context (from where your taps land), instead of the middle of the printed key. Only changes where the letters are drawn, not which key a tap goes to.</string>
+    <string name="vb_key_labels_learned_moving_note">Move key labels is on: the letters follow the context.</string>
     <string name="vb_key_labels_summary">Only changes where the letters are drawn (each at the middle of the area its key has right now, moving as you type), not which key a tap goes to. Needs key targets on Protected or Free; applies to the mode in use.</string>
     <string name="vb_swipe_screen_title">Swipe typing</string>
     <string name="vb_swipe_screen_summary">Vibeboard\'s own swipe typing; while it is on it reads swipes in place of Gesture Typing\'s decoding</string>
