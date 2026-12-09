@@ -39,6 +39,7 @@ public final class GestureEnabler {
     }
 
     public boolean shouldHandleGesture() {
-        return mShouldHandleGesture;
+        // vibeboard: no gesture typing into the emoji search (its query takes taps only; a swipe would go nowhere)
+        return mShouldHandleGesture && !helium314.keyboard.keyboard.emoji.KeyboardEmojiSearch.isActive();
     }
 }

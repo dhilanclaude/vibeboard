@@ -38,8 +38,7 @@ import helium314.keyboard.event.HapticEvent;
 import helium314.keyboard.keyboard.KeyboardActionListener;
 import helium314.keyboard.keyboard.KeyboardActionListenerImpl;
 import helium314.keyboard.keyboard.emoji.EmojiPalettesView;
-import helium314.keyboard.keyboard.emoji.EmojiSearchActivity;
-import helium314.keyboard.keyboard.emoji.EmojiSearchActivityKt;
+import helium314.keyboard.keyboard.emoji.KeyboardEmojiSearch;
 import helium314.keyboard.keyboard.internal.KeyboardIconsSet;
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode;
 import helium314.keyboard.event.Event;
@@ -642,7 +641,7 @@ public class LatinIME extends InputMethodService implements
                 settingsValues.mUsePersonalizedDicts, true, "", this);
         mKeyboardSwitcher.setThemeNeedsReload(); // necessary for emoji search
         EmojiPalettesView.closeDictionaryFacilitator();
-        EmojiSearchActivity.Companion.closeDictionaryFacilitator();
+        KeyboardEmojiSearch.closeDictionaryFacilitator();
     }
 
     // used for debug
@@ -725,7 +724,7 @@ public class LatinIME extends InputMethodService implements
     }
 
     public void updateSuggestionStripView(View view) {
-        mSuggestionStripView = mSettings.getCurrent().mToolbarMode == ToolbarMode.HIDDEN || isEmojiSearch()
+        mSuggestionStripView = mSettings.getCurrent().mToolbarMode == ToolbarMode.HIDDEN
                                ? null
                                : view.findViewById(R.id.suggestion_strip_view);
         if (hasSuggestionStripView()) {
@@ -865,6 +864,7 @@ public class LatinIME extends InputMethodService implements
     void onStartInputViewInternal(EditorInfo editorInfo, boolean restarting) {
         if (editorInfo == null) editorInfo = dev.vibeboard.collect.UnknownField.make(); // vibeboard: see onStartInput: an unknown field is a private one
         dev.vibeboard.fixmsg.FixMessage.fieldChanged(); // vibeboard: a new field: the fix-message panel, text and undo are dropped
+        KeyboardEmojiSearch.end(); // vibeboard: a new field: the emoji search is closed
         super.onStartInputView(editorInfo, restarting);
 
         setGestureDataGatheringMode(editorInfo, restarting);
@@ -1069,6 +1069,7 @@ public class LatinIME extends InputMethodService implements
         super.onWindowHidden();
         dev.vibeboard.feedback.SystemHaptics.unregister(this); // vibeboard
         Log.i(TAG, "onWindowHidden");
+        KeyboardEmojiSearch.end(); // vibeboard: the emoji search does not outlive the keyboard
         dev.vibeboard.typing.EditorTrace.lifeWindow = false; dev.vibeboard.typing.EditorTrace.callback("onWindowHidden", ""); // vibeboard
         VbCollect.keyboardHidden(); // vibeboard
         // vibeboard: "Force autocorrect" lasts until the keyboard closes: the field's own settings again
@@ -1090,6 +1091,7 @@ public class LatinIME extends InputMethodService implements
 
     void onFinishInputViewInternal(final boolean finishingInput) {
         dev.vibeboard.fixmsg.FixMessage.fieldChanged(); // vibeboard: the keyboard is hidden: nothing of the fix-message action is kept
+        KeyboardEmojiSearch.end(); // vibeboard
         super.onFinishInputView(finishingInput);
         Log.i(TAG, "onFinishInputView");
         cleanupInternalStateForFinishInput();
@@ -1326,6 +1328,7 @@ public class LatinIME extends InputMethodService implements
     }
 
     public int getCurrentAutoCapsState() {
+        if (KeyboardEmojiSearch.isActive()) return Constants.TextUtils.CAP_MODE_OFF; // vibeboard: the emoji search is typed in lower case, whatever the field's text
         return mInputLogic.getCurrentAutoCapsState(mSettings.getCurrent());
     }
 
@@ -1391,6 +1394,12 @@ public class LatinIME extends InputMethodService implements
     // This method is public for testability of LatinIME, but also in the future it should
     // completely replace #onCodeInput.
     public void onEvent(@NonNull final Event event) {
+        if (KeyboardEmojiSearch.isActive()) { // vibeboard: the emoji search is open: the key goes into its query (or only switches the layout), never to the editor
+            if (event.getKeyCode() == KeyCode.LANGUAGE_SWITCH) switchToNextSubtype(); // the language key still switches (the search then reads the new language's emoji dictionary)
+            else KeyboardEmojiSearch.onKey(event.getCodePoint(), event.getKeyCode());
+            if (KeyboardEmojiSearch.isActive()) mKeyboardSwitcher.onEvent(event, getCurrentAutoCapsState(), getCurrentRecapitalizeState()); // not after an emoji was picked (the palette is shown)
+            return;
+        }
         dev.vibeboard.inspect.SuggestInspector.onKey(); // vibeboard: a key: the strip pictures that follow belong to a new position
         if (dev.vibeboard.inspect.DecisionInspector.evalActive) { // vibeboard: the decision inspector is being typed into: the key goes to its buffer, never to the editor
             dev.vibeboard.inspect.DecisionInspector.evalKey(event.getCodePoint(), event.getKeyCode());
@@ -1407,6 +1416,7 @@ public class LatinIME extends InputMethodService implements
     }
 
     public void onTextInput(@Nullable String rawText) {
+        if (rawText != null && KeyboardEmojiSearch.isActive()) { KeyboardEmojiSearch.onText(rawText); return; } // vibeboard: into the emoji search's query
         mClipboardHistoryManager.vbTextPasted(rawText); // vibeboard: a block of text that is the clip's text is a paste of it
         if (rawText == null || dev.vibeboard.inspect.DecisionInspector.evalActive) return; // vibeboard: not into the editor while the inspector is typed into
         // TODO: have the keyboard pass the correct key code when we need it.
@@ -1419,24 +1429,24 @@ public class LatinIME extends InputMethodService implements
     }
 
     public void onStartBatchInput() {
-        if (dev.vibeboard.inspect.DecisionInspector.evalActive) return; // vibeboard
+        if (dev.vibeboard.inspect.DecisionInspector.evalActive || KeyboardEmojiSearch.isActive()) return; // vibeboard
         mInputLogic.onStartBatchInput(mSettings.getCurrent(), mKeyboardSwitcher, mHandler);
         mGestureConsumer.onGestureStarted(mRichImm.getCurrentSubtypeLocale(), mKeyboardSwitcher.getKeyboard());
     }
 
     public void onUpdateBatchInput(final InputPointers batchPointers) {
-        if (dev.vibeboard.inspect.DecisionInspector.evalActive) return; // vibeboard
+        if (dev.vibeboard.inspect.DecisionInspector.evalActive || KeyboardEmojiSearch.isActive()) return; // vibeboard
         mInputLogic.onUpdateBatchInput(batchPointers);
     }
 
     public void onEndBatchInput(final InputPointers batchPointers) {
-        if (dev.vibeboard.inspect.DecisionInspector.evalActive) return; // vibeboard
+        if (dev.vibeboard.inspect.DecisionInspector.evalActive || KeyboardEmojiSearch.isActive()) return; // vibeboard
         mInputLogic.onEndBatchInput(batchPointers);
         mGestureConsumer.onGestureCompleted(batchPointers);
     }
 
     public void onCancelBatchInput() {
-        if (dev.vibeboard.inspect.DecisionInspector.evalActive) return; // vibeboard
+        if (dev.vibeboard.inspect.DecisionInspector.evalActive || KeyboardEmojiSearch.isActive()) return; // vibeboard
         mInputLogic.onCancelBatchInput(mHandler);
         mGestureConsumer.onGestureCanceled();
     }
@@ -1579,7 +1589,7 @@ public class LatinIME extends InputMethodService implements
     // interface
     @Override
     public void pickSuggestionManually(SuggestedWordInfo suggestionInfo) {
-        if (dev.vibeboard.inspect.DecisionInspector.evalActive) return; // vibeboard: nothing is sent to the editor while the inspector is typed into
+        if (dev.vibeboard.inspect.DecisionInspector.evalActive || KeyboardEmojiSearch.isActive()) return; // vibeboard: nothing is sent to the editor while the inspector or the emoji search is typed into
         dev.vibeboard.engine.FnKeys.forget(); // vibeboard
         dev.vibeboard.predict.VbPredict.onPick(mInputLogic.mSuggestedWords, suggestionInfo); // vibeboard: which slot of the predictions was tapped
         dev.vibeboard.inspect.SuggestInspector.onKey(); // vibeboard: a pick starts a new position like a key
@@ -1738,6 +1748,10 @@ public class LatinIME extends InputMethodService implements
     // Hooks for hardware keyboard
     @Override
     public boolean onKeyDown(final int keyCode, final KeyEvent keyEvent) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && KeyboardEmojiSearch.isActive()) { // vibeboard: Back closes the emoji search (to the emoji palette), not the keyboard
+            if (keyEvent.getRepeatCount() == 0) keyEvent.startTracking();
+            return true;
+        }
         if (mKeyboardActionListener.onKeyDown(keyCode, keyEvent))
             return true;
         return super.onKeyDown(keyCode, keyEvent);
@@ -1745,6 +1759,10 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public boolean onKeyUp(final int keyCode, final KeyEvent keyEvent) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && KeyboardEmojiSearch.isActive()) { // vibeboard
+            if (keyEvent.isTracking() && !keyEvent.isCanceled()) KeyboardEmojiSearch.back();
+            return true;
+        }
         if (mKeyboardActionListener.onKeyUp(keyCode, keyEvent))
             return true;
         return super.onKeyUp(keyCode, keyEvent);
@@ -1803,18 +1821,9 @@ public class LatinIME extends InputMethodService implements
         }
     }
 
+    /** vibeboard: emoji search inside the keyboard (KeyboardEmojiSearch), in place of the search activity over the app */
     public void launchEmojiSearch() {
-        Log.d(EmojiSearchActivityKt.TAG, "before activity launch");
-        startActivity(new Intent().setClass(this, EmojiSearchActivity.class)
-                          .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_MULTIPLE_TASK));
-    }
-
-    public boolean isEmojiSearch() {
-        return getEmojiSearchActivityHeight() > 0;
-    }
-
-    public int getEmojiSearchActivityHeight() {
-        return EmojiSearchActivity.Companion.decodePrivateImeOptions(getCurrentInputEditorInfo()).height();
+        KeyboardEmojiSearch.start(this);
     }
 
     // slightly modified from Simple Keyboard: https://github.com/rkkr/simple-keyboard/blob/master/app/src/main/java/rkr/simplekeyboard/inputmethod/latin/LatinIME.java
