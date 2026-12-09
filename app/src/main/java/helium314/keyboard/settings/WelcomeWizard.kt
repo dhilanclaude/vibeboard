@@ -188,7 +188,7 @@ fun WelcomeWizard(
                             intent.addCategory(Intent.CATEGORY_DEFAULT)
                             launcher.launch(intent)
                         },
-                        extra = stringResource(R.string.vb_setup_learning_line) // vibeboard: what the keyboard records and where it stays, before the keyboard is enabled and typed on
+                        extra = dev.vibeboard.collect.BackupWording.learningLine(ctx, ctx.prefs().getBoolean(dev.vibeboard.collect.LearnedBackup.PREF, dev.vibeboard.collect.LearnedBackup.DEFAULT)) // vibeboard: what the keyboard records and where it stays, before the keyboard is enabled and typed on
                     )
                 } else if (step == WizardStep.SWITCH.number) {
                     Step(
