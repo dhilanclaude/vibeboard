@@ -326,6 +326,11 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             GlobalScope.launch { delay(10); withContext(Dispatchers.Main) { updateKeys() } }
     }
 
+    /** vibeboard: the "Force autocorrect" key shows whether it is on (it was tapped, or the keyboard closed and switched it off) */
+    fun vbRefreshForcedAutocorrect() {
+        for (group in listOf(toolbar, pinnedKeys)) group.findViewWithTag<View>(ToolbarKey.FORCE_AUTOCORRECT)?.isActivated = dev.vibeboard.typing.ForceAutocorrect.isOn()
+    }
+
     override fun onVisibilityChanged(view: View, visibility: Int) {
         super.onVisibilityChanged(view, visibility)
         // workaround for a bug with inline suggestions views that just keep showing up otherwise, https://github.com/HeliBorg/HeliBoard/pull/386
@@ -376,6 +381,13 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         if (tag == ToolbarKey.FIX_MESSAGE) { // vibeboard: "fix this message": the panel above the strip
             AudioAndHapticFeedbackManager.getInstance().performHapticAndAudioFeedback(KeyCode.NOT_SPECIFIED, this, HapticEvent.KEY_PRESS)
             dev.vibeboard.fixmsg.FixMessage.onKey(this)
+            return
+        }
+        if (tag == ToolbarKey.FORCE_AUTOCORRECT) { // vibeboard: "force autocorrect" in this field until the keyboard closes (the settings of the field are made again)
+            AudioAndHapticFeedbackManager.getInstance().performHapticAndAudioFeedback(KeyCode.NOT_SPECIFIED, this, HapticEvent.KEY_PRESS)
+            dev.vibeboard.typing.ForceAutocorrect.toggle()
+            Settings.getInstance().vbReloadForCurrentField()
+            vbRefreshForcedAutocorrect()
             return
         }
         if (tag == ToolbarKey.KEY_TARGETS_PAUSE) { // vibeboard: pause / resume the context of the key targets (the listener redraws the button)
