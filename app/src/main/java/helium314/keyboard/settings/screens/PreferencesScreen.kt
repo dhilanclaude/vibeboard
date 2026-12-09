@@ -102,6 +102,7 @@ fun preferencesItems(context: Context): List<Any> {
         Settings.PREF_ENABLE_CLIPBOARD_HISTORY,
         rowIf(clipboardHistoryEnabled, Settings.PREF_CLIPBOARD_HISTORY_RETENTION_TIME, Settings.PREF_ENABLE_CLIPBOARD_HISTORY),
         rowIf(clipboardHistoryEnabled, Settings.PREF_CLIPBOARD_HISTORY_PINNED_FIRST, Settings.PREF_ENABLE_CLIPBOARD_HISTORY),
+        rowIf(clipboardHistoryEnabled, Settings.PREF_VB_CLIP_PRIVATE_FIELDS, Settings.PREF_ENABLE_CLIPBOARD_HISTORY), // vibeboard
         rowIf(clipboardHistoryEnabled, Settings.PREF_CLIPBOARD_USE_FILES, Settings.PREF_ENABLE_CLIPBOARD_HISTORY),
         rowIf(clipboardHistoryEnabled && prefs.getBoolean(Settings.PREF_CLIPBOARD_USE_FILES, Defaults.PREF_CLIPBOARD_USE_FILES), Settings.PREF_CLIPBOARD_FILES_SIZE_LIMIT,
             if (clipboardHistoryEnabled) Settings.PREF_CLIPBOARD_USE_FILES else Settings.PREF_ENABLE_CLIPBOARD_HISTORY),
@@ -305,6 +306,9 @@ fun createPreferencesSettings(context: Context) = listOf(
     },
     Setting(context, Settings.PREF_CLIPBOARD_HISTORY_PINNED_FIRST, R.string.clipboard_history_pinned_first) {
         SwitchPreference(it, Defaults.PREF_CLIPBOARD_HISTORY_PINNED_FIRST)
+    },
+    Setting(context, Settings.PREF_VB_CLIP_PRIVATE_FIELDS, R.string.vb_clip_private_fields, R.string.vb_clip_private_fields_summary) { // vibeboard
+        SwitchPreference(it, Defaults.PREF_VB_CLIP_PRIVATE_FIELDS)
     },
     Setting(context, Settings.PREF_CLIPBOARD_USE_FILES, R.string.clipboard_history_files) {
         val ctx = LocalContext.current
