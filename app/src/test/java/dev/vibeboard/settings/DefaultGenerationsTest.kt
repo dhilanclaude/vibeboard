@@ -33,7 +33,7 @@ class DefaultGenerationsTest {
         "vb_posture_touch" to false,   // generation 1 turned it on for fresh installs
     )
     /** the defaults of build 150 (the build before generation 2) for the two settings generation 2 changed */
-    private val build150: Map<String, Any> = build143 + mapOf("show_emoji_key" to false, "theme_colors" to "swiftkey", "vb_show_key_shapes" to false, "vb_swipe_typing" to false, "vb_free_rest_limits" to true, "vb_punct_by_touch" to false, "vb_punct_context_lead" to false, "vb_space_swipe_step" to 100, "vb_llm_wait_ms" to 40, "suggest_emojis" to true, "vb_swipe_start_distance" to 50, "vb_space_swipe_vibration" to 100, "vb_eager_split" to false)   // 150 + generation 3 (the 0.3.0 release candidates had shapes off)
+    private val build150: Map<String, Any> = build143 + mapOf("show_emoji_key" to false, "theme_colors" to "swiftkey", "vb_show_key_shapes" to false, "vb_swipe_typing" to false, "vb_free_rest_limits" to true, "vb_punct_by_touch" to false, "vb_punct_context_lead" to false, "vb_space_swipe_step" to 100, "vb_llm_wait_ms" to 40, "suggest_emojis" to true, "vb_swipe_start_distance" to 50, "vb_space_swipe_vibration" to 100, "vb_eager_split" to false, "vb_key_labels_learned" to false)   // 150 + generation 3 (the 0.3.0 release candidates had shapes off)
     /** the rows that freeze an old default on an upgrade (a correction row is followed by existing installs, nothing is frozen for it) */
     private val correctedKeys get() = DefaultGenerations.GENERATIONS.flatMap { it.changes }.filter { it.correction }.map { it.key }.toSet()
     private val active get() = DefaultGenerations.GENERATIONS.flatMap { it.changes }.filter { it.active && !it.correction }
@@ -135,7 +135,7 @@ class DefaultGenerationsTest {
         assertEquals(Kind.MARKED, p2.kind)
         assertTrue(p2.writes.isEmpty())
         // a backup of generation 1 (build 150) has not seen generation 2 or 3: those settings are frozen
-        assertEquals(setOf("show_emoji_key", "theme_colors", "vb_show_key_shapes", "vb_swipe_typing", "vb_swipe_start_distance"), DefaultGenerations.plan(restored + (DefaultGenerations.MARKER to 1), false, 5_000, 5_000).writes.keys)
+        assertEquals(setOf("show_emoji_key", "theme_colors", "vb_show_key_shapes", "vb_swipe_typing", "vb_swipe_start_distance", "vb_key_labels_learned"), DefaultGenerations.plan(restored + (DefaultGenerations.MARKER to 1), false, 5_000, 5_000).writes.keys)
     }
 
     @Test fun theInAppRestoreOfAnOldBackupKeepsItsOldDefaults() {
@@ -264,7 +264,7 @@ class DefaultGenerationsTest {
         DefaultsMigration.apply(prefs, DefaultGenerations.plan(prefs.all, false, 1, 900_000))
         assertFalse(prefs.contains(key))
         assertFalse(prefs.getBoolean(key, KeyPriors.DEFAULT_TOUCH_TAIL))
-        assertEquals(14, prefs.getInt(DefaultGenerations.MARKER, -1))
+        assertEquals(15, prefs.getInt(DefaultGenerations.MARKER, -1))
         prefs.edit().clear().putInt(DefaultGenerations.MARKER, 3).putBoolean(key, true).commit()
         DefaultsMigration.apply(prefs, DefaultGenerations.plan(prefs.all, false, 1, 900_000))
         assertTrue(prefs.getBoolean(key, KeyPriors.DEFAULT_TOUCH_TAIL))
@@ -289,7 +289,7 @@ class DefaultGenerationsTest {
         prefs.edit().clear().putInt(DefaultGenerations.MARKER, 3).putBoolean(key, true).commit()
         DefaultsMigration.apply(prefs, DefaultGenerations.plan(prefs.all, false, 1, 900_000))
         assertTrue(prefs.getBoolean(key, KeyPriors.DEFAULT_FREE_REST_LIMITS))
-        assertEquals(3, DefaultsMigration.recommendedCount(prefs))   // this one, and the two frozen by generation 14 (swipe typing off, start distance 75)
+        assertEquals(4, DefaultsMigration.recommendedCount(prefs))   // this one, and the three frozen by generations 14 and 15 (swipe typing off, start distance 75, labels at learned centers off)
         DefaultsMigration.useRecommended(prefs)
         assertFalse(prefs.contains(key))
         assertFalse(prefs.getBoolean(key, KeyPriors.DEFAULT_FREE_REST_LIMITS))
@@ -318,9 +318,9 @@ class DefaultGenerationsTest {
         val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("vb_gen_recommended", Context.MODE_PRIVATE)
         prefs.edit().clear().putString("theme_style", "Holo").putBoolean("vb_posture_touch", false).putBoolean("vb_quiet", true).commit()
         DefaultsMigration.apply(prefs, DefaultGenerations.plan(prefs.all, false, 1, 1))   // frozen install
-        assertEquals(21, DefaultsMigration.recommendedCount(prefs))   // (generation 14 adds swipe typing and the start distance) 22 settings had a frozen old default; the touch tail's frozen "off" is the default again since generation 4
+        assertEquals(22, DefaultsMigration.recommendedCount(prefs))   // (generation 14 adds swipe typing and the start distance) 22 settings had a frozen old default; the touch tail's frozen "off" is the default again since generation 4
         val n = DefaultsMigration.useRecommended(prefs)
-        assertEquals(21, n)
+        assertEquals(22, n)
         assertEquals(0, DefaultsMigration.recommendedCount(prefs))
         // only the covered settings were cleared (posture too): the marker, an unrelated setting and quiet stay
         assertEquals(setOf("theme_style", "vb_quiet", DefaultGenerations.MARKER), prefs.all.keys)

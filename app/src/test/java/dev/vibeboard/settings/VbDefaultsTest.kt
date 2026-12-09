@@ -149,7 +149,7 @@ class VbDefaultsTest {
         D("vb_symbols_width", Settings.PREF_VB_SYMBOLS_WIDTH, Defaults.PREF_VB_SYMBOLS_WIDTH, 50),
         // defaults that are not constants of their own (read where they are used, or written in the screen)
         D("vb_hints_follow_labels", dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_PREF, dev.vibeboard.engine.KeyLabels.HINTS_FOLLOW_DEFAULT, true),
-        D("vb_key_labels_learned", dev.vibeboard.engine.KeyLabels.LEARNED_PREF, dev.vibeboard.engine.KeyLabels.LEARNED_DEFAULT, false),   // on for fresh installs since generation 15; installs made before keep the printed places
+        D("vb_key_labels_learned", dev.vibeboard.engine.KeyLabels.LEARNED_PREF, dev.vibeboard.engine.KeyLabels.LEARNED_DEFAULT, true),   // on for fresh installs since generation 15; installs made before keep the printed places (the default is the same on main: the row says what main will be)
         D("vb_symbol_keys", dev.vibeboard.engine.SymbolPos.PREF, dev.vibeboard.engine.SymbolPos.DEFAULT, "moving"),
         D("vb_self_popup", dev.vibeboard.layout.SelfPopup.PREF, dev.vibeboard.layout.SelfPopup.DEFAULT, false),
         D("vb_debug_editor_trace", VbTypingSettings.PREF_DEBUG_EDITOR_TRACE, scanned("VbTypingSettings.PREF_DEBUG_EDITOR_TRACE"), "false"),
