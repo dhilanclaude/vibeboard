@@ -11,15 +11,15 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
-## Next draft (after 0.3.2-rc24, not yet released)
+## Next draft (after 0.4.0, not yet released)
 
 - **New: "Keep clips copied in incognito fields"** (Settings > Preferences > Clipboard history, off by default). Text you copy in an incognito browser tab, a no-learning field or with the keyboard's incognito switch on normally never reaches the clipboard history. With this switch on it does, like a clip copied anywhere else. A password field and a clip that the app marked as sensitive stay out in every case, and nothing else is learned in those fields. (Contributed by dmanam-claude, pull request #17.)
 - **New: a "Force autocorrect" toolbar key** (add it in the toolbar settings). Tap it to have the keyboard autocorrect in a field where it normally does not: e-mail and web-address fields, single-line fields that do not ask for corrections, fields that turn suggestions off. It stays on until the keyboard closes. It needs the main Autocorrect setting on and never corrects a password field. (Contributed by dmanam-claude, pull request #19.)
 - **Fix: learned e-mail addresses are offered in e-mail fields that turn suggestions off.** Many e-mail fields (sign-in forms, some apps' address fields) ask the keyboard for no suggestions; there the strip showed no addresses (only dictionary words with "Always show suggestions", on by default, or nothing). In such a field the strip now shows only the addresses you taught it with "Learn e-mail addresses", from the first letter, and nothing is learned there. Password, incognito and no-learning fields are unchanged. (Contributed by dmanam-claude, pull request #18.)
 
-## 0.3.2-rc24 (2026-12-09, pre-release)
+## 0.4.0 (2026-12-09)
 
-Everything that changed since 0.3.2-rc23, the last published build. Development builds (`0.3.2-devN`) in between were not published.
+Everything that changed since 0.3.2-rc23, the last published build. This release is the code of 0.3.2-rc24 (a draft that was never released), published as 0.4.0: the first release that is not a release candidate. Development builds (`0.3.2-devN`) in between were not published.
 Updating keeps your settings and everything the keyboard learned. A value you set yourself is kept in every case. No default changes for existing installs since rc23.
 
 - **Fix: the keyboard no longer crashes while typing on a slow phone.** When a word was committed before the suggestions of its last letters were ready, the keyboard computed them a second time on the main thread while the suggestion thread was still working on the same dictionary session, and the two overwrote each other's state; the dictionary code then read freed stack memory and the keyboard process died (seen a few minutes after a restart on a very slow test phone). Each thread now gets its own session while it asks the dictionary.
