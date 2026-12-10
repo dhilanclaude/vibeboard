@@ -1090,7 +1090,6 @@ public final class InputLogic {
         if (mVbHeldBackspace.getActive() && !(event.getKeyCode() == KeyCode.DELETE && event.isKeyRepeat()))
             onBackspaceReleased(settingsValues);
         vbRelearnCursor(); // vibeboard
-        if (!event.isKeyRepeat()) vbUrlCompletionKey(settingsValues, event); // vibeboard
         if (!event.isKeyRepeat()) vbVerifyAgainstEditor(settingsValues, event.getKeyCode() == KeyCode.DELETE); // vibeboard
 
         if (GestureDataGatheringKt.useBackgroundGathering && mConnection.hasSelection())
@@ -3442,34 +3441,6 @@ public final class InputLogic {
      * Seen in a field the keyboard had finished input on and was shown again without a start the trace could show (see EditorTrace).
      */
     private boolean mVbUnverified = true;
-    // vibeboard: an address bar that completes the URL and restarts its input after the keyboard composed a word (Firefox): see dev.vibeboard.typing.UrlCompletion
-    private final dev.vibeboard.typing.UrlCompletion mVbUrlCompletion = new dev.vibeboard.typing.UrlCompletion();
-    /** the view start of a restart of the same field, before startInput forgets the word: notes the word and the cursor (null state when it is not a restarted address bar) */
-    public void vbUrlRestartNote(final boolean restartedUriField) {
-        if (restartedUriField && mWordComposer.isComposingWord()) mVbUrlCompletion.note(mWordComposer.getTypedWord(), mConnection.getExpectedSelectionStart());
-        else mVbUrlCompletion.clear();
-    }
-    /** the first key after such a restart: a letter or digit replaces the completion the editor added, Backspace removes all of it (as in the editor's own behavior) */
-    private void vbUrlCompletionKey(final SettingsValues settingsValues, final Event event) {
-        if (!mVbUrlCompletion.noted()) return;
-        final int selStart = mConnection.getExpectedSelectionStart();
-        if (selStart < 0) return; // the restarted field has not been read yet
-        final boolean back = event.getKeyCode() == KeyCode.DELETE;
-        final int cp = event.getCodePoint() > 0 ? event.getCodePoint() : event.getKeyCode();
-        final boolean letter = !back && cp > 0 && Character.isLetterOrDigit(cp);
-        final int len = (back || letter) ? mVbUrlCompletion.detect(mConnection.getTextBeforeCursor(selStart, 0), selStart, mConnection.getExpectedSelectionEnd()) : 0;
-        mVbUrlCompletion.clear();
-        if (len <= 0 || mWordComposer.isComposingWord()) return;
-        dev.vibeboard.typing.EditorTrace.callback("urlcompletion", "len=" + len + (back ? " back" : " letter"));
-        final int n = back ? len - 1 : len; // Backspace: its own deletion takes the last one
-        if (n > 0) {
-            mConnection.beginBatchEdit();
-            mConnection.deleteTextBeforeCursor(n);
-            mConnection.endBatchEdit();
-        }
-        mVbUnverified = true; // the editor may have dealt with its completion itself: the next key reads the live selection
-        if (letter) restartSuggestionsOnWordTouchedByCursor(settingsValues);
-    }
     private boolean mVbResumedUnverified = false; // a word was resumed (restartSuggestions) and no key has checked it against the live editor yet
     private int mVbVerifyFailures = 0;
     public void vbFieldVerified() { mVbUnverified = false; mVbVerifyFailures = 0; }
