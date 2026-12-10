@@ -134,7 +134,7 @@ object DefaultGenerations {
             Change(dev.vibeboard.engine.KeyLabels.LEARNED_PREF, false, dev.vibeboard.engine.KeyLabels.LEARNED_DEFAULT),
         )),
         Generation(16, "2026-12-09", listOf(
-            // "Emoji view font scale" (HeliBoard's emoji_font_scale, a slider of 50 to 150 percent; docs section 189): 67 percent instead of 100 for a FRESH install, so the emoji palette (and the emoji search row)
+            // "Emoji view font scale" (HeliBoard's emoji_font_scale, a slider of 50 to 150 percent; docs section 190): 67 percent instead of 100 for a FRESH install, so the emoji palette (and the emoji search row)
             // shows smaller emoji and, with "Emoji key fit" on (the default), more of them per row. NOT a correction: an install made before keeps 100 percent (nothing stored is frozen at 1.0, a stored value is never
             // touched); "Use the recommended defaults" removes a stored value, so after it an existing install gets 67 percent, like a fresh one. Drawing only. The first float in this table (DefaultsMigration writes floats).
             Change(helium314.keyboard.latin.settings.Settings.PREF_EMOJI_FONT_SCALE, 1.0f, helium314.keyboard.latin.settings.Defaults.PREF_EMOJI_FONT_SCALE),
