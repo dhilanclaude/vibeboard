@@ -227,6 +227,7 @@ object TestHook {
 
     @JvmStatic fun tap(keyboard: Keyboard, out: Key, prior: Boolean, why: Int, info: Int, extra: String = "") {
         try {
+            if (dev.vibeboard.collect.Keep.isPassword()) return   // a password field (its switches may be on): no line carries a decision about a password character
             val url = KeyPriors.urlWanted()   // an address field: no machinery, but the learned centers may decide (the line says so)
             if (!on || (!url && (!VbCollect.machinery() || Keep.isPrivate()))) return
             val sig = dev.vibeboard.collect.VbTouch.geometryFor(keyboard)?.profile?.signature

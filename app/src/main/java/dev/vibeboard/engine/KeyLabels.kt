@@ -93,7 +93,7 @@ object KeyLabels {
     @JvmStatic fun changed() { if (enabled || (learnedStill && KeyPriors.enabled) || current.isNotEmpty()) post { request() } }
 
     /** whether labels may be drawn off their printed place on [keyboard] now: the switch (or the still labels at the learned centers), a field where the machinery runs (so a prior can exist), an alphabet layout */
-    @JvmStatic fun wanted(keyboard: Keyboard): Boolean = (enabled || learnedStill) && (KeyPriors.wanted() || KeyPriors.urlWanted()) && KeyPriors.applicable(keyboard)   // a web-address field: the taps and the shapes follow the learned centers there too (no context), so the labels do
+    @JvmStatic fun wanted(keyboard: Keyboard): Boolean = (enabled || learnedStill) && (KeyPriors.wanted() || KeyPriors.urlWanted()) && KeyPriors.classLearned && KeyPriors.applicable(keyboard)   // a web-address field: the taps and the shapes follow the learned centers there too (no context), so the labels do
 
     /** the target offsets for [keyboard] now, recomputed if the state moved on (main thread) */
     private fun request(sync: Boolean = false) {

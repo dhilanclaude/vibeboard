@@ -208,3 +208,7 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | AcronymLike.MIN_CAPITALS | 2 | design | two capitals typed with Shift: one capital is a name's initial or I (docs section 125) |
 | AcronymLike.MIN_LEARNED_PREFIX | 2 | assumption | two letters of a learned all-capitals word before its start counts, so that a single first letter does not change every word that begins with it |
 | AcronymLike.FAR_NATS_PER_LETTER | -2.0 | geometry | the touch density per tap at the generic width 0.23 key pitches is about +1.1 nats at a key's middle and -2.0 nats at 0.57 pitch: on average a tap at the edge of its key |
+
+## FieldShapes.kt
+
+No numeric constants: its defaults are on/off choices (class design): the machinery classes (private, incognito) keep both parts on, the other classes keep both off, and the web-address row keeps the old defaults of `KeyPriors.URL_DEFAULT` and `KeyPriors.URL_MOVE_DEFAULT`, so a new switch changes nothing until it is flipped. The preference keys (`vb_shapes_*`, `vb_shift_*`) are string literals in the enum, not `const val`s, so there are no registry rows.

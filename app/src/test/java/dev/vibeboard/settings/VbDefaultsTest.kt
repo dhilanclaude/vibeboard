@@ -136,6 +136,20 @@ class VbDefaultsTest {
         D("vb_comma_width", Settings.PREF_VB_COMMA_WIDTH, Defaults.PREF_VB_COMMA_WIDTH, 100),
         D("vb_enter_width", Settings.PREF_VB_ENTER_WIDTH, Defaults.PREF_VB_ENTER_WIDTH, 50),
         D("vb_move_keys_in_url_fields", dev.vibeboard.engine.KeyPriors.URL_MOVE_PREF, dev.vibeboard.engine.KeyPriors.URL_MOVE_DEFAULT, false),
+        D("vb_shapes_password", dev.vibeboard.engine.FieldShapes.Row.PASSWORD.shapesKey, dev.vibeboard.engine.FieldShapes.Row.PASSWORD.shapesDefault, false),   // new key (Key shapes by field type): the default is what the keyboard did before
+        D("vb_shift_password", dev.vibeboard.engine.FieldShapes.Row.PASSWORD.shiftKey, dev.vibeboard.engine.FieldShapes.Row.PASSWORD.shiftDefault, false),   // new key (Key shapes by field type): the default is what the keyboard did before
+        D("vb_shapes_email", dev.vibeboard.engine.FieldShapes.Row.EMAIL.shapesKey, dev.vibeboard.engine.FieldShapes.Row.EMAIL.shapesDefault, false),   // new key (Key shapes by field type): the default is what the keyboard did before
+        D("vb_shift_email", dev.vibeboard.engine.FieldShapes.Row.EMAIL.shiftKey, dev.vibeboard.engine.FieldShapes.Row.EMAIL.shiftDefault, false),   // new key (Key shapes by field type): the default is what the keyboard did before
+        D("vb_shapes_private", dev.vibeboard.engine.FieldShapes.Row.PRIVATE.shapesKey, dev.vibeboard.engine.FieldShapes.Row.PRIVATE.shapesDefault, true),   // new key (Key shapes by field type): the default is what the keyboard did before
+        D("vb_shift_private", dev.vibeboard.engine.FieldShapes.Row.PRIVATE.shiftKey, dev.vibeboard.engine.FieldShapes.Row.PRIVATE.shiftDefault, true),   // new key (Key shapes by field type): the default is what the keyboard did before
+        D("vb_shapes_incognito", dev.vibeboard.engine.FieldShapes.Row.INCOGNITO.shapesKey, dev.vibeboard.engine.FieldShapes.Row.INCOGNITO.shapesDefault, true),   // new key (Key shapes by field type): the default is what the keyboard did before
+        D("vb_shift_incognito", dev.vibeboard.engine.FieldShapes.Row.INCOGNITO.shiftKey, dev.vibeboard.engine.FieldShapes.Row.INCOGNITO.shiftDefault, true),   // new key (Key shapes by field type): the default is what the keyboard did before
+        D("vb_shapes_own_app", dev.vibeboard.engine.FieldShapes.Row.OWN_APP.shapesKey, dev.vibeboard.engine.FieldShapes.Row.OWN_APP.shapesDefault, false),   // new key (Key shapes by field type): the default is what the keyboard did before
+        D("vb_shift_own_app", dev.vibeboard.engine.FieldShapes.Row.OWN_APP.shiftKey, dev.vibeboard.engine.FieldShapes.Row.OWN_APP.shiftDefault, false),   // new key (Key shapes by field type): the default is what the keyboard did before
+        D("vb_shapes_unknown", dev.vibeboard.engine.FieldShapes.Row.UNKNOWN.shapesKey, dev.vibeboard.engine.FieldShapes.Row.UNKNOWN.shapesDefault, false),   // new key (Key shapes by field type): the default is what the keyboard did before
+        D("vb_shift_unknown", dev.vibeboard.engine.FieldShapes.Row.UNKNOWN.shiftKey, dev.vibeboard.engine.FieldShapes.Row.UNKNOWN.shiftDefault, false),   // new key (Key shapes by field type): the default is what the keyboard did before
+        D("vb_shapes_locked", dev.vibeboard.engine.FieldShapes.Row.LOCKED.shapesKey, dev.vibeboard.engine.FieldShapes.Row.LOCKED.shapesDefault, false),   // new key (Key shapes by field type): the default is what the keyboard did before
+        D("vb_shift_locked", dev.vibeboard.engine.FieldShapes.Row.LOCKED.shiftKey, dev.vibeboard.engine.FieldShapes.Row.LOCKED.shiftDefault, false),   // new key (Key shapes by field type): the default is what the keyboard did before
         D("vb_function_key_targets", dev.vibeboard.engine.FnKeys.PREF, dev.vibeboard.engine.FnKeys.DEFAULT, false),
         D("vb_function_key_targets_set", dev.vibeboard.engine.FnKeys.SET_PREF, dev.vibeboard.engine.FnKeys.SET_DEFAULT, "all"),
         D("vb_greek_popups", Settings.PREF_VB_GREEK_POPUPS, Defaults.PREF_VB_GREEK_POPUPS, true),

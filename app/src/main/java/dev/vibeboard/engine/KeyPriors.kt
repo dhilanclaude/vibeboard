@@ -552,7 +552,7 @@ object KeyPriors {
 
     /** [zeroField] for the layout of [keyboard] (null for a keyboard that is not an alphabet) */
     @JvmStatic fun zeroFor(keyboard: Keyboard?): TapField? = try {
-        if (keyboard == null || !enabled || !applicable(keyboard)) null else VbTouch.geometryFor(keyboard)?.let { zeroField(it.profile.signature) }
+        if (keyboard == null || !enabled || !classLearned || !applicable(keyboard)) null else VbTouch.geometryFor(keyboard)?.let { zeroField(it.profile.signature) }
     } catch (_: Throwable) { null }
 
     // ---- web-address fields (p2-warmstart): the learned centers without the machinery
@@ -560,16 +560,48 @@ object KeyPriors {
     /** "Use my key centers in address fields" (default on): the tap decision in a web-address field uses the no-context function of the ordinary letters layout */
     const val URL_PREF = "vb_offsets_in_url_fields"
     const val URL_DEFAULT = true
-    /** "Move keys in address fields" (default off): an address field gets the key-target mode of ordinary fields, with context from the first letter ([urlMove]); e-mail and password fields are not part of it */
+    /** "Move keys in address fields" (default off): a field class without the machinery whose "shift keys with what you type" switch is on gets the key-target mode of ordinary fields, with context from the first letter ([urlMove]; [FieldShapes]; the stored key is the address row's old one) */
     const val URL_MOVE_PREF = "vb_move_keys_in_url_fields"
     const val URL_MOVE_DEFAULT = false
-    /** the open field is an address field and the switch is on and the key targets are not off (VbCollect sets it at a field start and clears it at its end) */
+    /** the open field is a class without the machinery, its switch is on and the key targets are not off (VbCollect sets it at a field start and clears it at its end; the typed text is read in memory only) */
     @Volatile @JvmField var urlMove = false
-    @JvmStatic fun urlMoveWanted(cls: dev.vibeboard.collect.FieldClass, switchOn: Boolean, modeOff: Boolean) = cls == dev.vibeboard.collect.FieldClass.URI && switchOn && !modeOff
-    /** the open field is a web address and the setting is on (VbCollect sets it at a field start and clears it at its end; nothing else is read from the field) */
+    @JvmStatic fun urlMoveWanted(cls: dev.vibeboard.collect.FieldClass, switchOn: Boolean, modeOff: Boolean) = !cls.machinery && FieldShapes.rowOf(cls) != null && switchOn && !modeOff
+    /** the open field is a class without the machinery and its "use learned key shapes" switch is on (VbCollect sets it at a field start and clears it at its end; nothing else is read from the field) */
     @Volatile @JvmField var urlField = false
-    /** the setting is on and the open field is a web address: the zero-prior regions decide there (and are drawn) */
+    /** the field is a class where the machinery runs and its "use learned key shapes" switch is off: no learned centers are drawn or decide there ([zeroFor], [KeyLabels.wanted]); true everywhere else */
+    @Volatile @JvmField var classLearned = true
+    /** the field is a class where the machinery runs and its "shift keys with what you type" switch is off: no prior with context there ([wanted]); true everywhere else */
+    @Volatile @JvmField var classMove = true
+
+    /** the four flags of a field start ([urlField], [urlMove], [classLearned], [classMove]) */
+    data class FieldFlags(val urlField: Boolean, val urlMove: Boolean, val classLearned: Boolean, val classMove: Boolean)
+
+    /** the flags of a field of class [cls] whose two switches are [shapes] and [shift], with the key targets off ([modeOff]) or not */
+    @JvmStatic fun fieldFlags(cls: dev.vibeboard.collect.FieldClass, shapes: Boolean, shift: Boolean, modeOff: Boolean) = FieldFlags(
+        urlField = !cls.machinery && FieldShapes.rowOf(cls) != null && shapes,
+        urlMove = urlMoveWanted(cls, shift, modeOff),
+        classLearned = !cls.machinery || shapes,
+        classMove = !cls.machinery || shift)
+
+    /** the setting is on and the open field is a class without the machinery with its shapes switch on: the zero-prior regions decide there (and are drawn) */
     @JvmStatic fun urlWanted(): Boolean = enabled && urlField && !oldRule
+
+    /**
+     * Drops every in-memory cache that holds typed text or what was derived from it (a field of a class without the machinery ends or another starts; any thread, but
+     * the touch-side caches are only touched from the main thread, which is where VbCollect calls it).
+     */
+    @JvmStatic fun dropText() {
+        synchronized(publishLock) {
+            val id = state.incrementAndGet(); slotCounter.incrementAndGet(); slotStartNs = clock()
+            lastCtxKey = null; lastTyped = ""; snapshot = null; kept.clear(); lastRequest = null; lastAsk = null; announced = null
+            noRequest = NoRequest(id, WHY_FIELD); typedNow = ""
+        }
+        pending.set(null); synchronized(aheadQueue) { aheadQueue.clear() }; downAhead.clear(); downSnap = null
+    }
+
+    /** whether any cache of [dropText] still holds something (tests) */
+    internal fun textHeld(): Boolean = announced != null || lastCtxKey != null || lastTyped.isNotEmpty() || lastAsk != null || lastRequest != null || snapshot != null ||
+        pending.get() != null || synchronized(aheadQueue) { aheadQueue.isNotEmpty() } || synchronized(publishLock) { kept.isNotEmpty() } || downAhead.isNotEmpty() || downSnap != null || !typedNow.isNullOrEmpty()
 
     /** builds the ordinary letters layout of the current subtype and width (set by the keyboard switcher at every keyboard load; any thread) */
     @Volatile @JvmField var ordinaryProvider: (() -> Keyboard?)? = null
@@ -653,10 +685,10 @@ object KeyPriors {
     }
 
     /** whether priors are in play now: the setting, and a field where the machinery runs ([VbCollect.machinery]: also private fields, where nothing is kept; never password, e-mail, URI, the lock screen) */
-    @JvmStatic fun wanted(): Boolean = enabled && (VbCollect.machinery() || urlMove)
+    @JvmStatic fun wanted(): Boolean = enabled && classMove && (VbCollect.machinery() || urlMove)
 
     /** whether the prior is computed for the next state: [wanted], or the key-target view wants to show it ([preview]); never in a field where the machinery is off */
-    @JvmStatic fun computeWanted(): Boolean = (enabled || preview) && (VbCollect.machinery() || urlMove)
+    @JvmStatic fun computeWanted(): Boolean = (enabled || preview) && classMove && (VbCollect.machinery() || urlMove)
 
     /** The main keyboard view shows [keyboard] (main thread). */
     @JvmStatic fun keyboardSet(keyboard: Keyboard?) {
@@ -792,6 +824,7 @@ object KeyPriors {
      * why its taps were missing, whether the snapshot of the touch held the model's table, and the table's own state ([ModelKeyPriors.hookState]). No text.
      */
     @JvmStatic fun hookExtra(snap: Snapshot?): String {
+        if (dev.vibeboard.collect.Keep.isPassword()) return ""   // a password field with its shift switch on: no hook line says anything about the text
         val t = typedNow
         val kind = when {
             t == null -> "unknown"
@@ -1489,7 +1522,7 @@ object KeyPriors {
         synchronized(publishLock) { kept.clear() }; synchronized(aheadQueue) { aheadQueue.clear() }; downAhead.clear(); rolloverAssumed = null
         noRequest = null; jobNow = null; failedId = Long.MIN_VALUE; missed = null; typedNow = null; legacy = false; slowFactor = 1.0; slowAddMs = 0L; knobDir = null
         knobsReadNs = 0L; slotStartNs = 0L
-        touchOf.clear(); zero = null
+        touchOf.clear(); zero = null; classLearned = true; classMove = true; urlField = false; urlMove = false
     }
     fun publishForTest(s: Snapshot) { snapshot = s }
     fun setTouchForTest(signature: String, tm: TouchModel?) { if (tm == null) touchOf.remove(signature) else touchOf[signature] = tm; zero = null }
