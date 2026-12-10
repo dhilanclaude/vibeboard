@@ -11,16 +11,14 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
-## Next draft (after 0.4.1-rc2, not yet released)
+## 0.4.1-rc3 (2026-12-10, pre-release)
+
+Everything that changed since 0.4.0, the latest release. Development builds (`0.4.1-devN`) in between were not published.
+Updating keeps your settings and everything the keyboard learned. A value you set yourself is kept in every case. Only for a new install the emoji panel starts smaller ("Emoji view font scale" 67 percent); an install that already has Vibeboard keeps what it has.
 
 - **Fix: in Firefox's address bar, a letter typed after tapping to accept a completion segment replaces the highlighted text.** After such a tap Firefox restarts its text connection and does not report the highlight as a selection; the keyboard used to resume the word at the cursor over the whole address and send it back with the next letter, which put the letter after the highlighted text. After any restart of a field the keyboard now resumes no word until you have typed a character, so the letter goes in at the cursor and the app applies its own selection to it. The keyboard itself never deletes or replaces text because of this rule, and other fields are unchanged except that suggestions for the word at the cursor appear again after the first letter instead of at once after a restart.
 - **New: "Tap in a word goes to its end"** (Settings > Advanced, off by default). With it on, tapping inside a word in the text puts the cursor at the end of that word, ready to continue or fix it. Tap the same word again to put the cursor exactly where you tap. Arrow keys, dragging the cursor handle and selecting text work as before. (Contributed by dmanam-claude, pull request #22.)
 - **New: "Key shapes by field type"** (Settings > Typing accuracy). One page with two switches for each kind of text field (password, e-mail, web address, private typing, incognito, the keyboard's own fields, unlabeled fields, the lock screen): use your learned key shapes, and shift the keys with what you type. The defaults are what the keyboard did before, so nothing changes until you flip a switch; the two web-address switches moved here from the main page. With a switch on in a password, e-mail or address field, the typed text is read in memory only to move the keys; nothing from it is learned, collected, logged, exported or kept.
-
-## 0.4.1-rc2 (2026-12-10, pre-release)
-
-Everything that changed since 0.4.0, the latest release. Development builds (`0.4.1-devN`) in between were not published.
-Updating keeps your settings and everything the keyboard learned. A value you set yourself is kept in every case. Only for a new install the emoji panel starts smaller ("Emoji view font scale" 67 percent); an install that already has Vibeboard keeps what it has.
 
 - **Smaller emoji in the emoji panel for new installs.** "Emoji view font scale" (Settings > Appearance) now starts at 67% instead of 100% on a new install, so the emoji panel shows smaller emoji and more of them per row. If you already use Vibeboard, nothing changes; set the slider yourself, or use "Use the recommended defaults", to get the new size. (Contributed by dmanam-claude, pull request #21.)
 - **New: "Your changes" lists what the keyboard chose.** A new group "Chosen by the keyboard" shows every automatically managed setting whose value now differs from its default, with the value in effect. "Keep as my setting" makes it your own setting (it then stays out of automatic), "Why?" opens the automatic settings screen. Looking at the list stores nothing.
