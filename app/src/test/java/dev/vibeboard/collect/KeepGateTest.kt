@@ -95,6 +95,7 @@ class KeepGateTest {
         "settings/PopupMenusModel.kt" to "exception: settings screen (the long-press menus the person makes on purpose: entries chosen on the screen, never text typed in a field; kept in one preference that no statistics or share export reads)",
         "settings/PopupMenusScreen.kt" to "exception: settings screen (the switch for web address fields writes one boolean setting value, never anything typed)",
         "settings/YourChanges.kt" to "exception: settings screen (a revert removes the stored values of the settings it lists, never anything typed)",
+        "personal/ClipRetention.kt" to "exception: preferences only (the clipboard retention time's number and unit, written from its settings dialog on OK or Default, never anything typed)",
         "settings/DefaultsMigration.kt" to "exception: preferences only (the one-time migration of defaults and the recommended-defaults action write setting values, never anything typed)",
         "llm/LanguageModelScreen.kt" to "exception: settings screen",
         "llm/LlmSetup.kt" to "exception: model import and its settings",
