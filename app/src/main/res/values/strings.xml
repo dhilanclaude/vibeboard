@@ -2139,6 +2139,10 @@ New dictionary:
     <string name="vb_fixmsg_working">Checking the message…</string>
     <string name="vb_fixmsg_cancel">Cancel</string>
     <string name="vb_fixmsg_close">Close</string>
+    <!-- Emoji search inside the keyboard: spoken description of the back arrow of its search bar (back to the emoji palette) -->
+    <string name="vb_emoji_search_back">Back to emoji</string>
+    <!-- Emoji search inside the keyboard: spoken description of the button that empties the search -->
+    <string name="vb_emoji_search_clear">Clear search</string>
     <string name="vb_fixmsg_review_gone">The text changed since the fixes, so they can no longer be reviewed.</string>
     <string name="vb_fixmsg_row_changed">changed since</string>
     <plurals name="vb_fixmsg_summary">

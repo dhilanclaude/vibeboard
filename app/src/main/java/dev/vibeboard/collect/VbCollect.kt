@@ -730,7 +730,7 @@ object VbCollect {
     /** whether the touch hooks hand taps to the collector: where the machinery runs, also in private fields (followed in memory there, nothing kept) */
     @JvmStatic fun seeingTaps(): Boolean = rt?.collector?.seeingTaps == true
 
-    @JvmStatic fun onTap(tap: Tap) = safe { if (dev.vibeboard.inspect.DecisionInspector.evalActive) return@safe; dev.vibeboard.shadow.DecoderShadow.keyPressed(); it.collector.onTap(tap) }   // vibeboard: keys typed into the inspector are no word's taps
+    @JvmStatic fun onTap(tap: Tap) = safe { if (dev.vibeboard.inspect.DecisionInspector.evalActive || helium314.keyboard.keyboard.emoji.KeyboardEmojiSearch.isActive()) return@safe; dev.vibeboard.shadow.DecoderShadow.keyPressed(); it.collector.onTap(tap) }   // vibeboard: keys typed into the inspector are no word's taps
 
     /** a health counter now (HealthLog); false: the collector is not up, the caller keeps the number in its file */
     @JvmStatic fun healthNote(name: String): Boolean { val r = rt ?: return false; r.collector.countHealth(name); scheduleSave(r); return true }

@@ -191,6 +191,7 @@ class DefaultsInteractionTest {
             KeyPriors.LABELS_FREE_PREF to "as above",
             KeyLabels.HINTS_FOLLOW_PREF to "hint labels follow the key labels; drawing only",
             KeyLabels.LEARNED_PREF to "labels drawn where the learned centers put them; drawing only, the decision does not read it",
+            Settings.PREF_EMOJI_FONT_SCALE to "the size of the emoji and their keys in the emoji palette; the letters' keys and the decision do not read it",
             dev.vibeboard.typing.VbTypingSettings.PREF_COMPLETIONS to "suggestions",
             dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_START_MS to "when a touch becomes a swipe: gesture, not the tap decision",
             dev.vibeboard.typing.VbTypingSettings.PREF_SWIPE_TYPING to "swipe typing is a gesture path, not the tap decision",

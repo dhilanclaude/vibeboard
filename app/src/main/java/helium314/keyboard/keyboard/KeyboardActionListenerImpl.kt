@@ -93,6 +93,10 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
             event = getHardwareKeyEventDecoder(keyEvent.deviceId).decodeHardwareKey(keyEvent)
         }
 
+        if (helium314.keyboard.keyboard.emoji.KeyboardEmojiSearch.isActive()) { // vibeboard: the emoji search is open: a hardware key goes into its query, never to the editor
+            if (event.isHandled) helium314.keyboard.keyboard.emoji.KeyboardEmojiSearch.onKey(event.codePoint, event.keyCode)
+            return event.isHandled
+        }
         if (event.isHandled && dev.vibeboard.inspect.DecisionInspector.evalActive) { // vibeboard: typed into the decision inspector, not the editor
             dev.vibeboard.inspect.DecisionInspector.evalKey(event.codePoint, event.keyCode)
             return true
@@ -110,7 +114,8 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
 
     override fun onCodeInput(primaryCode: Int, x: Int, y: Int, isKeyRepeat: Boolean) {
         dev.vibeboard.collect.TapLedger.output(primaryCode, false) // vibeboard: the tap ledger: the touch being handled produced this
-        dev.vibeboard.engine.FnKeys.onCode(primaryCode, isKeyRepeat) { connection.codePointBeforeCursor } // vibeboard
+        if (helium314.keyboard.keyboard.emoji.KeyboardEmojiSearch.isActive()) dev.vibeboard.engine.FnKeys.forget() // vibeboard: keys typed into the emoji search say nothing about the field's text
+        else dev.vibeboard.engine.FnKeys.onCode(primaryCode, isKeyRepeat) { connection.codePointBeforeCursor } // vibeboard
         when (primaryCode) {
             KeyCode.TOGGLE_AUTOCORRECT -> return settings.toggleAutoCorrect()
             KeyCode.TOGGLE_INCOGNITO_MODE -> {
@@ -163,11 +168,12 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
 
     override fun onTextInput(text: String?) {
         dev.vibeboard.collect.TapLedger.output(0, true) // vibeboard: the tap ledger
-        dev.vibeboard.engine.FnKeys.onText() // vibeboard
+        if (helium314.keyboard.keyboard.emoji.KeyboardEmojiSearch.isActive()) dev.vibeboard.engine.FnKeys.forget() else dev.vibeboard.engine.FnKeys.onText() // vibeboard
         latinIME.onTextInput(text)
     }
 
     override fun onContent(content: InputContentInfoCompat) {
+        if (helium314.keyboard.keyboard.emoji.KeyboardEmojiSearch.isActive()) return // vibeboard: nothing into the editor while the emoji search is open
         val editorInfo = latinIME.currentInputEditorInfo
         val editorMimeTypes = EditorInfoCompat.getContentMimeTypes(editorInfo)
         if (editorMimeTypes.any { content.description.hasMimeType(it) }) {
@@ -210,7 +216,7 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
         }
     }
 
-    override fun onHorizontalSpaceSwipe(steps: Int): Boolean = when (Settings.getValues().mSpaceSwipeHorizontal) {
+    override fun onHorizontalSpaceSwipe(steps: Int): Boolean = if (helium314.keyboard.keyboard.emoji.KeyboardEmojiSearch.isActive()) false else when (Settings.getValues().mSpaceSwipeHorizontal) { // vibeboard: the field's cursor stays while the emoji search is open
         KeyboardActionListener.SwipeAction.MOVE_CURSOR -> onMoveCursorHorizontally(steps)
         KeyboardActionListener.SwipeAction.SWITCH_LANGUAGE -> onLanguageSlide(steps)
         KeyboardActionListener.SwipeAction.TOGGLE_NUMPAD -> {
@@ -224,7 +230,7 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
         else -> false
     }
 
-    override fun onVerticalSpaceSwipe(steps: Int): Boolean = when (Settings.getValues().mSpaceSwipeVertical) {
+    override fun onVerticalSpaceSwipe(steps: Int): Boolean = if (helium314.keyboard.keyboard.emoji.KeyboardEmojiSearch.isActive()) false else when (Settings.getValues().mSpaceSwipeVertical) { // vibeboard
         KeyboardActionListener.SwipeAction.MOVE_CURSOR -> onMoveCursorVertically(steps)
         KeyboardActionListener.SwipeAction.SWITCH_LANGUAGE -> onLanguageSlide(steps)
         KeyboardActionListener.SwipeAction.TOGGLE_NUMPAD -> {
@@ -269,6 +275,7 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
     }
 
     override fun onMoveDeletePointer(steps: Int) {
+        if (helium314.keyboard.keyboard.emoji.KeyboardEmojiSearch.isActive()) return // vibeboard: the delete swipe would select in the field
         inputLogic.finishInput()
         val end = connection.expectedSelectionEnd
         val actualSteps = actualSteps(steps)
@@ -291,6 +298,7 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
     }
 
     override fun onUpWithDeletePointerActive() {
+        if (helium314.keyboard.keyboard.emoji.KeyboardEmojiSearch.isActive()) return // vibeboard
         if (!connection.hasSelection()) return
         inputLogic.finishInput()
         onCodeInput(KeyCode.DELETE, Constants.NOT_A_COORDINATE, Constants.NOT_A_COORDINATE, false)
@@ -328,7 +336,7 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
         return true
     }
 
-    override fun onVbCursorLines(steps: Int) = onMoveCursorVertically(steps)
+    override fun onVbCursorLines(steps: Int) = if (helium314.keyboard.keyboard.emoji.KeyboardEmojiSearch.isActive()) false else onMoveCursorVertically(steps) // vibeboard
 
     private fun onMoveCursorVertically(steps: Int): Boolean {
         if (steps == 0) return false

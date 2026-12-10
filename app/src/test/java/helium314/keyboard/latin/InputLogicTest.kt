@@ -825,6 +825,55 @@ class InputLogicTest {
         assertEquals("diss", composingText)
     }
 
+    // vibeboard: Firefox's address bar shows an inline completion, restarts its input connection, and then reports the completion as plain text before the
+    // cursor with no selection. The next letter must replace the completion (a trace of a real device: four letters composed, 11 characters of completion after
+    // the cursor, a restart, 15 characters before the cursor), and Backspace must remove all of it.
+    private fun restartWithCompletion(typed: String, completed: String, inputType: Int) {
+        ShadowInputMethodService.text = completed
+        selectionStart = completed.length
+        selectionEnd = completed.length
+        composingStart = -1
+        composingEnd = -1
+        val ei = EditorInfo()
+        ei.inputType = inputType
+        latinIME.mHandler.onStartInput(ei, true)
+        latinIME.mHandler.onStartInputView(ei, true)
+        handleMessages()
+    }
+
+    @Test
+    fun addressBarCompletionAfterARestartIsReplacedByTheNextLetter() {
+        val uri = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+        setInputType(uri)
+        chainInputPlain("wiki")
+        assertEquals("wiki", composingText)
+        restartWithCompletion("wiki", "wikipedia.org/", uri)
+        chainInputPlain("o")
+        assertEquals("wikio", text)
+        assertEquals(5, cursor)
+        chainInputPlain("x")
+        assertEquals("wikiox", text)
+    }
+
+    @Test
+    fun addressBarCompletionAfterARestartIsRemovedByBackspace() {
+        val uri = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+        setInputType(uri)
+        chainInputPlain("wiki")
+        restartWithCompletion("wiki", "wikipedia.org/", uri)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("wiki", text)
+    }
+
+    @Test
+    fun aRestartedOrdinaryFieldKeepsTheTextAfterTheTypedWord() {
+        setInputType(android.text.InputType.TYPE_CLASS_TEXT)
+        chainInputPlain("wiki")
+        restartWithCompletion("wiki", "wikipedia.org/", android.text.InputType.TYPE_CLASS_TEXT)
+        chainInputPlain("o")
+        assertEquals("wikipedia.org/o", text)
+    }
+
     private fun chainInputPlain(s: String) = s.forEach {
         latinIME.onEvent(Event.createEventForCodePointFromUnknownSource(it.code))
         handleMessages()
