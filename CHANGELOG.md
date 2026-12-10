@@ -12,6 +12,11 @@ Until a version has no dash, expect bugs and changes from one build to the next.
 the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## 0.4.1-rc2 (2026-12-10, pre-release)
+## Next draft (after 0.4.1-rc1, not yet released)
+
+- **New: "Tap in a word goes to its end"** (Settings > Advanced, off by default). With it on, tapping inside a word in the text puts the cursor at the end of that word, ready to continue or fix it. Tap the same word again to put the cursor exactly where you tap. Arrow keys, dragging the cursor handle and selecting text work as before.
+
+## 0.4.1-rc1 (2026-12-10, pre-release)
 
 Everything that changed since 0.4.0, the latest release. Development builds (`0.4.1-devN`) in between were not published.
 Updating keeps your settings and everything the keyboard learned. A value you set yourself is kept in every case. Only for a new install the emoji panel starts smaller ("Emoji view font scale" 67 percent); an install that already has Vibeboard keeps what it has.
