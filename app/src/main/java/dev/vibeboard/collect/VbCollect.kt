@@ -147,7 +147,7 @@ object VbCollect {
         val p = try { r.app.prefs() } catch (_: Throwable) { null }
         val positions = if (p == null) cls == FieldClass.NORMAL else FieldLearn.on(cls, FieldLearn.Kind.POSITIONS, p)
         val words = if (p == null) cls == FieldClass.NORMAL else FieldLearn.on(cls, FieldLearn.Kind.WORDS, p)
-        Keep.setField(c.keepsNothing, c.fieldClass == FieldClass.PASSWORD, positions, words)
+        Keep.setField(c.keepsNothing, c.fieldClass == FieldClass.PASSWORD, positions, words, cls)
     }
 
     private fun applyIncognito(r: Rt, p: SharedPreferences) {

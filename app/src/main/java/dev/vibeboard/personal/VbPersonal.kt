@@ -123,13 +123,49 @@ object VbPersonal {
     }
 
     /**
-     * Whether words typed with [sv] may be recorded: [usable], and a field where something may be kept (not incognito, no-learning, a field that
-     * asked for no suggestions, nor the user's incognito switch; [dev.vibeboard.collect.Keep]).
+     * Whether words typed with [sv] may be recorded: the store's own conditions ([learnBase]), not an address or e-mail field (their addresses go through [onAddress] and
+     * [onEmail] as whole entries, never as words), and the one gate of per-field word learning ([dev.vibeboard.collect.Keep.wordsFor]): the field's class decides, so an
+     * ordinary field learns, a private field (no personalized learning, incognito, a password field) only when its "learn words here" switch is on.
      */
     @JvmStatic fun allowed(sv: SettingsValues?): Boolean {
-        if (!usable(sv) || sv!!.mIncognitoModeEnabled || sv.mInputAttributes.mNoLearning) return false
-        return dev.vibeboard.collect.Keep.allowed()
+        if (!learnBase(sv)) return false
+        val v = variationOf(sv!!)
+        if (v == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || v == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS || v == InputType.TYPE_TEXT_VARIATION_URI) return false
+        if (isPasswordVariation(v) && !dev.vibeboard.collect.Keep.isPassword()) return false
+        return dev.vibeboard.collect.Keep.wordsFor(sv)
     }
+
+    /**
+     * Whether a web address typed with [sv] may be kept as one entry ([onAddress]): the same conditions as [allowed], and address fields too: the web row's "learn words
+     * here" switch decides there (off by default), as the e-mail row's does for e-mail fields ([emailsAllowed]).
+     */
+    @JvmStatic fun addressAllowed(sv: SettingsValues?): Boolean {
+        if (!learnBase(sv)) return false
+        val v = variationOf(sv!!)
+        if (v == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || v == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS) return false
+        if (isPasswordVariation(v) && !dev.vibeboard.collect.Keep.isPassword()) return false
+        return dev.vibeboard.collect.Keep.wordsFor(sv)
+    }
+
+    /**
+     * What a field must have for anything to be learned in it, whatever its class: the switch, the store, HeliBoard's personalized suggestions. The lock screen and the keyboard's
+     * own app are refused unless the "learn words here" switch of their own row is on (the class says which row decides: [dev.vibeboard.collect.FieldLearn.classHere]).
+     */
+    private fun learnBase(sv: SettingsValues?): Boolean {
+        if (sv == null || !enabled() || rt == null || !sv.mUsePersonalizedDicts) return false
+        val cls = dev.vibeboard.collect.FieldLearn.classHere()
+        if (lockedField && cls != dev.vibeboard.collect.FieldClass.LOCKED) return false
+        val r = rt
+        if (r != null && sv.mInputAttributes.mTargetApplicationPackageName == r.app.packageName && cls != dev.vibeboard.collect.FieldClass.OWN_APP) return false
+        return true
+    }
+
+    private fun variationOf(sv: SettingsValues): Int {
+        val ia = sv.mInputAttributes
+        return if (ia.mInputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT) ia.mInputType and InputType.TYPE_MASK_VARIATION else -1
+    }
+
+    private fun isPasswordVariation(v: Int) = v == InputType.TYPE_TEXT_VARIATION_PASSWORD || v == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD || v == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
 
     /**
      * Whether the store may be used for words typed with [sv], as read-only knowledge: switch, HeliBoard's personalized suggestions, the field and the
@@ -157,8 +193,7 @@ object VbPersonal {
     @JvmStatic fun emailsUsable(sv: SettingsValues?): Boolean = sv != null && sv.mVbTyping.learnEmails && usable(sv, true)
 
     /** Whether an e-mail address typed with [sv] may be kept: [emailsUsable], and a field where something may be kept and that did not ask for no suggestions. */
-    @JvmStatic fun emailsAllowed(sv: SettingsValues?): Boolean = emailsUsable(sv) && !sv!!.mIncognitoModeEnabled && !sv.mInputAttributes.mNoLearning &&
-        sv.mInputAttributes.mShouldShowSuggestions && dev.vibeboard.collect.Keep.allowed()
+    @JvmStatic fun emailsAllowed(sv: SettingsValues?): Boolean = emailsUsable(sv) && sv!!.mInputAttributes.mShouldShowSuggestions && dev.vibeboard.collect.Keep.wordsFor(sv)
 
     /** The store for the known e-mail addresses right now, or null (see [modelForUse], [emailsUsable]). */
     @JvmStatic fun modelForEmails(): PersonalModel? = if (loaded && emailsUsable(Settings.getValues())) model else null
@@ -264,7 +299,7 @@ object VbPersonal {
      */
     @JvmStatic fun onAddress(sv: SettingsValues, form: String, restored: Boolean) {
         try {
-            if (!allowed(sv)) return
+            if (!addressAllowed(sv)) return
             if (form.length < 6 || form.length > 200 || form.any { it.isWhitespace() }) return
             recorder.endOfField()
             kept(PersonalModel.ADDRESS_PREFIX + form, null, null, restored)

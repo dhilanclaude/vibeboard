@@ -158,10 +158,10 @@ object VbPredict {
      * the app's own fields, the device locked; the field class the logs use must be the normal one), and the field takes suggestions.
      */
     private fun memoryAllowed(sv: SettingsValues?): Boolean {
-        if (sv == null || !prevMessageOn() || locked() || !dev.vibeboard.collect.Keep.allowed()) return false   // Keep: the gate of everything kept beyond a word
-        if (sv.mIncognitoModeEnabled || sv.mIncognitoWithoutOverride || !sv.needsToLookupSuggestions()) return false
+        if (sv == null || !prevMessageOn() || locked() || !dev.vibeboard.collect.Keep.wordsFor(sv)) return false   // Keep.wordsFor: the one gate of per-field word learning (incognito, no-learning and the user's incognito switch refuse unless the class's "learn words here" switch is on)
+        if (!sv.needsToLookupSuggestions()) return false
         val ia = sv.mInputAttributes
-        if (ia.mIsPasswordField || ia.mNoLearning) return false
+        if (ia.mIsPasswordField) return false
         if (ia.mTargetApplicationPackageName == app?.packageName) return false
         if (ia.mInputType and android.text.InputType.TYPE_MASK_CLASS == android.text.InputType.TYPE_CLASS_TEXT) {
             val v = ia.mInputType and android.text.InputType.TYPE_MASK_VARIATION
@@ -172,7 +172,11 @@ object VbPredict {
         return true
     }
 
-    private fun fieldNormal(): Boolean = (fieldClassForTest?.invoke() ?: VbCollect.fieldClassId()) == FieldClass.NORMAL.id
+    /** the field's class is one whose messages are remembered: an ordinary field, or a private one with the machinery (no-learning, incognito) whose "learn words here" switch is on */
+    private fun fieldNormal(): Boolean {
+        val id = fieldClassForTest?.invoke() ?: VbCollect.fieldClassId()
+        return id == FieldClass.NORMAL.id || ((id == FieldClass.NO_LEARNING.id || id == FieldClass.INCOGNITO.id) && dev.vibeboard.collect.Keep.isPrivate() && dev.vibeboard.collect.Keep.allowedWords())
+    }
 
     /**
      * A field starts (InputLogic.startInput, before the keyboard's own state is reset): [pkg], [fieldId] and [inputType] name the field; [selStart]/[selEnd]

@@ -44,6 +44,11 @@ object FieldLearn {
     /** the open field's words are learned (the ordinary field: true) */
     @JvmStatic fun wordsHere(): Boolean = words
 
+    @Volatile private var cls = FieldClass.NORMAL
+
+    /** the row that decides for the open field ([effectiveClass]; NORMAL until a field has set it): the stores that refuse the lock screen or the keyboard's own app unless that class's words switch is on ask it */
+    @JvmStatic fun classHere(): FieldClass = cls
+
     /** [Keep.setField] only */
-    internal fun set(positionsOn: Boolean, wordsOn: Boolean) { positions = positionsOn; words = wordsOn }
+    internal fun set(positionsOn: Boolean, wordsOn: Boolean, effective: FieldClass = FieldClass.NORMAL) { positions = positionsOn; words = wordsOn; cls = effective }
 }

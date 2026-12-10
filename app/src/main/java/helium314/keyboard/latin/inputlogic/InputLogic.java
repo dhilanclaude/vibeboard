@@ -114,8 +114,15 @@ public final class InputLogic {
     private SuggestedWords mVbSwipeStrip; // vibeboard: Shift was pressed right after a swiped word: the suggestions the swipe had (see vbShiftAfterSwipe)
     private SettingsValues mVbEmailSv = null; // vibeboard: the settings of the field the user types in (an address typed there is kept under them when the field has ended)
     private int mVbEmailTicket = -1; // vibeboard: and the gate it was typed under (dev.vibeboard.collect.Keep)
+    // vibeboard: the words of a password field whose row has "learn words here" on (dev.vibeboard.typing.PasswordWords): typed runs, committed through vbLearnWord; the settings and the gate's words ticket of the run being typed
+    private SettingsValues mVbPwSv = null;
+    private int mVbPwTicket = -1;
+    private final dev.vibeboard.typing.PasswordWords mVbPw = new dev.vibeboard.typing.PasswordWords(
+            cp -> mVbPwSv != null && mVbPwSv.mSpacingAndPunctuations.isWordSeparator(cp), word -> { vbLearnPasswordRun(word); return kotlin.Unit.INSTANCE; });
+    private String mVbUriKept = null; // vibeboard: the address already kept from this address field (at Enter), so the field's end does not count it again
+    private boolean mVbUriArmed = false; // vibeboard: the user typed a "." or "/" in this address field (a pre-filled address is not learned)
     private final dev.vibeboard.typing.EmailTokens mVbEmails = new dev.vibeboard.typing.EmailTokens(form -> { // vibeboard: "Learn e-mail addresses"
-        if (dev.vibeboard.collect.Keep.allowed(mVbEmailTicket)) dev.vibeboard.personal.VbPersonal.onEmail(mVbEmailSv, form);
+        if (dev.vibeboard.collect.Keep.allowedWords(mVbEmailTicket)) dev.vibeboard.personal.VbPersonal.onEmail(mVbEmailSv, form);
         return kotlin.Unit.INSTANCE;
     });
     private boolean mVbAddrPick = false; // vibeboard: a learned address is being picked (it replaces the whole token and is kept as an address)
@@ -297,6 +304,7 @@ public final class InputLogic {
         String rawText = event.getTextToCommit().toString();
         vbEmailTyped(settingsValues); // vibeboard
         mVbEmails.typedText(rawText); // vibeboard
+        mVbPw.reset(); // vibeboard: a key that puts in several characters is no run of letters
         mVbRestoredWord = null; // vibeboard: see mVbRestoredWord
         InputTransaction inputTransaction = new InputTransaction(settingsValues, event,
                 SystemClock.uptimeMillis(), mSpaceState,
@@ -778,7 +786,7 @@ public final class InputLogic {
 
     // vibeboard: the capital form the user gave a swiped word with Shift, where learned capitals may learn (the conditions of vbLearnCapitals); null: none
     private String vbSwipedCapital(final SettingsValues sv, final String word, final CharSequence before) {
-        if (!sv.mVbTyping.getLearnedCapitals() || before == null || !sv.needsToLookupSuggestions() || sv.mIncognitoModeEnabled || !sv.mUsePersonalizedDicts
+        if (!sv.mVbTyping.getLearnedCapitals() || before == null || !sv.needsToLookupSuggestions() || !dev.vibeboard.collect.Keep.wordsFor(sv) || !sv.mUsePersonalizedDicts
                 || mConnection.hasSlowInputConnection()) return null;
         return dev.vibeboard.typing.LearnedCapitals.swipedForm(word, mWordComposer.getCapitalizedMode(), () -> dev.vibeboard.typing.LearnedCapitals.isSentenceStart(before));
     }
@@ -967,6 +975,7 @@ public final class InputLogic {
         mVbLastUserMoveMs = vbNowMs;
 
         mVbEmails.cursorJumped(); // vibeboard
+        mVbPw.reset(); // vibeboard
         mVbWordMemory.onCursorJump(); // vibeboard
         mVbSwipeWord = null; // vibeboard
         dev.vibeboard.swipe.SwipeTyping.cursorMoved(newSelStart == 0 && newSelEnd == 0 && oldSelStart > 0 && !mConnection.hasTextAfterCursor()); // vibeboard
@@ -1721,6 +1730,8 @@ public final class InputLogic {
         vbJoinSchemeSlashes(sv, codePoint); // vibeboard: "myapp:" + "//" stays "myapp://" (URL detection on); a slash is a separator or part of the word, both come through here
         vbEmailTyped(sv); // vibeboard
         mVbEmails.typed(codePoint); // vibeboard
+        vbPasswordTyped(sv, codePoint); // vibeboard: the words of a password field (its row's "learn words here" switch)
+        if ((codePoint == '.' || codePoint == '/') && dev.vibeboard.collect.Keep.wordsFor(sv) && vbUriField(sv)) mVbUriArmed = true; // vibeboard: an address typed in an address field
 
         // wrap / unwrap selected text in codepoint pairs
         if (!mWordComposer.isComposingWord() && mConnection.hasSelection()) { // we should never be composing when something is selected
@@ -1923,9 +1934,13 @@ public final class InputLogic {
         if (Constants.CODE_SPACE == codePoint && wasComposingWord && mWordComposer.isCursorFrontOrMiddleOfComposingWord())
             dev.vibeboard.shadow.RunTogether.onSpaceInsideWord(vbTypedWord, mWordComposer.getVbCursorPositionWithinWord());
         // vibeboard: a Space or Enter after a web address typed in an ordinary field keeps the address (scheme, host and path only; the Keep gate and the skeptical rule are the store's)
-        if (Character.isWhitespace(codePoint) && !vbUriOrEmailField(settingsValues) && !settingsValues.mIncognitoModeEnabled) {
-            final String vbForm = mConnection.addressFormBeforeCursor();
-            if (vbForm != null) dev.vibeboard.personal.VbPersonal.onAddress(settingsValues, vbForm, false);
+        // Address fields (input type URI) too, where the web row's "learn words here" switch decides (VbPersonal.addressAllowed): the address typed there is kept as one entry, never as words.
+        // Nothing is read from a password field, nor from a field whose class learns no words.
+        if (Character.isWhitespace(codePoint) && !dev.vibeboard.collect.Keep.isPassword() && (!vbUriOrEmailField(settingsValues) || (vbUriField(settingsValues) && mVbUriArmed))
+                && dev.vibeboard.collect.Keep.wordsFor(settingsValues)) {
+            final boolean vbUri = vbUriField(settingsValues);
+            final String vbForm = vbUri ? mConnection.addressFormInAddressField() : mConnection.addressFormBeforeCursor();
+            if (vbForm != null) { dev.vibeboard.personal.VbPersonal.onAddress(settingsValues, vbForm, false); if (vbUri) mVbUriKept = vbForm; }
         }
         // vibeboard: a number (digits only) is no word: no automatic space after a mark that follows it (3.14, 10.30)
         final boolean vbDigitsOnly = !vbTypedWord.isEmpty() && vbTypedWord.codePoints().allMatch(Character::isDigit);
@@ -2152,6 +2167,7 @@ public final class InputLogic {
     private void handleBackspaceEvent(Event event, InputTransaction inputTransaction, boolean deleteWord) {
         mSpaceState = SpaceState.NONE;
         mDeleteCount++;
+        if (mVbPw.active()) { if (deleteWord) mVbPw.reset(); else mVbPw.backspace(); } // vibeboard: the run of letters of a password field
         VbCollect.backspaceKey(event.isKeyRepeat()); // vibeboard: the scorecard counts what this Backspace does
         if (dev.vibeboard.research.ResearchHook.getRecording()) dev.vibeboard.research.ResearchHook.onBackspace(event.isKeyRepeat(), deleteWord); // vibeboard: research build only
         if (mVbAutoSpaceKind == dev.vibeboard.typing.AutoSpace.SWIPE && mVbSwipeWord != null && vbUndoSwipe(inputTransaction)) return; // vibeboard
@@ -2708,7 +2724,7 @@ public final class InputLogic {
 
     // vibeboard: Backspace reverting an autocorrection (Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, off by default in Vibeboard) restores the typed word too: learned at once, same gating
     private boolean vbRestoreLearning(final SettingsValues settingsValues, final String typedWord) {
-        if (!settingsValues.mVbTyping.getLearnOnRestore() || settingsValues.mSuggestionsOverridden || TextUtils.isEmpty(typedWord)) return false; // overridden field: nothing is learned
+        if (!settingsValues.mVbTyping.getLearnOnRestore() || (settingsValues.mSuggestionsOverridden && !dev.vibeboard.collect.Keep.wordsFor(settingsValues)) || TextUtils.isEmpty(typedWord)) return false; // overridden field (its words are learned only with its "learn words here" switch on): nothing is learned
         mVbRestoring = true;
         try {
             performAdditionToUserHistoryDictionary(settingsValues, typedWord,
@@ -2729,8 +2745,8 @@ public final class InputLogic {
         if (suggestion.codePoints().allMatch(Character::isDigit)) return;
         boolean wasAutoCapitalized = mWordComposer.wasAutoCapitalized() && !mWordComposer.isMostlyCaps();
         String word = StringUtilsKt.stripTrailingSeparatorsAndConnectors(suggestion, settingsValues.mSpacingAndPunctuations);
-        if (settingsValues.mIncognitoModeEnabled) {
-            // don't add to history, but still adjust confidences
+        if (!dev.vibeboard.collect.Keep.wordsFor(settingsValues)) {
+            // don't add to history (the field's class learns no words: a private field unless its "learn words here" switch is on), but still adjust confidences
             // otherwise incognito input fields can be very annoying when the wrong language is active
             mDictionaryFacilitator.adjustConfidences(word, wasAutoCapitalized);
             return;
@@ -2755,9 +2771,9 @@ public final class InputLogic {
             final boolean[] vbLater = { false }; // a word learned at once reads the live text, one that was held the text as it was
             final boolean vbHandleWord = mWordComposer.isComposingWord() && mWordComposer.isVbHandle();
             final boolean vbAtPeriodStart = !vbHandleWord && !vbUriOrEmailField(settingsValues) && vbAfterPeriodSpace(word);
-            final int vbTicket = dev.vibeboard.collect.Keep.ticket();
+            final int vbTicket = dev.vibeboard.collect.Keep.ticketWords();
             final boolean vbHold = !vbUriOrEmailField(settingsValues) && !vbHandleWord && dev.vibeboard.personal.VbPersonal.allowed(settingsValues);
-            mVbEmails.commit(word, vbNow == null ? "" : vbNow, mVbCommitSeparator, vbHold || vbHandleWord, () -> dev.vibeboard.collect.Keep.allowed(vbTicket), () -> {
+            mVbEmails.commit(word, vbNow == null ? "" : vbNow, mVbCommitSeparator, vbHold || vbHandleWord, () -> dev.vibeboard.collect.Keep.allowedWords(vbTicket), () -> {
                 if (!vbHandleWord) vbLearnWord(settingsValues, word, wasAutoCapitalized, ngramContext, timeStampInSeconds, vbAtPeriodStart, false,
                         n -> !vbLater[0] ? mConnection.getTextBeforeCursor(n, 0) : vbNow == null ? null : vbNow.substring(Math.max(0, vbNow.length() - n)));
             });
@@ -2787,7 +2803,7 @@ public final class InputLogic {
             if (original == null || mWordComposer.isBatchMode() || mWordComposer.isVbHandle()
                     || mWordComposer.getVbHandleKind() != dev.vibeboard.typing.Handles.NONE || TextUtils.isEmpty(typed) || typed.equals(original)) return;
             final SettingsValues sv = Settings.getValues();
-            if (!sv.needsToLookupSuggestions() || sv.mSuggestionsOverridden || sv.mIncognitoModeEnabled || mConnection.hasSlowInputConnection()) return;
+            if (!sv.needsToLookupSuggestions() || !dev.vibeboard.collect.Keep.wordsFor(sv) || mConnection.hasSlowInputConnection()) return;
             if (typed.codePoints().allMatch(Character::isDigit)) return;
             final String word = StringUtilsKt.stripTrailingSeparatorsAndConnectors(typed, sv.mSpacingAndPunctuations);
             if (TextUtils.isEmpty(word)) return;
@@ -2802,7 +2818,7 @@ public final class InputLogic {
     // vibeboard: the user types in the field with these settings (dev.vibeboard.typing.EmailTokens)
     private void vbEmailTyped(final SettingsValues settingsValues) {
         mVbEmailSv = settingsValues;
-        mVbEmailTicket = dev.vibeboard.collect.Keep.ticket();
+        mVbEmailTicket = dev.vibeboard.collect.Keep.ticketWords();
     }
 
     // vibeboard: the field ended or is restarted: an address still being typed is kept, from the connection's cache (the editor may be another one already)
@@ -2810,8 +2826,16 @@ public final class InputLogic {
         try {
             final String text = mConnection.vbCachedTextBeforeCursor();
             final String typed = mWordComposer.getTypedWord();
-            mVbEmails.fieldEnded(text == null ? "" : dev.vibeboard.typing.EmailTokens.once(text, typed, typed));
+            final String whole = text == null ? "" : dev.vibeboard.typing.EmailTokens.once(text, typed, typed);
+            mVbEmails.fieldEnded(whole);
+            // an address typed in an address field and left without a Space (the usual end): kept as one entry, when the web row's switch lets it (VbPersonal.addressAllowed)
+            if (mVbUriArmed && mVbEmailSv != null && vbUriField(mVbEmailSv) && dev.vibeboard.collect.Keep.allowedWords(mVbEmailTicket)) {
+                final String form = dev.vibeboard.typing.AddressRule.storedFormInAddressField(whole);
+                if (form != null && !form.equals(mVbUriKept)) dev.vibeboard.personal.VbPersonal.onAddress(mVbEmailSv, form, false);
+            }
         } catch (final Throwable ignored) { mVbEmails.reset(); }
+        try { mVbPw.fieldEnded(); } catch (final Throwable ignored) { mVbPw.reset(); } // the run of letters being typed in a password field (only held where its switch is on)
+        mVbPwSv = null; mVbPwTicket = -1; mVbUriKept = null; mVbUriArmed = false;
         mVbEmailSv = null; mVbEmailTicket = -1;
     }
 
@@ -2846,7 +2870,7 @@ public final class InputLogic {
         if (mLastComposedWord == LastComposedWord.NOT_A_COMPOSED_WORD // we want a last composed word, also to avoid storing consecutive emojis
             || mWordComposer.isComposingWord() // emoji will be part of the word in this case, better do nothing
             || !settingsValues.mBigramPredictionEnabled // this is only for next word suggestions, so they need to be enabled
-            || settingsValues.mIncognitoModeEnabled
+            || !dev.vibeboard.collect.Keep.wordsFor(settingsValues)
             || !settingsValues.needsToLookupSuggestions()
             || !StringUtilsKt.isEmoji(text)
             || mConnection.hasSlowInputConnection()
@@ -3694,6 +3718,27 @@ public final class InputLogic {
         return true;
     }
 
+    // vibeboard: whether the field is an address (URI) field, as opposed to an e-mail one
+    private static boolean vbUriField(final SettingsValues settingsValues) {
+        final int type = settingsValues.mInputAttributes.mInputType;
+        return (type & android.text.InputType.TYPE_MASK_CLASS) == android.text.InputType.TYPE_CLASS_TEXT
+                && (type & android.text.InputType.TYPE_MASK_VARIATION) == android.text.InputType.TYPE_TEXT_VARIATION_URI;
+    }
+
+    // vibeboard: a character typed in a password field whose row has "learn words here" on: the recorder holds the run of letters (the keyboard composes no word there)
+    private void vbPasswordTyped(final SettingsValues sv, final int codePoint) {
+        if (!dev.vibeboard.collect.Keep.isPassword() || !dev.vibeboard.collect.FieldLearn.wordsHere()) { if (mVbPw.active()) mVbPw.reset(); return; }
+        if (!mVbPw.active()) { mVbPwSv = sv; mVbPwTicket = dev.vibeboard.collect.Keep.ticketWords(); }
+        mVbPw.typed(codePoint);
+    }
+
+    // vibeboard: a run of letters typed in a password field ends at a separator or the field's end: learned as any typed word is (the same path and gates), where the gate still is the one it was typed under
+    private void vbLearnPasswordRun(final String word) {
+        final SettingsValues sv = mVbPwSv;
+        if (sv == null || !dev.vibeboard.collect.Keep.allowedWords(mVbPwTicket)) return;
+        vbLearnWord(sv, word, false, NgramContext.EMPTY_PREV_WORDS_INFO, (int) TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis()), false, false, n -> null);
+    }
+
     // vibeboard: whether the field is a URI or e-mail field, which keeps HeliBoard's broad address heuristics (everywhere else AddressRule decides)
     private static boolean vbUriOrEmailField(final SettingsValues settingsValues) {
         return InputTypeUtils.isUriOrEmailType(settingsValues.mInputAttributes.mInputType);
@@ -3905,7 +3950,7 @@ public final class InputLogic {
     // no-learning fields, with personalized dictionaries off, for gestures, or when the word is committed only because the user left it)
     private void vbLearnCapitals(final SettingsValues settingsValues, final String chosenWord, final int commitType, final String separatorString) {
         if (!settingsValues.mVbTyping.getLearnedCapitals() || !mWordComposer.isComposingWord() || mWordComposer.isBatchMode()
-                || !settingsValues.needsToLookupSuggestions() || settingsValues.mIncognitoModeEnabled || !settingsValues.mUsePersonalizedDicts
+                || !settingsValues.needsToLookupSuggestions() || !dev.vibeboard.collect.Keep.wordsFor(settingsValues) || !settingsValues.mUsePersonalizedDicts
                 || mConnection.hasSlowInputConnection()
                 || (commitType == LastComposedWord.COMMIT_TYPE_USER_TYPED_WORD && LastComposedWord.NOT_A_SEPARATOR.equals(separatorString))) return;
         final SpacingAndPunctuations sp = settingsValues.mSpacingAndPunctuations;

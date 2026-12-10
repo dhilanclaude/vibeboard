@@ -57,8 +57,8 @@ object LearnedCorrections {
      * that asked for no suggestions, nor the user's incognito switch; [dev.vibeboard.collect.Keep]).
      */
     @JvmStatic fun allowed(sv: SettingsValues?): Boolean {
-        if (!usable(sv) || sv!!.mIncognitoModeEnabled || sv.mInputAttributes.mNoLearning) return false
-        return dev.vibeboard.collect.Keep.allowed()
+        if (!usable(sv)) return false
+        return dev.vibeboard.collect.Keep.wordsFor(sv)   // the one gate of per-field word learning: the field's class decides (a private field only with its "learn words here" switch on)
     }
 
     /**

@@ -87,7 +87,7 @@ class WordMemory {
         if (!sv.mVbTyping.wordMemory) return
         if (jumped) clear()
         val typed = joinTyped ?: composer.typedWord
-        if (sv.mInputAttributes.mIsPasswordField || !composer.isComposingWord || composer.isBatchMode
+        if (dev.vibeboard.collect.Keep.passwordRefused(sv) || !composer.isComposingWord || composer.isBatchMode
             || composer.isCursorFrontOrMiddleOfComposingWord || info?.wordToReplace != null
             || typed.isEmpty() || typed.length > MAX_WORD_LENGTH || typed.none { it.isLetter() } || committed.isEmpty()
         ) return
@@ -121,7 +121,7 @@ class WordMemory {
      * word the committed one). Words only, no trace.
      */
     fun onSwipe(sv: SettingsValues, word: String, suggested: SuggestedWords, contextBefore: CharSequence?) {
-        if (!sv.mVbTyping.wordMemory || sv.mInputAttributes.mIsPasswordField || contextBefore == null || word.isEmpty() || word.length > MAX_WORD_LENGTH) return
+        if (!sv.mVbTyping.wordMemory || dev.vibeboard.collect.Keep.passwordRefused(sv) || contextBefore == null || word.isEmpty() || word.length > MAX_WORD_LENGTH) return
         if (jumped) clear()
         val candidates = suggested.suggestedWordInfoList.toList()
         if (candidates.firstOrNull()?.word != word) return
@@ -139,7 +139,7 @@ class WordMemory {
     fun resume(
         sv: SettingsValues, composer: WordComposer, wordText: String, connection: RichInputConnection, charsBeforeCursorInWord: Int, cursorCodePoints: Int
     ): SuggestedWords? {
-        if (!sv.mVbTyping.wordMemory || sv.mInputAttributes.mIsPasswordField) return null
+        if (!sv.mVbTyping.wordMemory || dev.vibeboard.collect.Keep.passwordRefused(sv)) return null
         // the editor must agree with what we wrote: nothing is resumed at the start of the field, or from more text than the cursor position allows
         val cursor = connection.expectedSelectionStart
         if (cursor <= 0 || charsBeforeCursorInWord > cursor) return null
@@ -192,7 +192,7 @@ class WordMemory {
      * re-opens it with the typed token in the strip.
      */
     fun rememberCorrection(sv: SettingsValues, committed: String, typed: String, contextBefore: String) {
-        if (!sv.mVbTyping.wordMemory || sv.mInputAttributes.mIsPasswordField || committed.isEmpty() || typed.isEmpty()) return
+        if (!sv.mVbTyping.wordMemory || dev.vibeboard.collect.Keep.passwordRefused(sv) || committed.isEmpty() || typed.isEmpty()) return
         if (jumped) clear()
         val ctx = contextBefore.takeLast(CONTEXT_CHARS)
         entries.removeAll { it.typed == typed && it.contextBefore == ctx }

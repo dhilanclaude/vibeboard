@@ -164,7 +164,7 @@ object LearnedCapitals {
      * [textBeforeCursor] is asked only when needed.
      */
     @JvmStatic fun onCommit(vb: VbTypingSettings, chosen: String, typed: String, mode: CapsMode?, textBeforeCursor: (Int) -> CharSequence?) {
-        if (!vb.learnedCapitals || typed.isEmpty() || !dev.vibeboard.collect.Keep.allowed()) return // nothing is learned in a private field
+        if (!vb.learnedCapitals || typed.isEmpty() || !dev.vibeboard.collect.Keep.allowedWords()) return // nothing is learned where the field's class has "learn words here" off (a private field, by default)
         val changed = observe(chosen, typed, mode ?: CapsMode.OFF, vb.learnedCapitalsActive) { // the shift state is unknown for a word that did not start with a letter key
             val before = textBeforeWord(textBeforeCursor(typed.length + 40), typed)
             before == null || isSentenceStart(before)
@@ -181,7 +181,7 @@ object LearnedCapitals {
         if (mode != CapsMode.MANUAL && mode != CapsMode.MANUAL_LOCKED) null else (classify(word, mode, sentenceStart) as? Obs.Capital)?.form
 
     /** A swiped word was kept in the [form] of [swipedForm] (the caller checked the gate of the swipe's own field). */
-    @JvmStatic fun swipeKept(form: String) { if (dev.vibeboard.collect.Keep.allowed() && model.observe(form, form, createIfMissing = true)) CapsStore.changed() }
+    @JvmStatic fun swipeKept(form: String) { if (dev.vibeboard.collect.Keep.allowedWords() && model.observe(form, form, createIfMissing = true)) CapsStore.changed() }
 
     /** the part of [onCommit] without settings and editor: true if the model changed */
     fun observe(chosen: String, typed: String, mode: CapsMode, formsApply: Boolean = true, sentenceStart: () -> Boolean): Boolean {

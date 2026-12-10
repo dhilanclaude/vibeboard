@@ -96,6 +96,21 @@ object AddressRule {
         return run.lowercase()
     }
 
+    /**
+     * [storedForm] for a field that is itself an address field (input type URI, the web row's "learn words here"): the field is the evidence that the token is an address, so a bare
+     * host ("example.org") is one too, kept as the host alone. Everything else is [storedForm]'s: the same scheme, host and first path segment, nothing after a "?" or "#",
+     * no user-info, no e-mail address.
+     */
+    @JvmStatic fun storedFormInAddressField(text: CharSequence): String? {
+        storedForm(text)?.let { return it }
+        var start = text.length
+        val stop = maxOf(0, start - MAX_RUN)
+        while (start > stop && !Character.isWhitespace(text[start - 1])) start--
+        val run = text.subSequence(start, text.length).toString().trimStart { OPENERS.indexOf(it) >= 0 }.trimEnd { it in ".,;:!?)]}>\"'" }
+        if (run.isEmpty() || run.contains("://") || run.contains('@')) return null
+        return storedForm("http://$run")?.removePrefix("http://")
+    }
+
     /** the stored form of an entry of the address class: a web address or an e-mail address */
     @JvmStatic fun storedEntry(entry: String): String? = storedForm(entry) ?: storedEmail(entry)
 
