@@ -162,7 +162,9 @@ object Defaults {
     const val PREF_TOUCHPAD_SENSITIVITY = 50
     const val PREF_TOUCHPAD_EDGE_SCROLL = true
     const val PREF_ENABLE_CLIPBOARD_HISTORY = true
-    const val PREF_CLIPBOARD_HISTORY_RETENTION_TIME = 10 // minutes
+    const val PREF_CLIPBOARD_HISTORY_RETENTION_TIME = 10 // minutes (vibeboard: the fallback of the two below, see ClipRetention)
+    const val PREF_VB_CLIP_RETENTION_AMOUNT = dev.vibeboard.personal.ClipRetention.DEFAULT_AMOUNT // vibeboard
+    const val PREF_VB_CLIP_RETENTION_UNIT = dev.vibeboard.personal.ClipRetention.DEFAULT_UNIT // vibeboard
     const val PREF_CLIPBOARD_HISTORY_PINNED_FIRST = true
     const val PREF_CLIPBOARD_USE_FILES = true
     const val PREF_VB_CLIP_PRIVATE_FIELDS = dev.vibeboard.personal.ClipRule.DEFAULT_PRIVATE_FIELDS // vibeboard

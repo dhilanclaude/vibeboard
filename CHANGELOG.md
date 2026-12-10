@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Next draft (after 0.4.1-rc4, not yet released)
+
+- **Clipboard history can be kept for hours, days or weeks.** "History retention time" (Settings > Preferences > Clipboard history) was a slider from 1 to 120 minutes or no limit. Now you type a number and pick a unit next to it: minutes, hours, days, weeks, or ∞ for no limit (the number is grayed out then). Nothing changes until you tap OK. If you had no limit set, you still have no limit; any other time stays as it was. Contributed by dmanam-claude, pull request #24.
+
 ## 0.4.1-rc4 (2026-12-10, pre-release)
 
 Everything that changed since 0.4.0, the latest release. Development builds (`0.4.1-devN`) in between were not published.
