@@ -275,6 +275,7 @@ public final class InputLogic {
     public void finishInput() {
         vbEmailFieldEnded(); // vibeboard
         mVbUnverified = true; // vibeboard: until a start (or the check on the next key) has read the field from the live connection
+        mVbCarryAtFinish = vbWordAtFinish(); // review 4: for the restart that may follow (vbRestartNote)
         if (mWordComposer.isComposingWord()) {
             mConnection.finishComposingText();
             vbCommitAtEnd(); // vibeboard
@@ -971,7 +972,7 @@ public final class InputLogic {
             return expectCursorMove;
         }
         VbCollect.userMovedCursor(); // vibeboard
-        mVbRunTracking = false; mVbRunLetters = 0; // vibeboard: the person moved the cursor: the letters typed since the restart are no longer a run to catch up
+        mVbRunTracking = false; mVbRunLetters = 0; mVbRunCarry = null; // vibeboard: the person moved the cursor: the letters typed since the restart are no longer a run to catch up
         final long vbNowMs = SystemClock.uptimeMillis(); // vibeboard: TapWordEnd tells a tap from a drag of the cursor handle by the time since the user's previous move
         final long vbSincePreviousMoveMs = vbNowMs - mVbLastUserMoveMs;
         mVbLastUserMoveMs = vbNowMs;
@@ -1128,7 +1129,7 @@ public final class InputLogic {
         if (mVbHeldBackspace.getActive() && !(event.getKeyCode() == KeyCode.DELETE && event.isKeyRepeat()))
             onBackspaceReleased(settingsValues);
         vbRelearnCursor(); // vibeboard
-        if (!event.isKeyRepeat() && (event.getCodePoint() > 0 || event.getKeyCode() > 0)) { if (mVbNoResumeAfterRestart) { mVbRunTracking = true; mVbRunLetters = 0; } mVbNoResumeAfterRestart = false; } // a typed character ends it (Backspace and function keys do not)
+        if (!event.isKeyRepeat() && (event.getCodePoint() > 0 || event.getKeyCode() > 0)) { if (mVbNoResumeAfterRestart) { mVbRunTracking = true; if (mVbRunCarry == null) mVbRunLetters = 0; } mVbNoResumeAfterRestart = false; } // a typed character ends it (Backspace and function keys do not)
         if (!event.isKeyRepeat()) vbVerifyAgainstEditor(settingsValues, event.getKeyCode() == KeyCode.DELETE); // vibeboard
 
         if (GestureDataGatheringKt.useBackgroundGathering && mConnection.hasSelection())
@@ -1883,7 +1884,7 @@ public final class InputLogic {
 
         if (isComposingWord) {
             vbCheckComposerConsistent(); // vibeboard
-            mVbRunTracking = false; mVbRunLetters = 0; // vibeboard: the word composes, nothing is left to catch up
+            mVbRunTracking = false; mVbRunLetters = 0; mVbRunCarry = null; // vibeboard: the word composes, nothing is left to catch up
             mWordComposer.applyProcessedEvent(event);
             VbCollect.letterTyped(codePoint); // vibeboard
             // If it's the first letter, make note of auto-caps state
@@ -1911,7 +1912,7 @@ public final class InputLogic {
                 sendDownUpKeyEvent(codePoint - '0' + KeyEvent.KEYCODE_0);
             } else {
                 mConnection.commitCodePoint(codePoint);
-                if (mVbRunTracking) { if (settingsValues.isWordCodePoint(codePoint)) { mVbRunLetters++; mLatinIME.mHandler.postResumeSuggestions(true); } else { mVbRunTracking = false; mVbRunLetters = 0; } } // vibeboard
+                if (mVbRunTracking) { if (settingsValues.isWordCodePoint(codePoint)) { mVbRunLetters++; mLatinIME.mHandler.postResumeSuggestions(true); } else { mVbRunTracking = false; mVbRunLetters = 0; mVbRunCarry = null; } } // vibeboard
             }
         }
         inputTransaction.setRequiresUpdateSuggestions();
@@ -3100,7 +3101,7 @@ public final class InputLogic {
      * @param settingsValues the current values of the settings.
      */
     public void restartSuggestionsOnWordTouchedByCursor(SettingsValues settingsValues) {
-        if (mVbNoResumeAfterRestart) { dev.vibeboard.typing.EditorTrace.callback("noresume", "restart"); return; }
+        if (mVbNoResumeAfterRestart && mVbRunLetters == 0) { dev.vibeboard.typing.EditorTrace.callback("noresume", "restart"); return; }
         // vibeboard: no resume of any kind while Backspace is held, and none inside a batch that holds edits of ours (an editor that applies
         // a batch at its end answers reads with the old text): it is posted again and runs after the batch
         if (mVbHeldBackspace.getActive()) { mLatinIME.mHandler.cancelResumeSuggestions(); return; }
@@ -3504,9 +3505,33 @@ public final class InputLogic {
     // re-sent with the next letter) overwrites the editor's own handling of it, so the letter landed after the completion. No word is resumed until the user has typed a character
     // (a fresh composition inserts only that character at the editor's cursor and the editor applies its own selection to it). Nothing is deleted or replaced by this rule.
     private boolean mVbNoResumeAfterRestart = false;
-    public void vbRestartNote(final boolean restartedSameField) { mVbNoResumeAfterRestart = restartedSameField; mVbRunTracking = false; mVbRunLetters = 0; }
+    public void vbRestartNote(final boolean restartedSameField) {
+        mVbNoResumeAfterRestart = restartedSameField; mVbRunTracking = false; mVbRunLetters = 0; mVbRunCarry = null;
+        final String carry = mVbCarryAtFinish; mVbCarryAtFinish = null;
+        // review 4: an editor that restarts in the middle of a word (a rotation, an app that restarts on every key): the letters the keyboard typed itself since the word began are the word in progress
+        // again, once the editor has said where they are (vbComposeOwnRun checks that the text before the cursor is exactly them, after a separator)
+        if (restartedSameField && carry != null && !carry.isEmpty()) {
+            mVbRunCarry = carry; mVbRunTracking = true; mVbRunLetters = carry.length();
+            mLatinIME.mHandler.postResumeSuggestions(true);
+        }
+    }
     private boolean mVbRunTracking = false;
     private int mVbRunLetters = 0;
+    private String mVbRunCarry = null; // the word being typed when the editor restarted (see vbRestartNote), until its run is composed or given up
+    private String mVbCarryAtFinish = null; // set by finishInput, taken by the vbRestartNote that follows it (a restart finishes the input first)
+
+    /** vibeboard: the word the keyboard was typing when the input finished (composing, or its letters typed since an earlier restart), for vbRestartNote */
+    private String vbWordAtFinish() {
+        if (mWordComposer.isComposingWord()) {
+            if (mWordComposer.isBatchMode() || mWordComposer.isVbHandle()) return null;
+            return mWordComposer.getTypedWord();
+        }
+        if (mVbRunTracking && mVbRunLetters > 0) {
+            final String text = mConnection.vbCachedTextBeforeCursor();
+            if (text != null && text.length() >= mVbRunLetters) return text.substring(text.length() - mVbRunLetters);
+        }
+        return null;
+    }
 
     /**
      * vibeboard: after an input restart of the same field no word is resumed (the editor may hold a selection or a completion it did not report), so the first letter typed went in with commitText
@@ -3515,6 +3540,7 @@ public final class InputLogic {
      * earlier text), and only when the character before the run is a separator or the start of the text (the run is a whole word, not the end of a word that stood there before). Anything else is left as it is.
      */
     private void vbComposeOwnRun(final SettingsValues settingsValues, final int run) {
+        final String carry = mVbRunCarry; mVbRunCarry = null;
         mConnection.getTextAtCursor(); // reads the editor first: a belief it contradicts (an editor that replaced its own completion) is corrected by the read, as in the ordinary resume
         final int cursor = mConnection.getExpectedSelectionStart();
         if (cursor < run || run <= 0) return;
@@ -3522,6 +3548,7 @@ public final class InputLogic {
         if (before == null || before.length() < run) return;
         final String s = before.toString();
         final String runText = s.substring(s.length() - run);
+        if (carry != null && !runText.startsWith(carry)) return; // the text before the cursor is not the word that was being typed: leave it
         for (int i = 0; i < runText.length(); ) {
             final int cp = runText.codePointAt(i);
             if (!settingsValues.isWordCodePoint(cp)) return;

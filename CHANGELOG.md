@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Next draft (after 0.4.1-rc5, not yet released)
+
+- **A word you were typing when the app restarted its text field keeps its suggestions.** Some apps restart the keyboard's connection to the field in the middle of a word (on rotation, on a focus change, a few on every key). Since the Firefox fix the letters typed after such a restart went in as plain text with no suggestions; the word is now picked up again as long as the text before the cursor is exactly what you typed.
+
 ## 0.4.1-rc5 (2026-12-10, pre-release)
 
 Everything that changed since 0.4.0, the latest release. Development builds (`0.4.1-devN`) in between were not published.
