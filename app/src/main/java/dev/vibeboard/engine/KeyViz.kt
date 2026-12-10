@@ -1071,7 +1071,7 @@ object KeyViz {
             askedFor = kb
             // between two fields (not open) the picture is only not drawn ([mayShow]), it is not cleared: the next field's first picture swaps it in
             if (!fieldOpen && KeyPriors.applicable(kb) && machineryOrUrl() && (enabled || wantedOrUrl())) return
-            if (!KeyPriors.applicable(kb) || !fieldOpen || !machineryOrUrl() || (!enabled && !wantedOrUrl())) { if (picture != null) { picture = null; v.invalidate() }; if (KeyPriors.applicable(kb)) askedFor = null; return }   // the feature is off here (key shapes: only with the key targets on; asked again at the next draw)
+            if (!KeyPriors.applicable(kb) || !fieldOpen || !machineryOrUrl() || (!enabled && !wantedOrUrl())) { if (picture != null) { picture = null; v.invalidate() }; last = null; if (KeyPriors.applicable(kb)) askedFor = null; return }   // the feature is off here (key shapes: only with the key targets on; asked again at the next draw)
             val sig = try { VbTouch.geometryFor(kb)?.profile?.signature } catch (_: Throwable) { null }
             if (v.width <= 0 || v.height <= 0) return
             dev.vibeboard.engine.DiagLog.d("VbKeyViz", "request: hold ${KeyPriors.pauseState}, expected ${KeyPriors.wanted() && !KeyPriors.paused}, ${SystemClock.uptimeMillis() - eventAt} ms after the event")
@@ -1123,7 +1123,7 @@ object KeyViz {
                 return
             }
             val l = last
-            if (l != null && l.keyboard === r.keyboard && l.hit === r.hit && l.prior === snap && l.inEffect == r.inEffect && l.expected == r.expected
+            if (picture != null && l != null && l.keyboard === r.keyboard && l.hit === r.hit && l.prior === snap && l.inEffect == r.inEffect && l.expected == r.expected
                 && l.w == r.w && l.h == r.h && l.cx == r.cx && l.cy == r.cy && l.acro == acroNow) return
             // the same regions on another keyboard object (Shift, a redraw of the same layout) or a new state with the same prior: the picture stands
             val lp = picture
