@@ -106,7 +106,7 @@ fun KeyShapesByFieldScreen(onClickBack: () -> Unit) {
                 SwitchPreference(stringResource(R.string.vb_fs_own_app_shift_title), key = FieldShapes.Row.OWN_APP.shiftKey, default = FieldShapes.Row.OWN_APP.shiftDefault,
                     description = shiftNote + stringResource(R.string.vb_fs_own_app_shift_summary), enabled = keyOn) { VbCollect.refreshConfig(ctx) }
 
-                LearnSwitches(FieldShapes.Row.OWN_APP, R.string.vb_fs_learn_pos_own_app_title, R.string.vb_fs_learn_words_own_app_title, R.string.vb_fs_learn_pos_summary, R.string.vb_fs_learn_words_summary) { pending = it }
+                LearnSwitches(FieldShapes.Row.OWN_APP, R.string.vb_fs_learn_pos_own_app_title, R.string.vb_fs_learn_words_own_app_title, R.string.vb_fs_learn_pos_summary, R.string.vb_fs_learn_words_full_summary) { pending = it }
 
                 PreferenceCategory(stringResource(R.string.vb_fs_cat_unknown))
                 SwitchPreference(stringResource(R.string.vb_fs_unknown_shapes_title), key = FieldShapes.Row.UNKNOWN.shapesKey, default = FieldShapes.Row.UNKNOWN.shapesDefault,
@@ -122,7 +122,7 @@ fun KeyShapesByFieldScreen(onClickBack: () -> Unit) {
                 SwitchPreference(stringResource(R.string.vb_fs_locked_shift_title), key = FieldShapes.Row.LOCKED.shiftKey, default = FieldShapes.Row.LOCKED.shiftDefault,
                     description = shiftNote + stringResource(R.string.vb_fs_locked_shift_summary), enabled = keyOn) { VbCollect.refreshConfig(ctx) }
 
-                LearnSwitches(FieldShapes.Row.LOCKED, R.string.vb_fs_learn_pos_locked_title, R.string.vb_fs_learn_words_locked_title, R.string.vb_fs_learn_pos_summary, R.string.vb_fs_learn_words_summary) { pending = it }
+                LearnSwitches(FieldShapes.Row.LOCKED, R.string.vb_fs_learn_pos_locked_title, R.string.vb_fs_learn_words_locked_title, R.string.vb_fs_learn_pos_summary, R.string.vb_fs_learn_words_full_summary) { pending = it }
 
                 for (foot in listOf(R.string.vb_key_shapes_foot_learning, R.string.vb_key_shapes_foot_layouts, R.string.vb_key_shapes_foot_numbers, R.string.vb_key_shapes_foot_context))
                     Text(stringResource(foot), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
@@ -148,7 +148,12 @@ private fun LearnSwitches(row: FieldShapes.Row, @StringRes posTitle: Int, @Strin
     val ctx = LocalContext.current
     SwitchPreference(stringResource(posTitle), key = row.posKey, default = row.posDefault, description = stringResource(posSummary),
         allowCheckedChange = { on -> !FieldLearn.needsWarning(row, FieldLearn.Kind.POSITIONS, on) }) { VbCollect.refreshConfig(ctx) }
-    SwitchPreference(stringResource(wordsTitle), key = row.wordsKey, default = row.wordsDefault, description = stringResource(wordsSummary),
+    // three states ([FieldLearn.wordsState]): a partial row whose key is absent shows OFF with its own subtitle; the first tap stores true (everything), the next false; stored, it never returns to partial
+    @Suppress("UNUSED_VARIABLE") val changes = (ctx.getActivity() as? SettingsActivity)?.prefChanged?.collectAsState()?.value   // composed again when a preference changed (the subtitle follows the state)
+    val state = FieldLearn.wordsState(row, ctx.prefs())
+    val partial = state == FieldLearn.WordsState.PARTIAL
+    SwitchPreference(stringResource(wordsTitle), key = row.wordsKey, default = row.wordsDefault,
+        description = stringResource(if (partial) R.string.vb_fs_learn_words_partial_summary else wordsSummary), shown = FieldLearn.shownOn(state),
         allowCheckedChange = { on -> if (FieldLearn.needsWarning(row, FieldLearn.Kind.WORDS, on)) { onAsk(row); false } else true }) { VbCollect.refreshConfig(ctx) }
 }
 
