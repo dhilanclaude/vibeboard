@@ -6468,3 +6468,44 @@ Tests: `VbKeyboardEmojiSearchTest` (through LatinIME: what is typed goes into th
 Not a correction (defaults generation 16): an install made before keeps 100 percent. At the update, an install with nothing stored for the slider has 1.0 stored (`DefaultGenerations.freezeWrites`), a stored value is never touched; "Use the recommended defaults" removes the stored value, so after it an existing install gets 67 percent like a fresh one. This is the first float in the generations table: `DefaultsMigration.apply` writes floats now (it wrote booleans, strings and ints, and would have failed the migration on a float).
 
 Tests: `DefaultGenerationsTest` (the generation-16 row; a fresh install gets 67, an upgrade with nothing stored keeps 1.0 written as a float through the real migration, a stored value stays, the recommended defaults give 67; the old table, the marker, the restored backup and the recommended counts now include it). `VbDefaultsTest` (the row of `emoji_font_scale`). `PunctContextLeadGuardTest` (the current generation is 16). The tests' `oldDefaults()` (the defaults of before generation 1, which most input tests start from) writes floats too. `DefaultsInteractionTest` (the setting does not reach the key decision: the emoji palette only).
+
+## 193. The emoji key can get shorter: slips toward the key above, and where a function key is pressed (part of "Key targets over function keys"; no setting, no rule version change; new counters in the `fnkey.` family; branch emoji-key-shorter)
+
+**What the user saw.** With "Key targets over function keys" on (section 128), the emoji key got thinner but never shorter. In the default layout it sits under X, with the comma on its left and the space bar on its right. A neighbor takes a touch in a function key's cell when its touch term plus its lead (the context's odds of that key against the function key's share, plus the key's learned correction, at most 2 nats and faded toward the middle) beats the function key's own touch term. The space bar and the comma are often likely, so they took the sides. X is unlikely almost everywhere, and the one learned correction of the key is shared by all its neighbors, so the top edge never moved, however often a person hit the emoji key while aiming at X.
+
+**The key above learns from the slips that go up** (`FnKeys.Rates.biasUp`, `TapField.decideFunction(biasUp)`).
+- A neighbor "above" is adjacent to the function key with its center above the key's top edge (`TapField.adjacent`; X over the emoji key).
+- `FnWatch` already reads a slip from what follows: the emoji key switched back without being used, then a key within reach. It now remembers that key (`Press.toward`).
+- A slip toward a key above, or a touch such a key took whose character stayed (`taken_kept`), counts `fnkey.KEY.up`. Every press with a known outcome adds the probability of a slip toward the row above (the best neighbor above's odds without the correction, `odds[1]`) to `fnkey.KEY.expected_up`.
+- The correction of the keys above is `FunctionKeys.bias(up, expected_up)`, the same formula, prior (4 pseudo-slips) and range (-2 to 2 nats) as the key's own correction. Until one such slip has been seen it is the key's own correction, so nothing changes for anyone before then.
+- A key above gets the larger of the two corrections, so it never takes less than before. The lead stays capped at 2 nats and faded by Balanced's smooth core, so the middle stays the function key's.
+- If the correction makes a key above the best neighbor, but that key does not own the nearest point of its own cell (the rule against islands), the touch is decided as it was without the correction (`plain`). The correction therefore never gives the function key area back that a side neighbor had.
+
+**A function key follows where it is pressed** (`FunctionKeys.aimY`, `TapField.decideFunction(aimY)`).
+- A press that turns out meant (`intended`, or `taken_back`: taken by a neighbor, deleted at once and the function key pressed) adds where it landed. `fnkey.KEY.aim_n` counts such presses with a known place; `aim_down` and `aim_up` sum, in thousandths of the cell's height, how far below and above the middle they were. No single touch is kept.
+- The aim is the mean shrunk toward the printed center with weight n / (n + 8), the key prior of the learned letter centers. It is used only when it lies below the center, at most half the cell.
+- The key's own touch term is then the smaller of the one around the printed center and the one around the aim. A key pressed low gives up its top sooner, to the key above and, at the upper corners, to the keys beside it. It never keeps a touch it gave away before, and a key pressed high is decided as before.
+- Slips are left out of the aim on purpose: slips toward the letter above land at the top and would pull the learned center up, which is the wrong way.
+
+**Every function key** in the setting's choice follows the same rule; the emoji key is where it was asked for. Shift and Backspace have letters above them, 123 has Shift (no candidate), and Enter has Backspace.
+
+**The picture** follows: the rates are part of the cached picture's rule key (`KeyViz.ruleKey` holds the identity of `FnKeys.rates`), so the key-target view, the shapes and the borders are drawn with the new decision.
+
+**Counters** (`fnkey.KEY.up`, `fnkey.KEY.expected_up`, `fnkey.KEY.aim_n`, `fnkey.KEY.aim_down`, `fnkey.KEY.aim_up`): numbers only, under the same rules as the family (only with the option on, only in fields that are collected from, kept with "Only what typing needs" on, not on the share allowlist, erased with the touch statistics). PRIVACY.md and the collect schema say so.
+
+**Not measured.** No public data has taps on function keys, or slips onto them. The starting values are the existing ones (prior, range, cap), so nothing changes until slips toward the key above or meant presses below its middle have been seen. Not verified on a phone.
+
+**Tests.**
+- `FunctionKeysTest` (engine):
+  - X is the emoji key's neighbor above;
+  - with the correction of the key above, only X takes more, in every mode; a correction below the plain one changes nothing;
+  - a low aim never keeps a touch the key gave away before, takes part of the top quarter where X is unlikely, and with aim 0 decides as before;
+  - the odds of the keys above are reported apart;
+  - the aim's shrinkage, its clamp and that it only goes down.
+- `FnWatchTest`:
+  - a slip toward the key above counts `up` (toward the space bar it does not), with `expected_up`; a kept take by the key above counts too; an unknown outcome counts nothing;
+  - meant and taken-back presses count where they landed, slips do not;
+  - the numbers: the plain correction until a slip went up, then the up correction; the aim from the sums.
+- `FnKeysTest` (through the real keyboard):
+  - a slip toward the letter above the emoji key counts as going up, one toward the space bar does not, and a meant low press is counted as low;
+  - with learned up-slips and a low aim, only pixels of the emoji key change, never toward the emoji key, and the letter above takes some of them.

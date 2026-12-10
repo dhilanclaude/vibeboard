@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Next draft (after 0.4.1-rc1, not yet released)
+
+- **The emoji key can get shorter, not only thinner.** With "Key targets over function keys" on, a tap near the edge of the emoji key (and of 123, Enter and the other function keys) could go to the space bar or comma beside it when that was likely, but almost never to the letter above it, since a single letter is rarely likely enough. Now the keyboard also learns from the times you hit the emoji key while aiming at the letter above (you switch straight back and type that letter): the more often that happens, the more of the key's top edge that letter takes. And if your deliberate emoji presses land low on the key, its upper part goes to the letter above sooner. The middle of the key always stays the emoji key, and it never gets larger.
+
 ## 0.4.1-rc1 (2026-12-10, pre-release)
 
 Everything that changed since 0.4.0, the latest release. Development builds (`0.4.1-devN`) in between were not published.
