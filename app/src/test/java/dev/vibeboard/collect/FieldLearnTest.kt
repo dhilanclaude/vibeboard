@@ -29,9 +29,9 @@ class FieldLearnTest {
 
     /** class to (positions, words) with nothing stored: today's behavior in every row */
     private val expectedDefaults = mapOf(
-        FieldClass.PASSWORD to (false to false), FieldClass.EMAIL to (false to true), FieldClass.URI to (false to false),
-        FieldClass.NO_LEARNING to (false to false), FieldClass.INCOGNITO to (false to false), FieldClass.OWN_APP to (false to false),
-        FieldClass.UNKNOWN to (false to false), FieldClass.LOCKED to (false to false))
+        FieldClass.PASSWORD to (false to false), FieldClass.EMAIL to (false to true), FieldClass.URI to (false to true),
+        FieldClass.NO_LEARNING to (false to false), FieldClass.INCOGNITO to (false to false), FieldClass.OWN_APP to (false to true),
+        FieldClass.UNKNOWN to (false to true), FieldClass.LOCKED to (false to true))
 
     @Test fun theDefaultsAreTodaysBehaviorInEveryRow() {
         val p = prefs()

@@ -71,7 +71,7 @@ class FieldShapesTest {
         for (r in FieldShapes.rows) {
             assertEquals(r.shapesDefault, d[r.shapesKey]); assertEquals(r.shiftDefault, d[r.shiftKey])
             assertEquals(r.posDefault, d[r.posKey]); assertEquals(r.wordsDefault, d[r.wordsKey])
-            assertFalse(r.posDefault, "no row learns key positions by default"); assertEquals(r.cls == FieldClass.EMAIL, r.wordsDefault, "only the e-mail row learns words by default (whole addresses)")
+            assertFalse(r.posDefault, "no row learns key positions by default"); assertEquals(r.cls !in setOf(FieldClass.PASSWORD, FieldClass.NO_LEARNING, FieldClass.INCOGNITO), r.wordsDefault, "words are learned by default exactly where the old gate was open")
         }
     }
 

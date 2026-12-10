@@ -143,11 +143,8 @@ object VbCollect {
     private fun closeGate(r: Rt) {
         val c = r.collector
         // the switches of the field's row: a password field is the password row, a field under the always-incognito switch the incognito row, else its own class ([FieldLearn.effectiveClass])
-        val cls = FieldLearn.effectiveClass(c.fieldClass, c.suspended)
         val p = try { r.app.prefs() } catch (_: Throwable) { null }
-        val positions = if (p == null) cls == FieldClass.NORMAL else FieldLearn.on(cls, FieldLearn.Kind.POSITIONS, p)
-        val words = if (p == null) cls == FieldClass.NORMAL else FieldLearn.on(cls, FieldLearn.Kind.WORDS, p)
-        Keep.setField(c.keepsNothing, c.fieldClass == FieldClass.PASSWORD, positions, words, cls)
+        FieldLearn.applyGate(c.fieldClass, c.suspended, c.keepsNothing, p)
     }
 
     private fun applyIncognito(r: Rt, p: SharedPreferences) {

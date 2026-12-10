@@ -90,7 +90,7 @@ class VbFieldWordsTest : VbInputHarness() {
     /** opens a field of [f]'s kind with the words switches in [on] (every other row at its default) */
     private fun open(f: F, on: Set<FieldShapes.Row> = emptySet()) {
         latinIME.prefs().edit {
-            for (r in FieldShapes.Row.values()) putBoolean(r.wordsKey, if (r in on) true else r.wordsDefault)
+            for (r in FieldShapes.Row.values()) if (r in on) putBoolean(r.wordsKey, true) else remove(r.wordsKey)   // (nothing stored: the default; a stored value counts as the person's own choice)
             putBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, f == F.INCOGNITO)
         }
         VbCollect.refreshConfig(latinIME)

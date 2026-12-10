@@ -56,7 +56,7 @@ class LearnWarningTest {
         assertFalse(FieldLearn.on(FieldClass.PASSWORD, FieldLearn.Kind.WORDS, p), "the words switch of the same row did not move")
         assertTrue(FieldLearn.change(p, FieldShapes.Row.EMAIL, FieldLearn.Kind.WORDS, false, confirmed = false))
         assertFalse(FieldLearn.on(FieldClass.EMAIL, FieldLearn.Kind.WORDS, p))
-        assertFalse(FieldLearn.on(FieldClass.UNKNOWN, FieldLearn.Kind.WORDS, p), "no other row moved")
+        assertTrue(FieldLearn.on(FieldClass.UNKNOWN, FieldLearn.Kind.WORDS, p), "no other row moved (its default stays on)")
     }
 
     @Test fun theDialogTextIsInTheResources() {
