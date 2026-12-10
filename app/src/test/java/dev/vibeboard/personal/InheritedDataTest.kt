@@ -135,7 +135,24 @@ class InheritedDataTest {
         assertEquals(0, ClipboardDao.getInstance(ctx)!!.getAll().count { it.text?.contains(older) == true })
     }
 
-    @Test fun noRetentionLimitKeepsClips() {
+    @Test fun aRetentionOfDaysKeepsYesterdaysClipAndRemovesOlderOnes() {
+        dev.vibeboard.personal.ClipRetention.write(ctx.prefs(), 2, dev.vibeboard.personal.ClipRetention.DAYS)
+        val dao = ClipboardDao.getInstance(ctx)!!
+        dao.insertNewEntry(System.currentTimeMillis() - 26 * 3600_000L, false, "yesterday", null, null, null)
+        dao.insertNewEntry(System.currentTimeMillis() - 3 * 24 * 3600_000L, false, "three days ago", null, null, null)
+        dao.clearOldClips(true)
+        assertEquals(listOf("yesterday"), dao.getAll().mapNotNull { it.text }.filter { it == "yesterday" || it == "three days ago" })
+    }
+
+    @Test fun noLimitWithTheNewKeysKeepsClips() {
+        dev.vibeboard.personal.ClipRetention.write(ctx.prefs(), 1, dev.vibeboard.personal.ClipRetention.FOREVER)
+        val dao = ClipboardDao.getInstance(ctx)!!
+        dao.insertNewEntry(System.currentTimeMillis() - 400L * 24 * 3600_000L, false, "last year", null, null, null)
+        dao.clearOldClips(true)
+        assertNotNull(dao.getAll().firstOrNull { it.text == "last year" })
+    }
+
+    @Test fun noRetentionLimitKeepsClips() {   // HeliBoard's old key with its no-limit value 121 and no new keys stored
         ctx.prefs().edit { putInt(Settings.PREF_CLIPBOARD_HISTORY_RETENTION_TIME, 121) }
         val dao = ClipboardDao.getInstance(ctx)!!
         dao.insertNewEntry(System.currentTimeMillis() - 5 * 24 * 3600_000L, false, "very old", null, null, null)

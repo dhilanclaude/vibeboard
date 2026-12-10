@@ -190,6 +190,8 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
     public static final String PREF_CLIPBOARD_HISTORY_RETENTION_TIME = "clipboard_history_retention_time";
     public static final String PREF_CLIPBOARD_HISTORY_PINNED_FIRST = "clipboard_history_pinned_first";
     public static final String PREF_CLIPBOARD_USE_FILES = "clipboard_histor_usey_files";
+    public static final String PREF_VB_CLIP_RETENTION_AMOUNT = dev.vibeboard.personal.ClipRetention.PREF_AMOUNT; // vibeboard: the retention time as a number and a unit (ClipRetention); the key above is its fallback
+    public static final String PREF_VB_CLIP_RETENTION_UNIT = dev.vibeboard.personal.ClipRetention.PREF_UNIT; // vibeboard
     public static final String PREF_VB_CLIP_PRIVATE_FIELDS = "vb_clip_private_fields"; // vibeboard: clips copied in incognito and no-learning fields go into the history too (dev.vibeboard.personal.ClipRule)
     public static final String PREF_CLIPBOARD_FILES_SIZE_LIMIT = "clipboard_history_files_size_limit";
 

@@ -347,7 +347,7 @@ public class SettingsValues {
         mAutospaceBeforeGestureTyping = prefs.getBoolean(Settings.PREF_AUTOSPACE_BEFORE_GESTURE_TYPING, Defaults.PREF_AUTOSPACE_BEFORE_GESTURE_TYPING);
         mShiftRemovesAutospace = prefs.getBoolean(Settings.PREF_SHIFT_REMOVES_AUTOSPACE, Defaults.PREF_SHIFT_REMOVES_AUTOSPACE);
         mClipboardHistoryEnabled = prefs.getBoolean(Settings.PREF_ENABLE_CLIPBOARD_HISTORY, Defaults.PREF_ENABLE_CLIPBOARD_HISTORY);
-        mClipboardHistoryRetentionTime = prefs.getInt(Settings.PREF_CLIPBOARD_HISTORY_RETENTION_TIME, Defaults.PREF_CLIPBOARD_HISTORY_RETENTION_TIME);
+        mClipboardHistoryRetentionTime = dev.vibeboard.personal.ClipRetention.minutes(prefs); // vibeboard: a number and a unit, -1 for no limit (the old key, minutes with 121 for no limit, is its fallback)
         mClipboardHistoryPinnedFirst = prefs.getBoolean(Settings.PREF_CLIPBOARD_HISTORY_PINNED_FIRST, Defaults.PREF_CLIPBOARD_HISTORY_PINNED_FIRST);
         mVbClipPrivateFields = prefs.getBoolean(Settings.PREF_VB_CLIP_PRIVATE_FIELDS, Defaults.PREF_VB_CLIP_PRIVATE_FIELDS); // vibeboard
 
