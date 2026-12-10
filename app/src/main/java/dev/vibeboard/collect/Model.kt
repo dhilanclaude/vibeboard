@@ -120,6 +120,8 @@ class KeyGeometry(val profile: Profile, private val centres: Map<Int, FloatArray
         return Math.hypot((x - c[0]).toDouble(), (y - c[1]).toDouble()).toFloat() / profile.pitch
     }
     fun keyCodes(): Set<Int> = centres.keys
+    /** the cell of [code]: center x, center y, width, height (px; null: not on the layout) */
+    fun cell(code: Int): FloatArray? = centres[code]
 
     /**
      * Distance in units of P from (x, y) to the nearest point of the cell of [code] (0 inside it): for a wide key such as the space

@@ -272,6 +272,7 @@ class Collector(
             priorWatch.onTap(tap, w)
             NumRowShadow.onTap(tap, store, w)   // "Let the keyboard choose": the number row decided the other way too, only while the chooser looks
             PunctShadow.onTap(tap, store, w)   // shadow counters of the comma and period odds (numbers only; docs section 135): a few comparisons here, the rest on its own thread
+            MarkShadow.onTap(tap, store, w)   // counters of the mark guard (numbers only; docs "The mark guard")
         }
         inbox = tap
         Cpu.end(Cpu.Stage.TAP_COLLECT, t1)
