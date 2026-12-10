@@ -15,6 +15,8 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 - **The emoji key can get shorter, not only thinner.** With "Key targets over function keys" on, a tap near the edge of the emoji key (and of 123, Enter and the other function keys) could go to the space bar or comma beside it when that was likely, but almost never to the letter above it, since a single letter is rarely likely enough. Now the keyboard also learns from the times you hit the emoji key while aiming at the letter above (you switch straight back and type that letter): the more often that happens, the more of the key's top edge that letter takes. And if your deliberate emoji presses land low on the key, its upper part goes to the letter above sooner. The middle of the key always stays the emoji key, and it never gets larger.
 
+- **Function keys in web address fields behave as in other fields.** With "Key targets over function keys" on, the edges of the function keys (emoji, 123, Enter, Shift, Backspace) could go to the letter beside them in ordinary fields, but in a browser's address bar they stayed square. Now they behave there as in an ordinary field where the context favors no letter.
+
 ## 0.4.1-rc1 (2026-12-10, pre-release)
 
 Everything that changed since 0.4.0, the latest release. Development builds (`0.4.1-devN`) in between were not published.

@@ -6509,3 +6509,26 @@ Tests: `DefaultGenerationsTest` (the generation-16 row; a fresh install gets 67,
 - `FnKeysTest` (through the real keyboard):
   - a slip toward the letter above the emoji key counts as going up, one toward the space bar does not, and a meant low press is counted as low;
   - with learned up-slips and a low aim, only pixels of the emoji key change, never toward the emoji key, and the letter above takes some of them.
+
+## 194. Function keys in web-address fields lose their edges as in an ordinary field (part of "Key targets over function keys"; no setting, no rule version change, no new stored data; branch url-fn-keys, on top of section 193)
+
+**What the user saw.** With "Key targets over function keys" on, the function keys of an ordinary field lost their edges to the keys beside them, even in an empty field. In a web-address field they stayed square. An address field has no context prior: no language model runs there, and "Use my key centers in address fields" decides with the no-context function of the ordinary layout (`KeyPriors.aliasFor`), or with the address layout's own when it has data (`KeyPriors.zeroFor`). `TapField.decideFunction` keeps the whole key when its function has no prior.
+
+**Now.** A touch printed on a function key in an address field (`KeyPriors.urlField`) is decided by that same no-context function with a flat prior (`KeyPriors.urlFnField`: `TapField.withPrior(KeyPrior.flat(PARAMS))`, made once per function). The flat prior is the context-free stand-in for an ordinary field's context. With it the letters beside a function key compete for its edge as they do in an ordinary field where the context favors no letter, under the rules of section 128 and section 193:
+- the word start's share;
+- the learned correction, the correction of the key above and the aim;
+- at most 2 nats, faded toward the middle, and the rule against islands.
+- **Only touches printed on a function key come here.** Letters, digits and the space bar are decided exactly as before.
+- **With the alias** (the ordinary layout's function), only a key that sits alike on both layouts may take the edge (`AliasField.same`: the letters and, where it sits alike, the space bar). A touch the function would give to another key stays with the function key.
+
+**The picture** follows. The key-target view's map without a prior is drawn with `decideAlias` and `decideZero`, which now hold the rule. Its cache (`KeyViz.Base`) also depends on `FnKeys.urlToken()` (the option, the choice of keys and the learned numbers in an address field), so turning the option on or off redraws it.
+
+**Nothing is counted**: an address field is not collected from, so the slip watcher does not run there.
+
+**Not changed:** e-mail and password fields, where the letters keep their static regions too.
+
+**Tests.** `KeyUrlFieldTest`:
+- the flat prior is made once per function;
+- with the option off the function keys keep their whole keys;
+- with it on, only function-key pixels change, only to keys that sit alike on both layouts, with letters among them, and the middles stay;
+- the picture of the function keys equals their decision with the option off, on and off again.

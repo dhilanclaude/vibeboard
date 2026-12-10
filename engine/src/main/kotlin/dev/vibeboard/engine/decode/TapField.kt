@@ -291,6 +291,12 @@ class TapField(
 ) {
     /** the slip share in use (at most [MAX_SLIP]) */
     val slip: Double = slip.coerceIn(0.0, MAX_SLIP)
+
+    private val made = arrayOf<Any?>(centreOffset, sigmaP, sigmaYP, spaceEdge, slipDirections)
+    /** this function with another prior and everything else the same (a web-address field's function keys: the no-context function with a flat prior) */
+    @Suppress("UNCHECKED_CAST")
+    fun withPrior(p: KeyPrior?): TapField = TapField(geometry, codes, made[0] as (Int) -> DoubleArray?, made[1] as Double, p, params, made[2] as Double,
+        made[3] as ((Int) -> Double)?, slip, made[4] as DoubleArray)
     private val slipTo: Array<IntArray>
     private val slipLn: Array<DoubleArray>
     /** the largest ln of a slip neighbour's weight, per candidate (negative infinity: none): the first stage of [below] */
