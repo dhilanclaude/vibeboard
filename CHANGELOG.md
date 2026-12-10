@@ -13,6 +13,7 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Next draft (after 0.4.1-rc2, not yet released)
 
+- **Fix: in Firefox's address bar, a letter typed after tapping to accept a completion segment replaces the highlighted text.** After such a tap Firefox restarts its text connection and does not report the highlight as a selection; the keyboard used to resume the word at the cursor over the whole address and send it back with the next letter, which put the letter after the highlighted text. After any restart of a field the keyboard now resumes no word until you have typed a character, so the letter goes in at the cursor and the app applies its own selection to it. The keyboard itself never deletes or replaces text because of this rule, and other fields are unchanged except that suggestions for the word at the cursor appear again after the first letter instead of at once after a restart.
 - **New: "Tap in a word goes to its end"** (Settings > Advanced, off by default). With it on, tapping inside a word in the text puts the cursor at the end of that word, ready to continue or fix it. Tap the same word again to put the cursor exactly where you tap. Arrow keys, dragging the cursor handle and selecting text work as before. (Contributed by dmanam-claude, pull request #22.)
 
 ## 0.4.1-rc2 (2026-12-10, pre-release)

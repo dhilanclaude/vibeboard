@@ -1117,6 +1117,7 @@ public final class InputLogic {
         if (mVbHeldBackspace.getActive() && !(event.getKeyCode() == KeyCode.DELETE && event.isKeyRepeat()))
             onBackspaceReleased(settingsValues);
         vbRelearnCursor(); // vibeboard
+        if (!event.isKeyRepeat() && (event.getCodePoint() > 0 || event.getKeyCode() > 0)) mVbNoResumeAfterRestart = false; // a typed character ends it (Backspace and function keys do not)
         if (!event.isKeyRepeat()) vbVerifyAgainstEditor(settingsValues, event.getKeyCode() == KeyCode.DELETE); // vibeboard
 
         if (GestureDataGatheringKt.useBackgroundGathering && mConnection.hasSelection())
@@ -3071,6 +3072,7 @@ public final class InputLogic {
      * @param settingsValues the current values of the settings.
      */
     public void restartSuggestionsOnWordTouchedByCursor(SettingsValues settingsValues) {
+        if (mVbNoResumeAfterRestart) { dev.vibeboard.typing.EditorTrace.callback("noresume", "restart"); return; }
         // vibeboard: no resume of any kind while Backspace is held, and none inside a batch that holds edits of ours (an editor that applies
         // a batch at its end answers reads with the old text): it is posted again and runs after the batch
         if (mVbHeldBackspace.getActive()) { mLatinIME.mHandler.cancelResumeSuggestions(); return; }
@@ -3468,6 +3470,12 @@ public final class InputLogic {
      * Seen in a field the keyboard had finished input on and was shown again without a start the trace could show (see EditorTrace).
      */
     private boolean mVbUnverified = true;
+    // vibeboard: right after an input restart of the same field (the editor changed its text or selection and started a new connection) the keyboard knows nothing the editor did not
+    // say: Firefox's address bar shows a completion it accepted or highlighted without reporting a selection, and a word resumed over that text (setComposingRegion, then the whole text
+    // re-sent with the next letter) overwrites the editor's own handling of it, so the letter landed after the completion. No word is resumed until the user has typed a character
+    // (a fresh composition inserts only that character at the editor's cursor and the editor applies its own selection to it). Nothing is deleted or replaced by this rule.
+    private boolean mVbNoResumeAfterRestart = false;
+    public void vbRestartNote(final boolean restartedSameField) { mVbNoResumeAfterRestart = restartedSameField; }
     private boolean mVbResumedUnverified = false; // a word was resumed (restartSuggestions) and no key has checked it against the live editor yet
     private int mVbVerifyFailures = 0;
     public void vbFieldVerified() { mVbUnverified = false; mVbVerifyFailures = 0; }

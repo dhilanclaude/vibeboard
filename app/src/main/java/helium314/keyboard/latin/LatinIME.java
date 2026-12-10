@@ -764,6 +764,8 @@ public class LatinIME extends InputMethodService implements
                 editorInfo.packageName, editorInfo.inputType, editorInfo.imeOptions, restarting);
         VbCollect.fieldStarting(this, editorInfo); // vibeboard: a private field closes the gate before its start is timed (dev.vibeboard.collect.Keep)
         dev.vibeboard.research.ResearchHook.onStartInput(editorInfo, editorInfo == null ? null : editorInfo.packageName); // vibeboard: does nothing outside the research build
+        dev.vibeboard.typing.EditorTrace.callback("startInfo", "initSel=" + editorInfo.initialSelStart + "," + editorInfo.initialSelEnd + " caps=" + editorInfo.initialCapsMode); // vibeboard: numbers only
+        mVbRestartedForTrace = restarting; // vibeboard
         mHandler.onStartInput(editorInfo, restarting);
     }
 
@@ -849,10 +851,12 @@ public class LatinIME extends InputMethodService implements
     static final boolean VB_DEFER_START_READ = true;
     private boolean mVbStartReadPending = false;
     private boolean mVbDeferredStartPending = false;
+    private boolean mVbRestartedForTrace = false;
 
     /** vibeboard: what the view start does from the text before the cursor, once the deferred read has worked: the shift state and the sentence-start suggestions */
     void vbAfterDeferredRead(final SettingsValues settingsValues) {
         mVbDeferredStartPending = false;
+        if (mVbRestartedForTrace) { mVbRestartedForTrace = false; dev.vibeboard.typing.EditorTrace.channels(getCurrentInputConnection()); } // vibeboard: numbers only
         mInputLogic.vbFieldVerified(); // the field was read from the live connection (the view start does this after a read of its own)
         mKeyboardSwitcher.updateShiftState(getCurrentAutoCapsState(), getCurrentRecapitalizeState()); // the reload before this call restored the saved state, from before the read
         if (mInputLogic.mConnection.isCursorTouchingWord(settingsValues.mSpacingAndPunctuations, true)) mHandler.postResumeSuggestions(true /* shouldDelay */);
@@ -940,6 +944,8 @@ public class LatinIME extends InputMethodService implements
             // span, so we should reset our state unconditionally, even if restarting is true.
             // We also tell the input logic about the combining rules for the current subtype, so
             // it can adjust its combiners if needed.
+            // vibeboard: a restart of the same field: no resume of a word until a character is typed (see InputLogic.mVbNoResumeAfterRestart)
+            mInputLogic.vbRestartNote(restarting && !isDifferentTextField);
             mInputLogic.startInput(mRichImm.getCombiningRulesExtraValueOfCurrentSubtype(), currentSettingsValues, !VB_DEFER_START_READ);
 
             resetDictionaryFacilitatorIfNecessary();
