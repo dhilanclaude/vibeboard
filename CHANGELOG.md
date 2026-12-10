@@ -11,14 +11,12 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
-## Next draft (after 0.4.1-rc5, not yet released)
-
-- **A word you were typing when the app restarted its text field keeps its suggestions.** Some apps restart the keyboard's connection to the field in the middle of a word (on rotation, on a focus change, a few on every key). Since the Firefox fix the letters typed after such a restart went in as plain text with no suggestions; the word is now picked up again as long as the text before the cursor is exactly what you typed.
-
-## 0.4.1-rc5 (2026-12-10, pre-release)
+## 0.4.1-rc6 (2026-12-11, pre-release)
 
 Everything that changed since 0.4.0, the latest release. Development builds (`0.4.1-devN`) in between were not published.
 Updating keeps your settings and everything the keyboard learned. A value you set yourself is kept in every case. Only for a new install the emoji panel starts smaller ("Emoji view font scale" 67 percent); an install that already has Vibeboard keeps what it has.
+
+- **A word you were typing when the app restarted its text field keeps its suggestions.** Some apps restart the keyboard's connection to the field in the middle of a word (on rotation, on a focus change, a few on every key). Since the Firefox fix the letters typed after such a restart went in as plain text with no suggestions; the word is now picked up again as long as the text before the cursor is exactly what you typed.
 
 - **Changed: "Key shapes by field type" is now one table.** Rows are the kinds of text field (password, e-mail, web address, no suggestions or private, incognito, the keyboard's own fields, the lock screen, fields that do not say what they are); columns are the four switches (Shapes, Shift, Learn keys, Learn words), one checkbox each, with a legend above the table. Every box is announced as "row, column, on or off" by a screen reader and has a 48 dp touch target. Turning "Learn words" on in the password, no-suggestions and incognito rows still asks first, and those boxes are drawn in red. New "Reset to defaults" (with a confirmation) puts every box back to its default and clears your own choices in the table, so later changes to the defaults apply to you.
 - **Changed: web address fields, the keyboard's own fields and the lock screen no longer learn words by default.** In those fields nothing is learned unless you turn "Learn words" on: no typing history, no learned capitals, no personal dictionary (a small reduction from 0.4.0: web address fragments and settings searches are noise in the history). The "Partly, as before" state of the previous draft is gone; every box is plain on or off. If you had already turned one of these boxes on or off yourself, your choice stays; boxes you never touched follow the new default.
