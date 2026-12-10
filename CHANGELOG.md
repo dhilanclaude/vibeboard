@@ -12,6 +12,11 @@ Until a version has no dash, expect bugs and changes from one build to the next.
 the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## 0.4.1-rc4 (2026-12-10, pre-release)
+## Next draft (after 0.4.1-rc1, not yet released)
+
+- **Clipboard history can be kept for hours, days or weeks.** "History retention time" (Settings > Preferences > Clipboard history) was a slider from 1 to 120 minutes or no limit. Now you type a number and pick a unit next to it: minutes, hours, days, weeks, or ∞ for no limit (the number is grayed out then). Nothing changes until you tap OK. If you had no limit set, you still have no limit; any other time stays as it was.
+
+## 0.4.1-rc1 (2026-12-10, pre-release)
 
 Everything that changed since 0.4.0, the latest release. Development builds (`0.4.1-devN`) in between were not published.
 Updating keeps your settings and everything the keyboard learned. A value you set yourself is kept in every case. Only for a new install the emoji panel starts smaller ("Emoji view font scale" 67 percent); an install that already has Vibeboard keeps what it has.

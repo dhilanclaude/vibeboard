@@ -44,16 +44,16 @@ class ClipboardDao private constructor(private val db: Database) {
     private val handler = Handler(Looper.getMainLooper())
     private val expiryTask = Runnable { clearOldClips(true) }
 
-    /** the retention time in minutes (more than 120: kept until removed) as set now; read from the preferences, so that it holds before the settings are loaded too */
+    /** the retention time in minutes (ClipRetention.NO_LIMIT, negative: kept until removed) as set now; read from the preferences, so that it holds before the settings are loaded too */
     private fun retentionMinutes(): Long =
         (Settings.getValues()?.mClipboardHistoryRetentionTime
-            ?: appContext?.prefs()?.getInt(Settings.PREF_CLIPBOARD_HISTORY_RETENTION_TIME, Defaults.PREF_CLIPBOARD_HISTORY_RETENTION_TIME)?.toLong()
+            ?: appContext?.prefs()?.let { dev.vibeboard.personal.ClipRetention.minutes(it) }
             ?: Defaults.PREF_CLIPBOARD_HISTORY_RETENTION_TIME.toLong())
 
     private fun scheduleExpiry(retryIn: Long? = null) {
         handler.removeCallbacks(expiryTask)
         val minutes = retentionMinutes()
-        if (minutes > 120) return
+        if (minutes < 0) return
         val oldest = synchronized(this) { cache.filter { !it.isPinned }.minOfOrNull { it.timeStamp } } ?: return
         val due = oldest + minutes * 60_000L - System.currentTimeMillis()
         handler.postDelayed(expiryTask, retryIn ?: (due.coerceAtLeast(0L) + 1000L))
@@ -244,7 +244,7 @@ class ClipboardDao private constructor(private val db: Database) {
 
         lastClearOldClips = SystemClock.elapsedRealtime()
         val retentionTime = retentionMinutes()
-        if (retentionTime > 120) { handler.removeCallbacks(expiryTask); return }
+        if (retentionTime < 0) { handler.removeCallbacks(expiryTask); return }
         val minTime = System.currentTimeMillis() - retentionTime * 60 * 1000L
         val toRemove = synchronized(this) { cache.filter { it.timeStamp < minTime && !it.isPinned } }
         delete(toRemove)
