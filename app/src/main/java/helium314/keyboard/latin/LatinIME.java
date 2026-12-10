@@ -764,7 +764,6 @@ public class LatinIME extends InputMethodService implements
                 editorInfo.packageName, editorInfo.inputType, editorInfo.imeOptions, restarting);
         VbCollect.fieldStarting(this, editorInfo); // vibeboard: a private field closes the gate before its start is timed (dev.vibeboard.collect.Keep)
         dev.vibeboard.research.ResearchHook.onStartInput(editorInfo, editorInfo == null ? null : editorInfo.packageName); // vibeboard: does nothing outside the research build
-        dev.vibeboard.typing.EditorTrace.callback("startInfo", "initSel=" + editorInfo.initialSelStart + "," + editorInfo.initialSelEnd + " caps=" + editorInfo.initialCapsMode); // vibeboard: numbers only
         mHandler.onStartInput(editorInfo, restarting);
     }
 
@@ -941,9 +940,6 @@ public class LatinIME extends InputMethodService implements
             // span, so we should reset our state unconditionally, even if restarting is true.
             // We also tell the input logic about the combining rules for the current subtype, so
             // it can adjust its combiners if needed.
-            // vibeboard: a restart of an address bar (inputType URI) that completes its text: the keyboard notes the word it composed (see dev.vibeboard.typing.UrlCompletion)
-            mInputLogic.vbUrlRestartNote(restarting && !isDifferentTextField && (editorInfo.inputType & android.text.InputType.TYPE_MASK_CLASS) == android.text.InputType.TYPE_CLASS_TEXT
-                    && (editorInfo.inputType & android.text.InputType.TYPE_MASK_VARIATION) == android.text.InputType.TYPE_TEXT_VARIATION_URI);
             mInputLogic.startInput(mRichImm.getCombiningRulesExtraValueOfCurrentSubtype(), currentSettingsValues, !VB_DEFER_START_READ);
 
             resetDictionaryFacilitatorIfNecessary();
@@ -1748,6 +1744,7 @@ public class LatinIME extends InputMethodService implements
     // Hooks for hardware keyboard
     @Override
     public boolean onKeyDown(final int keyCode, final KeyEvent keyEvent) {
+        mInputLogic.mConnection.vbNoteHardwareKey(); // vibeboard: a cursor move that follows is the key's (TapWordEnd)
         if (keyCode == KeyEvent.KEYCODE_BACK && KeyboardEmojiSearch.isActive()) { // vibeboard: Back closes the emoji search (to the emoji palette), not the keyboard
             if (keyEvent.getRepeatCount() == 0) keyEvent.startTracking();
             return true;

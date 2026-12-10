@@ -962,6 +962,9 @@ public final class InputLogic {
             return expectCursorMove;
         }
         VbCollect.userMovedCursor(); // vibeboard
+        final long vbNowMs = SystemClock.uptimeMillis(); // vibeboard: TapWordEnd tells a tap from a drag of the cursor handle by the time since the user's previous move
+        final long vbSincePreviousMoveMs = vbNowMs - mVbLastUserMoveMs;
+        mVbLastUserMoveMs = vbNowMs;
 
         mVbEmails.cursorJumped(); // vibeboard
         mVbWordMemory.onCursorJump(); // vibeboard
@@ -1030,6 +1033,13 @@ public final class InputLogic {
                     newSelStart, newSelEnd, false /* shouldFinishComposition */);
         }
 
+        // vibeboard: a tap inside a word puts the cursor at the word's end (setting "Tap in a word goes to its end", TapWordEnd); our own move is an expected update
+        final int vbWordEnd = vbTapWordEnd(oldSelStart, oldSelEnd, newSelStart, newSelEnd, vbSincePreviousMoveMs, settingsValues);
+        if (vbWordEnd >= 0) {
+            dev.vibeboard.typing.EditorTrace.tag("tap-word-end");
+            mConnection.setSelection(vbWordEnd, vbWordEnd);
+            resetEntireInputState(vbWordEnd, vbWordEnd, false /* clearSuggestionStrip */);
+        }
         if (!mConnection.isCursorPositionKnown()) mLatinIME.mHandler.postResetCachesSlow(true, 1); // vibeboard: the editor did not answer the read after the move: read again later, suggestions come back with it
         vbKeyPriorAfterReset(dev.vibeboard.engine.KeyPriors.WHY_MOVED); // vibeboard: the key prior of the next tap, asked now (not after that tap)
         // The cursor has been moved : we now accept to perform recapitalization
@@ -1041,6 +1051,23 @@ public final class InputLogic {
         // Stop the last recapitalization, if started.
         mRecapitalizeStatus.stop();
         return true;
+    }
+
+    // vibeboard: when the user last moved the cursor (TapWordEnd)
+    private long mVbLastUserMoveMs = -1_000_000L;
+
+    /** vibeboard: where a user's cursor move inside a word goes with "Tap in a word goes to its end" on (the word's end), or -1 to leave it (TapWordEnd) */
+    private int vbTapWordEnd(final int oldSelStart, final int oldSelEnd, final int newSelStart, final int newSelEnd, final long sincePreviousMoveMs,
+                             final SettingsValues settingsValues) {
+        if (!settingsValues.mVbTyping.getTapWordEnd() || !settingsValues.mSpacingAndPunctuations.mCurrentLanguageHasSpacesOrWordIterator) return -1;
+        final long sinceKeyboardMs = mConnection.vbMsSinceKeyboardActed();
+        if (!dev.vibeboard.typing.TapWordEnd.looksLikeTap(oldSelStart, oldSelEnd, newSelStart, newSelEnd, sinceKeyboardMs, sincePreviousMoveMs)) return -1;
+        final TextAtCursor text = mConnection.getTextAtCursor();
+        if (text == null) return -1;
+        final TextAtCursor.WordAtCursor word = text.getWordAtCursor(settingsValues.mSpacingAndPunctuations);
+        if (word.getHasUrlSpans()) return -1;
+        return dev.vibeboard.typing.TapWordEnd.target(oldSelStart, oldSelEnd, newSelStart, newSelEnd,
+                word.getNumberOfCharsBeforeCursor(), word.getNumberOfCharsAfterCursor(), sinceKeyboardMs, sincePreviousMoveMs);
     }
 
     public boolean moveCursorByAndReturnIfInsideComposingWord(int distance) {
@@ -1090,7 +1117,6 @@ public final class InputLogic {
         if (mVbHeldBackspace.getActive() && !(event.getKeyCode() == KeyCode.DELETE && event.isKeyRepeat()))
             onBackspaceReleased(settingsValues);
         vbRelearnCursor(); // vibeboard
-        if (!event.isKeyRepeat()) vbUrlCompletionKey(settingsValues, event); // vibeboard
         if (!event.isKeyRepeat()) vbVerifyAgainstEditor(settingsValues, event.getKeyCode() == KeyCode.DELETE); // vibeboard
 
         if (GestureDataGatheringKt.useBackgroundGathering && mConnection.hasSelection())
@@ -3442,34 +3468,6 @@ public final class InputLogic {
      * Seen in a field the keyboard had finished input on and was shown again without a start the trace could show (see EditorTrace).
      */
     private boolean mVbUnverified = true;
-    // vibeboard: an address bar that completes the URL and restarts its input after the keyboard composed a word (Firefox): see dev.vibeboard.typing.UrlCompletion
-    private final dev.vibeboard.typing.UrlCompletion mVbUrlCompletion = new dev.vibeboard.typing.UrlCompletion();
-    /** the view start of a restart of the same field, before startInput forgets the word: notes the word and the cursor (null state when it is not a restarted address bar) */
-    public void vbUrlRestartNote(final boolean restartedUriField) {
-        if (restartedUriField && mWordComposer.isComposingWord()) mVbUrlCompletion.note(mWordComposer.getTypedWord(), mConnection.getExpectedSelectionStart());
-        else mVbUrlCompletion.clear();
-    }
-    /** the first key after such a restart: a letter or digit replaces the completion the editor added, Backspace removes all of it (as in the editor's own behavior) */
-    private void vbUrlCompletionKey(final SettingsValues settingsValues, final Event event) {
-        if (!mVbUrlCompletion.noted()) return;
-        final int selStart = mConnection.getExpectedSelectionStart();
-        if (selStart < 0) return; // the restarted field has not been read yet
-        final boolean back = event.getKeyCode() == KeyCode.DELETE;
-        final int cp = event.getCodePoint() > 0 ? event.getCodePoint() : event.getKeyCode();
-        final boolean letter = !back && cp > 0 && Character.isLetterOrDigit(cp);
-        final int len = (back || letter) ? mVbUrlCompletion.detect(mConnection.getTextBeforeCursor(selStart, 0), selStart, mConnection.getExpectedSelectionEnd()) : 0;
-        mVbUrlCompletion.clear();
-        if (len <= 0 || mWordComposer.isComposingWord()) return;
-        dev.vibeboard.typing.EditorTrace.callback("urlcompletion", "len=" + len + (back ? " back" : " letter"));
-        final int n = back ? len - 1 : len; // Backspace: its own deletion takes the last one
-        if (n > 0) {
-            mConnection.beginBatchEdit();
-            mConnection.deleteTextBeforeCursor(n);
-            mConnection.endBatchEdit();
-        }
-        mVbUnverified = true; // the editor may have dealt with its completion itself: the next key reads the live selection
-        if (letter) restartSuggestionsOnWordTouchedByCursor(settingsValues);
-    }
     private boolean mVbResumedUnverified = false; // a word was resumed (restartSuggestions) and no key has checked it against the live editor yet
     private int mVbVerifyFailures = 0;
     public void vbFieldVerified() { mVbUnverified = false; mVbVerifyFailures = 0; }
