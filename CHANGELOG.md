@@ -11,11 +11,13 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
-## Next draft (after 0.4.0)
+## Next draft (after 0.4.1-rc4, not yet released)
 
 - **Changed: "Key shapes by field type" is now one table.** Rows are the kinds of text field (password, e-mail, web address, no suggestions or private, incognito, the keyboard's own fields, the lock screen, fields that do not say what they are); columns are the four switches (Shapes, Shift, Learn keys, Learn words), one checkbox each, with a legend above the table. Every box is announced as "row, column, on or off" by a screen reader and has a 48 dp touch target. Turning "Learn words" on in the password, no-suggestions and incognito rows still asks first, and those boxes are drawn in red. New "Reset to defaults" (with a confirmation) puts every box back to its default and clears your own choices in the table, so later changes to the defaults apply to you.
 - **Changed: web address fields, the keyboard's own fields and the lock screen no longer learn words by default.** In those fields nothing is learned unless you turn "Learn words" on: no typing history, no learned capitals, no personal dictionary (a small reduction from 0.4.0: web address fragments and settings searches are noise in the history). The "Partly, as before" state of the previous draft is gone; every box is plain on or off. If you had already turned one of these boxes on or off yourself, your choice stays; boxes you never touched follow the new default.
 - **Fixed: suggestions and autocorrection after an editor restarts its input.** When an app restarts the connection to the keyboard in the same field (the address bar of Firefox after a tap on a completion, for example), the keyboard no longer resumes a word over the old text, but the letters you type next now become the word in progress again once the editor has reported where they landed, so suggestions and autocorrection work for them (only the letters you typed since the restart are composed, never earlier text, and only when they start a new word).
+
+- **Clipboard history can be kept for hours, days or weeks.** "History retention time" (Settings > Preferences > Clipboard history) was a slider from 1 to 120 minutes or no limit. Now you type a number and pick a unit next to it: minutes, hours, days, weeks, or ∞ for no limit (the number is grayed out then). Nothing changes until you tap OK. If you had no limit set, you still have no limit; any other time stays as it was. Contributed by dmanam-claude, pull request #24.
 
 ## 0.4.1-rc4 (2026-12-10, pre-release)
 
