@@ -496,6 +496,42 @@ object KeyPriors {
 
     /** the touch model of the last prior computed for each layout (signature): the no-context decision function of that layout is built from it */
     private val touchOf = java.util.concurrent.ConcurrentHashMap<String, TouchModel>()
+    private class Filled(val own: TouchModel, val src: TouchModel, val out: TouchModel)
+    private val filledOf = java.util.concurrent.ConcurrentHashMap<String, Filled>()
+
+    /**
+     * An e-mail field ([dev.vibeboard.collect.FieldLearn.classHere]): the layout's own touch model [own] (empty or sparse: the printed-center default, or a few taps learned
+     * there) with, for the keys it lacks data for, the parameters of the ordinary layout's model for the same cell ([AliasFill]; the e-mail layout differs from the ordinary
+     * one only by the @ key). The model of another layout with the same letters and the most letter taps is the source; none known yet: the ordinary layout's model is asked
+     * for ([requestPrime]) and [own] stands until it is there. Every other field class: [own] itself. Any thread; the result is kept while [own] and the source stay the same.
+     */
+    @JvmStatic fun filledTouch(signature: String, own: TouchModel): TouchModel {
+        if (!emailFieldNow()) return own
+        val src = aliasSource(signature, own.geometry)
+        if (src == null) { requestPrime(signature); return own }
+        filledOf[signature]?.let { if (it.own === own && it.src === src.second) return it.out }
+        return AliasFill.fill(own, src.second).also { filledOf[signature] = Filled(own, src.second, it) }
+    }
+
+    private fun emailFieldNow() = dev.vibeboard.collect.FieldLearn.classHere() == dev.vibeboard.collect.FieldClass.EMAIL
+
+    /** the signature and touch model of another layout with the same letters and the most letter taps behind them: the ordinary layout, whose shapes an e-mail field borrows */
+    private fun aliasSource(signature: String, geometry: KeyboardGeometry): Pair<String, TouchModel>? =
+        touchOf.entries.filter { it.key != signature && sameLetterCells(it.value.geometry, geometry) }.maxByOrNull { AliasFill.letterTaps(it.value) }?.let { it.key to it.value }
+
+    private class FilledOffsets(val own: OffsetTable?, val src: OffsetTable, val out: OffsetTable?)
+    private val filledOffs = java.util.concurrent.ConcurrentHashMap<String, FilledOffsets>()
+
+    /** [filledTouch] for the learned centers: in an e-mail field the offsets of the keys the layout's own table lacks data for are the ordinary layout's ([AliasFill.fillOffsets]); every other class: [own] */
+    private fun filledOffsets(signature: String, own: OffsetTable?): OffsetTable? {
+        if (!emailFieldNow() || !HitEngine.enabled) return own
+        val g = touchOf[signature]?.geometry ?: return own
+        val (srcSig, srcModel) = aliasSource(signature, g) ?: return own
+        val srcTable = HitEngine.tableFor(srcSig) ?: return own
+        filledOffs[signature]?.let { if (it.own === own && it.src === srcTable) return it.out }
+        return AliasFill.fillOffsets(signature, own, srcTable, g, srcModel.geometry).also { filledOffs[signature] = FilledOffsets(own, srcTable, it) }
+    }
+
     private class Zero(val signature: String, val touch: TouchModel, val offsets: OffsetTable?, val mode: TapMode, val params: TapFieldParams, val field: TapField)
     @Volatile private var zero: Zero? = null
 
@@ -531,7 +567,7 @@ object KeyPriors {
     /** [zeroField] with other learned centers ([table]: a posture's, docs/engine-decoder.md "Posture"); null where [zeroField] would be */
     @JvmStatic fun zeroFieldWith(signature: String, table: OffsetTable): TapField? {
         if (!enabled || oldRule) return null
-        val tm = touchOf[signature] ?: return null
+        val tm = filledTouch(signature, touchOf[signature] ?: return null)
         val m = mode; val p = fieldParams(m)
         postureZero?.let { if (it.signature == signature && it.touch === tm && it.offsets === table && it.mode == m && it.params === p) return it.field }
         val f = buildField(tm.geometry, tm, table, null, m)
@@ -542,7 +578,7 @@ object KeyPriors {
     /** [zeroField] with the pooled centers whatever the posture (the posture shadow compares the two) */
     @JvmStatic fun zeroFieldPooled(signature: String): TapField? {
         if (!enabled || oldRule) return null
-        val tm = touchOf[signature] ?: return null
+        val tm = filledTouch(signature, touchOf[signature] ?: return null)
         val off = offsetsFor(signature); val m = mode; val p = fieldParams(m)
         zero?.let { if (it.signature == signature && it.touch === tm && it.offsets === off && it.mode == m && it.params === p) return it.field }
         val f = buildField(tm.geometry, tm, off, null, m)
@@ -802,7 +838,7 @@ object KeyPriors {
             val id = state.incrementAndGet(); slotCounter.incrementAndGet(); slotStartNs = clock(); lastCtxKey = null; snapshot = null; kept.clear()
             noRequest = NoRequest(id, WHY_MOVED); typedNow = null
         }
-        touchOf.clear(); zero = null; frozenZero.clear(); postureZero = null; aliasMemo = null   // (a hold keeps no function built from erased statistics) the no-context function holds a touch model fitted from the erased statistics
+        touchOf.clear(); filledOf.clear(); filledOffs.clear(); zero = null; frozenZero.clear(); postureZero = null; aliasMemo = null   // (a hold keeps no function built from erased statistics) the no-context function holds a touch model fitted from the erased statistics
         pending.set(null); synchronized(aheadQueue) { aheadQueue.clear() }; ModelKeyPriors.forget(); KeyViz.changed()
     }
 
@@ -1055,7 +1091,7 @@ object KeyPriors {
     }
 
     /** the learned offsets of the decision function for a layout: the personal hit regions' table as it is installed now (null: regions off or no table yet). A snapshot made from a kept prior takes them from here, not from the one it was made from, which may be older or from before the table existed. */
-    private fun offsetsFor(signature: String): OffsetTable? = if (HitEngine.enabled) HitEngine.tableFor(signature) else null
+    private fun offsetsFor(signature: String): OffsetTable? = filledOffsets(signature, if (HitEngine.enabled) HitEngine.tableFor(signature) else null)
 
     /** the snapshot of [r] from the prior [s] computed for an equal state: [r]'s id, the model's letter table of [r]'s word slot mixed in again */
     private fun adoptFor(s: Snapshot, r: Request): Snapshot {
@@ -1299,9 +1335,10 @@ object KeyPriors {
         val live = model != null && ModelKeyPriors.live
         val end = if (live) endOf(modelB!!, model!!, r) else endOf(priorB, prior, r)
         val sig = r.geometry.profile.signature
-        val offsets = offsetsFor(sig)
         touchOf[sig] = st.touch.model
-        return Snapshot(r.stateId, sig, if (live) model!! else prior, st.touch.model, st.touch.model.geometry, prior, model, live, ahead = r.ahead, offsets = offsets, endOdds = end?.first, endBare = end?.second)
+        val offsets = offsetsFor(sig)   // after touchOf: an e-mail field needs the layout's own geometry to complete the offsets
+        val tmF = filledTouch(sig, st.touch.model)   // an e-mail field: the keys its own model lacks take the ordinary layout's (AliasFill)
+        return Snapshot(r.stateId, sig, if (live) model!! else prior, tmF, tmF.geometry, prior, model, live, ahead = r.ahead, offsets = offsets, endOdds = end?.first, endBare = end?.second)
             .also { if (!oldRule) { it.field(mode); zeroField(sig) } }   // the decision functions (with and without context) are built here, on the prior's thread, not at the touch
     }
 
@@ -1522,7 +1559,7 @@ object KeyPriors {
         synchronized(publishLock) { kept.clear() }; synchronized(aheadQueue) { aheadQueue.clear() }; downAhead.clear(); rolloverAssumed = null
         noRequest = null; jobNow = null; failedId = Long.MIN_VALUE; missed = null; typedNow = null; legacy = false; slowFactor = 1.0; slowAddMs = 0L; knobDir = null
         knobsReadNs = 0L; slotStartNs = 0L
-        touchOf.clear(); zero = null; classLearned = true; classMove = true; urlField = false; urlMove = false
+        touchOf.clear(); filledOf.clear(); filledOffs.clear(); zero = null; classLearned = true; classMove = true; urlField = false; urlMove = false
     }
     fun publishForTest(s: Snapshot) { snapshot = s }
     fun setTouchForTest(signature: String, tm: TouchModel?) { if (tm == null) touchOf.remove(signature) else touchOf[signature] = tm; zero = null }

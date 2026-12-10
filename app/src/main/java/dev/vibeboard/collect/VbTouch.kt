@@ -79,7 +79,7 @@ object VbTouch {
         try {
             // also in private fields: the tap is followed in memory for the machinery; the collector keeps nothing there. Also while the user records
             // a posture calibration round in the keyboard's own app (VbPosture; nothing else is looked at there)
-            if (!VbCollect.seeingTaps() && !VbCollect.calibratingHere()) return
+            if (!VbCollect.tapsWanted() && !VbCollect.calibratingHere()) return
             s.x = me.getX(index) - padLeft; s.y = me.getY(index) - padTop
             s.major = me.getTouchMajor(index); s.minor = me.getTouchMinor(index)
             s.orientation = me.getOrientation(index); s.pressure = me.getPressure(index)
@@ -132,7 +132,7 @@ object VbTouch {
             if (!s.valid) return
             s.valid = false
             val calibrating = !VbCollect.seeingTaps() && VbCollect.calibratingHere()
-            if (!VbCollect.seeingTaps() && !calibrating) return // also in private fields: the tap is followed in memory for the machinery; the collector keeps nothing there
+            if (!VbCollect.tapsWanted() && !calibrating) return // (tapsWanted: also a field whose "learn key positions here" switch is on, with no composing word: only aggregates are kept there, [Collector.learnsTaps]) // also in private fields: the tap is followed in memory for the machinery; the collector keeps nothing there
             if (calibrating) {   // a posture calibration round on the data screen: only its own numbers, nothing else
                 if (keyboard is PopupKeysKeyboard || !keyboard.mId.element.isAlphabet || s.downCode != key.code) return
                 val g = geometryFor(keyboard) ?: return

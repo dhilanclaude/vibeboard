@@ -140,7 +140,15 @@ object VbCollect {
     }
 
     /** sets the gate from the open field: closed where nothing may be kept (private fields, incognito, and every password field, [Keep.isPassword]) */
-    private fun closeGate(r: Rt) = Keep.setPrivate(r.collector.keepsNothing, r.collector.fieldClass == FieldClass.PASSWORD)
+    private fun closeGate(r: Rt) {
+        val c = r.collector
+        // the switches of the field's row: a password field is the password row, a field under the always-incognito switch the incognito row, else its own class ([FieldLearn.effectiveClass])
+        val cls = FieldLearn.effectiveClass(c.fieldClass, c.suspended)
+        val p = try { r.app.prefs() } catch (_: Throwable) { null }
+        val positions = if (p == null) cls == FieldClass.NORMAL else FieldLearn.on(cls, FieldLearn.Kind.POSITIONS, p)
+        val words = if (p == null) cls == FieldClass.NORMAL else FieldLearn.on(cls, FieldLearn.Kind.WORDS, p)
+        Keep.setField(c.keepsNothing, c.fieldClass == FieldClass.PASSWORD, positions, words, cls)
+    }
 
     private fun applyIncognito(r: Rt, p: SharedPreferences) {
         val on = p.getBoolean(helium314.keyboard.latin.settings.Settings.PREF_ALWAYS_INCOGNITO_MODE, helium314.keyboard.latin.settings.Defaults.PREF_ALWAYS_INCOGNITO_MODE)
@@ -740,8 +748,10 @@ object VbCollect {
     @JvmStatic fun collectingTaps(): Boolean = rt?.collector?.collectingTaps == true
     /** whether the touch hooks hand taps to the collector: where the machinery runs, also in private fields (followed in memory there, nothing kept) */
     @JvmStatic fun seeingTaps(): Boolean = rt?.collector?.seeingTaps == true
+    /** whether the touch hooks make a tap of this field at all: [seeingTaps], or a field with no composing word whose "learn key positions here" switch is on ([Collector.learnsTaps]) */
+    @JvmStatic fun tapsWanted(): Boolean = rt?.collector?.tapsWanted == true
 
-    @JvmStatic fun onTap(tap: Tap) = safe { if (dev.vibeboard.inspect.DecisionInspector.evalActive || helium314.keyboard.keyboard.emoji.KeyboardEmojiSearch.isActive()) return@safe; dev.vibeboard.shadow.DecoderShadow.keyPressed(); it.collector.onTap(tap) }   // vibeboard: keys typed into the inspector are no word's taps
+    @JvmStatic fun onTap(tap: Tap) = safe { if (dev.vibeboard.inspect.DecisionInspector.evalActive || helium314.keyboard.keyboard.emoji.KeyboardEmojiSearch.isActive()) return@safe; if (it.collector.seeingTaps) dev.vibeboard.shadow.DecoderShadow.keyPressed(); it.collector.onTap(tap) }   // vibeboard: keys typed into the inspector are no word's taps
 
     /** a health counter now (HealthLog); false: the collector is not up, the caller keeps the number in its file */
     @JvmStatic fun healthNote(name: String): Boolean { val r = rt ?: return false; r.collector.countHealth(name); scheduleSave(r); return true }
@@ -1034,7 +1044,7 @@ object VbCollect {
     private const val RECENT = 24
 
     @JvmStatic fun rememberForOverlay(x: Float, y: Float) {
-        if (rt?.overlay != true) return
+        if (rt?.overlay != true || rt?.collector?.seeingTaps != true) return // (a field with no composing word, a password field, keeps no position, not even for the overlay)
         recent[(recentCount % RECENT) * 2] = x; recent[(recentCount % RECENT) * 2 + 1] = y; recentCount++
     }
 

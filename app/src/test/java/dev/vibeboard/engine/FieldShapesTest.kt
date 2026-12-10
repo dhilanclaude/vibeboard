@@ -62,13 +62,17 @@ class FieldShapesTest {
     }
 
     @Test fun keysAreUniqueAndWellFormed() {
-        val keys = FieldShapes.rows.flatMap { listOf(it.shapesKey, it.shiftKey) }
+        val keys = FieldShapes.rows.flatMap { listOf(it.shapesKey, it.shiftKey, it.posKey, it.wordsKey) }
         assertEquals(keys.size, keys.toSet().size, "every key is used once")
         assertEquals(FieldShapes.rows.size, FieldShapes.rows.map { it.cls }.toSet().size, "one row per class")
         for (k in keys) assertTrue(Regex("vb_[a-z0-9_]+").matches(k), k)
         val d = FieldShapes.defaults()
         assertEquals(keys.toSet(), d.keys)
-        for (r in FieldShapes.rows) { assertEquals(r.shapesDefault, d[r.shapesKey]); assertEquals(r.shiftDefault, d[r.shiftKey]) }
+        for (r in FieldShapes.rows) {
+            assertEquals(r.shapesDefault, d[r.shapesKey]); assertEquals(r.shiftDefault, d[r.shiftKey])
+            assertEquals(r.posDefault, d[r.posKey]); assertEquals(r.wordsDefault, d[r.wordsKey])
+            assertFalse(r.posDefault, "no row learns key positions by default"); assertEquals(r.cls == FieldClass.EMAIL, r.wordsDefault, "only the e-mail row learns words by default (whole addresses)")
+        }
     }
 
     @Test fun theSwitchesAreReadFromThePreferences() {

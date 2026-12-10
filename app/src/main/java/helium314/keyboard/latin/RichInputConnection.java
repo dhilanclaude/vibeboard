@@ -1283,6 +1283,12 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         return before == null ? null : dev.vibeboard.typing.AddressRule.storedForm(before);
     }
 
+    /** vibeboard: the same in an address (URI) field, where the field itself says the token is an address: a bare host counts (dev.vibeboard.typing.AddressRule.storedFormInAddressField) */
+    public String addressFormInAddressField() {
+        final CharSequence before = getTextBeforeCursor(200, 0);
+        return before == null ? null : dev.vibeboard.typing.AddressRule.storedFormInAddressField(before);
+    }
+
     public boolean nonWordCodePointAndNoSpaceBeforeCursor(final SpacingAndPunctuations spacingAndPunctuations) {
         return StringUtilsKt.nonWordCodePointAndNoSpaceBeforeCursor(mCommittedTextBeforeComposingText, spacingAndPunctuations);
     }

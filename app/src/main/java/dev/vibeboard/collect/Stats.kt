@@ -255,10 +255,11 @@ class StatsStore(private val random: Random = Random()) {
         postureChanges++
     }
 
-    @Synchronized fun setHitOffsets(profile: Int, rows: List<HitOffsetRow>) { if (!Keep.allowed()) return; changes++; hitOffsets[profile] = rows }
+    /** touch: hit offsets are derived from the touch cells ([Keep.allowedTouch]) */
+    @Synchronized fun setHitOffsets(profile: Int, rows: List<HitOffsetRow>) { if (!Keep.allowedTouch()) return; changes++; hitOffsets[profile] = rows }
     /** [setHitOffsets] for the profile of [g], which is registered only when the rows may be kept ([Keep]) */
     @Synchronized fun setHitOffsets(g: KeyGeometry, rows: List<HitOffsetRow>) {
-        if (!Keep.allowed()) return
+        if (!Keep.allowedTouch()) return
         // the rows are of the keys as typed; the store keeps them by cell ([dev.vibeboard.layout.CellMap]), so a changed letter does not change what is stored
         val layout = g.profile.layout
         setHitOffsets(profileId(g), if (!dev.vibeboard.layout.CellMap.active(layout)) rows else rows.map { it.copy(code = dev.vibeboard.layout.CellMap.toCell(layout, it.code)) })
@@ -422,16 +423,26 @@ class StatsStore(private val random: Random = Random()) {
 
     fun counterTotal(name: String) = synchronized(counterLock) { counters.entries.filter { it.key.name == name }.sumOf { it.value } }
 
+    /**
+     * The gate of one write of a tap's statistics: [touchOnly] (the field keeps nothing general, but its "learn key positions here" switch is on, [FieldLearn]): only the
+     * aggregate touch statistics may be written ([Keep.allowedTouch]); otherwise the general gate ([Keep.allowed]).
+     */
+    private fun gate(touchOnly: Boolean) = if (touchOnly) Keep.allowedTouch() && FieldLearn.positionsHere() else Keep.allowed()
+
+    /** touch: tap-observation histograms ([Keep.allowedTouch]; its only writer is [addTapObservation], which has its own gate) */
     @Synchronized fun histAdd(profile: Int, spec: HistSpec, side: Int, value: Double) {
-        if (!Keep.allowed()) return // nothing is kept from a private field ([Keep])
+        if (!Keep.allowedTouch()) return // nothing is kept from a private field ([Keep])
         changes++
         val h = hists.getOrPut(HistKey(profile, spec.name, side)) { LongArray(spec.size) }
         h[spec.bin(value)]++
     }
 
-    /** Histograms and counters that need no label; called when a tap arrives. */
-    @Synchronized fun addTapObservation(tap: Tap, week: Int) {
-        if (!Keep.allowed()) return // nothing is kept from a private field ([Keep])
+    /**
+     * Histograms and counters that need no label; called when a tap arrives. [touchOnly]: the histograms only (no counter), see [gate].
+     * One tap of a field with no composing word (a password field, e-mail and address fields ...) is learned by [addKeyTapped].
+     */
+    @Synchronized fun addTapObservation(tap: Tap, week: Int, touchOnly: Boolean = false) {
+        if (!gate(touchOnly)) return // nothing is kept from a private field ([Keep])
         if (Quiet.on) return
         val pid = profileId(tap.geometry)
         val p = tap.pitch.toDouble()
@@ -442,21 +453,33 @@ class StatsStore(private val random: Random = Random()) {
         histAdd(pid, HistSpecs.ORIENTATION, s, tap.orientation.toDouble())
         histAdd(pid, HistSpecs.PRESSURE, s, tap.pressure.toDouble())
         if (tap.hasPrev) {
-            if (tap.gapMs < 0) count(week, Counter.INVERTED_TAPS)
+            if (tap.gapMs < 0) { if (!touchOnly) count(week, Counter.INVERTED_TAPS) }
             else if (tap.gapMs <= Tap.CONTEXT_MS) histAdd(pid, HistSpecs.INTERVAL, if (tap.prevSameSide) 0 else 1, tap.gapMs.toDouble())
         }
     }
 
-    /** A tap on space, apostrophe, comma, period, backspace, enter, shift or 123: the label is the key itself (tier plain). */
-    @Synchronized fun addSpecialTap(tap: Tap, week: Int, withSample: Boolean = false) {
-        if (!Keep.allowed()) return // nothing is kept from a private field ([Keep])
-        if (!Keys.isTargetKey(tap.code) || Keys.isAlignable(tap.code)) return
-        addLabel(TapLabel(tap, tap.code, PosClass.FIRST, 1, false), Tier.PLAIN, week, withSample && tap.code == Keys.SPACE)
+    /**
+     * One tap learned by the key it registered on, in a field of the touch-only kind that has no composing word to label it with (a password field, e-mail and address
+     * fields, the lock screen ...): its histograms and its cell (label: the key itself, tier plain). Aggregates only: no sample row, no counter, no posture, learner or shadow.
+     * Needs the field's positions switch ([FieldLearn.positionsHere]).
+     */
+    @Synchronized fun addKeyTapped(tap: Tap, week: Int) {
+        if (!gate(true)) return
+        addTapObservation(tap, week, true)
+        if (!Keys.isTargetKey(tap.code) || tap.engineGained) return
+        addLabel(TapLabel(tap, tap.code, PosClass.FIRST, 1, false), Tier.PLAIN, week, false, true)
     }
 
-    /** A Space press that the stock detection would have given to a letter: only a row of the Space sample, no cell (see [Tap.engineGained]). */
-    @Synchronized fun addSpaceSampleOnly(tap: Tap, week: Int) {
-        if (!Keep.allowed()) return // nothing is kept from a private field ([Keep])
+    /** A tap on space, apostrophe, comma, period, backspace, enter, shift or 123: the label is the key itself (tier plain). [touchOnly]: see [gate]. */
+    @Synchronized fun addSpecialTap(tap: Tap, week: Int, withSample: Boolean = false, touchOnly: Boolean = false) {
+        if (!gate(touchOnly)) return // nothing is kept from a private field ([Keep])
+        if (!Keys.isTargetKey(tap.code) || Keys.isAlignable(tap.code)) return
+        addLabel(TapLabel(tap, tap.code, PosClass.FIRST, 1, false), Tier.PLAIN, week, withSample && tap.code == Keys.SPACE, touchOnly)
+    }
+
+    /** A Space press that the stock detection would have given to a letter: only a row of the Space sample, no cell (see [Tap.engineGained]). Individual taps: [Keep.allowedSamples] when [touchOnly]. */
+    @Synchronized fun addSpaceSampleOnly(tap: Tap, week: Int, touchOnly: Boolean = false) {
+        if (!(if (touchOnly) Keep.allowedSamples() && FieldLearn.positionsHere() else Keep.allowed())) return // nothing is kept from a private field ([Keep])
         val g = tap.geometry
         if (!g.hasKey(Keys.SPACE)) return
         changes++
@@ -467,31 +490,37 @@ class StatsStore(private val random: Random = Random()) {
     }
 
     /** Labeled taps outside a word alignment (gold mid-word fixes). Space labels are counted as missed spaces or spaces for letters. */
-    @Synchronized fun addLabelled(labels: List<TapLabel>, tier: Tier, week: Int, withSample: Boolean) {
-        if (!Keep.allowed()) return // nothing is kept from a private field ([Keep])
+    @Synchronized fun addLabelled(labels: List<TapLabel>, tier: Tier, week: Int, withSample: Boolean, touchOnly: Boolean = false) {
+        if (!gate(touchOnly)) return // nothing is kept from a private field ([Keep])
         for (l in labels) {
-            if (!addLabel(l, tier, week, withSample)) continue
+            if (!addLabel(l, tier, week, withSample, touchOnly)) continue
+            if (touchOnly) continue // counters are general
             if (l.target == Keys.SPACE && l.tap.code != Keys.SPACE) count(week, Counter.MISSED_SPACE)
             else if (l.tap.code == Keys.SPACE && l.target != Keys.SPACE) count(week, Counter.SPACE_FOR_LETTER)
         }
     }
 
-    /** Statistics of one labeled word. [r].cls null counts the word as untracked. */
-    @Synchronized fun addWord(r: LabelResult, week: Int, withSample: Boolean) {
-        if (!Keep.allowed()) return // nothing is kept from a private field ([Keep])
+    /**
+     * Statistics of one labeled word. [r].cls null counts the word as untracked. [touchOnly] (see [gate]): the word of a field that keeps nothing general but learns key
+     * positions: its cells only, no counter, learner, posture, shadow, confusion or race row.
+     */
+    @Synchronized fun addWord(r: LabelResult, week: Int, withSample: Boolean, touchOnly: Boolean = false) {
+        if (!gate(touchOnly)) return // nothing is kept from a private field ([Keep])
         val cls = r.cls
         if (cls == null || r.tier == null) {
-            count(week, if (cls == null) Counter.WORDS_UNTRACKED else Counter.wordClass(cls))
+            if (!touchOnly) count(week, if (cls == null) Counter.WORDS_UNTRACKED else Counter.wordClass(cls))
             return
         }
-        count(week, Counter.wordClass(cls))
-        if (r.labels.any { (it.tap.acroInfo and 3) != 0 }) { count(week, dev.vibeboard.typing.AcroWord.Counters.WORDS); count(week, dev.vibeboard.typing.AcroWord.Counters.WORDS + "." + Counter.wordClass(cls).removePrefix("words.")) }   // "Trust taps more in acronyms": the word had an acronym-like tap
-        if (r.missedSpaces > 0) count(week, Counter.MISSED_SPACE, r.missedSpaces.toLong())
+        if (!touchOnly) {
+            count(week, Counter.wordClass(cls))
+            if (r.labels.any { (it.tap.acroInfo and 3) != 0 }) { count(week, dev.vibeboard.typing.AcroWord.Counters.WORDS); count(week, dev.vibeboard.typing.AcroWord.Counters.WORDS + "." + Counter.wordClass(cls).removePrefix("words.")) }   // "Trust taps more in acronyms": the word had an acronym-like tap
+            if (r.missedSpaces > 0) count(week, Counter.MISSED_SPACE, r.missedSpaces.toLong())
+        }
         val targets = java.util.IdentityHashMap<Tap, Int>()
         for (l in r.labels) {
-            if (addLabel(l, r.tier, week, withSample)) targets[l.tap] = l.target
+            if (addLabel(l, r.tier, week, withSample, touchOnly)) targets[l.tap] = l.target
         }
-        if (!Quiet.on) for (pr in r.racePairs) {
+        if (!touchOnly && !Quiet.on) for (pr in r.racePairs) {
             val t1 = targets[pr.first] ?: continue
             val t2 = targets[pr.second] ?: continue
             addRace(pr, t1, t2, r.tier, week)
@@ -499,13 +528,16 @@ class StatsStore(private val random: Random = Random()) {
     }
 
     /** Adds one labeled tap (cell, confusion, sample). Returns false if the target key has no center in the tap's geometry. */
-    private fun addLabel(l: TapLabel, tier: Tier, week: Int, withSample: Boolean): Boolean {
+    private fun addLabel(l: TapLabel, tier: Tier, week: Int, withSample: Boolean, touchOnly: Boolean = false): Boolean {
         val tap = l.tap
         val g = tap.geometry
-        if (!g.hasKey(l.target)) { count(week, Counter.LABELS_NO_KEY); return false }
-        if (!Quiet.on) dev.vibeboard.typing.AcroWord.onLabel(tap, l.target) { n -> count(week, n) }   // "Trust taps more in acronyms": the acronym-like tap and what the label says of the two rules
+        if (!g.hasKey(l.target)) { if (!touchOnly) count(week, Counter.LABELS_NO_KEY); return false }
+        // [touchOnly]: the field keeps nothing general ([Keep.allowedTouch]): the touch cell and, where individual taps may be kept ([Keep.allowedSamples]), the sample row; no counter,
+        // learner, posture, shadow or confusion
+        val general = !touchOnly
+        if (general && !Quiet.on) dev.vibeboard.typing.AcroWord.onLabel(tap, l.target) { n -> count(week, n) }   // "Trust taps more in acronyms": the acronym-like tap and what the label says of the two rules
         // the learner of the key targets' gamma (numbers only; this entry is behind Keep): the label against its nearest plausible competitor
-        val quiet = Quiet.on
+        val quiet = Quiet.on || touchOnly // (the learner, shadows and confusions below are general statistics: not in a touch-only field)
         // every tier weighs the same (docs/engine-decoder.md, "Learning the context weight": the tiers split taps by what happened to the word)
         // both touch terms: the one in effect and the other in shadow, each to its own learner (docs/engine-decoder.md "A touch term with a tail")
         if (!quiet) { val tl = Cpu.begin(); try { val tn = when (tier) { Tier.PLAIN -> 0; Tier.AUTO -> 1; else -> 2 }; for (o in TapTerms.gammaTaps(tap, l.target)) VbLearner.onTap(o, tn) } catch (_: Throwable) {}; Cpu.end(Cpu.Stage.LEARNER, tl) }
@@ -523,7 +555,7 @@ class StatsStore(private val random: Random = Random()) {
         } else {
             cell.addBase(dx, dy)
             if (tap.hasSame) cell.addWithM(dx, dy, (cx - tap.sameX) / p, (cy - tap.sameY) / p)
-            tap.posture?.let { if (!g.profile.landscape && g.profile.oneHanded == 0) addPosture(pid, cellTarget, it, dx, dy) }
+            if (general) tap.posture?.let { if (!g.profile.landscape && g.profile.oneHanded == 0) addPosture(pid, cellTarget, it, dx, dy) }
         }
         if (!quiet) {
             val ts = Cpu.begin()
@@ -536,7 +568,7 @@ class StatsStore(private val random: Random = Random()) {
             }
             Cpu.end(Cpu.Stage.STATS_EXTRA, ts)
         }
-        if (withSample && Math.hypot(dx, dy) <= TouchCell.FAR_LIMIT) {
+        if (withSample && (general || Keep.allowedSamples()) && Math.hypot(dx, dy) <= TouchCell.FAR_LIMIT) {
             val row = sampleOf(l, tier, pid, dx, dy)
             if (l.target == Keys.SPACE) addSpaceSample(row) else addSample(row)
         }

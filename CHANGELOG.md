@@ -11,6 +11,11 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Next draft (after 0.4.0)
+
+- **New: "Learn key positions here" and "Learn words here" for each kind of text field** (Settings > Typing accuracy > "Key shapes by field type"). Every row of the page (password, e-mail address, web address, private typing, incognito, the keyboard's own settings fields, fields that do not say what they are, the lock screen) now has two more switches. "Learn key positions here" lets your taps in that kind of field teach the keyboard where you tap for each key (touch statistics only; in password fields only aggregate statistics, never individual taps). "Learn words here" lets the words you type there be learned as in ordinary fields (personal words, typing history, previous-message memory, learned capitals and corrections); a web address or an e-mail address is learned as one whole entry, never in pieces. The defaults are what the keyboard did before: both off in every row, except e-mail fields, where whole addresses are learned as before. Turning "Learn words here" on in the password, private and incognito rows asks first in a warning dialog (learned words can appear as suggestions elsewhere, in the list of learned words and in backups and exports); Cancel is the default. One visible difference: learned capitals and emoji history are no longer learned in web address, own-settings, lock-screen and unknown fields by default, because "Learn words here" is off there; turn it on for that kind of field to get them back.
+- **Fix: in e-mail fields "Use learned key shapes" shows and uses your real shapes.** The e-mail layout differs from the ordinary one only by the @ key, but it got no learned shapes of its own, so the switch showed printed keys. Now every key the two layouts share takes the ordinary layout's learned shape, also when the e-mail layout has a small model of its own.
+
 ## 0.4.1-rc3 (2026-12-10, pre-release)
 
 Everything that changed since 0.4.0, the latest release. Development builds (`0.4.1-devN`) in between were not published.

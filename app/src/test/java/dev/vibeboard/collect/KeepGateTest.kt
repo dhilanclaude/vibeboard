@@ -77,6 +77,7 @@ class KeepGateTest {
     private val persisting = mapOf(
         "collect/VbCollect.kt" to "gate:collect/Stats.kt,collect/Logs.kt",           // statistics, timing and suggestion log: gated in the stores
         "collect/CorrLogStore.kt" to "gate:collect/CorrLogStore.kt",                  // the correction log
+        "collect/FieldLearn.kt" to "exception: reads the per-field switch values (booleans) and the state Keep sets; stores nothing typed",
         "collect/SecureStore.kt" to "exception: the encrypted container, writes what its gated owner holds",
         "collect/BackupTransport.kt" to "exception: copies of stores that are already kept",
         "collect/HealthLog.kt" to "exception: health counters: a private file of fixed counter names (nine, no text, no field, no device data) left by the crash handler and read at the next start, then counted through Collector.countHealth (collection switch only; dropped when it is off)",
@@ -114,7 +115,9 @@ class KeepGateTest {
     /** in-memory sinks that outlive a field (no file): each passes the gate */
     private val memorySinks = listOf("typing/EditorTrace.kt", "shadow/SpaceRepair.kt", "shadow/CascadeLive.kt")
 
-    private val persistsRe = Regex("""SecureStore\(|FileOutputStream|openFileOutput|AtomicFile|\.writeBytes\(|\.writeText\(|\.edit\(\)|\.edit\s*\{|RandomAccessFile|Files\.write""")
+    private val gateCall = Regex("""Keep\.(allowed|allowedWords|wordsFor)\(""")
+
+    private val persistsRe =Regex("""SecureStore\(|FileOutputStream|openFileOutput|AtomicFile|\.writeBytes\(|\.writeText\(|\.edit\(\)|\.edit\s*\{|RandomAccessFile|Files\.write""")
 
     private fun sourceRoot(): File = listOf(File("src/main/java/dev/vibeboard"), File("app/src/main/java/dev/vibeboard")).firstOrNull { it.isDirectory }
         ?: fail("source tree not found from ${File(".").absolutePath}")
@@ -127,7 +130,8 @@ class KeepGateTest {
         assertTrue(unknown.isEmpty(), "new persisting code, not reviewed for private fields (add it to the table with its gate): $unknown")
         for ((file, how) in persisting) {
             if (!how.startsWith("gate:")) continue
-            for (g in how.removePrefix("gate:").split(',')) assertTrue(File(root, g).readText().contains("Keep.allowed("), "$file: its gate in $g calls Keep.allowed")
+            // the word stores ask the words gate of the open field's class (Keep.wordsFor / Keep.allowedWords: the per-field "learn words here" switch), every other store the general one
+            for (g in how.removePrefix("gate:").split(',')) assertTrue(gateCall.containsMatchIn(File(root, g).readText()), "$file: its gate in $g calls Keep.allowed, Keep.allowedWords or Keep.wordsFor")
         }
         for (f in memorySinks) assertTrue(File(root, f).readText().contains("Keep.allowed("), "$f passes the gate")
     }

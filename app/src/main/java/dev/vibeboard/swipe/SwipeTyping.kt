@@ -195,7 +195,9 @@ object SwipeTyping {
                           /** whether the taps' statistics were collected at the swipe, and the gate's ticket then: nothing is learned later from a swipe of a private field */
                           val collect: Boolean = false, val ticket: Int = -1,
                           /** what the learned corrections did ([Pairing]) and the numbers the mixture's learner needs ([Judged]); null: nothing may be learned */
-                          val pairing: Pairing? = null, val judged: Judged? = null) {
+                          val pairing: Pairing? = null, val judged: Judged? = null,
+                          /** the words gate's ticket ([Keep.ticketWords]): what the swipe teaches the word stores lands only where the field's class learns words, and the field is still that one */
+                          val wordTicket: Int = -1) {
         /** the form with capitals the user gave the swiped word with Shift ([LearnedCapitals.swipedForm]); null: none */
         @Volatile var capital: String? = null
         /** the swipe deleted right before this one, in whose place this one was made (at most [MAX_ATTEMPTS] in a row): perhaps meant for the word that stands in the end */
@@ -262,7 +264,7 @@ object SwipeTyping {
         // the strip's words in strip order, for the outcome; the row's strip columns follow what is shown
         d.row?.let { r -> for (c in 0 until minOf(SwipeLog.CANDS, d.all.size)) r[SwipeLog.HEAD.size + c * SwipeLog.CAND.size + 4] = raw.indexOf(d.all[c].word) }
         d.row?.let { r -> r[SwipeLog.ix("committed")] = d.all.indexOfFirst { it.word == raw[0] } }
-        last = Decoded(d.trace, d.geometry, d.keyGeometry, d.params, raw, d.all, d.row, d.context, d.collect, d.ticket, d.pairing, d.judged)
+        last = Decoded(d.trace, d.geometry, d.keyGeometry, d.params, raw, d.all, d.row, d.context, d.collect, d.ticket, d.pairing, d.judged, d.wordTicket)
         return SuggestedWords(out, null, out[0], true, false, false, inputStyle, sequenceNumber)
     }
 
@@ -366,7 +368,7 @@ object SwipeTyping {
                 1.0 - dev.vibeboard.collect.VbPosture.posterior()[0], if (params === defaults) 0 else personalSwipes)
         } catch (_: Throwable) { null } else null
         SwipeLog.lastStart = null
-        return Decoded(found.trace, kg, found.keyGeometry, params, ranked.map { it.word }, found.all, row, context, VbCollect.collectingTaps(), Keep.ticket(), pairing, judged)
+        return Decoded(found.trace, kg, found.keyGeometry, params, ranked.map { it.word }, found.all, row, context, VbCollect.collectingTaps(), Keep.ticket(), pairing, judged, Keep.ticketWords())
     }
 
     private fun alt(c: SwipeCandidate, model: Double) = SwipeAlt(c.logLik, c.logLmBase, c.logLm - c.logLmBase, model)
@@ -446,9 +448,9 @@ object SwipeTyping {
         if (x.slot > 0) { val seen = HashSet<String>(); learn(x.d, x.word); outcome(x.d, x.word, x.slot != 1, seen); teachAttempts(x.d.earlier, x.word, seen) }
         else {   // typed by taps after the swipe (and those before it) was deleted: evidence for the typed word wherever a trace fits it
             teachAttempts(x.d, x.word)
-            if (Keep.allowed(x.d.ticket)) dev.vibeboard.personal.VbPersonal.onSwipeConfirmed(x.word)
+            if (Keep.allowedWords(x.d.wordTicket)) dev.vibeboard.personal.VbPersonal.onSwipeConfirmed(x.word)
         }
-        if (x.slot == 1) x.d.capital?.let { if (Keep.allowed(x.d.ticket)) LearnedCapitals.swipeKept(it) }
+        if (x.slot == 1) x.d.capital?.let { if (Keep.allowedWords(x.d.wordTicket)) LearnedCapitals.swipeKept(it) }
     }
 
     /** [w] was committed in place of the kept word of [x], changed by hand: the trace was meant for [w] if the search had found it, else it teaches nothing. */
@@ -473,8 +475,9 @@ object SwipeTyping {
      * [seen]: the words the attempts at one word came out as so far; several that came out as the same word are one correction (the user changed it once), though each trace teaches its shape.
      */
     private fun outcome(d: Decoded, word: String, byUser: Boolean, seen: MutableSet<String> = HashSet()) {
+        // the learned corrections are words: their own gate (the field's class decides); the mixture's learner is general: Keep.allowed
+        if (Keep.allowedWords(d.wordTicket)) d.pairing?.takeIf { seen.add(it.top) }?.let { p -> LearnedCorrections.swipeFinished(p.top, word, p.start, byUser && word != p.top && d.fits(word), if (p.placed != null && word == p.top) p.placed else null) }
         if (!Keep.allowed(d.ticket)) return
-        d.pairing?.takeIf { seen.add(it.top) }?.let { p -> LearnedCorrections.swipeFinished(p.top, word, p.start, byUser && word != p.top && d.fits(word), if (p.placed != null && word == p.top) p.placed else null) }
         d.judged?.let { j ->
             val y = j.words.indexOf(word); val acting = j.words.indexOf(d.words.getOrNull(0))
             if (y >= 0 && acting >= 0) VbLearner.onSwipe(j.key, j.w0, j.alts, y, acting, byUser && y != acting)
