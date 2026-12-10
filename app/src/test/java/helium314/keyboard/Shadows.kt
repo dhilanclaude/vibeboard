@@ -134,6 +134,8 @@ class ShadowInputMethodService {
         var composingEnd = -1
         var currentInputType = InputType.TYPE_CLASS_TEXT
         var currentImeOptions = 0 // vibeboard
+        /** the start of the editor's own highlighted completion (Firefox's address bar), -1 when there is none; the keyboard cannot see it through the connection (vibeboard) */
+        var autocompleteStart = -1
         /** false while the keyboard's view is hidden: selection updates then reach LatinIME but are not acted on (vibeboard) */
         var viewShown = true
         /** the composing and deleting calls the keyboard made, in order (vibeboard) */
@@ -190,6 +192,7 @@ class ShadowInputMethodService {
             composingEnd = -1
             currentInputType = InputType.TYPE_CLASS_TEXT
             currentImeOptions = 0
+            autocompleteStart = -1
             viewShown = true
             callLog.clear()
             editorActions.clear()
@@ -240,6 +243,21 @@ class ShadowInputMethodService {
             val copy: CharSequence = if (newText is android.text.Spanned) android.text.SpannableString(newText) else newText.toString() // the keyboard reuses its text objects; a late editor has to keep a copy
             if (!applying && asyncBatch && batchEdit > 0) { pendingOps.add { setComposingText(copy, cursor) }; return true }
             callLog.add("setComposingText")
+            // vibeboard: Firefox's address bar (InlineAutocompleteEditText.removeAutocompleteOnComposing): the highlighted completion after the typed text is removed when the new text is not a start of the editor's text
+            // (the text is then set normally), or, when it is, only if the composing region is longer than the new text (the call is then dropped)
+            if (autocompleteStart >= 0) {
+                val a = autocompleteStart
+                val cut = {
+                    text = text.substring(0, a); autocompleteStart = -1
+                    selectionStart = selectionStart.coerceAtMost(text.length); selectionEnd = selectionEnd.coerceAtMost(text.length)
+                    if (composingEnd > text.length) composingEnd = text.length
+                    if (composingStart > text.length) composingStart = text.length
+                }
+                if (!text.startsWith(newText.toString())) cut()
+                else if (composingStart != -1 && composingEnd != -1 && composingEnd - composingStart > newText.length) {
+                    cut(); composingStart = -1; composingEnd = -1; return false
+                }
+            }
             if (!inCommit) composingTexts.add(newText)
             // first remove the composing text if any
             if (composingStart != -1 && composingEnd != -1)

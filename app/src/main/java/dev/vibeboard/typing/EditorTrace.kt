@@ -106,6 +106,20 @@ object EditorTrace {
     @Synchronized @JvmStatic fun clear() { ring.fill(null); next = 0; count = 0; t0 = -1L; tag = ""; dropped = 0; mac = newMac() }
 
     @JvmStatic fun callback(name: String, numbers: String) { if (active) add("cb", name, numbers, "", -1) }
+    /** every channel that can say where the editor's selection is, as numbers (no text), for the trace of a restarted field: getSurroundingText (API 31+) and getExtractedText */
+    @JvmStatic fun channels(ic: InputConnection?) {
+        if (!active || ic == null) return
+        val sb = StringBuilder()
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                val s = ic.getSurroundingText(48, 48, 0)
+                if (s == null) sb.append("surround=null") else sb.append("surround sel=").append(s.selectionStart).append(',').append(s.selectionEnd).append(" off=").append(s.offset).append(" len=").append(s.text.length)
+            }
+            val et = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest().also { it.hintMaxChars = 0; it.hintMaxLines = 0; it.token = 1 }, 0)
+            if (et == null) sb.append(" extracted=null") else sb.append(" extracted sel=").append(et.selectionStart).append(',').append(et.selectionEnd).append(" len=").append(et.text?.length ?: -1)
+        } catch (e: Exception) { sb.append(" error") }
+        add("cb", "channels", sb.toString(), "", -1)
+    }
 
     /** a write the keyboard is about to make (key event, delete): numbers only, plus whether it goes through the traced connection (via=proxy), an untraced one (via=raw) or nowhere (via=none) */
     @JvmStatic fun write(name: String, numbers: String, ic: InputConnection?) {
