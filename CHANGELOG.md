@@ -11,9 +11,15 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
-## Next draft (after 0.4.0, not yet released)
+## Next draft (after 0.4.1-rc1, not yet released)
 
 - **New: "Tap in a word goes to its end"** (Settings > Advanced, off by default). With it on, tapping inside a word in the text puts the cursor at the end of that word, ready to continue or fix it. Tap the same word again to put the cursor exactly where you tap. Arrow keys, dragging the cursor handle and selecting text work as before.
+
+## 0.4.1-rc1 (2026-12-10, pre-release)
+
+Everything that changed since 0.4.0, the latest release. Development builds (`0.4.1-devN`) in between were not published.
+Updating keeps your settings and everything the keyboard learned. A value you set yourself is kept in every case. Only for a new install the emoji panel starts smaller ("Emoji view font scale" 67 percent); an install that already has Vibeboard keeps what it has.
+
 - **Smaller emoji in the emoji panel for new installs.** "Emoji view font scale" (Settings > Appearance) now starts at 67% instead of 100% on a new install, so the emoji panel shows smaller emoji and more of them per row. If you already use Vibeboard, nothing changes; set the slider yourself, or use "Use the recommended defaults", to get the new size. (Contributed by dmanam-claude, pull request #21.)
 - **New: "Your changes" lists what the keyboard chose.** A new group "Chosen by the keyboard" shows every automatically managed setting whose value now differs from its default, with the value in effect. "Keep as my setting" makes it your own setting (it then stays out of automatic), "Why?" opens the automatic settings screen. Looking at the list stores nothing.
 - **New: "Web address fields: use the same long-press menus as elsewhere"** (Settings > Long-press menus, off by default). In web address fields the comma key is a slash key and the period key lists top level domains. Switch this on and those fields have the ordinary keys and the same long-press menus as every other field, including your own long-press changes. Nothing changes unless you switch it on.
