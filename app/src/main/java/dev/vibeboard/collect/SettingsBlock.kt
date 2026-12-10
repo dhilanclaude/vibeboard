@@ -37,6 +37,7 @@ object SettingsBlock {
             Settings.PREF_SPACE_HORIZONTAL_SWIPE to Choice(swipes, KeyboardActionListener.SwipeAction.MOVE_CURSOR.name),
             Settings.PREF_SPACE_VERTICAL_SWIPE to Choice(swipes, KeyboardActionListener.SwipeAction.NONE.name),
             Settings.PREF_TOOLBAR_MODE to Choice(ToolbarMode.values().map { it.name }.toSet(), "EXPANDABLE"),
+            Settings.PREF_VB_CLIP_RETENTION_UNIT to Choice(dev.vibeboard.personal.ClipRetention.UNITS.toSet(), dev.vibeboard.personal.ClipRetention.DEFAULT_UNIT),
             Settings.PREF_VB_NUMBER_KEYS to Choice(setOf("none", "latex", "shift", "super"), "none"),
             Settings.PREF_VB_HAPTIC_STYLE to Choice(setOf(HapticPlanner.STYLE_VIBEBOARD, HapticPlanner.STYLE_CLASSIC), HapticPlanner.STYLE_VIBEBOARD),
             Settings.PREF_VB_HAPTIC_PROFILE to Choice(HapticPlanner.profiles.map { it.id }.toSet(), HapticPlanner.DEFAULT_PROFILE),
