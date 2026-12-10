@@ -1936,7 +1936,7 @@ public final class InputLogic {
         // vibeboard: a Space or Enter after a web address typed in an ordinary field keeps the address (scheme, host and path only; the Keep gate and the skeptical rule are the store's)
         // Address fields (input type URI) too, where the web row's "learn words here" switch decides (VbPersonal.addressAllowed): the address typed there is kept as one entry, never as words.
         // Nothing is read from a password field, nor from a field whose class learns no words.
-        if (Character.isWhitespace(codePoint) && !dev.vibeboard.collect.Keep.isPassword() && (!vbUriOrEmailField(settingsValues) || (vbUriField(settingsValues) && mVbUriArmed))
+        if (Character.isWhitespace(codePoint) && !dev.vibeboard.collect.Keep.isPassword() && (!vbUriOrEmailField(settingsValues) || (vbUriField(settingsValues) && mVbUriArmed && dev.vibeboard.collect.FieldLearn.wordsExplicit()))
                 && dev.vibeboard.collect.Keep.wordsFor(settingsValues)) {
             final boolean vbUri = vbUriField(settingsValues);
             final String vbForm = vbUri ? mConnection.addressFormInAddressField() : mConnection.addressFormBeforeCursor();
@@ -2829,7 +2829,7 @@ public final class InputLogic {
             final String whole = text == null ? "" : dev.vibeboard.typing.EmailTokens.once(text, typed, typed);
             mVbEmails.fieldEnded(whole);
             // an address typed in an address field and left without a Space (the usual end): kept as one entry, when the web row's switch lets it (VbPersonal.addressAllowed)
-            if (mVbUriArmed && mVbEmailSv != null && vbUriField(mVbEmailSv) && dev.vibeboard.collect.Keep.allowedWords(mVbEmailTicket)) {
+            if (mVbUriArmed && dev.vibeboard.collect.FieldLearn.wordsExplicit() && mVbEmailSv != null && vbUriField(mVbEmailSv) && dev.vibeboard.collect.Keep.allowedWords(mVbEmailTicket)) {
                 final String form = dev.vibeboard.typing.AddressRule.storedFormInAddressField(whole);
                 if (form != null && !form.equals(mVbUriKept)) dev.vibeboard.personal.VbPersonal.onAddress(mVbEmailSv, form, false);
             }
@@ -2870,7 +2870,7 @@ public final class InputLogic {
         if (mLastComposedWord == LastComposedWord.NOT_A_COMPOSED_WORD // we want a last composed word, also to avoid storing consecutive emojis
             || mWordComposer.isComposingWord() // emoji will be part of the word in this case, better do nothing
             || !settingsValues.mBigramPredictionEnabled // this is only for next word suggestions, so they need to be enabled
-            || !dev.vibeboard.collect.Keep.wordsFor(settingsValues)
+            || settingsValues.mIncognitoModeEnabled
             || !settingsValues.needsToLookupSuggestions()
             || !StringUtilsKt.isEmoji(text)
             || mConnection.hasSlowInputConnection()

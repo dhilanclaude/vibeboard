@@ -54,6 +54,19 @@ object FieldLearn {
         return true
     }
 
+    /**
+     * THE way the gate is set from a field ([VbCollect] calls it when a field starts and when the incognito switch changes): the row that decides is [effectiveClass]; the two switches are read
+     * from [p] (a row's default when nothing is stored, or when there are no preferences), and [wordsExplicit] says whether the words switch is stored on. [keepsNothing] is the collector's: true in
+     * the private classes (password, no-learning, incognito), where nothing general is kept.
+     */
+    @JvmStatic fun applyGate(fieldClass: FieldClass, suspended: Boolean, keepsNothing: Boolean, p: SharedPreferences?) {
+        val cls = effectiveClass(fieldClass, suspended)
+        val positions = if (p == null) cls == FieldClass.NORMAL else on(cls, Kind.POSITIONS, p)
+        val words = if (p == null) defaultOf(cls, Kind.WORDS) else on(cls, Kind.WORDS, p)
+        val stored = p != null && explicitOn(cls, Kind.WORDS, p)
+        Keep.setField(keepsNothing, fieldClass == FieldClass.PASSWORD, positions, words, cls, stored)
+    }
+
     @Volatile private var positions = true
     @Volatile private var words = true
 
@@ -62,11 +75,18 @@ object FieldLearn {
     /** the open field's words are learned (the ordinary field: true) */
     @JvmStatic fun wordsHere(): Boolean = words
 
+    @Volatile private var explicit = false
+    /** the open field's "learn words here" switch is stored and on (the key exists in the preferences and is true: the person turned it on; a default does not count): the stores that always refused address fields, the keyboard's own app and the lock screen lift that refusal only then */
+    @JvmStatic fun wordsExplicit(): Boolean = explicit
+
+    /** whether the switch of [kind] of [cls] is stored in [p] and on (an ordinary field: false, it has no row) */
+    @JvmStatic fun explicitOn(cls: FieldClass, kind: Kind, p: SharedPreferences): Boolean = keyOf(cls, kind)?.let { p.contains(it) && p.getBoolean(it, false) } ?: false
+
     @Volatile private var cls = FieldClass.NORMAL
 
     /** the row that decides for the open field ([effectiveClass]; NORMAL until a field has set it): the stores that refuse the lock screen or the keyboard's own app unless that class's words switch is on ask it */
     @JvmStatic fun classHere(): FieldClass = cls
 
     /** [Keep.setField] only */
-    internal fun set(positionsOn: Boolean, wordsOn: Boolean, effective: FieldClass = FieldClass.NORMAL) { positions = positionsOn; words = wordsOn; cls = effective }
+    internal fun set(positionsOn: Boolean, wordsOn: Boolean, effective: FieldClass = FieldClass.NORMAL, wordsStored: Boolean = false) { positions = positionsOn; words = wordsOn; cls = effective; explicit = wordsStored }
 }

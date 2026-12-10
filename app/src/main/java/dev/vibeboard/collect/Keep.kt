@@ -128,22 +128,23 @@ object Keep {
      * class ([positions]: key positions teach the touch model; [words]: its words are learned). The epoch bumps whenever this tuple changes, so a late answer from another
      * field is refused ([ticket], [ticketWords]).
      */
-    @JvmStatic @JvmOverloads fun setField(private: Boolean, password: Boolean, positions: Boolean, words: Boolean, effective: FieldClass = FieldClass.NORMAL) {
+    @JvmStatic @JvmOverloads fun setField(private: Boolean, password: Boolean, positions: Boolean, words: Boolean, effective: FieldClass = FieldClass.NORMAL, wordsStored: Boolean = false) {
         val pw = private && password
         // compared with the tuple of the previous call, not with the live state: the collector closes the switches of a field class without the machinery for the moment between its
         // start and this call ([Collector.startField]), which is no change of the field's state (an address typed in an e-mail field is kept when the same kind of field restarts)
-        val changed = private != privateField || pw != passwordField || positions != tPositions || words != tWords || effective != tClass
+        val changed = private != privateField || pw != passwordField || positions != tPositions || words != tWords || effective != tClass || wordsStored != tStored
         if (!private && privateField) openedAtNs = System.nanoTime()
         passwordField = pw
         privateField = private
-        tPositions = positions; tWords = words; tClass = effective
-        FieldLearn.set(positions, words, effective)
+        tPositions = positions; tWords = words; tClass = effective; tStored = wordsStored
+        FieldLearn.set(positions, words, effective, wordsStored)
         if (changed) epoch++
     }
 
     @Volatile private var tPositions = true
     @Volatile private var tWords = true
     @Volatile private var tClass = FieldClass.NORMAL
+    @Volatile private var tStored = false
 
-    fun resetForTest() { privateField = false; passwordField = false; tPositions = true; tWords = true; tClass = FieldClass.NORMAL; FieldLearn.set(true, true); epoch++; refused.set(0); openedAtNs = Long.MIN_VALUE }
+    fun resetForTest() { privateField = false; passwordField = false; tPositions = true; tWords = true; tClass = FieldClass.NORMAL; tStored = false; FieldLearn.set(true, true); epoch++; refused.set(0); openedAtNs = Long.MIN_VALUE }
 }

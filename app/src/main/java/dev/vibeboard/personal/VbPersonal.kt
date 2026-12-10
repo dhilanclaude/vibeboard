@@ -143,6 +143,8 @@ object VbPersonal {
         if (!learnBase(sv)) return false
         val v = variationOf(sv!!)
         if (v == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || v == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS) return false
+        // (0.4.0 kept no address typed in an address field: only the web row's switch stored on does)
+        if (v == InputType.TYPE_TEXT_VARIATION_URI && !(dev.vibeboard.collect.FieldLearn.classHere() == dev.vibeboard.collect.FieldClass.URI && dev.vibeboard.collect.FieldLearn.wordsExplicit())) return false
         if (isPasswordVariation(v) && !dev.vibeboard.collect.Keep.isPassword()) return false
         return dev.vibeboard.collect.Keep.wordsFor(sv)
     }
@@ -154,9 +156,10 @@ object VbPersonal {
     private fun learnBase(sv: SettingsValues?): Boolean {
         if (sv == null || !enabled() || rt == null || !sv.mUsePersonalizedDicts) return false
         val cls = dev.vibeboard.collect.FieldLearn.classHere()
-        if (lockedField && cls != dev.vibeboard.collect.FieldClass.LOCKED) return false
+        val explicit = dev.vibeboard.collect.FieldLearn.wordsExplicit()   // (0.4.0 refused the lock screen and the own app; with every switch at its default that stays so: only a switch stored on lifts it)
+        if (lockedField && !(cls == dev.vibeboard.collect.FieldClass.LOCKED && explicit)) return false
         val r = rt
-        if (r != null && sv.mInputAttributes.mTargetApplicationPackageName == r.app.packageName && cls != dev.vibeboard.collect.FieldClass.OWN_APP) return false
+        if (r != null && sv.mInputAttributes.mTargetApplicationPackageName == r.app.packageName && !(cls == dev.vibeboard.collect.FieldClass.OWN_APP && explicit)) return false
         return true
     }
 
