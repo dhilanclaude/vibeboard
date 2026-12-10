@@ -70,6 +70,8 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | FunctionKeys.BIAS_MAX | 2.0 | assumption | bound of the learned correction (nats, about 7 to 1) |
 | FunctionKeys.MAX_LEAD | 2.0 | simulation | Gaussian taps with a tail at synthetic keys, leads 2, 3 and 4 compared (docs/engine-decoder.md section 128); as DIGIT_LEAD |
 | FunctionKeys.MIN_SHARE | 1e-4 | design | the floor of the probabilities inside the context term ([TapFieldParams.minProb]) |
+| FunctionKeys.AIM_PRIOR | 8.0 | assumption | pseudo-presses at the printed center of a function key's learned aim (docs/engine-decoder.md section 193); as OffsetBuilder.KEY_PRIOR, a letter's key level |
+| FunctionKeys.AIM_MAX | 0.5 | design | the learned aim goes at most to the key's bottom edge (half the cell), as the learned letter centers and the marks' vertical part are clamped |
 
 ## SpaceEdge.kt (the space bar's learned edge)
 
