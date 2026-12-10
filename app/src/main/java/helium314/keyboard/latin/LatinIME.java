@@ -1750,6 +1750,7 @@ public class LatinIME extends InputMethodService implements
     // Hooks for hardware keyboard
     @Override
     public boolean onKeyDown(final int keyCode, final KeyEvent keyEvent) {
+        mInputLogic.mConnection.vbNoteHardwareKey(); // vibeboard: a cursor move that follows is the key's (TapWordEnd)
         if (keyCode == KeyEvent.KEYCODE_BACK && KeyboardEmojiSearch.isActive()) { // vibeboard: Back closes the emoji search (to the emoji palette), not the keyboard
             if (keyEvent.getRepeatCount() == 0) keyEvent.startTracking();
             return true;

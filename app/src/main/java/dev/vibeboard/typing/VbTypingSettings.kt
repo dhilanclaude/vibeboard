@@ -101,6 +101,9 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     /** no composing underline in fields where it is meaningless (URL, e-mail, no suggestions, numbers...), see ComposingUnderline */
     val underlineOnlyInText = prefs.getBoolean(PREF_UNDERLINE_ONLY_IN_TEXT, DEFAULT_UNDERLINE_ONLY_IN_TEXT)
 
+    /** a tap that puts the cursor inside a word moves it to the word's end, unless it was at that end already (TapWordEnd) */
+    val tapWordEnd = prefs.getBoolean(PREF_TAP_WORD_END, DEFAULT_TAP_WORD_END)
+
     /** Backspace deletes one character the moment the finger touches it, not when it lifts (a held key then goes on by words) */
     val backspaceOnPress = prefs.getBoolean(PREF_BACKSPACE_ON_PRESS, DEFAULT_BACKSPACE_ON_PRESS)
 
@@ -243,6 +246,7 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val PREF_EXPAND_SHORTCUTS = "vb_expand_shortcuts"
         const val PREF_HOLD_BACKSPACE_WORDS = "vb_hold_backspace_words"
         const val PREF_BACKSPACE_ON_PRESS = "vb_backspace_on_press"
+        const val PREF_TAP_WORD_END = "vb_tap_word_end"
         const val PREF_HIDE_COMPOSING_UNDERLINE = "vb_hide_composing_underline"
         const val PREF_UNDERLINE_ONLY_IN_TEXT = "vb_underline_only_in_text"
         const val PREF_DEBUG_EDITOR_TRACE = "vb_debug_editor_trace"
@@ -435,6 +439,7 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val DEFAULT_WORD_MEMORY = true
         const val DEFAULT_HOLD_BACKSPACE_WORDS = true
         const val DEFAULT_BACKSPACE_ON_PRESS = true
+        const val DEFAULT_TAP_WORD_END = false
         const val DEFAULT_HIDE_COMPOSING_UNDERLINE = false
         const val DEFAULT_UNDERLINE_ONLY_IN_TEXT = true
         const val DEFAULT_AUTOCORRECT_INDICATOR = false
