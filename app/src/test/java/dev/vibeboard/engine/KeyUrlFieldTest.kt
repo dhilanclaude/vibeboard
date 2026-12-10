@@ -66,7 +66,7 @@ class KeyUrlFieldTest {
         KeyPriors.enabled = true
     }
 
-    @AfterTest fun after() { KeyPriors.urlField = false; KeyPriors.resetForTest(); KeyPriors.enabled = KeyPriors.DEFAULT; KeyViz.resetForTest(); HitEngine.reset() }
+    @AfterTest fun after() { FnKeys.resetForTest(); KeyPriors.urlField = false; KeyPriors.resetForTest(); KeyPriors.enabled = KeyPriors.DEFAULT; KeyViz.resetForTest(); HitEngine.reset() }
 
     private fun drainBackground() { val l = java.util.concurrent.CountDownLatch(1); VbCollect.background { l.countDown() }; assertTrue(l.await(20, java.util.concurrent.TimeUnit.SECONDS), "the collection thread is idle") }
 
@@ -144,5 +144,56 @@ class KeyUrlFieldTest {
         assertTrue(n > 100)
         assertEquals(before, stats(), "no tap, count or statistic was added by $n decisions")
         assertFalse(VbCollect.machinery(), "the machinery stays off there")
+    }
+
+    // ---- "Key targets over function keys" in an address field: the function keys lose their edges as in an ordinary field without context
+
+    private fun isFn(k: Key) = FnKeys.kindOf(k.code) != null
+
+    @Test fun withFunctionKeyTargetsTheFunctionKeysOfAnAddressFieldLoseTheirEdgesAsWithoutContext() {
+        setUp(); KeyPriors.urlField = true
+        val al = assertNotNull(KeyPriors.aliasFor(kb))
+        val flat = KeyPriors.urlFnField(al.field)
+        assertEquals(KeyPriors.PARAMS.let { dev.vibeboard.engine.decode.KeyPrior.flat(it).prob('e'.code) }, flat.prior!!.prob('e'.code), "the flat prior")
+        assertTrue(flat === KeyPriors.urlFnField(al.field), "made once per function")
+        fun all(): Map<Pair<Int, Int>, Key> {
+            val out = HashMap<Pair<Int, Int>, Key>()
+            for (y in 0 until kb.mOccupiedHeight step 2) for (x in 0 until kb.mOccupiedWidth step 2) { val st = static(x, y) ?: continue; out[x to y] = KeyPriors.decideAlias(al, kb, x, y, st, st) }
+            return out
+        }
+        FnKeys.on = false; val off = all()
+        for ((p, k) in off) { val st = static(p.first, p.second)!!; if (isFn(st)) assertTrue(k === st, "off: a function key keeps its whole key, at $p") }
+        FnKeys.on = true; val on = all()
+        var lost = 0
+        val took = HashSet<Int>()
+        for ((p, k) in on) {
+            val st = static(p.first, p.second)!!
+            if (!isFn(st)) { assertTrue(k === off[p], "only function keys change, at $p"); continue }
+            if (k !== st) { lost++; took.add(VbTouch.mapKey(k.code)); assertTrue(VbTouch.mapKey(k.code) in al.same, "taken only by a key that sits alike on both layouts, at $p") }
+        }
+        assertTrue(lost > 0 && took.any { Character.isLetter(it) }, "letters take the edges of the function keys: $lost pixels, by $took")
+        for (s in kb.sortedKeys) if (isFn(s) && FnKeys.plays(kb, s)) {
+            val m = s.x + s.width / 2 to s.y + s.height / 2
+            assertTrue(KeyPriors.decideAlias(al, kb, m.first, m.second, s, s) === s, "the middle of ${s.code} stays its own")
+        }
+    }
+
+    @Test fun thePictureOfAnAddressFieldIsTheDecisionOfItsFunctionKeysAndFollowsTheSwitch() {
+        setUp(); KeyPriors.urlField = true
+        val al = assertNotNull(KeyPriors.aliasFor(kb))
+        val w = kb.mOccupiedWidth; val h = kb.mOccupiedHeight
+        for (on in listOf(false, true, false)) {
+            FnKeys.on = on
+            val pic = KeyViz.labels(kb, 0, 0, HitEngine.keyHitFor(kb), null, w, h)
+            var differ = 0; var fnPixels = 0
+            for (y in 0 until h step 2) for (x in 0 until w step 2) {
+                val st = static(x, y) ?: continue
+                if (!isFn(st)) continue
+                fnPixels++
+                if (pic.keyAt(x, y) !== KeyPriors.decideAlias(al, kb, x, y, st, st)) differ++
+            }
+            assertTrue(fnPixels > 0)
+            assertEquals(0, differ, "with the option ${if (on) "on" else "off"} the picture of the function keys is their decision")
+        }
     }
 }

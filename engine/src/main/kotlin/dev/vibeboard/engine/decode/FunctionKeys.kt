@@ -42,4 +42,15 @@ object FunctionKeys {
      * number the touch term and the context (without this correction) expected of the same presses.
      */
     fun bias(slips: Long, expected: Double): Double = ln((slips + BIAS_WEIGHT) / (expected + BIAS_WEIGHT)).coerceIn(BIAS_MIN, BIAS_MAX)
+
+    /**
+     * How far below its printed center the presses meant for a key land, as a fraction of the cell's height (0 or more, at most [AIM_MAX]): the mean of [n] meant
+     * presses whose offsets from the center sum to [sum] (fractions of the height, down positive), shrunk toward the printed center with weight n / (n + [AIM_PRIOR])
+     * as the key level of the learned letter centers is. A key pressed high keeps its printed center: the aim only ever takes area from the key, from the top.
+     */
+    fun aimY(n: Long, sum: Double): Double = if (n <= 0) 0.0 else (sum / (n + AIM_PRIOR)).coerceIn(0.0, AIM_MAX)
+    /** the pseudo-presses at the printed center of [aimY] (the key prior of the learned letter centers) */
+    const val AIM_PRIOR = 8.0
+    /** the farthest the learned aim goes below the printed center: half the cell, its bottom edge (as the learned letter centers and the marks' vertical part are clamped) */
+    const val AIM_MAX = 0.5
 }

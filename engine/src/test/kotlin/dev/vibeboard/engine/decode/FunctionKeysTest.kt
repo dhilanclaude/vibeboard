@@ -124,4 +124,72 @@ class FunctionKeysTest {
     }
 
     private companion object { const val MIN_KEPT = 0.42 }
+
+    // ---- the emoji key's top: the key above learns from the slips that go up, and the key's own term follows where it is pressed
+
+    /** a context in which x (the key above the emoji key) is unlikely, the space bar likely and the comma possible */
+    private fun xUnlikely() = KeyPrior(DoubleArray(KeyPrior.CODES.size) { when (KeyPrior.CODES[it]) { 'x'.code -> 0.002; 32 -> 0.5; 44 -> 0.05; else -> 0.01 } }, 0.0, 1)
+    private val xKey get() = geo.keys.first { it.code == 'x'.code }
+
+    @Test fun theKeyAboveIsTheOneAboveTheTopEdge() {
+        assertTrue(TapField.adjacent(emoji, xKey, geo.pitch) && xKey.cy < emoji.cy - emoji.h / 2, "x is the emoji key's neighbor above in this geometry")
+    }
+
+    @Test fun theCorrectionOfTheKeyAboveLetsItTakeTheTopAndOnlyThat() {
+        for (p in modes(1.0, false)) {
+            val f = field(p, xUnlikely(), 0.25)
+            var before = 0; var after = 0
+            grid(emoji, 3.0) { x, y ->
+                val a = f.decideFunction(x, y, emoji, 0.004, 0.0)
+                val b = f.decideFunction(x, y, emoji, 0.004, 0.0, biasUp = 2.0)
+                if (a == 'x'.code) before++
+                if (b == 'x'.code) after++
+                if (a != b) assertEquals('x'.code, b, "with the key above's correction only x takes more ($x, $y): $p")
+                if (b == 'x'.code) assertTrue(y < emoji.cy, "x takes from the top half only ($x, $y)")
+                // a correction of the key above below the plain one changes nothing: it gets the larger of the two
+                assertEquals(a, f.decideFunction(x, y, emoji, 0.004, 0.0, biasUp = -2.0))
+                assertEquals(f.decideFunction(x, y, emoji, 0.004, 1.0), f.decideFunction(x, y, emoji, 0.004, 1.0, biasUp = 0.5))
+            }
+            assertTrue(after > before, "the slips that went up let x take part of the top: $before -> $after ($p)")
+        }
+    }
+
+    @Test fun aLowAimTakesTheTopAndNeverGivesTheKeyArea() {
+        for (p in modes(1.0, false)) for (pr in listOf(xUnlikely(), sharp(32), sharp('x'.code))) {
+            val f = field(p, pr, 0.25)
+            var topBefore = 0; var topAfter = 0
+            grid(emoji, 3.0) { x, y ->
+                val a = f.decideFunction(x, y, emoji, 0.004, 0.0)
+                val b = f.decideFunction(x, y, emoji, 0.004, 0.0, aimY = 0.3)
+                assertEquals(a, f.decideFunction(x, y, emoji, 0.004, 0.0, aimY = 0.0), "no aim: the decision before")
+                if (b == TapField.KEEP) assertEquals(TapField.KEEP, a, "the aim never keeps a touch the key gave away before ($x, $y)")
+                if (y < emoji.cy - emoji.h / 4) { if (a == TapField.KEEP) topBefore++; if (b == TapField.KEEP) topAfter++ }
+            }
+            assertTrue(topAfter <= topBefore)
+        }
+        // in the unlikely-x context, pressed low, the key gives part of its top quarter to x
+        val f = field(TapFieldParams.balanced(1.0), xUnlikely(), 0.25)
+        var lost = 0
+        grid(emoji, 3.0) { x, y -> if (y < emoji.cy - emoji.h / 4 && f.decideFunction(x, y, emoji, 0.004, 0.0, aimY = 0.3) == 'x'.code) lost++ }
+        var lostBefore = 0
+        grid(emoji, 3.0) { x, y -> if (y < emoji.cy - emoji.h / 4 && f.decideFunction(x, y, emoji, 0.004, 0.0) == 'x'.code) lostBefore++ }
+        assertTrue(lost > lostBefore, "x takes more of the top with the aim low: $lostBefore -> $lost")
+    }
+
+    @Test fun theOddsOfTheKeyAboveAreReportedApart() {
+        val f = field(TapFieldParams.balanced(1.0), xUnlikely(), 0.25)
+        val o = DoubleArray(2)
+        f.decideFunction(emoji.cx, emoji.cy - emoji.h / 2 + 4, emoji, 0.004, 0.0, odds = o)
+        assertTrue(o[1] > Double.NEGATIVE_INFINITY && o[1] <= o[0], "the best neighbor above's odds, at most the best neighbor's: ${o.toList()}")
+        val one = DoubleArray(1)
+        f.decideFunction(emoji.cx, emoji.cy - emoji.h / 2 + 4, emoji, 0.004, 0.0, odds = one)
+        assertEquals(o[0], one[0], "an array of one still gets the best neighbor's odds")
+    }
+
+    @Test fun theAimIsLearnedFromMeantPressesShrunkAndOnlyDownward() {
+        assertEquals(0.0, FunctionKeys.aimY(0, 0.0))
+        assertEquals(0.0, FunctionKeys.aimY(50, -10.0), "pressed high: the printed center")
+        assertEquals(0.2 * 40 / 48, FunctionKeys.aimY(40, 0.2 * 40), 1e-9)
+        assertEquals(FunctionKeys.AIM_MAX, FunctionKeys.aimY(1000, 900.0))
+    }
 }

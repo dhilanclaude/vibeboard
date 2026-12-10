@@ -231,4 +231,50 @@ class FnKeysTest {
         val e = key(KeyCode.SHIFT); touch(e.x + e.width / 2, e.y + e.height / 2, peaked('e'.code))
         assertTrue(VbCollect.data()!!.stats.counterSums(FnKeys.PREFIX).isEmpty())
     }
+
+    // ---- the emoji key's top: the key above learns from the slips that go up, and the key follows where it is pressed (docs: "The emoji key can get shorter")
+
+    /** the letter right above the emoji key (its neighbor above in this layout) */
+    private fun aboveEmoji(): Key { val e = key(KeyCode.EMOJI); return kb.sortedKeys.first { Character.isLetter(it.code) && it.y + it.height <= e.y && it.y + it.height + kb.mVerticalGap + 2 >= e.y && it.x <= e.x + e.width / 2 && it.x + it.width >= e.x + e.width / 2 } }
+    private fun pressEmoji(s: KeyPriors.Snapshot, y: Int, vararg after: Int) {
+        val e = key(KeyCode.EMOJI)
+        FnKeys.noteDown(s, kb, e.x + e.width / 2, y, e, e)
+        FnKeys.onCode(KeyCode.EMOJI, false) { 0 }
+        for (c in after) FnKeys.onCode(c, false) { 0 }
+    }
+
+    @Test fun aSlipOntoTheEmojiKeyTowardTheKeyAboveIsCountedAsGoingUpAndAMeantPressSaysWhereItLands() {
+        FnKeys.on = true
+        val s = snapshot(peaked('e'.code)); KeyPriors.publishForTest(s)
+        val e = key(KeyCode.EMOJI); val up = aboveEmoji()
+        pressEmoji(s, e.y + 3, KeyCode.ALPHA, up.code, 'e'.code)   // the top edge, switched back at once, then the letter above
+        assertEquals(1L, counter("emoji.inside.slip")); assertEquals(1L, counter("emoji.up"), VbCollect.data()!!.stats.counterSums(FnKeys.PREFIX).toString())
+        assertTrue(counter("emoji.expected_up") > 0)
+        pressEmoji(s, e.y + 3, KeyCode.ALPHA, 32, 'e'.code)   // toward the space bar: a slip, not up
+        assertEquals(2L, counter("emoji.inside.slip")); assertEquals(1L, counter("emoji.up"))
+        pressEmoji(s, e.y + e.height * 3 / 4, 0x1F600, 'e'.code)   // used: meant, low on the key
+        assertEquals(1L, counter("emoji.aim_n")); assertTrue(counter("emoji.aim_down") > 0); assertEquals(0L, counter("emoji.aim_up"))
+    }
+
+    @Test fun learnedSlipsUpAndALowAimTakeFromTheEmojiKeysTopAndNothingElseChanges() {
+        FnKeys.on = true
+        val up = aboveEmoji()
+        KeyPriors.publishForTest(snapshot(peaked('e'.code)))
+        val before = map()
+        // only these counters (the detector's own presses, which map() makes, would change every key's share)
+        val p = FnKeys.PREFIX
+        FnKeys.load(mapOf("${p}emoji.up" to 40L, "${p}emoji.expected_up" to 2000L, "${p}emoji.aim_n" to 60L, "${p}emoji.aim_down" to 60L * 250))
+        assertTrue(FnKeys.rates.biasUp(dev.vibeboard.engine.decode.FunctionKeys.Kind.EMOJI) > FnKeys.rates.bias(dev.vibeboard.engine.decode.FunctionKeys.Kind.EMOJI))
+        assertTrue(FnKeys.rates.aim(dev.vibeboard.engine.decode.FunctionKeys.Kind.EMOJI) > 0.15)
+        val after = map()
+        var gained = 0
+        for ((q, k) in after) {
+            val was = before[q]
+            if (was === k) continue
+            assertEquals(KeyCode.EMOJI, stock(q.first, q.second).code, "only the emoji key's cell changes, at $q: was ${was?.code} now ${k.code}")
+            assertTrue(k.code != KeyCode.EMOJI, "the emoji key only loses area, at $q (was ${was?.code})")
+            if (k === up) gained++
+        }
+        assertTrue(gained > 0, "the key above took part of the emoji key's top")
+    }
 }

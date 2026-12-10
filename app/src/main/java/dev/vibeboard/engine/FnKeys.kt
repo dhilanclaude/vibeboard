@@ -64,10 +64,16 @@ object FnKeys {
         else -> null
     }
 
-    /** the learned numbers in effect, immutable: per kind the share at a word start and inside a word, and the correction */
-    class Rates(private val start: DoubleArray, private val inside: DoubleArray, private val bias: DoubleArray) {
+    /**
+     * The learned numbers in effect, immutable: per kind the share at a word start and inside a word, the correction, the correction of the keys above it (from the
+     * slips that went up: [biasUp]; the plain correction until one such slip was seen) and how far below its printed center its meant presses land ([aim]).
+     */
+    class Rates(private val start: DoubleArray, private val inside: DoubleArray, private val bias: DoubleArray,
+                private val biasUp: DoubleArray = bias, private val aim: DoubleArray = DoubleArray(bias.size)) {
         fun share(k: Kind, atStart: Boolean) = (if (atStart) start else inside)[k.ordinal]
         fun bias(k: Kind) = bias[k.ordinal]
+        fun biasUp(k: Kind) = biasUp[k.ordinal]
+        fun aim(k: Kind) = aim[k.ordinal]
 
         companion object {
             /** from the sums of the counters that start with [PREFIX] */
@@ -78,11 +84,17 @@ object FnKeys {
                     val b = bin(st)
                     return FunctionKeys.share(k, st, c("${k.id}.$b.$INTENDED") + c("${k.id}.$b.$TAKEN_BACK"), c("$ALL.$b"))
                 }
-                return Rates(DoubleArray(ks.size) { share(ks[it], true) }, DoubleArray(ks.size) { share(ks[it], false) }, DoubleArray(ks.size) { i ->
+                val bias = DoubleArray(ks.size) { i ->
                     val k = ks[i]
                     val slips = listOf(true, false).sumOf { c("${k.id}.${bin(it)}.$SLIP") + c("${k.id}.${bin(it)}.$TAKEN_KEPT") }
                     FunctionKeys.bias(slips, c("${k.id}.$EXPECTED") / 1000.0)
-                })
+                }
+                val up = DoubleArray(ks.size) { i ->
+                    val k = ks[i]; val n = c("${k.id}.$UP")
+                    if (n <= 0L) bias[i] else FunctionKeys.bias(n, c("${k.id}.$EXPECTED_UP") / 1000.0)
+                }
+                val aim = DoubleArray(ks.size) { i -> val k = ks[i]; FunctionKeys.aimY(c("${k.id}.$AIM_N"), (c("${k.id}.$AIM_DOWN") - c("${k.id}.$AIM_UP")) / 1000.0) }
+                return Rates(DoubleArray(ks.size) { share(ks[it], true) }, DoubleArray(ks.size) { share(ks[it], false) }, bias, up, aim)
             }
         }
     }
@@ -101,6 +113,13 @@ object FnKeys {
     const val TAKEN_UNKNOWN = "taken_unknown"
     /** thousandths: the sum over the labeled presses of the slip's probability without the correction */
     const val EXPECTED = "expected"
+    /** slips (and kept takes) that went to a key ABOVE the function key, and thousandths of their expected number (the best key above's probability, without the correction) */
+    const val UP = "up"
+    const val EXPECTED_UP = "expected_up"
+    /** the presses meant for the key ([INTENDED] and [TAKEN_BACK]) and where they landed: the sums, in thousandths of the cell's height, of how far below and above its center */
+    const val AIM_N = "aim_n"
+    const val AIM_DOWN = "aim_down"
+    const val AIM_UP = "aim_up"
     fun bin(atStart: Boolean) = if (atStart) "start" else "inside"
 
     /** the counters were read (off the main thread): the numbers in effect from here on */
@@ -151,8 +170,23 @@ object FnKeys {
         val cell = cellOf(keyboard, stock) ?: return TapField.KEEP
         val k = kindOf(stock.code)!!
         val r = rates
-        return s.field(KeyPriors.mode, KeyPriors.touchTail, acro).decideFunction(x.toDouble(), y.toDouble(), cell, r.share(k, s.prior.touches == 0), r.bias(k), why, odds)
+        return s.field(KeyPriors.mode, KeyPriors.touchTail, acro).decideFunction(x.toDouble(), y.toDouble(), cell, r.share(k, s.prior.touches == 0), r.bias(k), why, odds, r.biasUp(k), r.aim(k))
     }
+
+    /**
+     * [decide] with the function [f] (a web-address field: the no-context function with a flat prior, [KeyPriors.urlFnField]); the share is the word start's, which is what the flat
+     * prior stands for. Nothing is counted there: an address field is not collected from.
+     */
+    fun decideWith(f: TapField, keyboard: Keyboard, x: Int, y: Int, stock: Key, why: IntArray? = null): Int {
+        if (!plays(keyboard, stock)) return TapField.KEEP
+        val cell = cellOf(keyboard, stock) ?: return TapField.KEEP
+        val k = kindOf(stock.code)!!
+        val r = rates
+        return f.decideFunction(x.toDouble(), y.toDouble(), cell, r.share(k, true), r.bias(k), why, null, r.biasUp(k), r.aim(k))
+    }
+
+    /** what the no-prior picture of a web-address field depends on besides its function: the function keys' choice and numbers (null elsewhere, or with the option off) */
+    @JvmStatic fun urlToken(): Any? = if (on && KeyPriors.urlField) "${System.identityHashCode(rates)}|$narrow" else null
 
     // ---- what became of a press (main thread)
 
@@ -164,12 +198,18 @@ object FnKeys {
         VbCollect.countOnly((if (shadow) SHADOW_PREFIX else PREFIX) + ALL + "." + bin(start))
         val k = kindOf(stock.code)
         if (k == null || !inSet(k) || cellOf(keyboard, stock) == null) return
-        val odds = DoubleArray(1)
+        val odds = DoubleArray(2)
         val would = decide(s, keyboard, x, y, stock, null, odds, acro, force = shadow)   // with the setting off: what it WOULD decide (KEEP: the press stays on the function key either way)
         val near = HashSet<Int>()
         for (c in s.field(KeyPriors.mode).codes) if (!dev.vibeboard.collect.Keys.isDigit(c) && PriorRule.near(s.geometry, c, x.toDouble(), y.toDouble(), KeyPriors.REACH)) near.add(c)
+        val cell = cellOf(keyboard, stock)!!
+        val top = cell.cy - cell.h / 2
+        // the keys above it that the decision lets take its top (adjacent, center above its top edge): a slip toward one of them teaches the correction they get
+        val above = near.filterTo(HashSet()) { c -> s.geometry.keys.any { it.code == c && it.cy < top && TapField.adjacent(cell, it, s.geometry.pitch) } }
+        val dy = if (cell.h > 0) ((y - cell.cy) / cell.h).coerceIn(-0.5, 0.5) else Double.NaN
         watch.down(FnWatch.Press(k, start, 1.0 / (1.0 + exp(-odds[0])), near, if (out === stock) FnWatch.NONE else VbTouch.mapKey(out.code),
-            would = if (shadow && would != TapField.KEEP) would else FnWatch.NONE, prefix = if (shadow) SHADOW_PREFIX else PREFIX))
+            would = if (shadow && would != TapField.KEEP) would else FnWatch.NONE, prefix = if (shadow) SHADOW_PREFIX else PREFIX,
+            expectedUp = if (odds[1] == Double.NEGATIVE_INFINITY) 0.0 else 1.0 / (1.0 + exp(-odds[1])), above = above, dy = dy))
     }
 
     /** a code is about to be handled ([before]: the code point before the cursor, read only for a Backspace that is being watched) */
@@ -199,8 +239,13 @@ object FnKeys {
 class FnWatch(private val count: (String, Long) -> Unit, private val now: () -> Long, private val doubleTapMs: () -> Long, private val onOutcome: ((Press, String) -> Unit)? = null) {
     /** [expected]: the slip's probability without the learned correction; [near]: the mapped codes of the keys within reach of the touch; [taken]: the key it went to, or [NONE] */
     class Press(val kind: Kind, val start: Boolean, val expected: Double, val near: Set<Int>, val taken: Int, val would: Int = NONE,
-                /** the counter prefix in force when the press STARTED (the setting may change before its outcome is known); "" in tests */ val prefix: String = "") {
+                /** the counter prefix in force when the press STARTED (the setting may change before its outcome is known); "" in tests */ val prefix: String = "",
+                /** the slip's probability toward a key above (without the correction); [above]: the mapped codes of the keys of [near] in the row above the key */
+                val expectedUp: Double = 0.0, val above: Set<Int> = emptySet(),
+                /** where the touch was, as a fraction of the cell's height below its center (above: negative); NaN: not known */ val dy: Double = Double.NaN) {
         internal var deleted = NONE
+        /** the key that followed the undone press (a slip's aim) */
+        internal var toward = NONE
         internal var at = 0L
         /** 0: its own code is still to come; 1: it came; 2: it was undone, the next key decides */
         internal var step = 0
@@ -249,7 +294,8 @@ class FnWatch(private val count: (String, Long) -> Unit, private val now: () -> 
         }
         if (o.step == 2) {
             if (o.kind == Kind.LANGUAGE && k == Kind.LANGUAGE) return   // on to the next language
-            settle(if (mapped(code) in o.near) SLIPPED else UNKNOWN)
+            o.toward = mapped(code)
+            settle(if (o.toward in o.near) SLIPPED else UNKNOWN)
             return
         }
         val back = code == KeyCode.ALPHA || k == Kind.SYMBOLS
@@ -279,7 +325,18 @@ class FnWatch(private val count: (String, Long) -> Unit, private val now: () -> 
     private fun outcome(p: Press, what: String) {
         try { onOutcome?.invoke(p, what) } catch (_: Throwable) {}
         count("${p.prefix}${p.kind.id}.${FnKeys.bin(p.start)}.$what", 1)
-        if (what != UNKNOWN && what != TAKEN_LOST) Math.round(p.expected * 1000).let { if (it > 0) count("${p.prefix}${p.kind.id}.${FnKeys.EXPECTED}", it) }
+        if (what != UNKNOWN && what != TAKEN_LOST) {
+            Math.round(p.expected * 1000).let { if (it > 0) count("${p.prefix}${p.kind.id}.${FnKeys.EXPECTED}", it) }
+            Math.round(p.expectedUp * 1000).let { if (it > 0) count("${p.prefix}${p.kind.id}.${FnKeys.EXPECTED_UP}", it) }
+        }
+        // a slip toward the row above (or a touch taken by a key there that stayed): what lets that row take the key's top ([FnKeys.Rates.biasUp])
+        if ((what == SLIPPED && p.toward in p.above) || (what == KEPT && p.taken in p.above)) count("${p.prefix}${p.kind.id}.${FnKeys.UP}", 1)
+        // where the presses meant for the key land ([FnKeys.Rates.aim])
+        if ((what == MEANT || what == BACK) && !p.dy.isNaN()) {
+            count("${p.prefix}${p.kind.id}.${FnKeys.AIM_N}", 1)
+            val milli = Math.round(p.dy * 1000)
+            if (milli > 0) count("${p.prefix}${p.kind.id}.${FnKeys.AIM_DOWN}", milli) else if (milli < 0) count("${p.prefix}${p.kind.id}.${FnKeys.AIM_UP}", -milli)
+        }
     }
 
     companion object {

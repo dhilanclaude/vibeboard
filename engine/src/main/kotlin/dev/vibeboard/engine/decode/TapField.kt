@@ -291,6 +291,12 @@ class TapField(
 ) {
     /** the slip share in use (at most [MAX_SLIP]) */
     val slip: Double = slip.coerceIn(0.0, MAX_SLIP)
+
+    private val made = arrayOf<Any?>(centreOffset, sigmaP, sigmaYP, spaceEdge, slipDirections)
+    /** this function with another prior and everything else the same (a web-address field's function keys: the no-context function with a flat prior) */
+    @Suppress("UNCHECKED_CAST")
+    fun withPrior(p: KeyPrior?): TapField = TapField(geometry, codes, made[0] as (Int) -> DoubleArray?, made[1] as Double, p, params, made[2] as Double,
+        made[3] as ((Int) -> Double)?, slip, made[4] as DoubleArray)
     private val slipTo: Array<IntArray>
     private val slipLn: Array<DoubleArray>
     /** the largest ln of a slip neighbour's weight, per candidate (negative infinity: none): the first stage of [below] */
@@ -642,17 +648,26 @@ class TapField(
      * touched by this function: the function keys only lose area. Without a prior: [KEEP]. [why] as in [decide]. [odds] (null or size >= 1): the best
      * candidate's score less the function key's without [bias] (nats; negative infinity when none is in play), for the learner of the correction.
      */
-    fun decideFunction(x: Double, y: Double, cell: Key, share: Double, bias: Double, why: IntArray? = null, odds: DoubleArray? = null): Int {
+    /**
+     * [biasUp]: the correction of a neighbor ABOVE the function key (its center above the key's top edge), learned from the slips that went to such a key; such a
+     * neighbor gets the larger of it and [bias], so it never takes less than before. [aimY]: where the presses meant for the key land, as a fraction of the cell's height
+     * below its printed center (0 or more, [FunctionKeys.aimY]); the key's own touch term is the smaller of the one around the printed center and the one around that
+     * point, so the key only ever loses area by it (its top, when it is pressed low). [odds]: [0] the best neighbor's odds, and when it has room [1] the best neighbor above's.
+     */
+    fun decideFunction(x: Double, y: Double, cell: Key, share: Double, bias: Double, why: IntArray? = null, odds: DoubleArray? = null, biasUp: Double = bias, aimY: Double = 0.0): Int {
         if (why != null) { why[0] = -2; why[1] = -2 }
-        if (odds != null) odds[0] = Double.NEGATIVE_INFINITY
+        if (odds != null) { odds[0] = Double.NEGATIVE_INFINITY; if (odds.size > 1) odds[1] = Double.NEGATIVE_INFINITY }
         if (prior == null) return KEEP
         val w = taperWeight(cell, x, y, TapFieldParams.BALANCED_CORE, TapFieldParams.BALANCED_TAPER_END)
         if (w <= 0.0) return KEEP
         val half = max(0.0, (cell.w - pitch) / 2)
         val dx = max(max(cell.cx - half - x, x - cell.cx - half), 0.0); val dy = y - cell.cy
-        val sf = ownTouch(-dx * dx * inv - dy * dy * invY)
+        var sf = ownTouch(-dx * dx * inv - dy * dy * invY)
+        if (aimY > 0.0) { val dyA = y - (cell.cy + aimY * cell.h); sf = min(sf, ownTouch(-dx * dx * inv - dyA * dyA * invY)) }
         val lnShare = ln(max(share, FunctionKeys.MIN_SHARE))
-        var best = -1; var bs = sf; var ob = Double.NEGATIVE_INFINITY
+        val top = cell.cy - cell.h / 2
+        var best = -1; var bs = sf; var ob = Double.NEGATIVE_INFINITY; var obUp = Double.NEGATIVE_INFINITY
+        var plain = -1; var ps = sf   // the choice with the plain correction for every neighbor (the decision before [biasUp]): the fallback when [best] is no piece of its region
         var mask = 1 shl 25
         for (i in 0 until n) {
             if (isDigit[i] || !adjacent(cell, keys[i], pitch)) continue
@@ -662,16 +677,23 @@ class TapField(
             val raw = params.gamma * (lnP[i] - lnShare)
             val t = logTouchIdx(i, x, y) - pen
             fun lead(v: Double) = min(v, FunctionKeys.MAX_LEAD).let { if (it > 0) w * it else it }
-            val s = t + lead(raw + bias)
+            val above = keys[i].cy < top
+            val s = t + lead(raw + (if (above) max(bias, biasUp) else bias))
             if (s > bs) { bs = s; best = i }
-            if (odds != null) ob = max(ob, t + lead(raw) - sf)
+            if (above && biasUp > bias) { val s0 = t + lead(raw + bias); if (s0 > ps) { ps = s0; plain = i } } else if (s > ps) { ps = s; plain = i }
+            if (odds != null) { val o = t + lead(raw) - sf; ob = max(ob, o); if (above) obUp = max(obUp, o) }
         }
-        if (odds != null) odds[0] = ob
+        if (odds != null) { odds[0] = ob; if (odds.size > 1) odds[1] = obUp }
         // only a key that has the point of its own cell nearest to the touch: what it takes is then one piece with the rest of its region
-        if (best >= 0) {
-            val k = keys[best]; val e = 0.01 * pitch
+        fun ownsNearest(i: Int): Boolean {
+            val k = keys[i]; val e = 0.01 * pitch
             val px = x.coerceIn(k.cx - k.w / 2 + e, k.cx + k.w / 2 - e); val py = y.coerceIn(k.cy - k.h / 2 + e, k.cy + k.h / 2 - e)
-            if (decide(px, py, codes[best]) != codes[best]) { best = -1; mask = mask or (1 shl 29) }
+            return decide(px, py, codes[i]) == codes[i]
+        }
+        if (best >= 0 && !ownsNearest(best)) {
+            // the key above's correction may pick a key that is no piece of its region here; then the decision is the one without it, so the correction never gives the key area back
+            best = if (plain >= 0 && plain != best && ownsNearest(plain)) plain else -1
+            if (best < 0) mask = mask or (1 shl 29)
         }
         val c = if (best < 0) KEEP else codes[best]
         if (why != null) { why[0] = mask; why[1] = c }

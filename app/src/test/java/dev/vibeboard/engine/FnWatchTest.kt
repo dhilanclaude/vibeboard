@@ -106,4 +106,48 @@ class FnWatchTest {
         assertEquals(FunctionKeys.bias(16, 3.0), r.bias(Kind.EMOJI), 1e-12)
         assertTrue(r.share(Kind.BACKSPACE, false) < Kind.BACKSPACE.inside)
     }
+
+    // ---- the emoji key's top: slips toward the row above, and where meant presses land
+
+    private fun pressAt(k: Kind, dy: Double, taken: Int = FnWatch.NONE, expectedUp: Double = 0.1) =
+        w.down(FnWatch.Press(k, false, 0.25, near, taken, expectedUp = expectedUp, above = setOf('x'.code), dy = dy))
+
+    @Test fun aSlipTowardTheKeyAboveIsCountedAsGoingUp() {
+        counts.clear(); pressAt(Kind.EMOJI, -0.4); code(KeyCode.EMOJI); code(KeyCode.ALPHA); code('x'.code)
+        assertEquals(1L, counts["emoji.inside.slip"]); assertEquals(1L, counts["emoji.${FnKeys.UP}"])
+        assertEquals(100L, counts["emoji.${FnKeys.EXPECTED_UP}"], "the expected slips toward the row above, for every press with a known outcome")
+        counts.clear(); pressAt(Kind.EMOJI, -0.4); code(KeyCode.EMOJI); code(KeyCode.ALPHA); code(' '.code)
+        assertEquals(1L, counts["emoji.inside.slip"]); assertEquals(null, counts["emoji.${FnKeys.UP}"], "a slip toward the space bar does not go up")
+        counts.clear(); pressAt(Kind.EMOJI, 0.1, taken = 'x'.code); code('x'.code); code('y'.code)
+        assertEquals(1L, counts["emoji.inside.${FnKeys.TAKEN_KEPT}"]); assertEquals(1L, counts["emoji.${FnKeys.UP}"], "a touch the key above took and that stayed")
+        counts.clear(); pressAt(Kind.EMOJI, -0.4); code(KeyCode.EMOJI); code(KeyCode.ALPHA); clock += 60_000; code('x'.code)
+        assertEquals(null, counts["emoji.${FnKeys.UP}"]); assertEquals(null, counts["emoji.${FnKeys.EXPECTED_UP}"], "unknown: nothing")
+    }
+
+    @Test fun meantPressesSayWhereTheKeyIsAimedAtAndSlipsDoNot() {
+        counts.clear(); pressAt(Kind.EMOJI, 0.2); code(KeyCode.EMOJI); code(0x1F600)
+        assertEquals(1L, counts["emoji.${FnKeys.AIM_N}"]); assertEquals(200L, counts["emoji.${FnKeys.AIM_DOWN}"]); assertEquals(null, counts["emoji.${FnKeys.AIM_UP}"])
+        counts.clear(); pressAt(Kind.EMOJI, -0.1); code(KeyCode.EMOJI); code(0x1F600)
+        assertEquals(100L, counts["emoji.${FnKeys.AIM_UP}"]); assertEquals(null, counts["emoji.${FnKeys.AIM_DOWN}"])
+        counts.clear(); pressAt(Kind.EMOJI, -0.45); code(KeyCode.EMOJI); code(KeyCode.ALPHA); code('x'.code)
+        assertEquals(null, counts["emoji.${FnKeys.AIM_N}"], "a slip is not where the key is aimed at")
+        counts.clear(); pressAt(Kind.EMOJI, 0.3, taken = 'x'.code); code('x'.code); code(KeyCode.DELETE); code(KeyCode.EMOJI)
+        assertEquals(1L, counts["emoji.inside.${FnKeys.TAKEN_BACK}"]); assertEquals(1L, counts["emoji.${FnKeys.AIM_N}"], "a touch taken away and given back was meant for the key")
+        counts.clear(); press(Kind.EMOJI); code(KeyCode.EMOJI); code(0x1F600)
+        assertEquals(null, counts["emoji.${FnKeys.AIM_N}"], "no place known: nothing")
+    }
+
+    @Test fun theNumbersOfTheKeyAboveAndOfTheAim() {
+        val p = FnKeys.PREFIX
+        val none = FnKeys.Rates.of(mapOf("${p}emoji.inside.slip" to 30L, "${p}emoji.${FnKeys.EXPECTED}" to 10_000L))
+        assertEquals(none.bias(Kind.EMOJI), none.biasUp(Kind.EMOJI), "no slip toward the row above yet: the plain correction, as before")
+        assertEquals(0.0, none.aim(Kind.EMOJI))
+        val r = FnKeys.Rates.of(mapOf("${p}emoji.inside.slip" to 30L, "${p}emoji.${FnKeys.EXPECTED}" to 10_000L,
+            "${p}emoji.${FnKeys.UP}" to 20L, "${p}emoji.${FnKeys.EXPECTED_UP}" to 1_000L,
+            "${p}emoji.${FnKeys.AIM_N}" to 40L, "${p}emoji.${FnKeys.AIM_DOWN}" to 9_000L, "${p}emoji.${FnKeys.AIM_UP}" to 1_000L))
+        assertEquals(FunctionKeys.bias(20, 1.0), r.biasUp(Kind.EMOJI), 1e-12)
+        assertTrue(r.biasUp(Kind.EMOJI) > r.bias(Kind.EMOJI))
+        assertEquals(FunctionKeys.aimY(40, 8.0), r.aim(Kind.EMOJI), 1e-12)
+        assertEquals(0.0, r.aim(Kind.SHIFT)); assertEquals(r.bias(Kind.SHIFT), r.biasUp(Kind.SHIFT))
+    }
 }
