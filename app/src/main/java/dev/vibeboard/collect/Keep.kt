@@ -65,13 +65,61 @@ object Keep {
     /** the closed gate belongs to a password field (see [passwordField]) */
     @JvmStatic fun isPassword(): Boolean = passwordField
 
-    /** Set by the collection runtime when a field starts and when the user's incognito switch changes (main thread). [password]: the field is a password field. */
-    @JvmStatic @JvmOverloads fun setPrivate(private: Boolean, password: Boolean = false) {
-        passwordField = private && password
-        if (private && !privateField) epoch++
-        if (!private && privateField) openedAtNs = System.nanoTime()
-        privateField = private
+    // ---- the per-field "learn here" switches ([FieldLearn]): variants of the gate for the sites that are not general
+
+    /**
+     * Aggregate touch statistics (touch cells, tap-observation histograms, hit offsets): kept where [allowed] says so, and in a field whose "learn key positions here"
+     * switch is on ([FieldLearn.positionsHere]), password fields included.
+     */
+    @JvmStatic fun allowedTouch(): Boolean {
+        if (!privateField || FieldLearn.positionsHere()) return true
+        refused.incrementAndGet(); return false
     }
 
-    fun resetForTest() { privateField = false; passwordField = false; epoch++; refused.set(0); openedAtNs = Long.MIN_VALUE }
+    /**
+     * Individual taps (the sample reservoir, decision records, tap-ledger rows, anything exported per tap): [allowed], and in a field with the positions switch on, except in a
+     * password field, where no single tap is ever kept.
+     */
+    @JvmStatic fun allowedSamples(): Boolean {
+        if (!privateField || (FieldLearn.positionsHere() && !passwordField)) return true
+        refused.incrementAndGet(); return false
+    }
+
+    /** the open field's words may be learned: the class decides ([FieldLearn.wordsHere]; true in an ordinary field, false in the private classes unless their switch is on) */
+    @JvmStatic fun allowedWords(): Boolean {
+        if (FieldLearn.wordsHere()) return true
+        refused.incrementAndGet(); return false
+    }
+
+    /** a ticket for word learning that may land later ([allowedWords] with it): -1 when taken in a field whose words are not learned */
+    @JvmStatic fun ticketWords(): Int = if (FieldLearn.wordsHere()) epoch else -1
+
+    /** whether word learning that took [ticket] ([ticketWords]) may land now: it began where words are learned, and no field with another (private, password, positions, words) state started since */
+    @JvmStatic fun allowedWords(ticket: Int): Boolean {
+        if (ticket >= 0 && ticket == epoch && FieldLearn.wordsHere()) return true
+        refused.incrementAndGet(); return false
+    }
+
+    /**
+     * Set by the collection runtime when a field starts and when the user's incognito switch changes (main thread). [password]: the field is a password field.
+     * Closes everything ([setField] with positions and words off) when [private]; an open gate has both on.
+     */
+    @JvmStatic @JvmOverloads fun setPrivate(private: Boolean, password: Boolean = false) = setField(private, password, !private, !private)
+
+    /**
+     * The one place the gate is set: [private] (nothing general is kept), [password] (a password field: nothing individual is ever kept), and the two switches of the field's
+     * class ([positions]: key positions teach the touch model; [words]: its words are learned). The epoch bumps whenever this tuple changes, so a late answer from another
+     * field is refused ([ticket], [ticketWords]).
+     */
+    @JvmStatic fun setField(private: Boolean, password: Boolean, positions: Boolean, words: Boolean) {
+        val pw = private && password
+        val changed = private != privateField || pw != passwordField || positions != FieldLearn.positionsHere() || words != FieldLearn.wordsHere()
+        if (!private && privateField) openedAtNs = System.nanoTime()
+        passwordField = pw
+        privateField = private
+        FieldLearn.set(positions, words)
+        if (changed) epoch++
+    }
+
+    fun resetForTest() { privateField = false; passwordField = false; FieldLearn.set(true, true); epoch++; refused.set(0); openedAtNs = Long.MIN_VALUE }
 }

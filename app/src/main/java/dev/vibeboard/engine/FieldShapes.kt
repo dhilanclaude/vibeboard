@@ -14,15 +14,21 @@ import dev.vibeboard.collect.FieldClass
  * This page does not change where the keyboard LEARNS. Stored keys of the web-address row are the old ones and never renamed.
  */
 object FieldShapes {
-    enum class Row(val cls: FieldClass, val shapesKey: String, val shiftKey: String, val shapesDefault: Boolean, val shiftDefault: Boolean) {
-        PASSWORD(FieldClass.PASSWORD, "vb_shapes_password", "vb_shift_password", false, false),
-        EMAIL(FieldClass.EMAIL, "vb_shapes_email", "vb_shift_email", false, false),
-        WEB(FieldClass.URI, KeyPriors.URL_PREF, KeyPriors.URL_MOVE_PREF, KeyPriors.URL_DEFAULT, KeyPriors.URL_MOVE_DEFAULT),
-        PRIVATE(FieldClass.NO_LEARNING, "vb_shapes_private", "vb_shift_private", true, true),
-        INCOGNITO(FieldClass.INCOGNITO, "vb_shapes_incognito", "vb_shift_incognito", true, true),
-        OWN_APP(FieldClass.OWN_APP, "vb_shapes_own_app", "vb_shift_own_app", false, false),
-        UNKNOWN(FieldClass.UNKNOWN, "vb_shapes_unknown", "vb_shift_unknown", false, false),
-        LOCKED(FieldClass.LOCKED, "vb_shapes_locked", "vb_shift_locked", false, false);
+    /**
+     * [posKey] / [wordsKey]: "learn key positions here" (the touch model only) and "learn words here" (the personal dictionary, the history, the previous-message memory,
+     * learned capitals and corrections), see [dev.vibeboard.collect.FieldLearn]. Positions are off in every row; words are off except in the e-mail row, where whole addresses are
+     * learned today (through "Learn e-mail addresses"; never fragments). The ordinary field has no row: both are on.
+     */
+    enum class Row(val cls: FieldClass, val shapesKey: String, val shiftKey: String, val shapesDefault: Boolean, val shiftDefault: Boolean,
+                   val posKey: String, val wordsKey: String, val posDefault: Boolean = false, val wordsDefault: Boolean = false) {
+        PASSWORD(FieldClass.PASSWORD, "vb_shapes_password", "vb_shift_password", false, false, "vb_learn_pos_password", "vb_learn_words_password"),
+        EMAIL(FieldClass.EMAIL, "vb_shapes_email", "vb_shift_email", false, false, "vb_learn_pos_email", "vb_learn_words_email", wordsDefault = true),
+        WEB(FieldClass.URI, KeyPriors.URL_PREF, KeyPriors.URL_MOVE_PREF, KeyPriors.URL_DEFAULT, KeyPriors.URL_MOVE_DEFAULT, "vb_learn_pos_web", "vb_learn_words_web"),
+        PRIVATE(FieldClass.NO_LEARNING, "vb_shapes_private", "vb_shift_private", true, true, "vb_learn_pos_private", "vb_learn_words_private"),
+        INCOGNITO(FieldClass.INCOGNITO, "vb_shapes_incognito", "vb_shift_incognito", true, true, "vb_learn_pos_incognito", "vb_learn_words_incognito"),
+        OWN_APP(FieldClass.OWN_APP, "vb_shapes_own_app", "vb_shift_own_app", false, false, "vb_learn_pos_own_app", "vb_learn_words_own_app"),
+        UNKNOWN(FieldClass.UNKNOWN, "vb_shapes_unknown", "vb_shift_unknown", false, false, "vb_learn_pos_unknown", "vb_learn_words_unknown"),
+        LOCKED(FieldClass.LOCKED, "vb_shapes_locked", "vb_shift_locked", false, false, "vb_learn_pos_locked", "vb_learn_words_locked");
     }
 
     @JvmField val rows: List<Row> = Row.values().toList()
@@ -34,5 +40,5 @@ object FieldShapes {
     @JvmStatic fun shiftOn(cls: FieldClass, p: SharedPreferences): Boolean = rowOf(cls)?.let { p.getBoolean(it.shiftKey, it.shiftDefault) } ?: true
 
     /** the setting values of every row, for the defaults table (key to default) */
-    @JvmStatic fun defaults(): Map<String, Boolean> = rows.flatMap { listOf(it.shapesKey to it.shapesDefault, it.shiftKey to it.shiftDefault) }.toMap()
+    @JvmStatic fun defaults(): Map<String, Boolean> = rows.flatMap { listOf(it.shapesKey to it.shapesDefault, it.shiftKey to it.shiftDefault, it.posKey to it.posDefault, it.wordsKey to it.wordsDefault) }.toMap()
 }

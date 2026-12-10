@@ -118,6 +118,16 @@ class Collector(
     val seeingTaps get() = seeing && config.touch
     /** nothing may be kept from the open field, yet the machinery may run there ([Keep]): private fields, and every field while incognito is on, and a password field (where the machinery does not run either) */
     val keepsNothing get() = !active && (seeing || suspended || fieldClass == FieldClass.PASSWORD)
+    /**
+     * THE helper of the per-field "learn key positions here" switch ([FieldLearn]): the field's taps teach the touch model although nothing else is kept from it (a field
+     * that is not collected from, with the switch of its class on). Everything below that learns from taps in such a field asks this one property; the statistics are written
+     * touch-only ([StatsStore.addWord] and the others with `touchOnly`), through [Keep.allowedTouch] and, for individual taps, [Keep.allowedSamples] (never in a password field).
+     */
+    val learnsTaps get() = config.touch && !active && FieldLearn.positionsHere()
+    /** [learnsTaps] in a field where the machinery runs (private fields): its taps are labeled through the composing word, in memory, as in any field; no password field */
+    private val learnsByWord get() = learnsTaps && seeing
+    /** the touch hooks hand taps to the collector in this field: [seeingTaps] (the machinery follows them) or [learnsTaps] (a field with no composing word: they teach the touch model only) */
+    val tapsWanted get() = seeingTaps || learnsTaps
 
     private val linker = TapLinker()
     /** the near-edge log (see [NearEdge]); the edge setting active now comes from the engine */
@@ -160,6 +170,7 @@ class Collector(
     fun startField(cls: FieldClass) {
         leaveField()
         fieldClass = cls
+        if (cls != FieldClass.NORMAL) FieldLearn.set(false, false) // closed until the runtime sets the switches of the field's class (Keep.setField, right after this)
         publish()
         linker.reset(); inbox = null; buf = null
     }
@@ -167,7 +178,7 @@ class Collector(
     fun endField() { leaveField(); inbox = null }
 
     /** the open field ends: its pending words become statistics, or, in a field where nothing is kept, everything held for it is dropped */
-    private fun leaveField() { if (keepsNothing) reset() else flush() }
+    private fun leaveField() { if (keepsNothing && !learnsTaps) reset() else flush() }
 
     /**
      * Incognito was switched on (or off) in the open field: from this moment on nothing is collected, and what is held in memory for the open
@@ -225,12 +236,28 @@ class Collector(
 
     /** A key press on the alphabet layout. [Tap.upMs] must be set (or left unset if unknown). */
     fun onTap(tap: Tap) {
-        if (!seeingTaps) return
+        if (!seeingTaps) {
+            // a field with no composing word (password, e-mail, address ...): when its positions switch is on the tap teaches the touch model by the key it registered on, in
+            // aggregates only; it is not followed, linked, posture-read, sampled, logged or counted
+            if (learnsTaps && !tap.assistive) store.addKeyTapped(tap, week())
+            return
+        }
         if (tap.assistive) { countAssistiveTap(tap); return }   // taps of explore by touch (TalkBack) are exactly centered: counted, never followed, linked, labeled or learned from
         // Backspace sent at the touch-down (vb_backspace_on_press): its tap comes at the release, after the deletion it belongs to
         if (tap.code == Keys.BACKSPACE) buf?.bksp?.lastOrNull()?.let { if (it.tap == null && tap.downMs >= it.deleted.downMs) { it.tap = tap; publish() } }
         val t0 = Cpu.begin()
-        if (!collectingTaps) { linker.link(tap); postureTap(tap, null, 0); inbox = tap; Cpu.end(Cpu.Stage.TAP_LINK, t0); return } // a private field: the tap is followed for the composing word only, nothing is counted (the posture moves in memory only)
+        if (!collectingTaps) { // a private field: the tap is followed for the composing word only, nothing is counted (the posture moves in memory only)
+            linker.link(tap); postureTap(tap, null, 0); inbox = tap; Cpu.end(Cpu.Stage.TAP_LINK, t0)
+            if (learnsByWord) { // positions switch on: its histograms now, a key that is no letter by itself; letters get their cell when their word is labeled ([onCommit])
+                val w = week()
+                store.addTapObservation(tap, w, true)
+                if (!Keys.isAlignable(tap.code) && tap.code != Keys.OTHER) {
+                    if (!tap.engineGained) store.addSpecialTap(tap, w, config.tapSample, true)
+                    else if (config.tapSample) store.addSpaceSampleOnly(tap, w, true)
+                }
+            }
+            return
+        }
         closeBackspace()   // the scorecard: a Backspace still waiting for the keyboard to re-open a word is decided by the next key
         lastActivity = now()
         linker.link(tap)
@@ -679,15 +706,18 @@ class Collector(
         if (!active) {
             // a password field: not even a count (and the gate is closed there too, [Keep]); the other fields that keep nothing are counted by class, refused by the store where the gate is closed
             if (fieldClass != FieldClass.PASSWORD) store.count(week(), Counter.skipped(if (suspended) FieldClass.INCOGNITO else fieldClass))
-            // a private field: the word's taps were followed for the machinery only; they are dropped with the commit, no pending word is made
-            buf = null; currentTuningId = 0; composingLettersLeft = 0; lastCommit = null; lastCommitAuto = false; lastCommitKind = CorrKind.NONE
-            return
+            if (!learnsByWord) {
+                // a private field: the word's taps were followed for the machinery only; they are dropped with the commit, no pending word is made
+                buf = null; currentTuningId = 0; composingLettersLeft = 0; lastCommit = null; lastCommitAuto = false; lastCommitKind = CorrKind.NONE
+                return
+            }
+            // the positions switch is on: the word is labeled like any other, for the touch cells only ([finalize] writes it touch-only: no counter, no log, no shadow)
         }
         lastActivity = now()
         val w = week()
         scoreCommit(finalText, source)
         val b = buf; buf = null
-        val tid = currentTuningId; currentTuningId = 0
+        val tid = if (active) currentTuningId else 0L; currentTuningId = 0
         val oc = outcome
         composingLettersLeft = 0
         // A re-opened autocorrected word that is committed as the string that had been typed is an undone autocorrection (tapping that
@@ -736,7 +766,7 @@ class Collector(
             b.deleted.lastOrNull { it.second == at && reps.none { r -> r.deleted === it.first } }?.let { reps.add(Replacement(it.first, sep, at)) }
         }
         // the key-target shadow: every letter's tap is there, so the taps before each one are the composing state it was typed in
-        val keyClean = orig == null && b.positionsKnown && spellsTyped && !b.tainted && b.entries.isNotEmpty() && b.entries.all { it != null && Keys.isAlignable(it.code) }
+        val keyClean = active && orig == null && b.positionsKnown && spellsTyped && !b.tainted && b.entries.isNotEmpty() && b.entries.all { it != null && Keys.isAlignable(it.code) }
         val kt = keyTargets
         val keyCtx = if (keyClean && kt != null && typed != null && !Quiet.on) (try { kt.capture(typed.toString()) } catch (_: Throwable) { null }) else null
         val p = Pending(ArrayList(b.entries), b.positionsKnown && spellsTyped, finalText.toString(), source, autoNow, orig,
@@ -847,7 +877,7 @@ class Collector(
         if (o.taps.isEmpty()) { endTuning(o.tuningId, o.outcome, o.undone, false, origFinal(o)); return } // nothing was tapped: nothing to label
         // a reverted autocorrection is evidence in itself: the typed letters are what the user meant
         val r = if (o.undone) Labeller.undone(o.taps) else labelOriginal(o)
-        store.addWord(r, w, config.tapSample)
+        store.addWord(r, w, config.tapSample, !active)
         countLabels(r.labels)
         keyTargetsFor(o.taps, o.keyClean, o.keyCtx, r.labels, null, r.tier, w)
         endTuning(o.tuningId, o.outcome, o.undone, false, origFinal(o))
@@ -903,7 +933,7 @@ class Collector(
             endTuning(o.tuningId, o.outcome, o.undone, fixed, p.word, if (fixed) laterHow(o, p) else CorrHow.AUTO)
         }
         bkspSettled(o, p, fixed)
-        store.addWord(r, w, sample)
+        store.addWord(r, w, sample, !active)
         countLabels(r.labels)
         if (o == null) keyTargetsFor(p.taps, p.keyClean, p.keyCtx, r.labels, null, r.tier, w) else keyTargetsFor(o.taps, o.keyClean, o.keyCtx, r.labels, null, r.tier, w)
         addMidWordFixes(p, w, sample, o?.taps, r.labels.map { it.tap })
@@ -934,7 +964,7 @@ class Collector(
             Labeller.replacement(rep.deleted, rep.new.code, cps.size, pos)?.let { labels.add(it); states.add(intactBefore(p.taps, rep.index, rep.deleted)) }
         }
         if (labels.isEmpty()) return
-        store.addLabelled(labels, Tier.GOLD, week, sample)
+        store.addLabelled(labels, Tier.GOLD, week, sample, !active)
         countLabels(labels)
         countArm("fix.midword", labels.size.toLong())
         if (p.keyClean) keyTargetsFor(p.taps, true, p.keyCtx, labels, states.toIntArray(), Tier.GOLD, week)
