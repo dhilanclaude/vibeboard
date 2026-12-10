@@ -962,6 +962,9 @@ public final class InputLogic {
             return expectCursorMove;
         }
         VbCollect.userMovedCursor(); // vibeboard
+        final long vbNowMs = SystemClock.uptimeMillis(); // vibeboard: TapWordEnd tells a tap from a drag of the cursor handle by the time since the user's previous move
+        final long vbSincePreviousMoveMs = vbNowMs - mVbLastUserMoveMs;
+        mVbLastUserMoveMs = vbNowMs;
 
         mVbEmails.cursorJumped(); // vibeboard
         mVbWordMemory.onCursorJump(); // vibeboard
@@ -1030,6 +1033,13 @@ public final class InputLogic {
                     newSelStart, newSelEnd, false /* shouldFinishComposition */);
         }
 
+        // vibeboard: a tap inside a word puts the cursor at the word's end (setting "Tap in a word goes to its end", TapWordEnd); our own move is an expected update
+        final int vbWordEnd = vbTapWordEnd(oldSelStart, oldSelEnd, newSelStart, newSelEnd, vbSincePreviousMoveMs, settingsValues);
+        if (vbWordEnd >= 0) {
+            dev.vibeboard.typing.EditorTrace.tag("tap-word-end");
+            mConnection.setSelection(vbWordEnd, vbWordEnd);
+            resetEntireInputState(vbWordEnd, vbWordEnd, false /* clearSuggestionStrip */);
+        }
         if (!mConnection.isCursorPositionKnown()) mLatinIME.mHandler.postResetCachesSlow(true, 1); // vibeboard: the editor did not answer the read after the move: read again later, suggestions come back with it
         vbKeyPriorAfterReset(dev.vibeboard.engine.KeyPriors.WHY_MOVED); // vibeboard: the key prior of the next tap, asked now (not after that tap)
         // The cursor has been moved : we now accept to perform recapitalization
@@ -1041,6 +1051,23 @@ public final class InputLogic {
         // Stop the last recapitalization, if started.
         mRecapitalizeStatus.stop();
         return true;
+    }
+
+    // vibeboard: when the user last moved the cursor (TapWordEnd)
+    private long mVbLastUserMoveMs = -1_000_000L;
+
+    /** vibeboard: where a user's cursor move inside a word goes with "Tap in a word goes to its end" on (the word's end), or -1 to leave it (TapWordEnd) */
+    private int vbTapWordEnd(final int oldSelStart, final int oldSelEnd, final int newSelStart, final int newSelEnd, final long sincePreviousMoveMs,
+                             final SettingsValues settingsValues) {
+        if (!settingsValues.mVbTyping.getTapWordEnd() || !settingsValues.mSpacingAndPunctuations.mCurrentLanguageHasSpacesOrWordIterator) return -1;
+        final long sinceKeyboardMs = mConnection.vbMsSinceKeyboardActed();
+        if (!dev.vibeboard.typing.TapWordEnd.looksLikeTap(oldSelStart, oldSelEnd, newSelStart, newSelEnd, sinceKeyboardMs, sincePreviousMoveMs)) return -1;
+        final TextAtCursor text = mConnection.getTextAtCursor();
+        if (text == null) return -1;
+        final TextAtCursor.WordAtCursor word = text.getWordAtCursor(settingsValues.mSpacingAndPunctuations);
+        if (word.getHasUrlSpans()) return -1;
+        return dev.vibeboard.typing.TapWordEnd.target(oldSelStart, oldSelEnd, newSelStart, newSelEnd,
+                word.getNumberOfCharsBeforeCursor(), word.getNumberOfCharsAfterCursor(), sinceKeyboardMs, sincePreviousMoveMs);
     }
 
     public boolean moveCursorByAndReturnIfInsideComposingWord(int distance) {
