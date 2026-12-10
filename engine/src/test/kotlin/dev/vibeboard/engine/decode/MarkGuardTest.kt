@@ -54,13 +54,14 @@ class MarkGuardTest {
         var last = 0.0
         for (s in listOf(5L, 10L, 20L, 50L, 100L, 1000L)) { val v = MarkGuard.learnedNats(s, 200); assertTrue(v >= last, "$s"); last = v }
         assertEquals(MarkGuard.LEARN_MAX, MarkGuard.learnedNats(1000, 200))
-        assertTrue(MarkGuard.learnedNats(30, 200) in 0.3..0.9, "${MarkGuard.learnedNats(30, 200)}")
+        assertTrue(MarkGuard.learnedNats(15, 200) in 0.2..0.5, "${MarkGuard.learnedNats(15, 200)}")
+        assertEquals(MarkGuard.LEARN_MAX, MarkGuard.learnedNats(30, 200))
     }
 
     @Test fun marginsAreBounded() {
         assertEquals(MarkGuard.TOTAL_MAX, MarkGuard.periodMargin(MarkGuard.Ctx.SPACE, 0, -1, MarkGuard.LEARN_MAX))
         assertEquals(0.0, MarkGuard.periodMargin(MarkGuard.Ctx.LETTER, 0, -1, 0.0))
-        assertEquals(MarkGuard.LEARN_MAX, MarkGuard.commaMargin(5.0)); assertEquals(0.0, MarkGuard.commaMargin(-1.0))
+        assertEquals(0.0, MarkGuard.commaMargin(5.0), "the comma is not acted on: a margin there lost three to four intended commas per stray one avoided"); assertEquals(0.0, MarkGuard.commaMargin(-1.0))
     }
 
     @Test fun outcomes() {

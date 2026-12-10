@@ -101,6 +101,23 @@ class VbMarkBackspaceTest : VbInputHarness() {
         assertEquals("monady ", text)
     }
 
+    @Test fun `the place the guard sees after a word, a period and its automatic space`() {
+        setInputType(android.text.InputType.TYPE_CLASS_TEXT)
+        typeAt("hello")
+        assertEquals(dev.vibeboard.engine.decode.MarkGuard.Ctx.LETTER, dev.vibeboard.engine.MarkContext.place.ctx)
+        assertTrue(dev.vibeboard.engine.MarkContext.place.field)
+        typeAt(".")
+        assertEquals("hello. ", text)
+        assertEquals(dev.vibeboard.engine.decode.MarkGuard.Ctx.OTHER, dev.vibeboard.engine.MarkContext.place.ctx, "the automatic space: a period typed now takes its place")
+        assertEquals(0.0, dev.vibeboard.engine.MarkContext.periodMargin())
+        setInputType(android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI)
+        typeAt("ab")
+        assertFalse(dev.vibeboard.engine.MarkContext.place.field, "a web-address field: the guard does not act")
+        setInputType(android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        typeAt("ab")
+        assertFalse(dev.vibeboard.engine.MarkContext.place.field, "a password field")
+    }
+
     @Test fun `with the switch a comma is not part of the recovery`() {
         dev.vibeboard.engine.KeyPriors.markBackspace = true
         typeAt("hello,")

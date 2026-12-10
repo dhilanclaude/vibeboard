@@ -28,9 +28,9 @@ object MarkGuard {
     /** the learned margin: pseudo-slips of the starting value, the slips a typist is expected to have per tap before anything is read from the counters, its largest value */
     const val LEARN_WEIGHT = 4.0
     const val LEARN_BASE_RATE = 0.05
-    const val LEARN_MAX = 1.0
+    const val LEARN_MAX = 0.5
     /** the largest margin whatever the two parts say */
-    const val TOTAL_MAX = 2.5
+    const val TOTAL_MAX = 2.0
 
     private fun isLetter(c: Int) = c >= 0 && Character.isLetter(c)
     private fun isDigit(c: Int) = c >= 0 && Character.isDigit(c)
@@ -69,8 +69,11 @@ object MarkGuard {
     /** the margin of the period: the context part and the learned part, at most [TOTAL_MAX] */
     fun periodMargin(ctx: Ctx, run: Int, after: Int, learned: Double): Double = (periodNats(ctx, run, after) + learned).coerceIn(0.0, TOTAL_MAX)
 
-    /** the margin of the comma: the learned part only */
-    fun commaMargin(learned: Double): Double = learned.coerceIn(0.0, LEARN_MAX)
+    /**
+     * The margin of the comma: none. A margin on the comma lost three to four intended commas for every stray one it avoided on the public typists' replay (docs/engine-decoder.md section 199), so the
+     * comma's slips are only counted (`markslip.comma.*`), not acted on; the function stays for the decision's interface and for a later look at the counters.
+     */
+    @Suppress("UNUSED_PARAMETER") fun commaMargin(learned: Double): Double = 0.0
 
     /** the number of periods directly before the cursor, from the text before it (newest last) */
     fun periodRun(before: CharSequence?): Int {
