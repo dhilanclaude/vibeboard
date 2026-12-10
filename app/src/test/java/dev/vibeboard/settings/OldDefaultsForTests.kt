@@ -13,6 +13,7 @@ fun SharedPreferences.Editor.oldDefaults(): SharedPreferences.Editor {
         is Boolean -> putBoolean(k, v)
         is String -> putString(k, v)
         is Int -> putInt(k, v)
+        is Float -> putFloat(k, v)   // emoji_font_scale (generation 16)
         else -> error("no writer for $k")
     }
     return this
