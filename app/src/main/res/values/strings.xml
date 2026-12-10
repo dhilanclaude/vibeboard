@@ -1268,9 +1268,11 @@ New dictionary:
     <string name="vb_fs_learn_words_locked_title">Lock screen: learn words here</string>
     <string name="vb_fs_learn_pos_summary">Your taps here teach the keyboard where you tap for each key (the touch model only; no words). Off by default.</string>
     <string name="vb_fs_learn_pos_password_summary">Only aggregate statistics are kept, never individual taps. Off by default.</string>
-    <string name="vb_fs_learn_words_summary">Words you type here are learned as in ordinary fields: personal dictionary, history, previous-message memory, learned capitals and corrections. On by default, as the keyboard did before; the personal dictionary stays out of the keyboard\'s own fields and the lock screen until you switch this off and on again.</string>
+    <string name="vb_fs_learn_words_summary">Words you type here are learned as in ordinary fields: personal dictionary, history, previous-message memory, learned capitals and corrections. On by default, as the keyboard did before.</string>
+    <string name="vb_fs_learn_words_partial_summary">Partly, as before: capitals and history, not your dictionary. Tap once to learn everything here, again to learn nothing.</string>
+    <string name="vb_fs_learn_words_full_summary">On: words you type here are learned as in ordinary fields, personal dictionary included. Off: nothing is learned here.</string>
     <string name="vb_fs_learn_words_email_summary">On by default: a whole address is learned as one entry, never in pieces (as under Learn e-mail addresses). Switch it off to learn nothing in e-mail fields.</string>
-    <string name="vb_fs_learn_words_web_summary">On by default, as before: history and capitals follow it. Whole addresses and domains are kept as one entry (never in pieces) only after you switch this off and on again.</string>
+    <string name="vb_fs_learn_words_web_summary">On: history, capitals and your dictionary learn here, and whole addresses and domains are kept as one entry (never in pieces). Off: nothing is learned here.</string>
     <string name="vb_fs_learn_words_warn_summary">Off by default. Turning it on asks first: learned words can show up elsewhere.</string>
     <string name="vb_fs_warn_title">Learn words here?</string>
     <string name="vb_fs_warn_text">If you turn this on, what you type in this kind of field is learned like ordinary text. Learned words appear as suggestions in other fields, in the list of learned words, and in backups and exports of learned data. Passwords or private text could be shown or copied that way. Only turn it on if you are sure.</string>

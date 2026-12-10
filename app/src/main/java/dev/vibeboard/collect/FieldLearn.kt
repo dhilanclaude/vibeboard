@@ -26,6 +26,33 @@ object FieldLearn {
     @JvmStatic fun on(cls: FieldClass, kind: Kind, p: SharedPreferences): Boolean =
         FieldShapes.rowOf(cls)?.let { if (kind == Kind.POSITIONS) p.getBoolean(it.posKey, it.posDefault) else p.getBoolean(it.wordsKey, it.wordsDefault) } ?: true
 
+    /** what the "Learn words here" switch of a row shows: [PARTIAL] is shown as off with its own subtitle (0.4.0 learned capitals and history there, not the personal dictionary) */
+    enum class WordsState { OFF, PARTIAL, ON }
+
+    /**
+     * The rows where 0.4.0 learned only PART of the words by default: the old general gate was open (capitals, history, previous-message memory), but the personal store refused the
+     * class ([VbPersonal.allowed], [VbPersonal.addressAllowed], learnBase): web-address fields, the keyboard's own fields and the lock screen. They lift only on a stored ON
+     * ([wordsExplicit]). The e-mail row learned whole addresses (all its switch can add), the unlabeled row learned everything the store can, the private rows nothing: plain on/off.
+     */
+    @JvmStatic fun partialWordsRow(row: FieldShapes.Row): Boolean = row == FieldShapes.Row.WEB || row == FieldShapes.Row.OWN_APP || row == FieldShapes.Row.LOCKED
+
+    /**
+     * THE state the page shows for the "Learn words here" switch of [row]: a stored value is ON (true) or OFF (false) and stays so; with the key absent a partial row is [WordsState.PARTIAL]
+     * (the untouched 0.4.0 behavior; the switch shows off), any other row its default. Only the page and the tests read the state; the learning itself reads [on] and [wordsExplicit].
+     */
+    @JvmStatic fun wordsState(row: FieldShapes.Row, p: SharedPreferences): WordsState = when {
+        p.contains(row.wordsKey) -> if (p.getBoolean(row.wordsKey, row.wordsDefault)) WordsState.ON else WordsState.OFF
+        partialWordsRow(row) -> WordsState.PARTIAL
+        row.wordsDefault -> WordsState.ON
+        else -> WordsState.OFF
+    }
+
+    /** the tap on the switch: everything on (partial or off), and from there fully off; a stored state never returns to partial */
+    @JvmStatic fun nextWords(state: WordsState): WordsState = if (state == WordsState.ON) WordsState.OFF else WordsState.ON
+
+    /** whether the switch is drawn on: only when everything is learned */
+    @JvmStatic fun shownOn(state: WordsState): Boolean = state == WordsState.ON
+
     /**
      * The row that decides for a field: a password field is the password row whatever else is on; otherwise the always-incognito switch ([incognito]) makes the field an
      * incognito one; otherwise its own class.
