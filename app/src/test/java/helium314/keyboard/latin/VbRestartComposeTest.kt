@@ -102,7 +102,7 @@ class VbRestartComposeTest : VbInputHarness() {
     private val uriType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
 
     /**
-     * Replay of the owner's trace (firefox-trace-2026-12-10c): an address bar, a tap accepted the highlighted segment and restarted the input, the editor reports the cursor after its highlight;
+     * Replay of a recorded editor trace of an address bar, a tap accepted the highlighted segment and restarted the input, the editor reports the cursor after its highlight;
      * the next letter must go in with commitText (the editor then replaces its highlight), and from then on the letters typed since the restart are composed over our own run: suggestions and
      * autocorrection work for the word, as in an ordinary field.
      */

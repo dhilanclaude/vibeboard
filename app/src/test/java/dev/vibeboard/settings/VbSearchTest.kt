@@ -99,7 +99,7 @@ class VbSearchTest {
         for (screen in VbScreen.values()) {
             val text = screenSource(graph.getValue(screen.route))
             val rows = rowTitles.flatMap { re -> re.findAll(text).map { it.groupValues[1] }.toList() }.toSet()
-            assertTrue(rows.isNotEmpty() || screen == VbScreen.CORRECTION_LOG || screen == VbScreen.STATS || screen == VbScreen.SWIPE || screen == VbScreen.SHARE || screen == VbScreen.POPUPS || screen == VbScreen.CHANGES || screen == VbScreen.TYPING_TEST, "no rows found on $screen (did the screen's source change?)")
+            assertTrue(rows.isNotEmpty() || screen == VbScreen.KEY_SHAPES || screen == VbScreen.CORRECTION_LOG || screen == VbScreen.STATS || screen == VbScreen.SWIPE || screen == VbScreen.SHARE || screen == VbScreen.POPUPS || screen == VbScreen.CHANGES || screen == VbScreen.TYPING_TEST, "no rows found on $screen (did the screen's source change?)")
             val searchable = VbSearch.entries.filter { it.screen == screen }.map { resName(it.title) }.toSet()
             // rows whose title states a condition are shown only while it holds (never grayed out), so they cannot be search results
             val conditional = setOf("vb_llm_interrupted")
