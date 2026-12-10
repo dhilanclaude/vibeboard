@@ -825,6 +825,91 @@ class InputLogicTest {
         assertEquals("diss", composingText)
     }
 
+    // ---- vibeboard: an input restart of the same field: no word is resumed until a character is typed (the editor may hold a selection or completion it did not report) ----
+    // Firefox's address bar: a tap accepts a URL segment, the editor restarts its connection, reports the cursor AFTER the highlighted completion and no selection; the editor's own
+    // wrapper (modelled in ShadowInputMethodService.autocompleteStart) drops the completion when the new text is not a start of its text, and otherwise handles a longer composing region.
+    private fun restartSameField(newText: String, start: Int, end: Int, inputType: Int, completionStart: Int = -1) {
+        ShadowInputMethodService.text = newText
+        selectionStart = start
+        selectionEnd = end
+        composingStart = -1
+        composingEnd = -1
+        ShadowInputMethodService.autocompleteStart = completionStart
+        val ei = EditorInfo()
+        ei.inputType = inputType
+        latinIME.mHandler.onStartInput(ei, true)
+        latinIME.mHandler.onStartInputView(ei, true)
+        handleMessages()
+    }
+    private val uriType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+
+    @Test
+    fun editorCompletionAfterARestartIsReplacedByTheNextLetter() {
+        setInputType(uriType)
+        setText("en.wiktionary.org/wiki/something")
+        restartSameField("en.wiktionary.org/wiki/something", 32, 32, uriType, completionStart = 23)
+        assertEquals("", composingText) // nothing resumed over the editor's own text
+        chainInputPlain("x")
+        assertEquals("en.wiktionary.org/wiki/x", text)
+        assertEquals(24, cursor)
+    }
+
+    @Test
+    fun editorCompletionAfterARestartIsRemovedByBackspace() {
+        setInputType(uriType)
+        setText("en.wiktionary.org/wiki/something")
+        restartSameField("en.wiktionary.org/wiki/something", 32, 32, uriType, completionStart = 23)
+        functionalKeyPress(KeyCode.DELETE)
+        // the keyboard deletes one character before the cursor: the editor decides about its completion (here the character before the cursor is not touched twice)
+        assertEquals(true, text.startsWith("en.wiktionary.org/wiki/"))
+    }
+
+    @Test
+    fun reportedSelectionAfterARestartIsReplacedByTheNextLetter() {
+        setText("hello world")
+        restartSameField("hello world", 0, 5, android.text.InputType.TYPE_CLASS_TEXT)
+        chainInputPlain("x")
+        assertEquals("x world", text)
+    }
+
+    @Test
+    fun aRestartedOrdinaryFieldWithTheCursorInAWordKeepsAllText() {
+        setText("hello world")
+        restartSameField("hello world", 3, 3, android.text.InputType.TYPE_CLASS_TEXT)
+        chainInputPlain("x")
+        assertEquals("helxlo world", text)
+    }
+
+    @Test
+    fun aRestartedOrdinaryFieldAtTheEndOfAWordTypesAfterIt() {
+        setText("hello")
+        restartSameField("hello", 5, 5, android.text.InputType.TYPE_CLASS_TEXT)
+        assertEquals("", composingText)
+        chainInputPlain("s")
+        assertEquals("hellos", text)
+        chainInputPlain("t")
+        assertEquals("hellost", text)
+    }
+
+    @Test
+    fun withoutARestartTheWordAtTheCursorIsStillResumed() {
+        setText("hello")
+        assertEquals("hello", composingText)
+        chainInputPlain("s")
+        assertEquals("hellos", text)
+        assertEquals("hellos", composingText)
+    }
+
+    @Test
+    fun afterTheFirstTypedCharacterOfARestartedFieldTheWordIsResumedAgain() {
+        setText("hello")
+        restartSameField("hello", 5, 5, android.text.InputType.TYPE_CLASS_TEXT)
+        chainInputPlain("s")
+        setCursorPosition(2, 2) // the user moves the cursor into the word
+        handleMessages()
+        assertEquals("hellos", composingText)
+    }
+
     private fun chainInputPlain(s: String) = s.forEach {
         latinIME.onEvent(Event.createEventForCodePointFromUnknownSource(it.code))
         handleMessages()
