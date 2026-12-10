@@ -941,9 +941,6 @@ public class LatinIME extends InputMethodService implements
             // span, so we should reset our state unconditionally, even if restarting is true.
             // We also tell the input logic about the combining rules for the current subtype, so
             // it can adjust its combiners if needed.
-            // vibeboard: a restart of an address bar (inputType URI) that completes its text: the keyboard notes the word it composed (see dev.vibeboard.typing.UrlCompletion)
-            mInputLogic.vbUrlRestartNote(restarting && !isDifferentTextField && (editorInfo.inputType & android.text.InputType.TYPE_MASK_CLASS) == android.text.InputType.TYPE_CLASS_TEXT
-                    && (editorInfo.inputType & android.text.InputType.TYPE_MASK_VARIATION) == android.text.InputType.TYPE_TEXT_VARIATION_URI);
             mInputLogic.startInput(mRichImm.getCombiningRulesExtraValueOfCurrentSubtype(), currentSettingsValues, !VB_DEFER_START_READ);
 
             resetDictionaryFacilitatorIfNecessary();
