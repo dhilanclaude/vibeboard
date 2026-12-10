@@ -14,6 +14,7 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 ## Next draft (after 0.4.1-rc2, not yet released)
 
 - **New: "Tap in a word goes to its end"** (Settings > Advanced, off by default). With it on, tapping inside a word in the text puts the cursor at the end of that word, ready to continue or fix it. Tap the same word again to put the cursor exactly where you tap. Arrow keys, dragging the cursor handle and selecting text work as before. (Contributed by dmanam-claude, pull request #22.)
+- **New: "Key shapes by field type"** (Settings > Typing accuracy). One page with two switches for each kind of text field (password, e-mail, web address, private typing, incognito, the keyboard's own fields, unlabeled fields, the lock screen): use your learned key shapes, and shift the keys with what you type. The defaults are what the keyboard did before, so nothing changes until you flip a switch; the two web-address switches moved here from the main page. With a switch on in a password, e-mail or address field, the typed text is read in memory only to move the keys; nothing from it is learned, collected, logged, exported or kept.
 
 ## 0.4.1-rc2 (2026-12-10, pre-release)
 

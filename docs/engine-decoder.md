@@ -6475,3 +6475,29 @@ Tests: `DefaultGenerationsTest` (the generation-16 row; a fresh install gets 67,
 Not covered: the tap that opens the keyboard on a field (the cursor arrives with the start of the input, not as a move); an editor that moves the cursor by itself more than 400 ms after the keyboard's last write, inside a word, is taken for a tap.
 
 Tests: `TapWordEndRuleTest` (the rule: the end of the word, the cursor at that end already, start, end and outside a word, selections, one-step moves, the two time limits, an unknown cursor). `VbTapWordEndTest` (through LatinIME and the editor: off by default; a tap goes to the end, a second tap in the word stays, a tap in another word goes to its end; typing continues the word; start, end and between words; an apostrophe word; a drag; a move right after a write; one-character moves).
+
+## 192. Key shapes by field type (settings `vb_shapes_*` and `vb_shift_*`; defaults = what the keyboard did before; no rule change, no export change but the switches in the settings block, no new stored data)
+
+Settings > Typing accuracy > "Key shapes by field type" is a page of its own. The keyboard tells apart eight classes of text field (`FieldShapes.Row`); each has two switches:
+
+- **Use learned key shapes** (`shapesKey`): the key centers and sizes learned from the user's taps, with no context, drawn and used to decide the tap. No text is read for it.
+- **Shift keys with what you type** (`shiftKey`): the prior with context, the keys move with the letters typed so far.
+
+| Row (field class) | Shapes key | Shift key | Default (shapes, shift) |
+|---|---|---|---|
+| Password (`PASSWORD`) | `vb_shapes_password` | `vb_shift_password` | off, off |
+| E-mail address (`EMAIL`) | `vb_shapes_email` | `vb_shift_email` | off, off |
+| Web address (`URI`) | `vb_offsets_in_url_fields` (`KeyPriors.URL_PREF`) | `vb_move_keys_in_url_fields` (`KeyPriors.URL_MOVE_PREF`) | on, off (the old keys and defaults, never renamed) |
+| Private typing: no personalized learning or no suggestions (`NO_LEARNING`) | `vb_shapes_private` | `vb_shift_private` | on, on |
+| Incognito (`INCOGNITO`) | `vb_shapes_incognito` | `vb_shift_incognito` | on, on |
+| The keyboard's own settings fields (`OWN_APP`) | `vb_shapes_own_app` | `vb_shift_own_app` | off, off |
+| Fields that do not say what they are (`UNKNOWN`) | `vb_shapes_unknown` | `vb_shift_unknown` | off, off |
+| The lock screen (`LOCKED`) | `vb_shapes_locked` | `vb_shift_locked` | off, off |
+
+An ordinary field has no row: both are on there. The defaults are the previous behavior, so nothing changes until a switch is flipped (the new keys are in the "follows" class of `DefaultsInteractionTest.DECISION_SETTINGS`: an install that never set one gets the default). The web-address row is the pair of rows that used to stand on the Typing accuracy screen; their strings keep their names (`vb_offsets_in_url_*`, `vb_move_in_url_*`) and now read as web-address rows.
+
+**How off and on work.** In the machinery classes (private, incognito) the parts are on and a switch turns a part OFF: printed keys when the shapes switch is off, no movement with context when the shift switch is off. In the other classes the parts are off and a switch turns one ON: learned shapes, or movement with context. Movement with context reads the text typed in the field, in memory only, through the live decoder prior (the dictionary, the user words it already reads, the previous words as in an ordinary field). The on-device language model is never used in password, e-mail, address, own-app, lock-screen and unknown fields. Password text is never learned, collected, logged, exported or kept, and the prior's caches are dropped at the end of the field. Where this is checked in the code: `FieldShapes`, `KeyPriors.fieldFlags`, `KeyPriors.dropText`.
+
+**What the page does not do.** It only changes how keys are drawn and decided; it does not change where the keyboard learns: nothing is learned in password, e-mail, address and private fields. Landscape, one-handed, split and floating keyboards always keep printed keys, and number and phone keyboards are not letter keyboards and keep printed keys too. The shift switches are enabled only while "Key targets" is not off (the same rule as the other rows of the page).
+
+**Settings and search.** Route `key_shapes_by_field` (`SettingsDestination.KeyShapesByField`), screen `KeyShapesByFieldScreen`, search entries in `VbSearch` (the screen as `VbScreen.KEY_SHAPES`, a link row on Typing accuracy, one entry per switch). Defaults table: `VbSettingDefaults` adds `FieldShapes.defaults()`; `VbDefaultsTest` has a row per new key.

@@ -7,7 +7,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** "Move keys in address fields": which field classes get the key movement of ordinary fields, by the switch and the key-target mode. */
+/** "Shift keys with what you type": which field classes get the key movement without the machinery, by the switch and the key-target mode. */
 class UrlMoveTest {
     @Test fun offByDefaultAndKeyIsStable() {
         assertFalse(KeyPriors.URL_MOVE_DEFAULT)
@@ -15,16 +15,19 @@ class UrlMoveTest {
         assertFalse(KeyPriors.urlMove) // nothing is in play outside a field
     }
 
-    @Test fun onlyAddressFieldsWithTheSwitchOnAndKeyTargetsOn() {
+    @Test fun onlyClassesWithoutTheMachineryButWithARowTakePartWhenTheSwitchIsOnAndKeyTargetsOn() {
+        val viaRow = setOf(FieldClass.PASSWORD, FieldClass.EMAIL, FieldClass.URI, FieldClass.OWN_APP, FieldClass.LOCKED, FieldClass.UNKNOWN)
         for (cls in FieldClass.values()) {
             for (on in listOf(false, true)) for (off in listOf(false, true)) {
-                val want = cls == FieldClass.URI && on && !off
+                val want = cls in viaRow && on && !off
                 assertEquals(want, KeyPriors.urlMoveWanted(cls, on, off), "$cls switch=$on keyTargetsOff=$off")
             }
         }
-        // e-mail, password and the other classes never take part; ordinary fields do not need it (their machinery runs anyway)
-        for (cls in listOf(FieldClass.EMAIL, FieldClass.PASSWORD, FieldClass.NORMAL, FieldClass.LOCKED, FieldClass.OWN_APP, FieldClass.NO_LEARNING, FieldClass.INCOGNITO, FieldClass.UNKNOWN))
+        // the classes with the machinery use classMove, never urlMove
+        for (cls in listOf(FieldClass.NORMAL, FieldClass.NO_LEARNING, FieldClass.INCOGNITO)) {
+            assertTrue(cls.machinery, "$cls")
             assertFalse(KeyPriors.urlMoveWanted(cls, true, false), "$cls")
-        assertTrue(KeyPriors.urlMoveWanted(FieldClass.URI, true, false))
+        }
+        for (cls in viaRow) assertTrue(KeyPriors.urlMoveWanted(cls, true, false), "$cls")
     }
 }

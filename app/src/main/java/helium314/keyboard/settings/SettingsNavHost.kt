@@ -98,6 +98,9 @@ fun SettingsNavHost(
         composable(SettingsDestination.TypingAccuracy) { // vibeboard
             dev.vibeboard.collect.ui.TypingAccuracyScreen(onClickBack = ::goBack)
         }
+        composable(SettingsDestination.KeyShapesByField) { // vibeboard
+            dev.vibeboard.collect.ui.KeyShapesByFieldScreen(onClickBack = ::goBack)
+        }
         composable(SettingsDestination.SwipeTyping) { // vibeboard
             dev.vibeboard.settings.SwipeTypingScreen(onClickBack = ::goBack)
         }
@@ -187,6 +190,7 @@ object SettingsDestination {
     const val YourTyping = "vibeboard_your_typing" // vibeboard
     const val ShareStats = "vibeboard_share_stats" // vibeboard
     const val TypingAccuracy = "typing_accuracy" // vibeboard
+    const val KeyShapesByField = "key_shapes_by_field" // vibeboard
     const val SwipeTyping = "swipe_typing" // vibeboard
     const val Developer = "developer" // vibeboard
     const val YourChanges = "vibeboard_your_changes" // vibeboard

@@ -149,5 +149,5 @@ object VbSettingDefaults {
         "vb_llm_shadow" to null, "vb_llm_threads" to null, "vb_llm_strategy" to null, "vb_llm_thread_preset" to null, "vb_llm_threads_wait" to null, "vb_llm_idle_unload" to null,
         "vb_space_swipe_sensitivity" to null,
         "vb_start_suggestion_1" to null, "vb_start_suggestion_2" to null, "vb_start_suggestion_3" to null,
-    )
+    ) + dev.vibeboard.engine.FieldShapes.defaults()   // "Key shapes by field type": the two switches of every field class (the web-address row keeps its two old keys, listed above too)
 }
