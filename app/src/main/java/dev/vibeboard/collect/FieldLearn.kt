@@ -36,6 +36,24 @@ object FieldLearn {
         else -> cls
     }
 
+    /**
+     * Whether setting [kind] of [row] to [turningOn] asks first (the strong warning of the page "Key shapes by field type"): only turning ON "Learn words here" in the password,
+     * private and incognito rows, where learned words could show up as suggestions elsewhere, in the learned-words list and in backups and exports. Turning off never asks;
+     * no other switch asks. The page and its test use this and nothing else to decide.
+     */
+    @JvmStatic fun needsWarning(row: FieldShapes.Row, kind: Kind, turningOn: Boolean): Boolean =
+        turningOn && kind == Kind.WORDS && (row == FieldShapes.Row.PASSWORD || row == FieldShapes.Row.PRIVATE || row == FieldShapes.Row.INCOGNITO)
+
+    /**
+     * The page changes a switch: stores [turningOn] for [kind] of [row] unless it needs the warning ([needsWarning]) and the person has not [confirmed] it. Returns whether
+     * the preference was written. Cancel (or leaving the dialog) is [confirmed] false: the switch stays as it was.
+     */
+    @JvmStatic fun change(p: SharedPreferences, row: FieldShapes.Row, kind: Kind, turningOn: Boolean, confirmed: Boolean): Boolean {
+        if (needsWarning(row, kind, turningOn) && !confirmed) return false
+        p.edit().putBoolean(if (kind == Kind.POSITIONS) row.posKey else row.wordsKey, turningOn).apply()
+        return true
+    }
+
     @Volatile private var positions = true
     @Volatile private var words = true
 

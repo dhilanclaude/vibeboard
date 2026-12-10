@@ -177,6 +177,7 @@ class DefaultsInteractionTest {
             "vb_space_edge" to "follows", "vb_hit_regions_space" to "follows", "vb_comma_width" to "follows", "vb_enter_width" to "follows", "vb_symbols_width" to "follows",
             "vb_number_keys" to "follows", "vb_symbol_keys" to "follows", "vb_show_key_shapes" to "frozen",
              "vb_shapes_password" to "follows", "vb_shift_password" to "follows", "vb_shapes_email" to "follows", "vb_shift_email" to "follows", "vb_shapes_private" to "follows", "vb_shift_private" to "follows", "vb_shapes_incognito" to "follows", "vb_shift_incognito" to "follows", "vb_shapes_own_app" to "follows", "vb_shift_own_app" to "follows", "vb_shapes_unknown" to "follows", "vb_shift_unknown" to "follows", "vb_shapes_locked" to "follows", "vb_shift_locked" to "follows",
+            "vb_learn_pos_password" to "follows", "vb_learn_pos_email" to "follows", "vb_learn_pos_web" to "follows", "vb_learn_pos_private" to "follows", "vb_learn_pos_incognito" to "follows", "vb_learn_pos_own_app" to "follows", "vb_learn_pos_unknown" to "follows", "vb_learn_pos_locked" to "follows",   // which taps teach the touch model; the words switches never reach a decision
         )
 
         /** "frozen" when the latest DefaultGenerations row of [key] keeps installs made before at the old value, else "follows" (a correction, or no row at all) */
