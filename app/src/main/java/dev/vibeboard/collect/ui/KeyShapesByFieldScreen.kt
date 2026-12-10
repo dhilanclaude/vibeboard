@@ -2,33 +2,59 @@
 package dev.vibeboard.collect.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.vibeboard.collect.FieldLearn
+import dev.vibeboard.collect.FieldTable
 import dev.vibeboard.collect.VbCollect
 import dev.vibeboard.engine.FieldShapes
 import dev.vibeboard.settings.KeyTargets
@@ -37,13 +63,14 @@ import helium314.keyboard.latin.utils.getActivity
 import helium314.keyboard.latin.utils.prefs
 import helium314.keyboard.settings.SearchSettingsScreen
 import helium314.keyboard.settings.SettingsActivity
-import helium314.keyboard.settings.preferences.PreferenceCategory
-import helium314.keyboard.settings.preferences.SwitchPreference
 
 /**
- * "Key shapes by field type" (Settings > Typing accuracy): for each class of text field, one switch for the learned key shapes (no context) and one
- * for the keys that move with what is typed (context). The switches, their keys and their defaults are [FieldShapes.rows]; the defaults are what the
- * keyboard did before this page existed (docs/engine-decoder.md, "Key shapes by field type").
+ * "Key shapes by field type" (Settings > Typing accuracy) as ONE TABLE: a row per kind of text field, a column per switch (learned key shapes, shift with typing, learn key positions,
+ * learn words), a compact checkbox in each cell. All the logic of a cell (state, tap, reset) is [FieldTable]; the switches, their stored keys and their defaults are [FieldShapes.rows]
+ * (the defaults are what the keyboard did before this page existed: docs/engine-decoder.md, "Key shapes by field type").
+ *
+ * Phone portrait: the four cells are 52 dp wide and 48 dp high (the touch target), the row name takes the rest and wraps; the headers are short words that wrap. Each cell announces
+ * "row, column, state" to a screen reader.
  */
 @Composable
 fun KeyShapesByFieldScreen(onClickBack: () -> Unit) {
@@ -54,110 +81,122 @@ fun KeyShapesByFieldScreen(onClickBack: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState()).then(Modifier.padding(innerPadding))) {
                 val prefs = ctx.prefs()
                 @Suppress("UNUSED_VARIABLE") val changes = (ctx.getActivity() as? SettingsActivity)?.prefChanged?.collectAsState()?.value // composed again when a preference changed
-                var pending by remember { mutableStateOf<FieldShapes.Row?>(null) }   // the row whose "Learn words here" waits for the strong warning's confirm button
+                var version by remember { mutableIntStateOf(0) }   // composed again after the table changed it
+                @Suppress("UNUSED_VARIABLE") val seen = version
+                var pending by remember { mutableStateOf<FieldShapes.Row?>(null) }   // the row whose "Learn words" waits for the strong warning's confirm button
+                var askReset by remember { mutableStateOf(false) }
                 val keyOn = KeyTargets.mode(prefs) != "off"  // the same rule as the rows of Typing accuracy: the keys that move need the key targets
-                val shiftNote = if (keyOn) "" else stringResource(R.string.vb_key_shapes_shift_off_note) + "\n"
+                fun changed() { version++; VbCollect.refreshConfig(ctx) }
+
                 Text(stringResource(R.string.vb_key_shapes_intro), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
 
-                PreferenceCategory(stringResource(R.string.vb_fs_cat_password))
-                SwitchPreference(stringResource(R.string.vb_fs_password_shapes_title), key = FieldShapes.Row.PASSWORD.shapesKey, default = FieldShapes.Row.PASSWORD.shapesDefault,
-                    description = stringResource(R.string.vb_fs_password_shapes_summary)) { VbCollect.refreshConfig(ctx) }
-                SwitchPreference(stringResource(R.string.vb_fs_password_shift_title), key = FieldShapes.Row.PASSWORD.shiftKey, default = FieldShapes.Row.PASSWORD.shiftDefault,
-                    description = shiftNote + stringResource(R.string.vb_fs_password_shift_summary), enabled = keyOn) { VbCollect.refreshConfig(ctx) }
+                Legend(keyOn)
 
-                LearnSwitches(FieldShapes.Row.PASSWORD, R.string.vb_fs_learn_pos_password_title, R.string.vb_fs_learn_words_password_title, R.string.vb_fs_learn_pos_password_summary, R.string.vb_fs_learn_words_warn_summary) { pending = it }
+                HeaderRow()
+                for (row in FieldTable.rows) {
+                    val name = stringResource(rowName(row))
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f).padding(end = 4.dp).heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) { Text(name, style = MaterialTheme.typography.bodyMedium) }
+                        for (col in FieldTable.Col.values()) {
+                            val enabled = col != FieldTable.Col.SHIFT || keyOn
+                            Cell(name, row, col, enabled, prefs) {
+                                if (FieldTable.tap(prefs, row, col, confirmed = false)) changed() else pending = row
+                            }
+                        }
+                    }
+                }
 
-                PreferenceCategory(stringResource(R.string.vb_fs_cat_email))
-                SwitchPreference(stringResource(R.string.vb_fs_email_shapes_title), key = FieldShapes.Row.EMAIL.shapesKey, default = FieldShapes.Row.EMAIL.shapesDefault,
-                    description = stringResource(R.string.vb_fs_email_shapes_summary)) { VbCollect.refreshConfig(ctx) }
-                SwitchPreference(stringResource(R.string.vb_fs_email_shift_title), key = FieldShapes.Row.EMAIL.shiftKey, default = FieldShapes.Row.EMAIL.shiftDefault,
-                    description = shiftNote + stringResource(R.string.vb_fs_email_shift_summary), enabled = keyOn) { VbCollect.refreshConfig(ctx) }
-
-                LearnSwitches(FieldShapes.Row.EMAIL, R.string.vb_fs_learn_pos_email_title, R.string.vb_fs_learn_words_email_title, R.string.vb_fs_learn_pos_summary, R.string.vb_fs_learn_words_email_summary) { pending = it }
-
-                // the web-address row keeps the two stored keys it had on Typing accuracy (written literally: the defaults test reads them from this source)
-                PreferenceCategory(stringResource(R.string.vb_fs_cat_web))
-                SwitchPreference(stringResource(R.string.vb_offsets_in_url_title), key = dev.vibeboard.engine.KeyPriors.URL_PREF, default = dev.vibeboard.engine.KeyPriors.URL_DEFAULT,
-                    description = stringResource(R.string.vb_offsets_in_url_summary)) { VbCollect.refreshConfig(ctx) }
-                SwitchPreference(stringResource(R.string.vb_move_in_url_title), key = dev.vibeboard.engine.KeyPriors.URL_MOVE_PREF, default = dev.vibeboard.engine.KeyPriors.URL_MOVE_DEFAULT,
-                    description = shiftNote + stringResource(R.string.vb_move_in_url_summary), enabled = keyOn) { VbCollect.refreshConfig(ctx) }
-
-                LearnSwitches(FieldShapes.Row.WEB, R.string.vb_fs_learn_pos_web_title, R.string.vb_fs_learn_words_web_title, R.string.vb_fs_learn_pos_summary, R.string.vb_fs_learn_words_web_summary) { pending = it }
-
-                PreferenceCategory(stringResource(R.string.vb_fs_cat_private))
-                SwitchPreference(stringResource(R.string.vb_fs_private_shapes_title), key = FieldShapes.Row.PRIVATE.shapesKey, default = FieldShapes.Row.PRIVATE.shapesDefault,
-                    description = stringResource(R.string.vb_fs_private_shapes_summary)) { VbCollect.refreshConfig(ctx) }
-                SwitchPreference(stringResource(R.string.vb_fs_private_shift_title), key = FieldShapes.Row.PRIVATE.shiftKey, default = FieldShapes.Row.PRIVATE.shiftDefault,
-                    description = shiftNote + stringResource(R.string.vb_fs_private_shift_summary), enabled = keyOn) { VbCollect.refreshConfig(ctx) }
-
-                LearnSwitches(FieldShapes.Row.PRIVATE, R.string.vb_fs_learn_pos_private_title, R.string.vb_fs_learn_words_private_title, R.string.vb_fs_learn_pos_summary, R.string.vb_fs_learn_words_warn_summary) { pending = it }
-
-                PreferenceCategory(stringResource(R.string.vb_fs_cat_incognito))
-                SwitchPreference(stringResource(R.string.vb_fs_incognito_shapes_title), key = FieldShapes.Row.INCOGNITO.shapesKey, default = FieldShapes.Row.INCOGNITO.shapesDefault,
-                    description = stringResource(R.string.vb_fs_incognito_shapes_summary)) { VbCollect.refreshConfig(ctx) }
-                SwitchPreference(stringResource(R.string.vb_fs_incognito_shift_title), key = FieldShapes.Row.INCOGNITO.shiftKey, default = FieldShapes.Row.INCOGNITO.shiftDefault,
-                    description = shiftNote + stringResource(R.string.vb_fs_incognito_shift_summary), enabled = keyOn) { VbCollect.refreshConfig(ctx) }
-
-                LearnSwitches(FieldShapes.Row.INCOGNITO, R.string.vb_fs_learn_pos_incognito_title, R.string.vb_fs_learn_words_incognito_title, R.string.vb_fs_learn_pos_summary, R.string.vb_fs_learn_words_warn_summary) { pending = it }
-
-                PreferenceCategory(stringResource(R.string.vb_fs_cat_own_app))
-                SwitchPreference(stringResource(R.string.vb_fs_own_app_shapes_title), key = FieldShapes.Row.OWN_APP.shapesKey, default = FieldShapes.Row.OWN_APP.shapesDefault,
-                    description = stringResource(R.string.vb_fs_own_app_shapes_summary)) { VbCollect.refreshConfig(ctx) }
-                SwitchPreference(stringResource(R.string.vb_fs_own_app_shift_title), key = FieldShapes.Row.OWN_APP.shiftKey, default = FieldShapes.Row.OWN_APP.shiftDefault,
-                    description = shiftNote + stringResource(R.string.vb_fs_own_app_shift_summary), enabled = keyOn) { VbCollect.refreshConfig(ctx) }
-
-                LearnSwitches(FieldShapes.Row.OWN_APP, R.string.vb_fs_learn_pos_own_app_title, R.string.vb_fs_learn_words_own_app_title, R.string.vb_fs_learn_pos_summary, R.string.vb_fs_learn_words_full_summary) { pending = it }
-
-                PreferenceCategory(stringResource(R.string.vb_fs_cat_unknown))
-                SwitchPreference(stringResource(R.string.vb_fs_unknown_shapes_title), key = FieldShapes.Row.UNKNOWN.shapesKey, default = FieldShapes.Row.UNKNOWN.shapesDefault,
-                    description = stringResource(R.string.vb_fs_unknown_shapes_summary)) { VbCollect.refreshConfig(ctx) }
-                SwitchPreference(stringResource(R.string.vb_fs_unknown_shift_title), key = FieldShapes.Row.UNKNOWN.shiftKey, default = FieldShapes.Row.UNKNOWN.shiftDefault,
-                    description = shiftNote + stringResource(R.string.vb_fs_unknown_shift_summary), enabled = keyOn) { VbCollect.refreshConfig(ctx) }
-
-                LearnSwitches(FieldShapes.Row.UNKNOWN, R.string.vb_fs_learn_pos_unknown_title, R.string.vb_fs_learn_words_unknown_title, R.string.vb_fs_learn_pos_summary, R.string.vb_fs_learn_words_summary) { pending = it }
-
-                PreferenceCategory(stringResource(R.string.vb_fs_cat_locked))
-                SwitchPreference(stringResource(R.string.vb_fs_locked_shapes_title), key = FieldShapes.Row.LOCKED.shapesKey, default = FieldShapes.Row.LOCKED.shapesDefault,
-                    description = stringResource(R.string.vb_fs_locked_shapes_summary)) { VbCollect.refreshConfig(ctx) }
-                SwitchPreference(stringResource(R.string.vb_fs_locked_shift_title), key = FieldShapes.Row.LOCKED.shiftKey, default = FieldShapes.Row.LOCKED.shiftDefault,
-                    description = shiftNote + stringResource(R.string.vb_fs_locked_shift_summary), enabled = keyOn) { VbCollect.refreshConfig(ctx) }
-
-                LearnSwitches(FieldShapes.Row.LOCKED, R.string.vb_fs_learn_pos_locked_title, R.string.vb_fs_learn_words_locked_title, R.string.vb_fs_learn_pos_summary, R.string.vb_fs_learn_words_full_summary) { pending = it }
+                OutlinedButton(onClick = { askReset = true }, Modifier.padding(16.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.vb_ft_reset)) }
 
                 for (foot in listOf(R.string.vb_key_shapes_foot_learning, R.string.vb_key_shapes_foot_layouts, R.string.vb_key_shapes_foot_numbers, R.string.vb_key_shapes_foot_context))
                     Text(stringResource(foot), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
 
                 pending?.let { row ->
                     LearnWarningDialog(onCancel = { pending = null }, onConfirm = {
-                        FieldLearn.change(prefs, row, FieldLearn.Kind.WORDS, true, confirmed = true)   // the switch changes only here
+                        FieldTable.tap(prefs, row, FieldTable.Col.WORDS, confirmed = true)   // the switch changes only here
                         pending = null
-                        VbCollect.refreshConfig(ctx)
+                        changed()
                     })
                 }
+                if (askReset) ResetDialog(onCancel = { askReset = false }, onConfirm = { FieldTable.resetAll(prefs); askReset = false; changed() })
             }
         }
     }
 }
 
-/**
- * The two learn switches of a row: "Learn key positions here" and "Learn words here" ([FieldLearn]). Which change asks first is decided by [FieldLearn.needsWarning] alone;
- * when it does, the switch is left as it was and [onAsk] opens the dialog, whose confirm button writes it.
- */
-@Composable
-private fun LearnSwitches(row: FieldShapes.Row, @StringRes posTitle: Int, @StringRes wordsTitle: Int, @StringRes posSummary: Int, @StringRes wordsSummary: Int, onAsk: (FieldShapes.Row) -> Unit) {
-    val ctx = LocalContext.current
-    SwitchPreference(stringResource(posTitle), key = row.posKey, default = row.posDefault, description = stringResource(posSummary),
-        allowCheckedChange = { on -> !FieldLearn.needsWarning(row, FieldLearn.Kind.POSITIONS, on) }) { VbCollect.refreshConfig(ctx) }
-    // three states ([FieldLearn.wordsState]): a partial row whose key is absent shows OFF with its own subtitle; the first tap stores true (everything), the next false; stored, it never returns to partial
-    @Suppress("UNUSED_VARIABLE") val changes = (ctx.getActivity() as? SettingsActivity)?.prefChanged?.collectAsState()?.value   // composed again when a preference changed (the subtitle follows the state)
-    val state = FieldLearn.wordsState(row, ctx.prefs())
-    val partial = state == FieldLearn.WordsState.PARTIAL
-    SwitchPreference(stringResource(wordsTitle), key = row.wordsKey, default = row.wordsDefault,
-        description = stringResource(if (partial) R.string.vb_fs_learn_words_partial_summary else wordsSummary), shown = FieldLearn.shownOn(state),
-        allowCheckedChange = { on -> if (FieldLearn.needsWarning(row, FieldLearn.Kind.WORDS, on)) { onAsk(row); false } else true }) { VbCollect.refreshConfig(ctx) }
+@StringRes private fun rowName(row: FieldShapes.Row): Int = when (row) {
+    FieldShapes.Row.PASSWORD -> R.string.vb_ft_row_password
+    FieldShapes.Row.EMAIL -> R.string.vb_ft_row_email
+    FieldShapes.Row.WEB -> R.string.vb_ft_row_web
+    FieldShapes.Row.PRIVATE -> R.string.vb_ft_row_private
+    FieldShapes.Row.INCOGNITO -> R.string.vb_ft_row_incognito
+    FieldShapes.Row.OWN_APP -> R.string.vb_ft_row_own_app
+    FieldShapes.Row.LOCKED -> R.string.vb_ft_row_locked
+    FieldShapes.Row.UNKNOWN -> R.string.vb_ft_row_unknown
 }
 
-/** The strong warning for "Learn words here" in the password, private and incognito rows: Cancel is the focused, safe button; only the other one turns the switch on. */
+@StringRes private fun colShort(col: FieldTable.Col): Int = when (col) {
+    FieldTable.Col.SHAPES -> R.string.vb_ft_col_shapes
+    FieldTable.Col.SHIFT -> R.string.vb_ft_col_shift
+    FieldTable.Col.POSITIONS -> R.string.vb_ft_col_pos
+    FieldTable.Col.WORDS -> R.string.vb_ft_col_words
+}
+
+@StringRes private fun colLong(col: FieldTable.Col): Int = when (col) {
+    FieldTable.Col.SHAPES -> R.string.vb_ft_col_shapes_long
+    FieldTable.Col.SHIFT -> R.string.vb_ft_col_shift_long
+    FieldTable.Col.POSITIONS -> R.string.vb_ft_col_pos_long
+    FieldTable.Col.WORDS -> R.string.vb_ft_col_words_long
+}
+
+/** the explanation of the columns and of the dash, above the table */
+@Composable
+private fun Legend(keyOn: Boolean) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+        Text(stringResource(R.string.vb_ft_legend_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+        for (line in listOf(R.string.vb_ft_legend_shapes, R.string.vb_ft_legend_shift, R.string.vb_ft_legend_pos, R.string.vb_ft_legend_words))
+            Text(stringResource(line), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.vb_ft_legend_warn), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        if (!keyOn) Text(stringResource(R.string.vb_key_shapes_shift_off_note), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+private val cellWidth = 52.dp
+
+@Composable
+private fun HeaderRow() {
+    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.Bottom) {
+        Box(Modifier.weight(1f))
+        for (col in FieldTable.Col.values())
+            Text(stringResource(colShort(col)), Modifier.width(cellWidth).semantics { heading() }, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 13.sp), textAlign = TextAlign.Center)
+    }
+}
+
+/** one cell: a tri-state checkbox in a 52 x 48 dp touch target, announced as "row, column, state" */
+@Composable
+private fun Cell(rowName: String, row: FieldShapes.Row, col: FieldTable.Col, enabled: Boolean, prefs: android.content.SharedPreferences, onTap: () -> Unit) {
+    val on = FieldTable.isOn(row, col, prefs)
+    val warn = FieldTable.asksFirst(row, col)
+    val stateName = stringResource(if (on) R.string.vb_ft_state_on else R.string.vb_ft_state_off)
+    val extra = (if (warn) " " + stringResource(R.string.vb_ft_cell_asks) else "") + (if (!enabled) " " + stringResource(R.string.vb_ft_cell_needs_targets) else "")
+    val said = rowName + ", " + stringResource(colLong(col)) + ", " + stateName + "." + extra
+    val toggle = if (on) ToggleableState.On else ToggleableState.Off
+    val colors = if (warn) CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.error, uncheckedColor = MaterialTheme.colorScheme.error, checkmarkColor = MaterialTheme.colorScheme.onError)
+        else CheckboxDefaults.colors()
+    Box(Modifier.size(width = cellWidth, height = 48.dp)
+            .clickable(enabled = enabled, role = Role.Checkbox) { onTap() }
+            .clearAndSetSemantics {
+                contentDescription = said
+                role = Role.Checkbox
+                toggleableState = toggle
+                if (enabled) onClick(label = null) { onTap(); true } else disabled()
+            },
+        contentAlignment = Alignment.Center) {
+        TriStateCheckbox(state = toggle, onClick = null, enabled = enabled, colors = colors)
+    }
+}
+
+/** The strong warning for "Learn words" in the password, private and incognito rows: Cancel is the focused, safe button; only the other one turns the switch on. */
 @Composable
 private fun LearnWarningDialog(onCancel: () -> Unit, onConfirm: () -> Unit) {
     val safe = remember { FocusRequester() }
@@ -167,6 +206,20 @@ private fun LearnWarningDialog(onCancel: () -> Unit, onConfirm: () -> Unit) {
         text = { Text(stringResource(R.string.vb_fs_warn_text)) },
         dismissButton = { TextButton(onClick = onCancel, modifier = Modifier.focusRequester(safe)) { Text(stringResource(R.string.vb_fs_warn_cancel)) } },
         confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.vb_fs_warn_confirm)) } },
+    )
+    LaunchedEffect(Unit) { try { safe.requestFocus() } catch (_: Throwable) {} }
+}
+
+/** The confirmation of "Reset to defaults": Cancel is the focused, safe button. */
+@Composable
+private fun ResetDialog(onCancel: () -> Unit, onConfirm: () -> Unit) {
+    val safe = remember { FocusRequester() }
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(stringResource(R.string.vb_ft_reset_title)) },
+        text = { Text(stringResource(R.string.vb_ft_reset_text)) },
+        dismissButton = { TextButton(onClick = onCancel, modifier = Modifier.focusRequester(safe)) { Text(stringResource(R.string.vb_fs_warn_cancel)) } },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.vb_ft_reset_confirm)) } },
     )
     LaunchedEffect(Unit) { try { safe.requestFocus() } catch (_: Throwable) {} }
 }
