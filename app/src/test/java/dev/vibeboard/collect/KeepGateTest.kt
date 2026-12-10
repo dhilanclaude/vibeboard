@@ -78,6 +78,7 @@ class KeepGateTest {
         "collect/VbCollect.kt" to "gate:collect/Stats.kt,collect/Logs.kt",           // statistics, timing and suggestion log: gated in the stores
         "collect/CorrLogStore.kt" to "gate:collect/CorrLogStore.kt",                  // the correction log
         "collect/FieldLearn.kt" to "exception: reads the per-field switch values (booleans) and the state Keep sets; stores nothing typed",
+        "collect/FieldTable.kt" to "exception: the table of the page: reads and writes the per-field switch booleans only; stores nothing typed",
         "collect/SecureStore.kt" to "exception: the encrypted container, writes what its gated owner holds",
         "collect/BackupTransport.kt" to "exception: copies of stores that are already kept",
         "collect/HealthLog.kt" to "exception: health counters: a private file of fixed counter names (nine, no text, no field, no device data) left by the crash handler and read at the next start, then counted through Collector.countHealth (collection switch only; dropped when it is off)",

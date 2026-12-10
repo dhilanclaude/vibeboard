@@ -36,10 +36,12 @@ class FieldLegacyDefaultsTest {
     // ---- 0.4.0, as a table (class -> answer)
     /** the old general gate, [Keep.allowed]: open unless the class is private */
     private fun oldGate(c: FieldClass) = c !in privateClasses
+    /** since 0.4.1 the address, own-app and lock-screen rows learn no words by default (a deliberate small reduction from 0.4.0: URL fragments and settings searches are noise in the history); every other class is as in 0.4.0 */
+    private fun learns(c: FieldClass) = oldGate(c) && c !in setOf(FieldClass.URI, FieldClass.OWN_APP, FieldClass.LOCKED)
     /** the old store gate ([VbPersonal.allowed], [dev.vibeboard.typing.LearnedCorrections.allowed]): the old gate, and no password, e-mail or address field, own app or lock screen */
-    private fun oldStore(c: FieldClass) = oldGate(c) && c !in setOf(FieldClass.EMAIL, FieldClass.URI, FieldClass.OWN_APP, FieldClass.LOCKED)
+    private fun oldStore(c: FieldClass) = learns(c) && c !in setOf(FieldClass.EMAIL, FieldClass.URI, FieldClass.OWN_APP, FieldClass.LOCKED)
     /** the old whole-address gate ([VbPersonal.emailsAllowed]) for a field of this class typed with the matching input type */
-    private fun oldEmails(c: FieldClass) = oldGate(c) && c !in setOf(FieldClass.URI, FieldClass.OWN_APP, FieldClass.LOCKED)
+    private fun oldEmails(c: FieldClass) = learns(c) && c !in setOf(FieldClass.URI, FieldClass.OWN_APP, FieldClass.LOCKED)
 
     private fun app() = RuntimeEnvironment.getApplication()
     private fun prefs() = app().getSharedPreferences("fieldlegacy", Context.MODE_PRIVATE).also { it.edit(commit = true) { clear() } }
@@ -94,15 +96,15 @@ class FieldLegacyDefaultsTest {
             val s = sv(c)
             val tag = "[$c]"
             assertEquals(oldGate(c), Keep.allowed(), "$tag the general gate")
-            assertEquals(oldGate(c), Keep.allowedWords(), "$tag Keep.allowedWords")
-            assertEquals(oldGate(c), Keep.wordsFor(null), "$tag Keep.wordsFor(no settings)")
-            assertEquals(oldGate(c), Keep.wordsFor(s), "$tag Keep.wordsFor(settings of the class)")
+            assertEquals(learns(c), Keep.allowedWords(), "$tag Keep.allowedWords")
+            assertEquals(learns(c), Keep.wordsFor(null), "$tag Keep.wordsFor(no settings)")
+            assertEquals(learns(c), Keep.wordsFor(s), "$tag Keep.wordsFor(settings of the class)")
             assertEquals(oldGate(c), Keep.allowedTouch(), "$tag touch (aggregates)")
             assertEquals(oldGate(c), Keep.allowedSamples(), "$tag samples (individual taps)")
-            assertEquals(oldGate(c), Keep.ticketWords() >= 0, "$tag a words ticket")
-            assertEquals(oldGate(c), Keep.allowedWords(Keep.ticketWords()), "$tag a words ticket holds")
+            assertEquals(learns(c), Keep.ticketWords() >= 0, "$tag a words ticket")
+            assertEquals(learns(c), Keep.allowedWords(Keep.ticketWords()), "$tag a words ticket holds")
             assertEquals(c == FieldClass.PASSWORD, Keep.passwordRefused(s), "$tag WordMemory's password check")
-            assertEquals(oldGate(c), learnsCapital(c.name), "$tag learned capitals (swipe), history, memory and swipe teaching ask the same gate")
+            assertEquals(learns(c), learnsCapital(c.name), "$tag learned capitals (swipe), history, memory and swipe teaching ask the same gate")
             assertEquals(oldStore(c), VbPersonal.allowed(s), "$tag VbPersonal.allowed")
             assertEquals(oldStore(c), VbPersonal.addressAllowed(s), "$tag VbPersonal.addressAllowed (addresses typed in ordinary fields; none in address fields)")
             assertEquals(oldEmails(c), VbPersonal.emailsAllowed(s), "$tag VbPersonal.emailsAllowed")
@@ -112,10 +114,10 @@ class FieldLegacyDefaultsTest {
     @Test fun theDefaultsTableMatchesTheRowsOfThePage() {
         // words default on exactly where the old gate was open; positions off everywhere (they matter only in the private classes, where the gate was closed)
         for (r in FieldShapes.rows) {
-            assertEquals(oldGate(r.cls), r.wordsDefault, "${r.cls} words default")
+            assertEquals(learns(r.cls), r.wordsDefault, "${r.cls} words default")
             assertFalse(r.posDefault, "${r.cls} positions default")
         }
-        for (c in all) assertEquals(oldGate(c), FieldLearn.defaultOf(c, FieldLearn.Kind.WORDS), "$c")
+        for (c in all) assertEquals(learns(c), FieldLearn.defaultOf(c, FieldLearn.Kind.WORDS), "$c")
     }
 
     @Test fun theEmojiHistoryIsNotWordLearningAndKeepsItsOldCondition() {
@@ -136,7 +138,7 @@ class FieldLegacyDefaultsTest {
                 gate(c, p)
                 val s = sv(c)
                 val off = c == row.cls
-                val expected = oldGate(c) && !off
+                val expected = learns(c) && !off
                 assertEquals(expected, learnsCapital("${row.name}$c"), "words off in ${row.cls}: capitals in $c")
                 assertEquals(expected, Keep.wordsFor(s), "words off in ${row.cls}: wordsFor in $c")
                 assertEquals(oldStore(c) && !off, VbPersonal.allowed(s), "words off in ${row.cls}: store in $c")
@@ -167,7 +169,7 @@ class FieldLegacyDefaultsTest {
                 assertEquals(oldStore(other), VbPersonal.allowed(o), "$cls on: store in $other")
                 assertEquals(oldStore(other), VbPersonal.addressAllowed(o), "$cls on: addresses in $other")
                 assertEquals(oldEmails(other), VbPersonal.emailsAllowed(o), "$cls on: whole e-mail addresses in $other")
-                assertEquals(oldGate(other), learnsCapital("lift$cls$other"), "$cls on: capitals in $other")
+                assertEquals(learns(other), learnsCapital("lift$cls$other"), "$cls on: capitals in $other")
                 assertFalse(FieldLearn.wordsExplicit(), "$other: not explicit")
             }
             // and with the switch only at its (on) default, the refusal stands

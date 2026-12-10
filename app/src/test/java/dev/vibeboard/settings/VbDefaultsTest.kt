@@ -155,17 +155,17 @@ class VbDefaultsTest {
         D("vb_learn_pos_email", dev.vibeboard.engine.FieldShapes.Row.EMAIL.posKey, dev.vibeboard.engine.FieldShapes.Row.EMAIL.posDefault, false),   // new key (Learn key positions here): the default is what the keyboard did before
         D("vb_learn_words_email", dev.vibeboard.engine.FieldShapes.Row.EMAIL.wordsKey, dev.vibeboard.engine.FieldShapes.Row.EMAIL.wordsDefault, true),   // new key (Learn words here): the default is what the keyboard did before
         D("vb_learn_pos_web", dev.vibeboard.engine.FieldShapes.Row.WEB.posKey, dev.vibeboard.engine.FieldShapes.Row.WEB.posDefault, false),   // new key (Learn key positions here): the default is what the keyboard did before
-        D("vb_learn_words_web", dev.vibeboard.engine.FieldShapes.Row.WEB.wordsKey, dev.vibeboard.engine.FieldShapes.Row.WEB.wordsDefault, true),   // new key (Learn words here): the default is what the keyboard did before
+        D("vb_learn_words_web", dev.vibeboard.engine.FieldShapes.Row.WEB.wordsKey, dev.vibeboard.engine.FieldShapes.Row.WEB.wordsDefault, false),   // 0.4.1: deliberately off (owner decision, address fields are noise in the history); was on   // new key (Learn words here): the default is what the keyboard did before
         D("vb_learn_pos_private", dev.vibeboard.engine.FieldShapes.Row.PRIVATE.posKey, dev.vibeboard.engine.FieldShapes.Row.PRIVATE.posDefault, false),   // new key (Learn key positions here): the default is what the keyboard did before
         D("vb_learn_words_private", dev.vibeboard.engine.FieldShapes.Row.PRIVATE.wordsKey, dev.vibeboard.engine.FieldShapes.Row.PRIVATE.wordsDefault, false),   // new key (Learn words here): the default is what the keyboard did before
         D("vb_learn_pos_incognito", dev.vibeboard.engine.FieldShapes.Row.INCOGNITO.posKey, dev.vibeboard.engine.FieldShapes.Row.INCOGNITO.posDefault, false),   // new key (Learn key positions here): the default is what the keyboard did before
         D("vb_learn_words_incognito", dev.vibeboard.engine.FieldShapes.Row.INCOGNITO.wordsKey, dev.vibeboard.engine.FieldShapes.Row.INCOGNITO.wordsDefault, false),   // new key (Learn words here): the default is what the keyboard did before
         D("vb_learn_pos_own_app", dev.vibeboard.engine.FieldShapes.Row.OWN_APP.posKey, dev.vibeboard.engine.FieldShapes.Row.OWN_APP.posDefault, false),   // new key (Learn key positions here): the default is what the keyboard did before
-        D("vb_learn_words_own_app", dev.vibeboard.engine.FieldShapes.Row.OWN_APP.wordsKey, dev.vibeboard.engine.FieldShapes.Row.OWN_APP.wordsDefault, true),   // new key (Learn words here): the default is what the keyboard did before
+        D("vb_learn_words_own_app", dev.vibeboard.engine.FieldShapes.Row.OWN_APP.wordsKey, dev.vibeboard.engine.FieldShapes.Row.OWN_APP.wordsDefault, false),   // 0.4.1: deliberately off (owner decision); was on   // new key (Learn words here): the default is what the keyboard did before
         D("vb_learn_pos_unknown", dev.vibeboard.engine.FieldShapes.Row.UNKNOWN.posKey, dev.vibeboard.engine.FieldShapes.Row.UNKNOWN.posDefault, false),   // new key (Learn key positions here): the default is what the keyboard did before
         D("vb_learn_words_unknown", dev.vibeboard.engine.FieldShapes.Row.UNKNOWN.wordsKey, dev.vibeboard.engine.FieldShapes.Row.UNKNOWN.wordsDefault, true),   // new key (Learn words here): the default is what the keyboard did before
         D("vb_learn_pos_locked", dev.vibeboard.engine.FieldShapes.Row.LOCKED.posKey, dev.vibeboard.engine.FieldShapes.Row.LOCKED.posDefault, false),   // new key (Learn key positions here): the default is what the keyboard did before
-        D("vb_learn_words_locked", dev.vibeboard.engine.FieldShapes.Row.LOCKED.wordsKey, dev.vibeboard.engine.FieldShapes.Row.LOCKED.wordsDefault, true),   // new key (Learn words here): the default is what the keyboard did before
+        D("vb_learn_words_locked", dev.vibeboard.engine.FieldShapes.Row.LOCKED.wordsKey, dev.vibeboard.engine.FieldShapes.Row.LOCKED.wordsDefault, false),   // 0.4.1: deliberately off (owner decision); was on   // new key (Learn words here): the default is what the keyboard did before
         D("vb_function_key_targets", dev.vibeboard.engine.FnKeys.PREF, dev.vibeboard.engine.FnKeys.DEFAULT, false),
         D("vb_function_key_targets_set", dev.vibeboard.engine.FnKeys.SET_PREF, dev.vibeboard.engine.FnKeys.SET_DEFAULT, "all"),
         D("vb_greek_popups", Settings.PREF_VB_GREEK_POPUPS, Defaults.PREF_VB_GREEK_POPUPS, true),
@@ -313,7 +313,8 @@ class VbDefaultsTest {
 
     /** merged into one row (MergedRows.kt): the row reads and writes both preferences, its own test is below */
     private val merged = setOf("VbTypingSettings.PREF_HIDE_COMPOSING_UNDERLINE", "VbTypingSettings.PREF_UNDERLINE_ONLY_IN_TEXT",
-        "VbTypingSettings.PREF_SPACE_AFTER_PICK", "VbTypingSettings.PREF_ABSORB_SPACE_AFTER_PICK", "KeyPriors.LABELS_PROTECTED_PREF", "KeyPriors.LABELS_FREE_PREF")
+        "VbTypingSettings.PREF_SPACE_AFTER_PICK", "VbTypingSettings.PREF_ABSORB_SPACE_AFTER_PICK", "KeyPriors.LABELS_PROTECTED_PREF", "KeyPriors.LABELS_FREE_PREF",
+        "KeyPriors.URL_PREF")   // the web-address shapes box is a cell of the table of Key shapes by field type (FieldTable), no SwitchPreference row
 
     @Test
     fun screensWriteTheDefaultsTheyHadOnMain() {
