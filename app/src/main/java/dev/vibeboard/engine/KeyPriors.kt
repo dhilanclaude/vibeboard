@@ -661,6 +661,21 @@ object KeyPriors {
 
     /** the decision function without context of the ordinary letters layout whose letters sit where this (address field) layout's do, and the codes whose cell is the same on both */
     class AliasField(val urlSignature: String, val field: TapField, val same: Set<Int>)
+
+    /**
+     * The function a web-address field decides a touch on a function key with ("Key targets over function keys"): the no-context function of the field ([f], its own or the
+     * ordinary layout's) with a flat prior, the context-free stand-in of an ordinary field's context. An address field has no context prior (no language model there), so its function keys kept their
+     * whole printed key while an ordinary field's lose their edges to likely neighbors; with the flat prior the letters beside a function key take its edge as they do in an
+     * ordinary field where the context says nothing in particular. Letters, digits and the space bar are decided as before: only a touch printed on a function key comes here.
+     */
+    @JvmStatic fun urlFnField(f: TapField): TapField {
+        urlFn?.let { if (it.base === f) return it.field }
+        val out = f.withPrior(KeyPrior.flat(PARAMS))
+        urlFn = UrlFn(f, out)
+        return out
+    }
+    private class UrlFn(val base: TapField, val field: TapField)
+    @Volatile private var urlFn: UrlFn? = null
     @Volatile private var aliasMemo: AliasField? = null
 
     /** the 26 letters at the same place and size (within 1.5 px) and the same keyboard width */
@@ -705,6 +720,10 @@ object KeyPriors {
      * key) stays with the key printed there.
      */
     @JvmStatic fun decideAlias(a: AliasField, keyboard: Keyboard, x: Int, y: Int, static: Key, stock: Key): Key {
+        if (FnKeys.plays(keyboard, stock)) {   // a function key: as in an ordinary field without context (only keys that sit alike on both layouts may take its edge)
+            val c = FnKeys.decideWith(urlFnField(a.field), keyboard, x, y, stock)
+            return if (c == TapField.KEEP || c !in a.same) stock else keyFor(keyboard, c) ?: stock
+        }
         val sc = VbTouch.mapKey(static.code); val pc = VbTouch.mapKey(stock.code)
         if (pc !in a.same) return static
         val code = a.field.decide(x.toDouble(), y.toDouble(), pc, null)
@@ -715,6 +734,10 @@ object KeyPriors {
     /** the key the no-context function [f] gives a touch at ([x], [y]) printed on [stock] ([decide] without a snapshot) */
     @JvmStatic fun decideZero(f: TapField, keyboard: Keyboard, x: Int, y: Int, static: Key, stock: Key, why: IntArray?): Key {
         if (why != null) { why[0] = -1; why[1] = -1 }
+        if (urlField && FnKeys.plays(keyboard, stock)) {   // a web-address field's function key: as in an ordinary field without context ([urlFnField])
+            val c = FnKeys.decideWith(urlFnField(f), keyboard, x, y, stock, why)
+            return if (c == TapField.KEEP) stock else keyFor(keyboard, c) ?: stock
+        }
         val sc = VbTouch.mapKey(static.code); val pc = VbTouch.mapKey(stock.code)
         val code = f.decide(x.toDouble(), y.toDouble(), pc, why)
         return when (code) { pc -> stock; sc -> static; else -> keyFor(keyboard, code) ?: stock }

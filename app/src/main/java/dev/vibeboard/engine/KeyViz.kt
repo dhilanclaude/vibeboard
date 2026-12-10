@@ -255,9 +255,11 @@ object KeyViz {
                /** the decision function without context the static map was made with (Protected, Free), null: the hit regions or the printed cells */
                val zero: dev.vibeboard.engine.decode.TapField? = null,
                /** the address-field alias function when it decides (no zero field of its own), see [KeyPriors.aliasFor] */
-               val alias: KeyPriors.AliasField? = null) {
+               val alias: KeyPriors.AliasField? = null,
+               /** a web-address field's function keys follow "Key targets over function keys" without a prior ([FnKeys.urlToken]) */
+               val fn: Any? = FnKeys.urlToken()) {
         fun matches(keyboard: Keyboard, hit: KeyHit?, cx: Int, cy: Int, w: Int, h: Int) =
-            keyboard === this.keyboard && hit === this.hit && cx == this.cx && cy == this.cy && w == this.w && h == this.h && KeyPriors.zeroFor(keyboard) === zero && (zero != null || KeyPriors.aliasFor(keyboard) === alias)
+            keyboard === this.keyboard && hit === this.hit && cx == this.cx && cy == this.cy && w == this.w && h == this.h && KeyPriors.zeroFor(keyboard) === zero && (zero != null || KeyPriors.aliasFor(keyboard) === alias) && FnKeys.urlToken() == fn
     }
 
     /** the key a touch at ([x], [y]) gets with no prior: the zero function or the hit regions, and in an address field the learned centers of the ordinary layout ([alias]) */

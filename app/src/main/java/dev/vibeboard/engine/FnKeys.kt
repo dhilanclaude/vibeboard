@@ -173,6 +173,21 @@ object FnKeys {
         return s.field(KeyPriors.mode, KeyPriors.touchTail, acro).decideFunction(x.toDouble(), y.toDouble(), cell, r.share(k, s.prior.touches == 0), r.bias(k), why, odds, r.biasUp(k), r.aim(k))
     }
 
+    /**
+     * [decide] with the function [f] (a web-address field: the no-context function with a flat prior, [KeyPriors.urlFnField]); the share is the word start's, which is what the flat
+     * prior stands for. Nothing is counted there: an address field is not collected from.
+     */
+    fun decideWith(f: TapField, keyboard: Keyboard, x: Int, y: Int, stock: Key, why: IntArray? = null): Int {
+        if (!plays(keyboard, stock)) return TapField.KEEP
+        val cell = cellOf(keyboard, stock) ?: return TapField.KEEP
+        val k = kindOf(stock.code)!!
+        val r = rates
+        return f.decideFunction(x.toDouble(), y.toDouble(), cell, r.share(k, true), r.bias(k), why, null, r.biasUp(k), r.aim(k))
+    }
+
+    /** what the no-prior picture of a web-address field depends on besides its function: the function keys' choice and numbers (null elsewhere, or with the option off) */
+    @JvmStatic fun urlToken(): Any? = if (on && KeyPriors.urlField) "${System.identityHashCode(rates)}|$narrow" else null
+
     // ---- what became of a press (main thread)
 
     /** the first decision of a touch with the snapshot [s]: [out] the key it got, [stock] the printed one */
