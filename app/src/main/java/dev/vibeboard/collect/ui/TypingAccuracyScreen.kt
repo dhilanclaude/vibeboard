@@ -160,6 +160,11 @@ fun TypingAccuracyScreen(onClickBack: () -> Unit) {
                 // vibeboard: "Comma and period learn your aim" (on by default, rule version 38; docs section "Learned vertical positions for comma and period")
                 SwitchPreference(stringResource(R.string.vb_mark_learn_title), key = dev.vibeboard.engine.KeyPriors.PREF_MARK_LEARN, default = dev.vibeboard.engine.KeyPriors.DEFAULT_MARK_LEARN,
                     description = stringResource(R.string.vb_mark_learn_summary), enabled = keyOn) { on -> dev.vibeboard.engine.KeyPriors.markLearn = on; dev.vibeboard.engine.KeyPriors.invalidate() }
+                // vibeboard: "Guard against stray periods" and "Backspace removes a period with its space" (both off by default; docs "The mark guard")
+                SwitchPreference(stringResource(R.string.vb_mark_guard_title), key = dev.vibeboard.engine.KeyPriors.PREF_MARK_GUARD, default = dev.vibeboard.engine.KeyPriors.DEFAULT_MARK_GUARD,
+                    description = stringResource(R.string.vb_mark_guard_summary), enabled = keyOn) { on -> dev.vibeboard.engine.KeyPriors.markGuard = on; dev.vibeboard.engine.KeyPriors.invalidate() }
+                SwitchPreference(stringResource(R.string.vb_mark_backspace_title), key = dev.vibeboard.engine.KeyPriors.PREF_MARK_BACKSPACE, default = dev.vibeboard.engine.KeyPriors.DEFAULT_MARK_BACKSPACE,
+                    description = stringResource(R.string.vb_mark_backspace_summary)) { on -> dev.vibeboard.engine.KeyPriors.markBackspace = on }
                 // vibeboard: "Trust taps more in acronyms" (on by default): less context in a word typed as an acronym; the word decoder and the autocorrection leave it alone (docs section 125)
                 SwitchPreference(stringResource(R.string.vb_acronym_trust_title), key = dev.vibeboard.typing.AcroWord.PREF, default = dev.vibeboard.typing.AcroWord.DEFAULT,
                     description = stringResource(R.string.vb_acronym_trust_summary)) { on -> dev.vibeboard.typing.AcroWord.trust = on }

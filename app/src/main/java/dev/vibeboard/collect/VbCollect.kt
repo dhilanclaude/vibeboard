@@ -213,6 +213,9 @@ object VbCollect {
         dev.vibeboard.engine.KeyPriors.punctByTouch = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_PUNCT_TOUCH, dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_TOUCH)   // comparison aid
         dev.vibeboard.engine.KeyPriors.punctContextLead = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_PUNCT_CONTEXT_LEAD, dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_CONTEXT_LEAD)   // "Comma and period can grow when likely" (on by default; a correction in generation 6)
         dev.vibeboard.engine.KeyPriors.markLearn = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_MARK_LEARN, dev.vibeboard.engine.KeyPriors.DEFAULT_MARK_LEARN)   // "Comma and period learn your aim" (on by default; no defaults generation: new with rule version 38)
+        dev.vibeboard.engine.KeyPriors.markGuard = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_MARK_GUARD, dev.vibeboard.engine.KeyPriors.DEFAULT_MARK_GUARD)   // "Guard against stray periods" (off by default; no defaults generation)
+        dev.vibeboard.engine.KeyPriors.markBackspace = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_MARK_BACKSPACE, dev.vibeboard.engine.KeyPriors.DEFAULT_MARK_BACKSPACE)   // "Backspace removes a period with its space" (off by default)
+        if (dev.vibeboard.engine.KeyPriors.markGuard) r.executor.execute { try { dev.vibeboard.engine.MarkContext.load(r.data.stats.counterSums(dev.vibeboard.engine.MarkContext.SLIP_PREFIX)) } catch (_: Throwable) {} }
         dev.vibeboard.engine.KeyPriors.punctModel = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_PUNCT_MODEL, dev.vibeboard.auto.AutoSettings.valueFor(p, dev.vibeboard.engine.KeyPriors.PREF_PUNCT_MODEL)?.let { it == 1 } ?: dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_MODEL)   // "Comma and period odds from the language model" (off by default)
         dev.vibeboard.engine.KeyPriors.freeRestLimits = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_FREE_REST_LIMITS, dev.vibeboard.engine.KeyPriors.DEFAULT_FREE_REST_LIMITS)
         dev.vibeboard.typing.AcroWord.trust = p.getBoolean(dev.vibeboard.typing.AcroWord.PREF, dev.vibeboard.typing.AcroWord.DEFAULT)   // "Trust taps more in acronyms"
@@ -711,12 +714,13 @@ object VbCollect {
         try { ModesShadow.forget() } catch (_: Throwable) {} // vibeboard: the taps waiting for the comparison of key-target modes
         try { NumRowShadow.forget() } catch (_: Throwable) {}
         try { PunctShadow.forget() } catch (_: Throwable) {} // vibeboard: the windows and touches waiting for the shadow counters of the comma and period odds
+        try { MarkShadow.forget() } catch (_: Throwable) {} // vibeboard: the windows waiting for the counters of the mark guard
         try { dev.vibeboard.auto.AutoSettings.forgetAll(r.app) } catch (_: Throwable) {} // vibeboard: what "Let the keyboard choose" counted and decided from the typing goes too (every automatic setting learns again from its default)
         // first drop what is waiting in memory (it would otherwise be counted after the erase), then erase the data and the file
         r.main.post {
             try { r.collector.reset(); latest = null } catch (_: Throwable) {}
             dev.vibeboard.engine.FnKeys.erased()
-            r.executor.execute { try { r.store().erase(); dev.vibeboard.engine.FnKeys.load(emptyMap()); LearnedBackup.of(r.app).delete(BackupTransport.Part.STATS) } catch (_: Throwable) {} } // vibeboard: the backup copy goes too
+            r.executor.execute { try { r.store().erase(); dev.vibeboard.engine.FnKeys.load(emptyMap()); dev.vibeboard.engine.MarkContext.load(emptyMap()); LearnedBackup.of(r.app).delete(BackupTransport.Part.STATS) } catch (_: Throwable) {} } // vibeboard: the backup copy goes too
             r.executor.execute { try { dev.vibeboard.shadow.DecoderShadow.forgetTouchModels() } catch (_: Throwable) {} } // vibeboard: again: a model asked for since the first time was built from the data that was still there
             r.executor.execute { try { r.corrStore.clear() } catch (_: Throwable) {} } // vibeboard: and the debug correction log
             try { dev.vibeboard.typing.LearnedCapitals.forget() } catch (_: Throwable) {} // vibeboard: the learned capitals go with everything else

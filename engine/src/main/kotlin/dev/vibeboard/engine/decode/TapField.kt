@@ -565,18 +565,26 @@ class TapField(
      * [printed], why = -1, -1. With [TapFieldParams.digitsByTouch] the side of the number row is part of why[0]: on each side the decision is an argmax
      * of smooth scores (on the digits' side the touch term alone).
      */
-    fun decide(x: Double, y: Double, printed: Int, why: IntArray? = null): Int {
-        val d = decideWithBar(x, y, printed, why)
+    fun decide(x: Double, y: Double, printed: Int, why: IntArray? = null): Int = decide(x, y, printed, why, 0.0, 0.0)
+
+    /**
+     * [decide] with a margin on the period ([periodMargin]) and on the comma ([commaMargin]) (nats, 0 or more; the mark guard, docs/engine-decoder.md "The mark guard"): the mark's touch score is
+     * lowered by it where the touch is decided among the keys decided by touch, so the mark must beat the key beside it by that much more, else that key decides. A mark with a margin does not take the space
+     * bar's share of its printed cell by the bar rule (the bar may then keep a touch inside the mark's cell: that is what the margin asks for). Both 0: exactly [decide].
+     */
+    fun decide(x: Double, y: Double, printed: Int, why: IntArray?, periodMargin: Double, commaMargin: Double): Int {
+        val d = decideWithBar(x, y, printed, why, periodMargin, commaMargin)
         if (markIdx.isEmpty() || d != KeyPrior.SPACE) return d
         val mk = markCellAt(x, y)
         if (mk < 0) return d
+        if ((codes[mk] == '.'.code && periodMargin > 0.0) || (codes[mk] == ','.code && commaMargin > 0.0)) return d
         // inside the printed cell of comma or period: the bar's share of the cell goes to the mark (TapFieldParams.barOffMarks); every other key's share is what it was
         if (why != null) { why[0] = why[0] xor (1 shl 24); why[1] = codes[mk] }
         return codes[mk]
     }
 
     /** [decide] before the bar rule (the decision of 0.3.2-dev11) */
-    private fun decideWithBar(x: Double, y: Double, printed: Int, why: IntArray?): Int {
+    private fun decideWithBar(x: Double, y: Double, printed: Int, why: IntArray?, periodMargin: Double = 0.0, commaMargin: Double = 0.0): Int {
         val pi: Int = index[printed] ?: run { if (why != null) { why[0] = -1; why[1] = -1 }; return printed }
         val pk = keys[pi]
         // a touch given to [printed] from further outside its cell than the slack (keyboard margins): every candidate is looked at
@@ -595,7 +603,7 @@ class TapField(
                 val pen = if (i == pi) 0.0 else reachPenalty(i, x, y)
                 if (pen < 0) continue
                 if (i != pi) dm = dm xor ((i + 1) * 0x9E3779B1.toInt() ushr 4)
-                if (apart[i] && (bdI < 0 || !below(i, x, y, -pen, bdT))) { val s = logTouchIdx(i, x, y) - pen; if (s > bdT) { bdT = s; bdI = i } }
+                if (apart[i] && (bdI < 0 || !below(i, x, y, -pen, bdT))) { val s = logTouchIdx(i, x, y) - pen - (if (codes[i] == '.'.code) periodMargin else if (codes[i] == ','.code) commaMargin else 0.0); if (s > bdT) { bdT = s; bdI = i } }
             }
             if (bdI >= 0) {
                 // the touch-best key of the number row / marks takes the touch if no other key's score reaches its touch term: every other key is only compared with [bdT], and the first
@@ -783,14 +791,15 @@ class TapField(
     }
 
     /** [decide] by the definition, over every candidate (tests) */
-    fun decideBrute(x: Double, y: Double, printed: Int): Int {
-        val d = decideBruteWithBar(x, y, printed)
+    fun decideBrute(x: Double, y: Double, printed: Int, periodMargin: Double = 0.0, commaMargin: Double = 0.0): Int {
+        val d = decideBruteWithBar(x, y, printed, periodMargin, commaMargin)
         if (markIdx.isEmpty() || d != KeyPrior.SPACE) return d
         val mk = markCellAt(x, y)
+        if (mk >= 0 && ((codes[mk] == '.'.code && periodMargin > 0.0) || (codes[mk] == ','.code && commaMargin > 0.0))) return d
         return if (mk < 0) d else codes[mk]
     }
 
-    private fun decideBruteWithBar(x: Double, y: Double, printed: Int): Int {
+    private fun decideBruteWithBar(x: Double, y: Double, printed: Int, periodMargin: Double = 0.0, commaMargin: Double = 0.0): Int {
         val pi = index[printed] ?: return printed
         // the keys decided by touch (the number row, with punctByTouch comma and period), with the others' lead bounded: every candidate in reach, the touch-best of them against the other keys
         if (digitsApart) {
@@ -798,7 +807,7 @@ class TapField(
             for (i in 0 until n) {
                 val pen = if (i == pi) 0.0 else reachPenalty(i, x, y)
                 if (pen < 0 || !apart[i]) continue
-                val s = logTouchIdx(i, x, y) - pen
+                val s = logTouchIdx(i, x, y) - pen - (if (codes[i] == '.'.code) periodMargin else if (codes[i] == ','.code) commaMargin else 0.0)
                 if (s > bdT) { bdT = s; bdI = i }
             }
             if (bdI >= 0) {

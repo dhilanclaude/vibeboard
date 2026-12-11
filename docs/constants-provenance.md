@@ -147,6 +147,10 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | KeyPriors.DEFAULT_PUNCT_CONTEXT_LEAD | TapFieldParams.MARK_CONTEXT_LEAD | design | switch default: on (0.3.2-dev33; defaults generation 6, a correction, existing installs follow) |
 | KeyPriors.PREF_MARK_LEARN | "vb_mark_learn" | design | preference key of the switch "Comma and period learn your aim" (docs/engine-decoder.md section 149) |
 | KeyPriors.DEFAULT_MARK_LEARN | true | design | switch default: on (rule version 38; a new setting of an unreleased feature: no defaults generation, installs without a stored value read it) |
+| KeyPriors.PREF_MARK_GUARD | "vb_mark_guard" | design | preference key of the switch "Guard against stray periods" (docs/engine-decoder.md section 199) |
+| KeyPriors.DEFAULT_MARK_GUARD | false | design | switch default: off (a new setting of an unreleased feature, undecided; no defaults generation; not an automatic setting) |
+| KeyPriors.PREF_MARK_BACKSPACE | "vb_mark_backspace" | design | preference key of the switch "Backspace removes a period with its space" (docs/engine-decoder.md section 199) |
+| KeyPriors.DEFAULT_MARK_BACKSPACE | false | design | switch default: off |
 | KeyPriors.PREF_PUNCT_MODEL | "vb_punct_model" | design | preference key of the switch "Comma and period odds from the language model" (docs/engine-decoder.md section 134) |
 | KeyPriors.DEFAULT_PUNCT_MODEL | false | design | switch default: off; with it on and a model's word-end odds in the prior, the comma, the period and the space bar take the model's shares of their mass and a mark the model is sure of may lead (a new setting, no install changes; follows) |
 | KeyPriors.MARK_LEAD | 3.0 | design | the most (nats) a mark whose model probability is above one half may lead the keys beside it: its log-odds ln(p / (1 - p)) up to this; the bounds 2, 3, 4 and 6 gave the same bench numbers (the allowance never reached its cap: no mark of the benchmark texts passed p = 0.88), so 3 is headroom, not a fit (section 134) |

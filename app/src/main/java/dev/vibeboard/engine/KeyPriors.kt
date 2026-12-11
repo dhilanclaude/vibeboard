@@ -257,6 +257,21 @@ object KeyPriors {
     /** the zero-context functions hold the marks' centers of the state they were built in: a change drops them (the per-state caches are indexed by [switchBits]) */
     @Volatile var markLearn = DEFAULT_MARK_LEARN
         set(v) { if (field != v) { field = v; zero = null; postureZero = null } }
+    /**
+     * "Guard against stray periods" (docs/engine-decoder.md "The mark guard"; OFF by default, no defaults generation, undecided): a period typed where the text makes one very unlikely, and a
+     * mark that was often deleted at once and replaced by another key, must beat the key beside it by a margin ([dev.vibeboard.engine.decode.MarkGuard], [MarkContext]). The decision passes the margin to
+     * [TapField.decide]; nothing else changes with it. Off, the counters `markshadow.*` still count what it would do.
+     */
+    const val PREF_MARK_GUARD = "vb_mark_guard"
+    const val DEFAULT_MARK_GUARD = false
+    @Volatile @JvmField var markGuard = DEFAULT_MARK_GUARD
+    /**
+     * "Backspace removes a period with its space" (OFF by default): one Backspace right after a period that got an automatic space removes both, as the two Backspaces it takes today do (the word is
+     * resumed, the capital and the automatic space of the sentence end are gone, an autocorrection accepted at the period stays with the typed word in the strip).
+     */
+    const val PREF_MARK_BACKSPACE = "vb_mark_backspace"
+    const val DEFAULT_MARK_BACKSPACE = false
+    @Volatile @JvmField var markBackspace = DEFAULT_MARK_BACKSPACE
     /** the switches as one number (0 to 63): the index part of every cache of decision functions */
     @JvmStatic fun switchBits(): Int = (if (numberRowByTouch) 1 else 0) or (if (freeRestLimits) 2 else 0) or (if (punctByTouch) 4 else 0) or (if (punctModel && punctByTouch) 8 else 0) or (if (punctContextLead && punctByTouch) 16 else 0) or (if (markLearn) 32 else 0)
     private val switchedMemo = java.util.Collections.synchronizedMap(java.util.WeakHashMap<TapFieldParams, Array<TapFieldParams?>>())
@@ -1455,7 +1470,9 @@ object KeyPriors {
                 val c = FnKeys.decide(s, keyboard, x, y, stock, why, acro = acro)   // in an acronym-like word the function keys use the reduced context too
                 return if (c == TapField.KEEP) stock else keyFor(keyboard, c) ?: stock
             }
-            val code = s.field(mode, touchTail, acro).decide(x.toDouble(), y.toDouble(), pc, why)
+            val field = s.field(mode, touchTail, acro)
+            val p = if (markGuard) MarkContext.place else null   // the mark guard (off by default): the margins of the period and the comma at this place
+            val code = if (p != null && p.field) field.decide(x.toDouble(), y.toDouble(), pc, why, MarkContext.periodMargin(p), MarkContext.commaMargin(p)) else field.decide(x.toDouble(), y.toDouble(), pc, why)
             return when (code) { pc -> stock; sc -> static; else -> keyFor(keyboard, code) ?: stock }
         }
         val printed = s.geometry.byCode[pc] ?: return static

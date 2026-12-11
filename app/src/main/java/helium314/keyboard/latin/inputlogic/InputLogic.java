@@ -551,12 +551,28 @@ public final class InputLogic {
 
     // vibeboard: the composing state changed; the key prior for the next tap is computed for it off the main thread (vb_key_priors, see
     // dev.vibeboard.engine.KeyPriors). The previous words come from the text before the cursor as the suggestions read them.
+    // vibeboard: the characters before and after the cursor as classes, for the mark guard (dev.vibeboard.engine.MarkContext; memory only). Only text fields that are general text input and no password
+    // or web-address field; the text after the cursor is read only when the cursor can be inside text (no composing word, or the cursor inside it): typing at the end costs no extra read.
+    private void vbMarkContext() {
+        try {
+            final SettingsValues sv = Settings.getValues();
+            final boolean fieldOk = sv != null && sv.mInputAttributes.mIsGeneralTextInput && !sv.mInputAttributes.mIsPasswordField && !sv.mInputAttributes.isTypeNull()
+                    && (sv.mInputAttributes.mInputType & InputType.TYPE_MASK_VARIATION) != InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT && !dev.vibeboard.engine.KeyPriors.urlField;
+            if (!fieldOk) { dev.vibeboard.engine.MarkContext.clear(); return; }
+            final CharSequence before = mConnection.getTextBeforeCursor(8, 0);
+            final boolean readAfter = !mWordComposer.isComposingWord() || mWordComposer.isCursorFrontOrMiddleOfComposingWord();
+            final CharSequence after = readAfter && !mConnection.hasSelection() ? mConnection.getTextAfterCursor(1, 0) : null;
+            dev.vibeboard.engine.MarkContext.set(before, after, mSpaceState == SpaceState.WEAK, true);
+        } catch (final Throwable ignored) { dev.vibeboard.engine.MarkContext.clear(); }
+    }
+
     private void vbKeyPrior(final int cause) {
         // vibeboard: "Trust taps more in acronyms": the word typed so far with its case and the shift state it started in (a word typed by the keyboard itself: no re-opened or batch word)
         try {
             dev.vibeboard.typing.AcroWord.update(mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && !mWordComposer.isResumed()
                     && !mWordComposer.isCursorFrontOrMiddleOfComposingWord() ? mWordComposer.getTypedWord() : "", mWordComposer.getCapitalizedMode());
         } catch (final Throwable ignored) { }
+        vbMarkContext(); // the place a mark would be typed at (the mark guard, its counters)
         dev.vibeboard.engine.KeyPriors.noteCause(cause); // what produced the state (counters prior.ws.cause.*)
         final boolean prior = dev.vibeboard.engine.KeyPriors.computeWanted(); // vibeboard: also for the key-target view (KeyViz)
         final boolean repair = dev.vibeboard.shadow.SpaceRepair.active();
@@ -1118,6 +1134,7 @@ public final class InputLogic {
         mVbAutoSpaceActive = mVbAutoSpaceKind != dev.vibeboard.typing.AutoSpace.NONE;
         if ((event.getKeyCode() != KeyCode.DELETE || event.isKeyRepeat()) && !vbOnlySwitchesLayout(event.getKeyCode())) { mVbRevertBehindSpace = null; mVbRevertNext = null; } // vibeboard: see mVbRevertBehindSpace
         if (event.getKeyCode() != KeyCode.DELETE && !vbOnlySwitchesLayout(event.getKeyCode())) mVbRestoredWord = null; // vibeboard: see mVbRestoredWord (a held Backspace keeps it)
+        if (event.getKeyCode() != KeyCode.DELETE) mVbMarkSpacePos = -1; // vibeboard: see mVbMarkSpacePos
         mVbAbsorbedPrev = mVbAbsorbedNow; // vibeboard: the previous key was a typed space that was swallowed (the automatic space stays armed for a mark)
         mVbAbsorbedNow = false;
         if (!vbShiftAfterSwipe(settingsValues, event.getKeyCode())) { // vibeboard
@@ -2107,11 +2124,15 @@ public final class InputLogic {
             vbRejoinDomain(wasComposingWord, vbTypedWord, codePoint);
             vbFixAutoI(wasComposingWord, vbTypedWord, codePoint);
         }
-        if (vbImmediateSpace && vbInsertAutoSpace(settingsValues, VB_SPACE_MARK, vbSwappedPickSpace) == VB_SPACE_ADDED) {
+        final boolean vbMarkSpaced = vbImmediateSpace && vbInsertAutoSpace(settingsValues, VB_SPACE_MARK, vbSwappedPickSpace) == VB_SPACE_ADDED;
+        // vibeboard: what a comma or period caused, for the counters of the mark guard (numbers only; the autocorrection, the automatic space, and a capital expected for the next letter)
+        if (codePoint == '.' || codePoint == ',') dev.vibeboard.collect.MarkShadow.effects(vbMarkSpaced, vbMarkSpaced && codePoint == '.' && settingsValues.mAutoCap, inputTransaction.didAutoCorrect());
+        if (vbMarkSpaced) {
             // vibeboard: a scheme-like word and its colon: the automatic space is taken away again if "//" follows at once (see vbJoinSchemeSlashes)
             mVbSchemeColonEnd = codePoint == ':' && settingsValues.mUrlDetectionEnabled && dev.vibeboard.typing.AutospaceExceptions.INSTANCE.looksLikeScheme(vbTypedWord)
                     ? mConnection.getExpectedSelectionEnd() : -1;
             if (codePoint == Constants.CODE_PERIOD) {
+                mVbMarkSpacePos = mConnection.getExpectedSelectionEnd(); // the cursor right after the period's automatic space (vb_mark_backspace)
                 mVbPeriodSpaceWordStart = mConnection.getExpectedSelectionEnd();
                 if (settingsValues.mVbTyping.getAutospaceKeepDomains())
                     mVbAutoSpaceWordStart = mConnection.getExpectedSelectionEnd(); // vibeboard: where a domain ending would start
@@ -2169,7 +2190,30 @@ public final class InputLogic {
      * @param event The event to handle.
      * @param inputTransaction The transaction in progress.
      */
+    // vibeboard: "Backspace removes a period with its space" (vb_mark_backspace, off by default): one Backspace right after a period that got an automatic space does what two do: the space, then the period
+    private boolean mVbMarkBackspaceBoth;
+    // vibeboard: where the cursor stands right after the automatic space that a period just got (-1: not so; any key but Backspace forgets it, and a moved cursor no longer matches it)
+    private int mVbMarkSpacePos = -1;
+
+    private boolean vbPeriodAndAutoSpaceBehind() {
+        if (mConnection.hasSelection()) return false;
+        final CharSequence before = mConnection.getTextBeforeCursor(2, 0);
+        return before != null && before.length() == 2 && before.charAt(0) == '.' && before.charAt(1) == ' ';
+    }
+
     private void handleBackspaceEvent(Event event, InputTransaction inputTransaction, boolean deleteWord) {
+        if (dev.vibeboard.engine.KeyPriors.markBackspace && !deleteWord && !event.isKeyRepeat() && !mVbMarkBackspaceBoth && mVbMarkSpacePos >= 0
+                && mVbMarkSpacePos == mConnection.getExpectedSelectionEnd() && !mWordComposer.isComposingWord() && vbPeriodAndAutoSpaceBehind()) {
+            mVbMarkSpacePos = -1;
+            mVbMarkBackspaceBoth = true;
+            try {
+                final int cursor = mConnection.getExpectedSelectionStart();
+                handleBackspaceEvent(event, inputTransaction, false); // the automatic space, with everything that Backspace does for it
+                // and the period, if the space is gone and nothing else was deleted: the word is resumed as after the second Backspace
+                if (mConnection.getExpectedSelectionStart() == cursor - 1 && !mConnection.hasSelection()) handleBackspaceEvent(event, inputTransaction, false);
+            } finally { mVbMarkBackspaceBoth = false; }
+            return;
+        }
         mSpaceState = SpaceState.NONE;
         mDeleteCount++;
         if (mVbPw.active()) { if (deleteWord) mVbPw.reset(); else mVbPw.backspace(); } // vibeboard: the run of letters of a password field

@@ -661,6 +661,13 @@ words.untracked
         "punct_shadow\\.(off|on)\\.(taps\\.($PKEY)|no_odds|evaluated|agree|dis|expired|dropped|failed)",
         "punct_shadow\\.(off|on)\\.agree\\.($PKEY)\\.(resolved|undone)",
         "punct_shadow\\.(off|on)\\.dis\\.($PKIND)(\\.(resolved|undone))?",
+        // the counters of the mark guard (docs section 199; numbers only): STATE the switch, MARK period or comma
+        "markshadow\\.(off|on)\\.tap\\.(period|comma)\\.(letter|digit|space|mark|mid|other)",
+        "markshadow\\.(off|on)\\.dist\\.(period|comma)\\.(bar|letter|mark|other)\\.(in|on|out1|out2)",
+        "markshadow\\.(off|on)\\.next\\.(period|comma)\\.(kept|back_space|back_letter|back_mark|back_none|expired)",
+        "markshadow\\.(off|on)\\.cause\\.(period|comma)\\.(autospace|caps|autocorrect)",
+        "markshadow\\.(off|on)\\.would\\.(period|comma)(\\.alt\\.(space|letter|mark|other)|\\.(right|wrong|neither))?",
+        "markslip\\.(period|comma)\\.(taps|slip)",
         // the tap ledger (docs section 156; numbers only): touches and what they ended as; the same for the first tap of a field; lost touches in a word's window against hand fixes
         "ledger\\.(down|down\\.second|out\\.char|out\\.func|lost|unclosed|words|words\\.lost_in_word)",
         "ledger\\.none\\.(unexplained|noise|disabled|longpress|slide_popup|guard_longpress|no_key|cancel|swipe_word|swipe_key|key_disabled)",

@@ -108,6 +108,8 @@ object VbSettingDefaults {
         "vb_punct_by_touch" to dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_TOUCH,
         "vb_punct_context_lead" to dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_CONTEXT_LEAD,
         "vb_mark_learn" to dev.vibeboard.engine.KeyPriors.DEFAULT_MARK_LEARN,
+        "vb_mark_guard" to dev.vibeboard.engine.KeyPriors.DEFAULT_MARK_GUARD,
+        "vb_mark_backspace" to dev.vibeboard.engine.KeyPriors.DEFAULT_MARK_BACKSPACE,
         "vb_punct_model" to dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_MODEL,
         "vb_free_rest_limits" to dev.vibeboard.engine.KeyPriors.DEFAULT_FREE_REST_LIMITS,
         "vb_prevmsg_shadow" to dev.vibeboard.predict.VbPredict.DEFAULT_PREVMSG_SHADOW,
