@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Next draft (after 0.4.1-rc7, not yet released)
+
+- **Settings search finds toolbar keys and the features behind sub-pages.** Searching a toolbar key by name or purpose ("fix message", "force autocorrect", "clipboard", "emoji search") now shows a result with the hint "Add the Fix message key to the toolbar" that opens Settings > Toolbar at "Select toolbar keys", where the key is switched on. The rows of the field types table (password, e-mail, web address, lock screen and the others), its reset button, the web address switch of the long-press menus, "Chosen by the keyboard" in Your changes and the period guard switches are found by name too.
+
 ## 0.4.1-rc7 (2026-12-11, pre-release)
 
 Everything that changed since 0.4.0, the latest release. Development builds (`0.4.1-devN`) in between were not published.
@@ -19,8 +23,6 @@ Updating keeps your settings and everything the keyboard learned. A value you se
 - **New, off by default: "Guard against stray periods" and "Backspace removes a period with its space" (Settings > Typing accuracy).** A period that lands by accident ends the sentence: an automatic space, a capital for the next word, maybe an accepted autocorrection. The guard makes a period where the text makes one very unlikely (after a space you typed, after another mark unless it starts an ellipsis, inside a word before a lowercase letter) need a clearer tap, and gives a period that you often delete at once and replace by another key a little less area; never in web-address, e-mail or password fields. The Backspace setting removes the period and its automatic space with one press (today it takes two). Both are off; the keyboard also counts, as numbers only, where periods and commas land and what you do next, so what they would change can be measured.
 
 - **Fixed: the emoji search after a colon no longer takes over the keyboard.** Typing a letter after " :" made the key borders and shapes disappear for a second (the keyboard was reloaded with a close key), and the same happened when Backspace crossed a colon. The search now ends at a space, any punctuation mark, a second colon or Enter (only letters, digits, "_", "-" and "+" continue it), so the suggestions go back to normal words and a mark takes the typed space away as usual. The first Enter now both ends the search and does its normal job (new line, or Send/Search/Go); before, a second press was needed.
-
-- **Settings search finds toolbar keys and the features behind sub-pages.** Searching a toolbar key by name or purpose ("fix message", "force autocorrect", "clipboard", "emoji search") now shows a result with the hint "Add the Fix message key to the toolbar" that opens Settings > Toolbar at "Select toolbar keys", where the key is switched on. The rows of the field types table (password, e-mail, web address, lock screen and the others), its reset button, the web address switch of the long-press menus, "Chosen by the keyboard" in Your changes and the period guard switches are found by name too.
 
 ## 0.4.1-rc6 (2026-12-11, pre-release)
 
