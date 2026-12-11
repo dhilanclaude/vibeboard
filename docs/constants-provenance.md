@@ -148,7 +148,7 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | KeyPriors.PREF_MARK_LEARN | "vb_mark_learn" | design | preference key of the switch "Comma and period learn your aim" (docs/engine-decoder.md section 149) |
 | KeyPriors.DEFAULT_MARK_LEARN | true | design | switch default: on (rule version 38; a new setting of an unreleased feature: no defaults generation, installs without a stored value read it) |
 | KeyPriors.PREF_MARK_GUARD | "vb_mark_guard" | design | preference key of the switch "Guard against stray periods" (docs/engine-decoder.md section 199) |
-| KeyPriors.DEFAULT_MARK_GUARD | false | design | switch default: off (a new setting of an unreleased feature; the owner decides; no defaults generation; not an automatic setting) |
+| KeyPriors.DEFAULT_MARK_GUARD | false | design | switch default: off (a new setting of an unreleased feature, undecided; no defaults generation; not an automatic setting) |
 | KeyPriors.PREF_MARK_BACKSPACE | "vb_mark_backspace" | design | preference key of the switch "Backspace removes a period with its space" (docs/engine-decoder.md section 199) |
 | KeyPriors.DEFAULT_MARK_BACKSPACE | false | design | switch default: off |
 | KeyPriors.PREF_PUNCT_MODEL | "vb_punct_model" | design | preference key of the switch "Comma and period odds from the language model" (docs/engine-decoder.md section 134) |

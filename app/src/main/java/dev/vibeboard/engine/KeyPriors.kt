@@ -258,7 +258,7 @@ object KeyPriors {
     @Volatile var markLearn = DEFAULT_MARK_LEARN
         set(v) { if (field != v) { field = v; zero = null; postureZero = null } }
     /**
-     * "Guard against stray periods" (docs/engine-decoder.md "The mark guard"; OFF by default, no defaults generation; the owner decides): a period typed where the text makes one very unlikely, and a
+     * "Guard against stray periods" (docs/engine-decoder.md "The mark guard"; OFF by default, no defaults generation, undecided): a period typed where the text makes one very unlikely, and a
      * mark that was often deleted at once and replaced by another key, must beat the key beside it by a margin ([dev.vibeboard.engine.decode.MarkGuard], [MarkContext]). The decision passes the margin to
      * [TapField.decide]; nothing else changes with it. Off, the counters `markshadow.*` still count what it would do.
      */

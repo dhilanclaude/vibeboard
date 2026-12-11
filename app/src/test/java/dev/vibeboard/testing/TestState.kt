@@ -28,7 +28,7 @@ object TestState {
     /** every singleton (Kotlin object) that holds state tests change, by class name; a name that does not exist (renamed, removed) is skipped */
     val SINGLETONS = listOf(
         "dev.vibeboard.collect.Keep", "dev.vibeboard.collect.SaveHub", "dev.vibeboard.collect.VbCollect", "dev.vibeboard.collect.Timing",
-        "dev.vibeboard.collect.ModesShadow", "dev.vibeboard.collect.PunctShadow", "dev.vibeboard.collect.VbLearner", "dev.vibeboard.collect.LearnerSeed",
+        "dev.vibeboard.collect.ModesShadow", "dev.vibeboard.collect.PunctShadow", "dev.vibeboard.collect.MarkShadow", "dev.vibeboard.engine.MarkContext", "dev.vibeboard.collect.VbLearner", "dev.vibeboard.collect.LearnerSeed",
         "dev.vibeboard.collect.Cpu", "dev.vibeboard.collect.TapLedger", "dev.vibeboard.auto.AutoSettings", "dev.vibeboard.collect.NumRowShadow",
         "dev.vibeboard.engine.KeyPriors", "dev.vibeboard.engine.KeyViz", "dev.vibeboard.engine.KeyLabels", "dev.vibeboard.engine.KeyBorders",
         "dev.vibeboard.engine.HitEngine", "dev.vibeboard.engine.SymbolPos", "dev.vibeboard.engine.ModelKeyPriors", "dev.vibeboard.engine.FnKeys",
