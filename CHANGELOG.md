@@ -11,16 +11,14 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
-## Next draft (after 0.4.1-rc6, not yet released)
+## 0.4.1-rc7 (2026-12-11, pre-release)
+
+Everything that changed since 0.4.0, the latest release. Development builds (`0.4.1-devN`) in between were not published.
+Updating keeps your settings and everything the keyboard learned. A value you set yourself is kept in every case. Only for a new install the emoji panel starts smaller ("Emoji view font scale" 67 percent); an install that already has Vibeboard keeps what it has.
 
 - **New, off by default: "Guard against stray periods" and "Backspace removes a period with its space" (Settings > Typing accuracy).** A period that lands by accident ends the sentence: an automatic space, a capital for the next word, maybe an accepted autocorrection. The guard makes a period where the text makes one very unlikely (after a space you typed, after another mark unless it starts an ellipsis, inside a word before a lowercase letter) need a clearer tap, and gives a period that you often delete at once and replace by another key a little less area; never in web-address, e-mail or password fields. The Backspace setting removes the period and its automatic space with one press (today it takes two). Both are off; the keyboard also counts, as numbers only, where periods and commas land and what you do next, so what they would change can be measured.
 
 - **Fixed: the emoji search after a colon no longer takes over the keyboard.** Typing a letter after " :" made the key borders and shapes disappear for a second (the keyboard was reloaded with a close key), and the same happened when Backspace crossed a colon. The search now ends at a space, any punctuation mark, a second colon or Enter (only letters, digits, "_", "-" and "+" continue it), so the suggestions go back to normal words and a mark takes the typed space away as usual. The first Enter now both ends the search and does its normal job (new line, or Send/Search/Go); before, a second press was needed.
-
-## 0.4.1-rc6 (2026-12-11, pre-release)
-
-Everything that changed since 0.4.0, the latest release. Development builds (`0.4.1-devN`) in between were not published.
-Updating keeps your settings and everything the keyboard learned. A value you set yourself is kept in every case. Only for a new install the emoji panel starts smaller ("Emoji view font scale" 67 percent); an install that already has Vibeboard keeps what it has.
 
 - **A word you were typing when the app restarted its text field keeps its suggestions.** Some apps restart the keyboard's connection to the field in the middle of a word (on rotation, on a focus change, a few on every key). Since the Firefox fix the letters typed after such a restart went in as plain text with no suggestions; the word is now picked up again as long as the text before the cursor is exactly what you typed.
 
