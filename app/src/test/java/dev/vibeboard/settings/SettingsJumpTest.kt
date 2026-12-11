@@ -124,7 +124,7 @@ abstract class SettingsJumpTest(private val only: String?) {
         val screenOfEntry = VbScreen.values().associateBy { it.entryKey }
         val states = listOf<Pair<String, Boolean?>>("asInstalled" to null, "allOn" to true, "allOff" to false)
             .filter { (only == null || it.first == only) && (System.getenv("VB_JUMP_STATES")?.split(",")?.contains(it.first) ?: true) }
-        val results = container.filter("").map { Triple(it.key, it.title, container.routeOf(it.key)) }
+        val results = container.filter("").map { Triple(it.key, it.jumpTarget, container.routeOf(it.key)) } // (jumpTarget: the title of the row a result lights up; it is the result's own title except for a toolbar key, which opens the toolbar keys list)
         val outcome = HashMap<String, MutableList<String>>()
         val onScreen = HashMap<String, HashMap<String, Set<String>>>() // state -> route -> texts shown
         for ((state, on) in states) {

@@ -95,7 +95,7 @@ fun KeyShapesByFieldScreen(onClickBack: () -> Unit) {
                 HeaderRow()
                 for (row in FieldTable.rows) {
                     val name = stringResource(rowName(row))
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(helium314.keyboard.settings.jumpModifier(name).fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) { // (jumpModifier: "show in settings" lights the row up)
                         Box(Modifier.weight(1f).padding(end = 4.dp).heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) { Text(name, style = MaterialTheme.typography.bodyMedium) }
                         for (col in FieldTable.Col.values()) {
                             val enabled = col != FieldTable.Col.SHIFT || keyOn
@@ -106,7 +106,7 @@ fun KeyShapesByFieldScreen(onClickBack: () -> Unit) {
                     }
                 }
 
-                OutlinedButton(onClick = { askReset = true }, Modifier.padding(16.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.vb_ft_reset)) }
+                OutlinedButton(onClick = { askReset = true }, helium314.keyboard.settings.jumpModifier(stringResource(R.string.vb_ft_reset)).padding(16.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.vb_ft_reset)) }
 
                 for (foot in listOf(R.string.vb_key_shapes_foot_learning, R.string.vb_key_shapes_foot_layouts, R.string.vb_key_shapes_foot_numbers, R.string.vb_key_shapes_foot_context))
                     Text(stringResource(foot), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)

@@ -198,6 +198,59 @@ class VbSearchTest {
             assertTrue(entry.key in find(context.getString(entry.title)), "${entry.key} is not found by its title")
     }
 
+    /** a toolbar key is used by adding it to the toolbar: searching its name or purpose finds a result that opens the toolbar keys list, with a hint that names the key */
+    @Test
+    fun toolbarKeysAreFoundByNameAndPurpose() {
+        val fix = VbSearch.toolbarKeyKey(helium314.keyboard.latin.utils.ToolbarKey.FIX_MESSAGE)
+        val force = VbSearch.toolbarKeyKey(helium314.keyboard.latin.utils.ToolbarKey.FORCE_AUTOCORRECT)
+        val clip = VbSearch.toolbarKeyKey(helium314.keyboard.latin.utils.ToolbarKey.CLIPBOARD)
+        val emoji = VbSearch.toolbarKeyKey(helium314.keyboard.latin.utils.ToolbarKey.EMOJI)
+        val terms = mapOf(
+            "fix message" to fix, "fix" to fix, "proofread" to fix, "whole text" to fix,
+            "force autocorrect" to force, "force" to force,
+            "clipboard" to clip, "emoji" to emoji, "emoji search" to emoji, "smileys" to emoji,
+        )
+        for ((term, key) in terms) assertTrue(key in find(term), "'$term' does not find the toolbar key result $key (found ${find(term)})")
+        assertEquals("Fix message", container[fix]!!.title)
+        assertEquals("Add the Fix message key to the toolbar", container[fix]!!.description)
+        val list = context.getString(helium314.keyboard.latin.R.string.toolbar_keys)
+        for (key in VbSearch.toolbarKeyKeys().filter { it in container.keys }) {
+            assertEquals(helium314.keyboard.settings.SettingsDestination.Toolbar, container.routeOf(key), "$key opens the toolbar screen")
+            assertEquals(list, container[key]!!.jumpTarget, "$key lights up the row that adds toolbar keys")
+            assertTrue(container[key]!!.description!!.startsWith("Add the ") && container[key]!!.description!!.endsWith(" key to the toolbar"), "$key has a hint")
+        }
+        // the two Vibeboard keys and the common ones are really in the search (not dropped for a missing name)
+        for (k in listOf(fix, force, clip, emoji)) assertTrue(k in container.keys, "$k is not a search result")
+        // a toolbar key that the strip pins by a setting of its own is found through that setting
+        assertTrue(KeyPriors.PAUSE_KEY_PREF in find("pause resizing"), "pause resizing")
+        assertEquals(VbScreen.TYPING.route, container.routeOf(KeyPriors.PAUSE_KEY_PREF))
+    }
+
+    /** the features behind a sub-page, a table or a heading are found by their names, and the result opens the screen that has them */
+    @Test
+    fun subPageFeaturesAreFoundByName() {
+        val rows = mapOf(
+            "password" to "vb_ft_row_password", "e-mail" to "vb_ft_row_email", "web address" to "vb_ft_row_web",
+            "no suggestions" to "vb_ft_row_private", "incognito" to "vb_ft_row_incognito", "own fields" to "vb_ft_row_own_app",
+            "lock screen" to "vb_ft_row_locked", "do not say what they are" to "vb_ft_row_unknown", "field types table" to "vb_ft_reset",
+        )
+        for ((term, key) in rows) {
+            assertTrue(key in find(term), "'$term' does not find $key (found ${find(term)})")
+            assertEquals(VbScreen.KEY_SHAPES.route, container.routeOf(key), key)
+        }
+        assertTrue("vb_url_same" in find("web address"), "the web address switch of the long-press menus")
+        assertTrue("vb_url_same" in find("long press menus web"), "long-press menus web")
+        assertTrue("vb_url_same" in find("top level domains"))
+        assertEquals(VbScreen.POPUPS.route, container.routeOf("vb_url_same"))
+        assertTrue("vb_yc_auto" in find("chosen by the keyboard"))
+        assertTrue("vb_yc_auto" in find("chosen"))
+        assertEquals(VbScreen.CHANGES.route, container.routeOf("vb_yc_auto"))
+        for (term in listOf("period guard", "stray periods", "guard against stray periods"))
+            assertTrue(KeyPriors.PREF_MARK_GUARD in find(term), "'$term' does not find the period guard")
+        assertTrue(KeyPriors.PREF_MARK_BACKSPACE in find("period guard"))
+        assertEquals(VbScreen.TYPING.route, container.routeOf(KeyPriors.PREF_MARK_GUARD))
+    }
+
     @Test
     fun everySearchResultKnowsItsScreen() {
         // "show in settings" (a long press on a result) needs the screen of every result

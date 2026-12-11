@@ -126,7 +126,7 @@ fun SearchSettingsScreen(
 private fun SearchResult(setting: Setting) {
     val closeSearch = LocalCloseSearch.current
     val route = SettingsActivity.settingsContainer.routeOf(setting.key)
-    val show = { if (route != null) { closeSearch(); SettingsDestination.navigateTo(route, setting.title) } }
+    val show = { if (route != null) { closeSearch(); SettingsDestination.navigateTo(route, setting.jumpTarget) } }
     Row(Modifier.fillMaxWidth().onLongPress(show), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) { setting.Preference() }
         if (route != null)

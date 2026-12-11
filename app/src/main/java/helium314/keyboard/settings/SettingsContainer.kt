@@ -34,6 +34,7 @@ class SettingsContainer(private val context: Context) {
                 if (before != null && before != screen.route) duplicates.add("$key: $before, ${screen.route}")
             }
         VbScreen.values().forEach { map.putIfAbsent(it.entryKey, it.route) } // the result of a screen opens that screen
+        VbSearch.toolbarKeyKeys().forEach { map.putIfAbsent(it, SettingsDestination.Toolbar) } // the result of a toolbar key opens the toolbar keys list
         map
     }
     /** keys that more than one screen lists (a row has ONE home; SettingsScreensTest requires this to be empty) */
@@ -94,10 +95,16 @@ class Setting(
     @StringRes descriptionId: Int? = null,
     /** vibeboard: extra words that find this setting in the search (synonyms, the screen it is on) */
     val keywords: String = "",
+    /** vibeboard: the title of the row that "show in settings" lights up, when it is not the title of this result (a toolbar key is found by its name and shown by the toolbar keys list) */
+    private val jumpTitle: String? = null,
+    /** vibeboard: a description composed in code (the toolbar key hint names the key), used instead of [descriptionId] */
+    descriptionText: String? = null,
     private val content: @Composable (Setting) -> Unit
 ) {
     val title = context.getString(titleId)
-    val description = descriptionId?.let { context.getString(it) }
+    val description = descriptionText ?: descriptionId?.let { context.getString(it) }
+    /** the title of the row that a jump to this result lights up */
+    val jumpTarget: String get() = jumpTitle ?: title
     internal val titleWords = splitWords(title)
     internal val allWords = titleWords + splitWords(description.orEmpty()) + splitWords(keywords) + splitWords(dev.vibeboard.settings.VbSearch.newcomerWords[key].orEmpty()) // vibeboard
 
@@ -113,6 +120,7 @@ private fun createSettings(context: Context): List<Setting> =
     createAboutSettings(context) + createAppearanceSettings(context) + createCorrectionSettings(context) + createPreferencesSettings(context) +
         createToolbarSettings(context) + createLayoutSettings(context) + createAdvancedSettings(context) +
         (if (JniUtils.sHaveGestureLib) createGestureTypingSettings(context) else emptyList()) +
+        VbSearch.createToolbarKeySettings(context) + // vibeboard: a toolbar key is found by its name and opens the list that adds it
         VbSearch.createSettings(context) // vibeboard: the settings that live on Vibeboard's own screens
 
 object SettingsWithoutKey {
