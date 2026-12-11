@@ -748,6 +748,8 @@ class InputLogicTest {
     @Test fun inlineEmojiSearchStart() {
         assertEquals(true, InputLogic.isStartOfInlineEmojiSearch('t'.code, ':'.code, ' '.code, settingsValues))
         assertEquals(false, InputLogic.isStartOfInlineEmojiSearch(' '.code, ':'.code, ' '.code, settingsValues))
+        for (c in ".,?!;)(\"'/".toCharArray()) assertEquals(false, InputLogic.isStartOfInlineEmojiSearch(c.code, ':'.code, ' '.code, settingsValues), "mark $c")
+        for (c in "a9_-+".toCharArray()) assertEquals(true, InputLogic.isStartOfInlineEmojiSearch(c.code, ':'.code, ' '.code, settingsValues), "shortcode char $c")
         assertEquals(true, InputLogic.isStartOfInlineEmojiSearch('t'.code, ':'.code, '.'.code, settingsValues))
         assertEquals(true, InputLogic.isStartOfInlineEmojiSearch('t'.code, ':'.code, "🌍".codePoints().asSequence().last(), settingsValues))
         assertEquals(false, InputLogic.isStartOfInlineEmojiSearch('t'.code, ':'.code, 't'.code, settingsValues))
@@ -763,7 +765,15 @@ class InputLogicTest {
         assertEquals("test", InputLogic.getInlineEmojiSearchString("🌍:test"))
         assertEquals("test", InputLogic.getInlineEmojiSearchString(",:test"))
         assertEquals(null, InputLogic.getInlineEmojiSearchString(":test\nt"))
-        assertEquals("/48", InputLogic.getInlineEmojiSearchString("2606:127.0.0.1::/48")) // do we want this?
+        assertEquals(null, InputLogic.getInlineEmojiSearchString("2606:127.0.0.1::/48")) // a mark ends the query
+        // the query ends at a space, any mark, a second colon and a line break; shortcode characters continue it
+        assertEquals(null, InputLogic.getInlineEmojiSearchString("hi :smi "))
+        assertEquals(null, InputLogic.getInlineEmojiSearchString("hi :smi, "))
+        for (c in ".,?!;)(\"'/\n ".toCharArray()) assertEquals(null, InputLogic.getInlineEmojiSearchString("hi :smi$c"), "ended by '$c'")
+        assertEquals(null, InputLogic.getInlineEmojiSearchString("hi :smile:"))
+        assertEquals("+1", InputLogic.getInlineEmojiSearchString("hi :+1"))
+        assertEquals("thumbs_up-2", InputLogic.getInlineEmojiSearchString("hi :thumbs_up-2"))
+        assertEquals("tést9", InputLogic.getInlineEmojiSearchString("hi :tést9"))
     }
 
     @Test fun moveCursorHorizontally() {

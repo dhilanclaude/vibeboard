@@ -1684,6 +1684,7 @@ public final class InputLogic {
     private void handleNonFunctionalEvent(final Event event, final InputTransaction inputTransaction, final LatinIME.UIHandler handler) {
         inputTransaction.setDidAffectContents();
         if (event.getCodePoint() == Constants.CODE_ENTER) {
+            setInlineEmojiSearchAction(false); // vibeboard: Enter ends the emoji query and then does what it always does (a line break, or the field's action) at once
             // vibeboard: a line does not end in the automatic space
             if (mVbAutoSpaceActive && !mWordComposer.isComposingWord() && mConnection.getCodePointBeforeCursor() == Constants.CODE_SPACE)
                 mConnection.deleteTextBeforeCursor(1);
@@ -1950,6 +1951,7 @@ public final class InputLogic {
             final LatinIME.UIHandler handler) {
         final int codePoint = event.getCodePoint();
         final SettingsValues settingsValues = inputTransaction.getSettingsValues();
+        if (isInlineEmojiSearchAction() && !isInlineEmojiShortcodeChar(codePoint)) setInlineEmojiSearchAction(false); // vibeboard: space, Enter, a mark or the closing colon ends the emoji query before anything else looks at it
         final boolean wasComposingWord = mWordComposer.isComposingWord();
         final String vbTypedWord = mWordComposer.getTypedWord(); // vibeboard
         // vibeboard: a Space typed inside a re-opened word (cursor in its middle): the numbers-only counter of a missed space fixed by hand (spacemiss.hand_glued)
@@ -4400,18 +4402,25 @@ public final class InputLogic {
         setInlineEmojiSearchAction(getInlineEmojiSearchString() != null);
     }
 
+    // vibeboard: the emoji query (":smi") is a flag of the input logic. It used to be an internal action of the keyboard (the action key turned into a close key), so every
+    // entry and exit loaded another keyboard: the key-shape picture was dropped for a second and the first Enter only closed the query. Now nothing is reloaded and the
+    // action key stays what it is.
+    private static volatile boolean sVbInlineEmojiSearch = false;
+
     private void setInlineEmojiSearchAction(boolean on) {
-        if (on != isInlineEmojiSearchAction()) {
-            KeyboardSwitcher.getInstance().loadKeyboard(mLatinIME.getCurrentInputEditorInfo(), Settings.getValues(),
-                            mLatinIME.getCurrentAutoCapsState(), mLatinIME.getCurrentRecapitalizeState(),
-                            on? new KeyboardLayoutSet.InternalAction(KeyCode.INLINE_EMOJI_SEARCH_DONE,"!icon/close_history") : null);
-        }
+        sVbInlineEmojiSearch = on;
     }
 
-    private static boolean isInlineEmojiSearchAction() {
-        var keyboard = KeyboardSwitcher.getInstance().getKeyboard();
-        var internalAction = keyboard != null ? keyboard.mId.getInternalAction() : null;
-        return internalAction != null && internalAction.getCode() == KeyCode.INLINE_EMOJI_SEARCH_DONE;
+    /** tests: put the emoji query state on or off without typing a colon */
+    public static void setInlineEmojiSearchForTest(boolean on) { sVbInlineEmojiSearch = on; }
+
+    public static boolean isInlineEmojiSearchAction() {
+        return sVbInlineEmojiSearch;
+    }
+
+    /** vibeboard: whether [codePoint] can be part of an emoji shortcode (letters, digits, '_', '-', '+'); the closing ':' ends the query */
+    public static boolean isInlineEmojiShortcodeChar(int codePoint) {
+        return Character.isLetterOrDigit(codePoint) || codePoint == '_' || codePoint == '-' || codePoint == '+';
     }
 
     private void searchForEmojiInline(int sequenceNumber, OnGetSuggestedWordsCallback callback) {
@@ -4483,12 +4492,11 @@ public final class InputLogic {
             return null;
         }
 
-        if (Character.isWhitespace(text.codePointAt(markerIndex + 1))) {
-            return null;
-        }
-
-        if (text.indexOf('\n', markerIndex + 2) >= 0) {
-            return null;
+        // vibeboard: a space, any mark or a second colon ends the query; only what can be part of a shortcode continues it
+        for (int i = markerIndex + 1; i < text.length(); ) {
+            final int cp = text.codePointAt(i);
+            if (!isInlineEmojiShortcodeChar(cp)) return null;
+            i += Character.charCount(cp);
         }
 
         return text.substring(markerIndex + 1);
@@ -4498,7 +4506,7 @@ public final class InputLogic {
     public static boolean isStartOfInlineEmojiSearch(int codePoint, int codePointBeforeCursor, int charBeforeBeforeCursor,
                                                       SettingsValues settingsValues) {
         return codePointBeforeCursor == INLINE_EMOJI_SEARCH_MARKER && codePoint != INLINE_EMOJI_SEARCH_MARKER
-                && ! Character.isWhitespace(codePoint) && isValidInlineEmojiSearchPreviousChar(charBeforeBeforeCursor, settingsValues);
+                && isInlineEmojiShortcodeChar(codePoint) && isValidInlineEmojiSearchPreviousChar(charBeforeBeforeCursor, settingsValues);
     }
 
     private static boolean isValidInlineEmojiSearchPreviousChar(int charBeforeBeforeCursor, SettingsValues settingsValues) {
