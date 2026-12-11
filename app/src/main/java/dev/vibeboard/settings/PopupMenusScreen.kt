@@ -373,7 +373,7 @@ private fun PopupHintSection(ctx: android.content.Context) {
         urlSame = on
         ctx.prefs().edit().putBoolean(Settings.PREF_VB_URL_FIELD_KEYS, dev.vibeboard.typing.UrlKeys.sameMenus(on)).apply()
         helium314.keyboard.keyboard.KeyboardSwitcher.getInstance().setThemeNeedsReload()
-    }, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+    }, helium314.keyboard.settings.jumpModifier(stringResource(R.string.vb_url_same_title)).padding(horizontal = 16.dp, vertical = 4.dp)) { // (jumpModifier: "show in settings" lights this row up)
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.vb_url_same_title), style = MaterialTheme.typography.bodyLarge)
             Text(stringResource(R.string.vb_url_same_summary), style = MaterialTheme.typography.bodySmall)

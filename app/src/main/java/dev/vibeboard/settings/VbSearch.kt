@@ -19,6 +19,8 @@ import dev.vibeboard.personal.PersonalPrefs
 import dev.vibeboard.shadow.DecoderShadow
 import dev.vibeboard.typing.VbTypingSettings
 import helium314.keyboard.latin.R
+import helium314.keyboard.latin.utils.ToolbarKey
+import helium314.keyboard.latin.utils.isVibeboardPinned
 import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.settings.LocalCloseSearch
 import helium314.keyboard.settings.Setting
@@ -124,9 +126,34 @@ object VbSearch {
         VbEntry(KeyPriors.PREF_MARK_LEARN, R.string.vb_mark_learn_title, R.string.vb_mark_learn_summary,
             "key targets comma period punctuation marks learn aim height vertical position thumb lands", VbScreen.TYPING),
         VbEntry(KeyPriors.PREF_MARK_GUARD, R.string.vb_mark_guard_title, R.string.vb_mark_guard_summary,
-            "key targets comma period punctuation stray period guard accidental sentence end margin", VbScreen.TYPING),
+            "key targets comma period punctuation stray period guard periods period guard switch accidental sentence end margin", VbScreen.TYPING),
         VbEntry(KeyPriors.PREF_MARK_BACKSPACE, R.string.vb_mark_backspace_title, R.string.vb_mark_backspace_summary,
-            "backspace delete period automatic space sentence end undo accidental", VbScreen.TYPING),
+            "backspace delete period automatic space sentence end undo accidental period guard switch", VbScreen.TYPING),
+        // the long-press menus screen: the web address switch (the same setting as "vb_url_field_keys" on Preferences, shown with the opposite wording)
+        VbEntry("vb_url_same", R.string.vb_url_same_title, R.string.vb_url_same_summary,
+            "web address url field fields browser address bar slash comma period top level domains tld dot com long press menus ordinary keys same as elsewhere", VbScreen.POPUPS),
+        // the rows and the reset button of the field types table (Key shapes by field type): found by the name of the kind of field
+        VbEntry("vb_ft_row_password", R.string.vb_ft_row_password, null,
+            "field types table row password fields secret shapes shift learn keys learn words", VbScreen.KEY_SHAPES),
+        VbEntry("vb_ft_row_email", R.string.vb_ft_row_email, null,
+            "field types table row e-mail email address fields shapes shift learn keys learn words", VbScreen.KEY_SHAPES),
+        VbEntry("vb_ft_row_web", R.string.vb_ft_row_web, null,
+            "field types table row web address url fields browser address bar shapes shift learn keys learn words", VbScreen.KEY_SHAPES),
+        VbEntry("vb_ft_row_private", R.string.vb_ft_row_private, null,
+            "field types table row no suggestions private fields search shapes shift learn keys learn words", VbScreen.KEY_SHAPES),
+        VbEntry("vb_ft_row_incognito", R.string.vb_ft_row_incognito, null,
+            "field types table row incognito private mode fields shapes shift learn keys learn words", VbScreen.KEY_SHAPES),
+        VbEntry("vb_ft_row_own_app", R.string.vb_ft_row_own_app, null,
+            "field types table row own fields settings search boxes this keyboard shapes shift learn keys learn words", VbScreen.KEY_SHAPES),
+        VbEntry("vb_ft_row_locked", R.string.vb_ft_row_locked, null,
+            "field types table row lock screen locked device pin shapes shift learn keys learn words", VbScreen.KEY_SHAPES),
+        VbEntry("vb_ft_row_unknown", R.string.vb_ft_row_unknown, null,
+            "field types table row unknown fields that do not say what they are no input type shapes shift learn keys learn words", VbScreen.KEY_SHAPES),
+        VbEntry("vb_ft_reset", R.string.vb_ft_reset, null,
+            "field types table reset defaults restore default rows checkboxes", VbScreen.KEY_SHAPES),
+        // Your changes: the group of automatic values (shown even while it is empty)
+        VbEntry("vb_yc_auto", R.string.vb_yc_auto_title, R.string.vb_yc_auto_intro,
+            "chosen by the keyboard automatic auto values not default kept keep as my setting why", VbScreen.CHANGES),
         VbEntry(KeyViz.PREF, R.string.vb_show_key_targets_title, R.string.vb_show_key_targets_summary,
             "key targets overlay regions visualize draw $DEBUG", VbScreen.DEVELOPER),
         VbEntry(KeyViz.PREF_MODEL, R.string.vb_show_key_targets_model_title, R.string.vb_show_key_targets_model_summary,
@@ -310,6 +337,63 @@ object VbSearch {
         VbEntry("vb_llm_cmp_swap", R.string.vb_llm_cmp_swap, R.string.vb_llm_cmp_swap_summary,
             "model language llm comparison compare second swap switch exchange main roles", VbScreen.DEVELOPER),
     )
+
+    // ---- toolbar keys: Vibeboard's keys (and HeliBoard's) are used by ADDING their key to the toolbar, so the search finds them by name and opens the toolbar keys list ----
+
+    /** the toolbar keys a person can add: not the ones the strip pins by a setting of its own (those have an entry of that setting) and not the internal ones */
+    private val addableToolbarKeys: List<ToolbarKey> = ToolbarKey.values().filter {
+        it != ToolbarKey.BACKGROUND_GATHERING && it != ToolbarKey.CLOSE_HISTORY && !it.isVibeboardPinned
+    }
+
+    /** the key of the search result of a toolbar key */
+    fun toolbarKeyKey(key: ToolbarKey) = "vb_toolbar_key_" + key.name.lowercase()
+
+    /** the keys of all toolbar key results (their screen is the Toolbar screen, see SettingsContainer) */
+    fun toolbarKeyKeys(): List<String> = addableToolbarKeys.map(::toolbarKeyKey)
+
+    /** what each toolbar key does, in everyday words (the name of the key is found anyway) */
+    private val toolbarKeyWords: Map<ToolbarKey, String> = mapOf(
+        ToolbarKey.FIX_MESSAGE to "fix message whole text proofread check correct typos mistakes field context",
+        ToolbarKey.FORCE_AUTOCORRECT to "force autocorrect autocorrection correct fields that do not correct password search until the keyboard closes",
+        ToolbarKey.CLIPBOARD to "clipboard history copied paste",
+        ToolbarKey.EMOJI to "emoji search smileys emoticons",
+        ToolbarKey.AUTOCORRECT to "autocorrect auto correction turn off on switch",
+        ToolbarKey.INCOGNITO to "incognito private mode no learning",
+        ToolbarKey.VOICE to "voice input microphone dictation speech",
+        ToolbarKey.NUMPAD to "numpad number pad digits numbers",
+        ToolbarKey.DPAD to "dpad arrows cursor keys directions",
+        ToolbarKey.ONE_HANDED to "one handed mode thumb small keyboard side",
+        ToolbarKey.FLOATING to "floating keyboard move window",
+        ToolbarKey.SPLIT to "split keyboard two halves tablet",
+        ToolbarKey.SETTINGS to "settings open preferences",
+        ToolbarKey.SELECT_ALL to "select all text",
+        ToolbarKey.SELECT_WORD to "select word text",
+        ToolbarKey.UNDO to "undo revert typing", ToolbarKey.REDO to "redo again typing",
+        ToolbarKey.COPY to "copy text clipboard", ToolbarKey.CUT to "cut text clipboard", ToolbarKey.PASTE to "paste text clipboard",
+        ToolbarKey.CLEAR_CLIPBOARD to "clear clipboard delete history",
+    )
+
+    /** the search results of the toolbar keys: found by the key's name or what it does; a tap opens the toolbar keys list (its row "Select toolbar keys" is highlighted), where the key is switched on */
+    fun createToolbarKeySettings(context: Context): List<Setting> {
+        val list = context.getString(R.string.toolbar_keys)
+        return addableToolbarKeys.mapNotNull { key ->
+            val id = context.resources.getIdentifier(key.name.lowercase(), "string", context.packageName)
+            if (id == 0) return@mapNotNull null
+            val keywords = "toolbar key button add pin icon strip " + toolbarKeyWords[key].orEmpty()
+            Setting(context, toolbarKeyKey(key), id, null, keywords, jumpTitle = list,
+                descriptionText = context.getString(R.string.vb_toolbar_key_hint, context.getString(id))) { setting ->
+                val closeSearch = LocalCloseSearch.current
+                Preference(
+                    name = setting.title,
+                    description = setting.description,
+                    onClick = {
+                        closeSearch()
+                        SettingsDestination.navigateTo(SettingsDestination.Toolbar, jumpTo = setting.jumpTarget)
+                    },
+                )
+            }
+        }
+    }
 
     /**
      * Words a newcomer would type for rows that HeliBoard's screens create (the row is found by them as well as by its title), by preference key: what the setting does in

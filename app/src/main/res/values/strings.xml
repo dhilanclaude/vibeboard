@@ -1992,6 +1992,8 @@ New dictionary:
     <string name="vb_popups_special_have">%1$s (already in the menu)</string>
     <string name="vb_popups_hints_title">Hints on the keys</string>
     <string name="vb_yc_auto_title">Chosen by the keyboard</string>
+    <string name="vb_yc_auto_none">Nothing: the keyboard has not chosen a value that differs from the default.</string>
+    <string name="vb_toolbar_key_hint">Add the %1$s key to the toolbar</string>
     <string name="vb_yc_auto_intro">These settings are not at their default because the keyboard chose the value from how you type. They are not your own settings unless you keep them.</string>
     <string name="vb_yc_auto_value">Chosen now: %1$s</string>
     <string name="vb_yc_auto_keep">Keep as my setting</string>

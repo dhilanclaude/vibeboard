@@ -126,8 +126,12 @@ fun YourChangesScreen(onClickBack: () -> Unit) {
 @Composable
 private fun ChosenGroup(ctx: android.content.Context, prefs: android.content.SharedPreferences, changed: Any?, reverts: Int, onKept: () -> Unit) {
     val chosen = remember(changed, reverts) { dev.vibeboard.auto.AutoSettings.chosenRows(prefs) }
-    if (chosen.isEmpty()) return
-    Text(stringResource(R.string.vb_yc_auto_title), Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp), style = MaterialTheme.typography.titleSmall)
+    // the heading is shown even while nothing is chosen, so that the settings search can open the group in every state (the jump finds it by its title)
+    Text(stringResource(R.string.vb_yc_auto_title), helium314.keyboard.settings.jumpModifier(stringResource(R.string.vb_yc_auto_title)).padding(start = 16.dp, end = 16.dp, top = 16.dp), style = MaterialTheme.typography.titleSmall)
+    if (chosen.isEmpty()) {
+        Text(stringResource(R.string.vb_yc_auto_none), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
+        return
+    }
     Text(stringResource(R.string.vb_yc_auto_intro), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
     CompositionLocalProvider(LocalInSearchResults provides true) {
         for (r in chosen) {

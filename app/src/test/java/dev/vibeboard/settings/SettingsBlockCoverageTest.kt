@@ -29,6 +29,8 @@ class SettingsBlockCoverageTest {
         "vb_recommended_defaults", "vb_llm_benchmark", "vb_llm_cmp_import", "vb_llm_cmp_remove", "vb_llm_cmp_swap", "vb_llm_delete", "vb_llm_download", "vb_llm_import", "vb_llm_import_all", "vb_llm_interrupted", "vb_llm_mix_reset",
         "vb_import_words_title", "vb_learned_list_title", "vb_personal_forget_all", "vb_personal_forget_day", "vb_personal_forget_hour", "vb_posture_calibrate", "vb_posture_calibration_delete", "vb_quiet_details", "vb_slips_title",
         "vb_auto_back_all", "vb_key_shapes_open", "vb_screen_auto", "vb_screen_correction_log", "vb_screen_data", "vb_screen_key_shapes", "vb_screen_developer", "vb_screen_model", "vb_screen_popups", "vb_screen_share", "vb_screen_stats", "vb_stats_open", "vb_screen_start", "vb_screen_swipe", "vb_screen_typing", "vb_screen_changes", "vb_screen_typing_test", "vb_tt_open_title", "vb_share_open",
+    ) + VbSearch.toolbarKeyKeys() + listOf( // search results that open a list, a table row, a heading or the other wording of a setting: no preference of their own
+        "vb_url_same", "vb_yc_auto", "vb_ft_reset", "vb_ft_row_password", "vb_ft_row_email", "vb_ft_row_web", "vb_ft_row_private", "vb_ft_row_incognito", "vb_ft_row_own_app", "vb_ft_row_locked", "vb_ft_row_unknown",
     ) + listOf("CLIPBOARD_BOTTOM", "DPAD", "EMOJI_BOTTOM", "FUNCTIONAL", "MORE_SYMBOLS", "NUMBER", "NUMBER_ROW", "NUMPAD", "NUMPAD_LANDSCAPE", "PHONE", "PHONE_SYMBOLS", "SYMBOLS").map { "layout_$it" }
 
     @Test fun everyPreferenceOfTheScreensIsInTheBlockOrOmitted() {

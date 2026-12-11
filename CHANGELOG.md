@@ -17,6 +17,8 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 - **Fixed: the emoji search after a colon no longer takes over the keyboard.** Typing a letter after " :" made the key borders and shapes disappear for a second (the keyboard was reloaded with a close key), and the same happened when Backspace crossed a colon. The search now ends at a space, any punctuation mark, a second colon or Enter (only letters, digits, "_", "-" and "+" continue it), so the suggestions go back to normal words and a mark takes the typed space away as usual. The first Enter now both ends the search and does its normal job (new line, or Send/Search/Go); before, a second press was needed.
 
+- **Settings search finds toolbar keys and the features behind sub-pages.** Searching a toolbar key by name or purpose ("fix message", "force autocorrect", "clipboard", "emoji search") now shows a result with the hint "Add the Fix message key to the toolbar" that opens Settings > Toolbar at "Select toolbar keys", where the key is switched on. The rows of the field types table (password, e-mail, web address, lock screen and the others), its reset button, the web address switch of the long-press menus, "Chosen by the keyboard" in Your changes and the period guard switches are found by name too.
+
 ## 0.4.1-rc6 (2026-12-11, pre-release)
 
 Everything that changed since 0.4.0, the latest release. Development builds (`0.4.1-devN`) in between were not published.
