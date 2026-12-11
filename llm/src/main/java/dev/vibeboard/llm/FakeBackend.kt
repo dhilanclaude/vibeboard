@@ -18,6 +18,8 @@ class FakeBackend(
     /** tests: the load takes this long and, like the real priming evaluation, fails if a cancel arrives meanwhile */
     @Volatile var loadDelayMs: Long = 0,
 ) : LlmBackend {
+    /** tests: while set, every step waits until this latch opens */
+    @Volatile var stepHold: java.util.concurrent.CountDownLatch? = null
     val calls = CopyOnWriteArrayList<String>()
     val callsWithoutModel = AtomicInteger()
     val loadCount = AtomicInteger()
@@ -61,6 +63,8 @@ class FakeBackend(
 
     /** sleeps [stepDelayMs] in small slices; false if canceled meanwhile */
     private fun step(): Boolean {
+        // tests: a call held until the test opens the latch (deterministic "the engine is busy"); a cancel still ends it
+        stepHold?.let { h -> while (!h.await(2, java.util.concurrent.TimeUnit.MILLISECONDS)) { if (cancelled) return false } }
         var left = stepDelayMs
         while (left > 0) {
             if (cancelled) return false
