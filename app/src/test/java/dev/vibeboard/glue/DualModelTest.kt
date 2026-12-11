@@ -57,6 +57,7 @@ class DualModelTest {
         // real call's wall time), and the comparison is skipped: the "idle live engine: the comparison runs" assertion failed under load. The tests here are about the comparison and the engine-busy
         // gate, so the limit is off; afterALateOrSlowLiveAnswerTheComparisonSkipsItsTurnForAWhile restores it (resetLoadForTest) because it is about the back-off.
         DualModel.slowLiveCallMs = Long.MAX_VALUE
+        DualModel.gateMs = 60_000L   // the start gate's 25 ms grace for the live engine is wall-clock: wide here, the busy test narrows it (resetLoadForTest restores 25 ms)
         // one file per engine: an engine marks the file of its model while it loads it ("unfinished load" marker next to the file), and a second engine that starts loading the same
         // file at the same moment (both are preloaded together below) finds the marker, takes the load for an interrupted one and backs off for a minute: the engine that lost was
         // never loaded (seen under load as "not ready" for the comparison, or as a live decision that was never answered). The two models of the app are two files.
@@ -118,22 +119,27 @@ class DualModelTest {
     }
 
     @Test fun whileTheLiveModelHasWorkTheComparisonIsSkippedAndCounted() {
+        // The comparison's start gate waits GATE_MS (25 ms of wall clock) for the live engine to finish what it has just answered; on a starved machine the live worker needs longer than that to
+        // return from its job, so the first comparison was skipped as busy, and the busy phase below depended on a second thread (enqueueing every 10 ms) keeping the engine busy: both are
+        // timing. The idle phase gets a gate wide enough to outlast any delay (the live engine does become idle), the busy phase holds a live call open on a latch (busy for exactly as long as the
+        // test says) with a short gate.
         val (_, t) = decide("tehx", "thex")
         val ticket = assertNotNull(t)
         waitFor { ticket.cmpStatus != DualLog.NO_ANSWER && ticket.cmpStatus != 0 }
         assertEquals(DualLog.COMPARED, ticket.cmpStatus, "idle live engine: the comparison runs")
-        // a live engine that stays busy: its queue is never empty during the gate's grace
-        liveBackend.stepDelayMs = 80
-        val keepBusy = Thread { repeat(12) { live.score(ScoreRequest("busy ", listOf("w$it"), 0L)) {}; Thread.sleep(10) } }
+        // a live engine that has work: one request is held inside the backend until the test opens the latch
+        DualModel.gateMs = DualModel.GATE_MS
+        val hold = java.util.concurrent.CountDownLatch(1)
+        liveBackend.stepHold = hold
         val t2 = CascadeLive.Ticket("k", "teh", listOf("the", "teh"), 40, true)
-        // the live engine really has work before the comparison is asked (a fixed 30 ms sleep did not wait for the thread to enqueue its first request on a loaded machine)
-        keepBusy.start(); waitFor { !live.idleNow() }
+        live.score(ScoreRequest("busy ", listOf("w"), 0L)) {}
+        waitFor { !live.idleNow() }
         DualModel.afterLive(t2, "I wrote ")
         waitFor { t2.cmpStatus != DualLog.NO_ANSWER && t2.cmpStatus != 0 }
         assertEquals(DualLog.SKIPPED_BUSY, t2.cmpStatus)
         assertEquals(null, t2.cmpScores)
-        liveBackend.stepDelayMs = 0
-        keepBusy.join()
+        liveBackend.stepHold = null
+        hold.countDown()
     }
 
     @Test fun afterALateOrSlowLiveAnswerTheComparisonSkipsItsTurnForAWhile() {

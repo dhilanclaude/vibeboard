@@ -49,7 +49,9 @@ object DualModel {
     /** the comparison model is held back because of [noteLiveLate] */
     @JvmStatic fun underLoad(): Boolean = nowMs() < loadedUntilMs
     /** tests */
-    @JvmStatic fun resetLoadForTest() { loadedUntilMs = 0L; slowLiveCallMs = SLOW_LIVE_CALL_MS }
+    @JvmStatic fun resetLoadForTest() { loadedUntilMs = 0L; slowLiveCallMs = SLOW_LIVE_CALL_MS; gateMs = GATE_MS }
+    /** how long the comparison's start gate waits for the live model to finish; tests that are not about the 25 ms itself widen it, [resetLoadForTest] restores it */
+    @Volatile @JvmField var gateMs = GATE_MS
     /** the wall time above which a live call starts the back-off; tests that are not about the back-off raise it (a live call that a loaded machine delayed would otherwise skip their comparison), [resetLoadForTest] restores it */
     @Volatile @JvmField var slowLiveCallMs = SLOW_LIVE_CALL_MS
 
@@ -83,7 +85,7 @@ object DualModel {
         val l = liveEngine() ?: return true
         val t0 = System.nanoTime()
         while (!l.idleNow()) {
-            if ((System.nanoTime() - t0) / 1_000_000L >= GATE_MS) return false
+            if ((System.nanoTime() - t0) / 1_000_000L >= gateMs) return false
             try { Thread.sleep(1) } catch (_: InterruptedException) { return false }
         }
         return true
