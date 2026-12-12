@@ -375,7 +375,7 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val SPACE_SWIPE_STEP_STEP = 5
         /**
          * vb_space_swipe_line_step: how far the finger travels up or down on the space bar per line, in tenths of a dp (an int, slider). It was a fixed 28 dp
-         * before; the default is 20 dp (1.4 times as sensitive, the owner found 28 a bit low). The distance before the first line moves is 1.3 times this.
+         * before; the default is 20 dp (1.4 times as sensitive, 28 felt a bit low). The distance before the first line moves is 1.3 times this.
          */
         const val PREF_SPACE_SWIPE_LINE_STEP = "vb_space_swipe_line_step"
         const val OLD_SPACE_SWIPE_LINE_STEP = 280
