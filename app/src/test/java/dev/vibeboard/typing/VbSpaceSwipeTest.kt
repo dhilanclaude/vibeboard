@@ -155,4 +155,75 @@ class VbSpaceSwipeTest {
         assertEquals("space_slide_typed_space", dev.vibeboard.collect.Counter.SPACE_SLIDE_TYPED_SPACE)
         assertEquals("space_swipe_cursor_moved", dev.vibeboard.collect.Counter.SPACE_SWIPE_CURSOR_MOVED)
     }
+
+    @Test fun `a straight vertical drag arms the vertical axis alone`() {
+        assertEquals(VbSpaceSwipe.Plan(false, true, 0, -1), plan(NORMAL, 0, -95))
+        assertEquals(VbSpaceSwipe.Plan(false, true, 0, 2), plan(INSTANT, 3, 150)) // a few pixels of drift sideways move no characters
+    }
+
+    @Test fun `the axes are independent like a trackpad`() {
+        assertEquals(VbSpaceSwipe.Plan(true, true, 6, 2), plan(INSTANT, 160, 150)) // diagonal: both move
+        assertEquals(VbSpaceSwipe.Plan(true, false, 5, 0), plan(INSTANT, 140, -60)) // under the vertical dead zone: sideways only
+        assertEquals(VbSpaceSwipe.Plan(true, true, 1, -1), plan(INSTANT, 30, -100, ay = true)) // sideways while going up
+    }
+
+    @Test fun `a tap with a tiny slide up types a space - nothing arms`() {
+        for (mode in listOf(INSTANT, NORMAL, CAREFUL)) {
+            assertEquals(VbSpaceSwipe.Plan(false, false, 0, 0), plan(mode, 4, -20, ms = 60), "$mode")
+            assertEquals(VbSpaceSwipe.Plan(false, false, 0, 0), plan(mode, 10, -40, ms = 90), "$mode")
+        }
+    }
+
+    // text "abcdefgh\nij\nklmnopqr" with the cursor at the offset marked by the bar
+    private fun move(text: String, cursor: Int, steps: Int, pref: Int = -1) =
+        VbSpaceSwipe.lineMove(text.substring(0, cursor), text.substring(cursor), steps, pref, false, false)
+
+    @Test fun `line moves keep the column over a short line and back`() {
+        val t = "abcdefgh\nij\nklmnopqr"
+        val a = move(t, 5, 1)!! // column 5 of line 1, down onto "ij" (length 2): its end, offset 11
+        assertEquals(6, a.delta)
+        assertEquals(5, a.column)
+        val b = move(t, 11, 1, a.column)!! // on to "klmnopqr", column 5 again: offset 12 + 5
+        assertEquals(17 - 11, b.delta)
+        val c = move(t, 17, -1, b.column)!! // and back up through the short line
+        assertEquals(11 - 17, c.delta)
+        assertEquals(5 - 11, move(t, 11, -1, c.column)!!.delta) // up again: column 5 of line 1 (offset 5)
+    }
+
+    @Test fun `line moves start from the cursor's own column and go to the ends at the first and last line`() {
+        val t = "abcdefgh\nij\nklmnopqr"
+        assertEquals(2, move(t, 2, 1)!!.column)
+        assertEquals(-3, move(t, 3, -1)!!.delta) // first line: the start of the text
+        assertEquals(t.length - 14, move(t, 14, 1)!!.delta) // last line: the end of the text
+    }
+
+    @Test fun `line moves of several steps at once and the editor's own layout for long lines`() {
+        val t = "ab\ncd\nef\ngh"
+        assertEquals(VbSpaceSwipe.LineMove(6, 1), move(t, 1, 2)) // 1 -> 7 (line 3, column 1)
+        // a long line may wrap: the editor moves
+        assertEquals(null, move("x".repeat(40) + "\nabc", 3, 1))
+        assertEquals(null, move("abc\n" + "x".repeat(40), 2, 1))
+        // the window ended inside the line: unknown
+        assertEquals(null, VbSpaceSwipe.lineMove("abc", "def\nghi", 1, -1, true, false))
+        assertEquals(null, VbSpaceSwipe.lineMove("abc\ndef", "gh", 1, -1, false, true))
+    }
+
+    @Test fun `single line fields show no lines, wrapped chat boxes do`() {
+        val none = 1; val done = 6; val send = 4; val text = true
+        // multi-line flag
+        assertEquals(true, VbSpaceSwipe.fieldShowsLines(true, text, 0, done, 0, false))
+        // line break in the text
+        assertEquals(true, VbSpaceSwipe.fieldShowsLines(false, text, 0, done, 5, true))
+        // chat box without the flag, long enough to wrap
+        assertEquals(true, VbSpaceSwipe.fieldShowsLines(false, text, 0x40, none, 60, false))
+        assertEquals(true, VbSpaceSwipe.fieldShowsLines(false, text, 0, send, 40, false))
+        // too short to have wrapped, or the single-line default action: single line
+        assertEquals(false, VbSpaceSwipe.fieldShowsLines(false, text, 0, none, 10, false))
+        assertEquals(false, VbSpaceSwipe.fieldShowsLines(false, text, 0, done, 80, false))
+        // url, e-mail, password, filter, search: never, whatever the text; a web text area carries the flag
+        for (v in listOf(0x10, 0x20, 0x80, 0x90, 0xb0, 0xe0)) assertEquals(false, VbSpaceSwipe.fieldShowsLines(false, text, v, none, 80, true), "$v")
+        assertEquals(true, VbSpaceSwipe.fieldShowsLines(true, text, 0xa0, done, 5, false))
+        // not the text class (number, phone, date)
+        assertEquals(false, VbSpaceSwipe.fieldShowsLines(false, false, 0, none, 80, true))
+    }
 }

@@ -338,13 +338,60 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
 
     override fun onVbCursorLines(steps: Int) = if (helium314.keyboard.keyboard.emoji.KeyboardEmojiSearch.isActive()) false else onMoveCursorVertically(steps) // vibeboard
 
+    // vibeboard: the column the finger is aiming at across consecutive line moves of one drag (-1 = none), the cursor position the last line move left it at,
+    // and whether a horizontal move (which sets the selection and leaves an editor's own remembered column stale) came after the last line move
+    private var vbPrefCol = -1
+    private var vbPrefPos = -1
+    private var vbHorizontalDirty = false
+
     private fun onMoveCursorVertically(steps: Int): Boolean {
         if (steps == 0) return false
         // vibeboard: never leave the field and do nothing in a single line field (a DPAD key there moves the focus), see VbSpaceSwipe.mayMoveLine
-        val multiLine = Settings.getValues().mInputAttributes.mInputType and android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0
-        val before = !connection.getTextBeforeCursor(1, 0).isNullOrEmpty()
-        val after = !connection.getTextAfterCursor(1, 0).isNullOrEmpty()
+        // and decide from what the field shows (VbSpaceSwipe.fieldShowsLines), not only from the multi-line flag: chat boxes wrap without it
+        val attrs = Settings.getValues().mInputAttributes
+        val type = attrs.mInputType
+        val window = 1500
+        val textBefore = connection.getTextBeforeCursor(window, 0)?.toString() ?: ""
+        val textAfter = connection.getTextAfterCursor(window, 0)?.toString() ?: ""
+        val before = textBefore.isNotEmpty()
+        val after = textAfter.isNotEmpty()
+        val multiLine = dev.vibeboard.typing.VbSpaceSwipe.fieldShowsLines(
+            type and android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0,
+            type and android.text.InputType.TYPE_MASK_CLASS == android.text.InputType.TYPE_CLASS_TEXT,
+            type and android.text.InputType.TYPE_MASK_VARIATION, attrs.mImeAction,
+            minOf(textBefore.length, 40) + minOf(textAfter.length, 40),
+            textBefore.contains('\n') || textAfter.contains('\n'))
         if (!dev.vibeboard.typing.VbSpaceSwipe.mayMoveLine(multiLine, steps, before, after)) return false
+        val start = connection.expectedSelectionStart
+        val noSelection = start == connection.expectedSelectionEnd
+        if (start != vbPrefPos) vbPrefCol = -1 // anything else moved the cursor since our last line move: the column is where the cursor is now
+        val web = type and android.text.InputType.TYPE_MASK_VARIATION == android.text.InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT
+        // lines we can read in the text: the cursor goes straight to the same column of the line above or below (the column of the first move of the run,
+        // kept over short lines), no matter what the editor remembers; wrapped or long lines and web fields are left to the editor (the key events below)
+        val move = if (noSelection && !web) dev.vibeboard.typing.VbSpaceSwipe.lineMove(textBefore, textAfter, steps, vbPrefCol, textBefore.length >= window, textAfter.length >= window) else null
+        if (move != null) {
+            vbPrefCol = move.column
+            if (move.delta == 0) { vbPrefPos = start; return false }
+            if (move.delta < 0) gestureMoveBackHaptics() else gestureMoveForwardHaptics()
+            inputLogic.setExpectCursorMove()
+            inputLogic.finishInput()
+            val newPosition = start + move.delta
+            connection.setSelection(newPosition, newPosition)
+            inputLogic.restartSuggestionsOnWordTouchedByCursor(settings.current)
+            vbPrefPos = newPosition
+            vbHorizontalDirty = false
+            return true
+        }
+        // the editor moves by its layout: first make it forget a stale column (a horizontal move that set the selection did not update it): one step
+        // aside and back, which leaves the cursor where it is and its remembered column at the cursor's current x
+        if (vbHorizontalDirty) {
+            val aside = if (before) KeyCode.ARROW_LEFT else KeyCode.ARROW_RIGHT
+            val back = if (before) KeyCode.ARROW_RIGHT else KeyCode.ARROW_LEFT
+            onCodeInput(aside, Constants.NOT_A_COORDINATE, Constants.NOT_A_COORDINATE, false)
+            onCodeInput(back, Constants.NOT_A_COORDINATE, Constants.NOT_A_COORDINATE, false)
+            vbHorizontalDirty = false
+        }
+        vbPrefPos = -1
         val code = if (steps < 0) {
             gestureMoveBackHaptics()
             KeyCode.ARROW_UP
@@ -352,12 +399,13 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
             gestureMoveForwardHaptics()
             KeyCode.ARROW_DOWN
         }
-        onCodeInput(code, Constants.NOT_A_COORDINATE, Constants.NOT_A_COORDINATE, false)
+        repeat(kotlin.math.abs(steps)) { onCodeInput(code, Constants.NOT_A_COORDINATE, Constants.NOT_A_COORDINATE, false) }
         return true
     }
 
     private fun onMoveCursorHorizontally(rawSteps: Int): Boolean {
         if (rawSteps == 0) return false
+        vbHorizontalDirty = true // vibeboard: the next line move starts from the cursor's x here, see onMoveCursorVertically
         // for RTL languages we want to invert pointer movement
         val rtl = RichInputMethodManager.getInstance().currentSubtype.isRtlSubtype
         val steps = if (rtl) -rawSteps else rawSteps

@@ -1134,6 +1134,9 @@ New dictionary:
     <string name="vb_space_swipe_off">Off (HeliBoard timing)</string>
     <string name="vb_space_swipe_step">Space bar swipe distance</string>
     <string name="vb_space_swipe_step_summary">How far you slide along the space bar for each step of the cursor. Smaller moves the cursor farther for the same slide. Only for the Move cursor action; the language switch swipe has its own distance.</string>
+    <string name="vb_space_swipe_line_step">Space bar swipe distance per line</string>
+    <string name="vb_space_swipe_line_step_summary">How far you slide up or down on the space bar for each line the cursor moves, when the cursor swipe also moves up and down. Smaller moves the cursor farther for the same slide. The first line starts a little later than one step, so a sideways slide that drifts a little does not change the line.</string>
+    <string name="vb_space_swipe_line_step_value">%1$s dp per line</string>
     <string name="vb_space_swipe_step_value">%1$s dp per step (%2$s times as sensitive as the old fixed 10 dp)</string>
     <string name="vb_space_swipe_vibration">Space bar swipe vibration</string>
     <string name="vb_space_swipe_vibration_summary">How strong the tick is while you slide along the space bar to move the cursor, as a share of the vibration strength you chose for key presses (Preferences). 0 turns it off. A phone that cannot vary the strength plays a shorter or fixed tick at the lower settings; with the classic vibration style the tick cannot be softened, only turned off.</string>

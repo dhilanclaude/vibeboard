@@ -1066,8 +1066,11 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     }
 
     private void vbSwipe2D(final int x, final int y, final SpaceSwipeMode mode, final int stepX) {
+        // the distance per line is a setting; the first line starts 1.3 steps away (so a drifting sideways slide moves no lines)
+        final int stepY = VbSpaceSwipe.INSTANCE.stepPxFor(Settings.getValues().mVbTyping.getSpaceSwipeLineStep(), Resources.getSystem().getDisplayMetrics().density);
+        final int deadY = stepY * 13 / 10;
         final VbSpaceSwipe.Plan p = VbSpaceSwipe.INSTANCE.plan(mode, mVbArmedX, mVbArmedY, x - mStartX, y - mStartY,
-                mKeyboard.mMostCommonKeyWidth, stepX, VB_DEAD_Y, VB_STEP_Y, SystemClock.elapsedRealtime() - mStartTime);
+                mKeyboard.mMostCommonKeyWidth, stepX, deadY, stepY, SystemClock.elapsedRealtime() - mStartTime);
         if (!p.getArmedX() && !p.getArmedY()) return; // still a tap
         if (!mVbArmedX && !mVbArmedY) sTimerProxy.cancelKeyTimersOf(this); // the swipe starts: no long press, no key repeat
         mVbArmedX = p.getArmedX();
@@ -1076,7 +1079,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         if (p.getStepsX() != 0 && sListener.onHorizontalSpaceSwipe(p.getStepsX())) { mStartX += p.getStepsX() * stepX; mVbCursorMoved = true; }
         if (p.getStepsY() != 0) {
             if (sListener.onVbCursorLines(p.getStepsY())) mVbCursorMoved = true;
-            mStartY += p.getStepsY() * VB_STEP_Y; // used up whether or not the field could move (single line, first or last line)
+            mStartY += p.getStepsY() * stepY; // used up whether or not the field could move (single line, first or last line)
         }
     }
 

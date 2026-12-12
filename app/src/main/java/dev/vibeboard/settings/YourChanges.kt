@@ -156,6 +156,7 @@ object YourChanges {
         VbTypingSettings.PREF_SWIPE_START_DISTANCE to UnitKind.PERCENT, VbTypingSettings.PREF_SPACE_SWIPE_VIBRATION to UnitKind.PERCENT,
         Settings.PREF_VB_SLIDE_POPUP_DISTANCE to UnitKind.PERCENT, Settings.PREF_VB_HAPTIC_STRENGTH to UnitKind.PERCENT,
         VbTypingSettings.PREF_SPACE_SWIPE_STEP to UnitKind.TENTH_DP,
+        VbTypingSettings.PREF_SPACE_SWIPE_LINE_STEP to UnitKind.TENTH_DP,
     )
 
     /**

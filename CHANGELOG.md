@@ -13,6 +13,8 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Next draft (after 0.4.1-rc7, not yet released)
 
+- **Space bar drag works like a trackpad: straight up or down moves between lines, and the column stays right.** With Space bar cursor swipe also moves up and down on, a drag that starts on the space bar and goes up or down moves the cursor line by line without a sideways move first, and a diagonal drag moves both ways. A line move goes to the same column of the line above or below, keeps that column over a short line and back, and starts from where the cursor is after any sideways move. New setting Space bar swipe distance per line (default 20 dp, was a fixed 28 dp). Whether a field has several lines is now decided from what it shows (line breaks, long text in a chat-like box), not only from the multi-line flag; address, password, search and other single-line fields still do nothing. A tap with a tiny upward slide still types a space.
+
 - **Settings search finds toolbar keys and the features behind sub-pages.** Searching a toolbar key by name or purpose ("fix message", "force autocorrect", "clipboard", "emoji search") now shows a result with the hint "Add the Fix message key to the toolbar" that opens Settings > Toolbar at "Select toolbar keys", where the key is switched on. The rows of the field types table (password, e-mail, web address, lock screen and the others), its reset button, the web address switch of the long-press menus, "Chosen by the keyboard" in Your changes and the period guard switches are found by name too.
 
 ## 0.4.1-rc7 (2026-12-11, pre-release)
