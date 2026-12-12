@@ -167,6 +167,9 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     /** vb_space_swipe_vertical: the cursor swipe also moves up and down by lines, in the same gesture */
     val spaceSwipeVertical = prefs.getBoolean(PREF_SPACE_SWIPE_VERTICAL, DEFAULT_SPACE_SWIPE_VERTICAL)
 
+    /** vb_space_swipe_line_step in tenths of a dp: the distance per line of the up and down drag (see [PREF_SPACE_SWIPE_LINE_STEP]) */
+    val spaceSwipeLineStep = spaceSwipeLineStep(prefs)
+
     /** vb_space_swipe_step in tenths of a dp (see [PREF_SPACE_SWIPE_STEP]) */
     val spaceSwipeStep = spaceSwipeStep(prefs)
 
@@ -370,6 +373,20 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val SPACE_SWIPE_STEP_MIN = 20
         const val SPACE_SWIPE_STEP_MAX = 200
         const val SPACE_SWIPE_STEP_STEP = 5
+        /**
+         * vb_space_swipe_line_step: how far the finger travels up or down on the space bar per line, in tenths of a dp (an int, slider). It was a fixed 28 dp
+         * before; the default is 20 dp (1.4 times as sensitive, 28 felt a bit low). The distance before the first line moves is 1.3 times this.
+         */
+        const val PREF_SPACE_SWIPE_LINE_STEP = "vb_space_swipe_line_step"
+        const val OLD_SPACE_SWIPE_LINE_STEP = 280
+        const val DEFAULT_SPACE_SWIPE_LINE_STEP = 200
+        const val SPACE_SWIPE_LINE_STEP_MIN = 100
+        const val SPACE_SWIPE_LINE_STEP_MAX = 400
+        const val SPACE_SWIPE_LINE_STEP_STEP = 5
+        @JvmStatic fun spaceSwipeLineStep(prefs: android.content.SharedPreferences): Int {
+            val v = try { prefs.getInt(PREF_SPACE_SWIPE_LINE_STEP, DEFAULT_SPACE_SWIPE_LINE_STEP) } catch (_: ClassCastException) { DEFAULT_SPACE_SWIPE_LINE_STEP }
+            return v.coerceIn(SPACE_SWIPE_LINE_STEP_MIN, SPACE_SWIPE_LINE_STEP_MAX)
+        }
         @JvmStatic fun spaceSwipeStep(prefs: android.content.SharedPreferences): Int {
             val v = try { prefs.getInt(PREF_SPACE_SWIPE_STEP, DEFAULT_SPACE_SWIPE_STEP) } catch (_: ClassCastException) { DEFAULT_SPACE_SWIPE_STEP }
             return v.coerceIn(SPACE_SWIPE_STEP_MIN, SPACE_SWIPE_STEP_MAX)

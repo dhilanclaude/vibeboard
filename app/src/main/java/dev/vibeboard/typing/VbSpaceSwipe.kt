@@ -83,7 +83,9 @@ object VbSpaceSwipe {
      * by the steps it used (so the cursor is always travel / step). Each axis is armed on its own and stays armed until the finger lifts:
      * - horizontal: see [horizontalStarts]; then [stepPx] per character;
      * - vertical: at least [deadY] away (the dead zone, larger than [stepY] so that the first move is a whole line); then one line per [stepY].
-     * Neither axis locks the other. Negative steps are left and up.
+     * The two axes are independent, like a trackpad: each arms on its own when the finger has traveled its own small dead zone (so a straight
+     * vertical drag needs no sideways start, and a tap with a tiny slide arms nothing), and then both move the cursor at once for a diagonal drag.
+     * Once armed, an axis stays armed until the finger lifts. Negative steps are left and up.
      */
     fun plan(mode: SpaceSwipeMode, armedX: Boolean, armedY: Boolean, dx: Int, dy: Int, keyWidth: Int, stepPx: Int, deadY: Int, stepY: Int, elapsedMs: Long): Plan {
         val ax = armedX || horizontalStarts(mode, dx, keyWidth, stepPx, elapsedMs)
@@ -102,6 +104,73 @@ object VbSpaceSwipe {
      */
     fun mayMoveLine(multiLine: Boolean, steps: Int, textBefore: Boolean, textAfter: Boolean) =
         multiLine && steps != 0 && if (steps < 0) textBefore else textAfter
+
+    /** the result of [lineMove]: the cursor moves by [delta] characters; [column] is the column the finger is aiming at, to pass on to the next call */
+    data class LineMove(val delta: Int, val column: Int)
+
+    /** a line longer than this many characters may wrap in the field, so the editor's own layout moves the cursor there (see [lineMove]) */
+    const val WRAP_GUESS_CHARS = 30
+
+    /**
+     * Moves the cursor [steps] lines (negative = up) by the line breaks of the text, to the same column of the line it lands on, or to its end when that
+     * is shorter; [prefCol] is the column kept from the last line move of the same drag (-1: the cursor's own column now). Reaching the first or last
+     * line goes to the start or end of the text, as in an editor. [before] and [after] are the text around the cursor; [beforeCut] / [afterCut]
+     * say that the window ended before the text did. Returns null when the editor has to move the cursor by its own layout: a line involved is
+     * longer than [WRAP_GUESS_CHARS] (it may wrap into several rows) or the window does not hold the line.
+     */
+    fun lineMove(before: String, after: String, steps: Int, prefCol: Int, beforeCut: Boolean, afterCut: Boolean): LineMove? {
+        val text = before + after
+        var pos = before.length
+        fun lineStart(p: Int) = text.lastIndexOf('\n', p - 1) + 1
+        fun lineEnd(p: Int) = text.indexOf('\n', p).let { if (it < 0) text.length else it }
+        if ((lineStart(pos) == 0 && beforeCut) || (lineEnd(pos) == text.length && afterCut)) return null
+        var col = if (prefCol >= 0) prefCol else pos - lineStart(pos)
+        repeat(abs(steps)) {
+            val s = lineStart(pos)
+            val e = lineEnd(pos)
+            if (e - s > WRAP_GUESS_CHARS) return null
+            if (steps < 0) {
+                if (s == 0) { pos = 0 } else {
+                    val ps = lineStart(s - 1)
+                    if (ps == 0 && beforeCut) return null
+                    val len = s - 1 - ps
+                    if (len > WRAP_GUESS_CHARS) return null
+                    pos = ps + minOf(col, len)
+                }
+            } else {
+                if (e == text.length) { pos = text.length } else {
+                    val ne = lineEnd(e + 1)
+                    if (ne == text.length && afterCut) return null
+                    val len = ne - (e + 1)
+                    if (len > WRAP_GUESS_CHARS) return null
+                    pos = e + 1 + minOf(col, len)
+                }
+            }
+        }
+        return LineMove(pos - before.length, col)
+    }
+
+    /** a text field that wraps without the multi-line flag shows at least this much text before we believe it wraps (characters around the cursor) */
+    const val WRAP_MIN_CHARS = 30
+
+    /**
+     * Does the field show more than one line? The multi-line input flag says so, but many chat boxes wrap without it, so the text itself counts:
+     * a line break around the cursor always means several lines. Otherwise a field of the plain text class (not a password, web address, e-mail
+     * address or filter field) that the app made without the single-line default action (Done, Next, Search, Go; Android gives a field without the
+     * flag the Done action unless the app chose another, so None and Send mean the app made a chat-like box) and that holds at least
+     * [WRAP_MIN_CHARS] characters around the cursor is taken to wrap. Fields of other kinds and short unflagged fields are single-line.
+     * [textClass] is the input type's class bits equal to text, [variation] the variation bits, [imeAction] the action bits of the editor's options.
+     */
+    fun fieldShowsLines(multiLineFlag: Boolean, textClass: Boolean, variation: Int, imeAction: Int, charsAround: Int, lineBreakAround: Boolean): Boolean {
+        if (!textClass) return false
+        val singleLineKind = variation == 0x10 /* URI */ || variation == 0x20 /* e-mail */ || variation == 0xd0 /* web e-mail */ ||
+            variation == 0x80 /* password */ || variation == 0x90 /* visible password */ || variation == 0xe0 /* web password */ ||
+            variation == 0xb0 /* filter */ || variation == 0xa0 /* web edit text */
+        if (singleLineKind) return multiLineFlag // a web text area carries the flag; a password, address or filter field never shows lines
+        if (multiLineFlag || lineBreakAround) return true
+        val chatLike = imeAction == 0 /* unspecified */ || imeAction == 1 /* none */ || imeAction == 4 /* send */
+        return chatLike && charsAround >= WRAP_MIN_CHARS
+    }
 
     // ---- counters (numbers only, see docs/vibeboard-collect-schema.md)
 

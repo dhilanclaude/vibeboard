@@ -47,11 +47,13 @@ public final class InputAttributes {
     final public boolean mIsGeneralTextInput;
     final public int mInputType;
     final private EditorInfo mEditorInfo;
+    final public int mImeAction; // vibeboard: the editor's action bits (IME_ACTION_*), see VbSpaceSwipe.fieldShowsLines
     final private String mPackageNameForPrivateImeOptions;
 
     public InputAttributes(final EditorInfo editorInfo, final boolean isFullscreenMode,
             final String packageNameForPrivateImeOptions) {
         mEditorInfo = editorInfo;
+        mImeAction = editorInfo != null ? editorInfo.imeOptions & EditorInfo.IME_MASK_ACTION : 0;
         mPackageNameForPrivateImeOptions = packageNameForPrivateImeOptions;
         mTargetApplicationPackageName = null != editorInfo ? editorInfo.packageName : null;
         mInputType = AppWorkarounds.INSTANCE.adjustInputType(null != editorInfo ? editorInfo.inputType : 0, mTargetApplicationPackageName);

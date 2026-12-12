@@ -86,6 +86,7 @@ object VbSettingDefaults {
         "vb_space_edge" to dev.vibeboard.engine.HitEngine.DEFAULT,
         "vb_space_long_press" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_LONG_PRESS,
         "vb_space_swipe_vertical" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_SWIPE_VERTICAL,
+        "vb_space_swipe_line_step" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_SWIPE_LINE_STEP,
         "vb_space_swipe_step" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_SWIPE_STEP,
         "vb_space_swipe_vibration" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_SWIPE_VIBRATION,
         "vb_space_bar_background" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_BAR_BACKGROUND,

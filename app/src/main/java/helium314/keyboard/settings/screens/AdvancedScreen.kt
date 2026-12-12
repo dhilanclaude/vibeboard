@@ -82,6 +82,7 @@ fun advancedItems(context: Context): List<Any> {
         Settings.PREF_SPACE_VERTICAL_SWIPE,
         VbTypingSettings.PREF_SPACE_SWIPE_SENSITIVITY,
         VbTypingSettings.PREF_SPACE_SWIPE_STEP,
+        VbTypingSettings.PREF_SPACE_SWIPE_LINE_STEP,
         VbTypingSettings.PREF_SPACE_SWIPE_VIBRATION,
         VbTypingSettings.PREF_SPACE_SWIPE_VERTICAL,
         VbTypingSettings.PREF_SPACE_LONG_PRESS,
@@ -169,6 +170,14 @@ fun createAdvancedSettings(context: Context) = listOf(
                 val dp = v / 10f
                 stringResource(R.string.vb_space_swipe_step_value, "%.1f".format(dp), "%.1f".format(10f / dp))
             },
+        )
+    },
+    Setting(context, VbTypingSettings.PREF_SPACE_SWIPE_LINE_STEP, R.string.vb_space_swipe_line_step, R.string.vb_space_swipe_line_step_summary) { setting ->
+        SliderPreference(
+            name = setting.title, key = VbTypingSettings.PREF_SPACE_SWIPE_LINE_STEP, default = VbTypingSettings.DEFAULT_SPACE_SWIPE_LINE_STEP,
+            range = VbTypingSettings.SPACE_SWIPE_LINE_STEP_MIN.toFloat()..VbTypingSettings.SPACE_SWIPE_LINE_STEP_MAX.toFloat(),
+            stepSize = VbTypingSettings.SPACE_SWIPE_LINE_STEP_STEP,
+            description = { v -> stringResource(R.string.vb_space_swipe_line_step_value, "%.1f".format(v / 10f)) },
         )
     },
     Setting(context, VbTypingSettings.PREF_SPACE_SWIPE_VIBRATION, R.string.vb_space_swipe_vibration, R.string.vb_space_swipe_vibration_summary) { setting ->
