@@ -11,9 +11,9 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
-## 0.4.1-rc8 (2026-12-12, pre-release)
+## 0.4.1 (2026-12-13)
 
-Everything that changed since 0.4.0, the latest release. Development builds (`0.4.1-devN`) in between were not published.
+Everything that changed since 0.4.0. This release is the code of 0.4.1-rc8 (release candidates 1 to 8 were drafts for testing and are not separate releases). Development builds (`0.4.1-devN`) in between were not published.
 Updating keeps your settings and everything the keyboard learned. A value you set yourself is kept in every case. Only for a new install the emoji panel starts smaller ("Emoji view font scale" 67 percent); an install that already has Vibeboard keeps what it has.
 
 - **Space bar drag works like a trackpad: straight up or down moves between lines, and the column stays right.** With Space bar cursor swipe also moves up and down on, a drag that starts on the space bar and goes up or down moves the cursor line by line without a sideways move first, and a diagonal drag moves both ways. A line move goes to the same column of the line above or below, keeps that column over a short line and back, and starts from where the cursor is after any sideways move. New setting Space bar swipe distance per line (default 20 dp, was a fixed 28 dp). Whether a field has several lines is now decided from what it shows (line breaks, long text in a chat-like box), not only from the multi-line flag; address, password, search and other single-line fields still do nothing. A tap with a tiny upward slide still types a space.
