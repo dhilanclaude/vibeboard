@@ -25,8 +25,8 @@ class MissedSpaceRateTest {
     }
 
     @Test fun manyObservationsApproachTheRate() {
-        val r = MissedSpaceRate.rate(Evidence(hand = 300.0, boundaries = 10000.0))
-        assertTrue(abs(r - 0.0233) < 0.002, "rate $r") // (3 + 300) / 13000
+        val r = MissedSpaceRate.rate(Evidence(hand = 200.0, boundaries = 10000.0))
+        assertTrue(abs(r - 0.0156) < 0.001, "rate $r") // (3 + 200) / 13000
     }
 
     @Test fun capAndFloor() {
