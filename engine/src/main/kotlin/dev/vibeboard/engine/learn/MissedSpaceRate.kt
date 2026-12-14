@@ -29,7 +29,7 @@ object MissedSpaceRate {
     /** a typist who never drops a space is read at least this price (1.4 nats cheaper than the prior); a floor because a missed space nobody noticed leaves no trace */
     const val MIN = 0.0004
     /**
-     * the highest rate used: one boundary in fifty. The replay on public typists who drop 3 % and 5 % of their spaces (runs/vibeboard/missedrate-replay-2026-12-14.md) did best with a
+     * the highest rate used: one boundary in fifty. The replay on public typists who drop 3 % and 5 % of their spaces did best with a
      * prior of about 0.013 to 0.022, BELOW their true rate: a higher prior splits more correct compound words than it repairs run-together ones.
      */
     const val MAX = 0.02

@@ -6656,7 +6656,7 @@ unchanged and the split reading pays the prior, so a higher rate lowers the pric
 the cascade's mixture is not replayed): `spacemiss.shadow.gain` (a split that lost would have won), `spacemiss.shadow.lost` (a split that was made would not have been),
 `spacemiss.shadow.lost_undone` (of those, the typed string was then restored: an error the personal rate would have avoided).
 
-**Replay (public typists, simulated dropped spaces, eager split on; runs/vibeboard/missedrate-replay-2026-12-14.md on the maintainers' host).** Typists who never drop a space gain slightly from the floor
+**Replay (public typists, simulated dropped spaces, eager split on).** Typists who never drop a space gain slightly from the floor
 (J -0.02 per 100 words); at 0.3 % (about the owner) and 1 % there is nothing to gain and the constant is already near the best; at 3 % and 5 % dropped spaces the personal rate
 gains J 0.15 / 0.37 per 100 words and fixes 2 / 5 wrong words per 1,000, at 0.4 / 0.5 more false splits of correct words per 1,000. The best prior stays below the typist's true rate,
 which is why the cap is 0.02.
