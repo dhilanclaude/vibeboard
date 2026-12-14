@@ -125,6 +125,7 @@ object VbTouch {
      * collector; counts presses outside the alphabet layout.
      */
     @JvmStatic fun keyUp(pointerId: Int, key: Key, upMs: Long, keyboard: Keyboard?) {
+        try { dev.vibeboard.engine.KeyViz.keyPressed() } catch (_: Throwable) {}   // a key press on a keyboard that counts as between fields: the field is open
         try { dev.vibeboard.engine.KeyPriors.touchUp(pointerId) } catch (_: Throwable) {}
         if (pointerId !in 0 until MAX_POINTERS || keyboard == null) return
         val s = slots[pointerId]
