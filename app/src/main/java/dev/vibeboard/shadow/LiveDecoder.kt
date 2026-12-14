@@ -341,6 +341,7 @@ object LiveDecoder {
                 val d = decoderFor(st)
                 d.params.bkspLive = bkspLetter
                 d.params.splitCommonMargin = if (eagerSplit && st.asset != null) LiveParams.EAGER_SPLIT_MARGIN else null
+                d.params.pOmitSpace = PersonalSpaceRate.priorFor(st.touch)
                 val ctx = if (st.asset != null) context else emptyList()
                 val c = cached
                 // the key prior's job decoded exactly this word already (same taps, context, user words, decoder): its result is this decision
@@ -376,6 +377,7 @@ object LiveDecoder {
             last = Last(typed, LiveWhy.DECIDED, context, if (st.asset != null) 1 else 0, userKnown, output, cas.status, cas.ticket, cas.ticket?.change ?: -1,
                 if (output.contains(' ')) r.ranked.firstOrNull { it.text == output }?.bounds else null,
                 spell)
+            if (!PersonalSpaceRate.enabled) PersonalSpaceRate.shadow(typed, r, output, st.touch.spaceMiss, st.asset != null) // what the personal missed-space rate would have changed (counters only)
             // the decision inspector (setting off: this line is one volatile read): the decision's own objects, no copy, no arithmetic
             if (dev.vibeboard.inspect.DecisionInspector.on) decoder?.params?.let { dev.vibeboard.inspect.DecisionInspector.noteLive(typed, r, xs, ys, context, st, uw, it, cas, output, false, edits) }
             val others = r.ranked.filter { !it.isLiteral && it.text != output && user?.blocked(it.text) != true }.map { it.text }.take(ALTERNATIVES)

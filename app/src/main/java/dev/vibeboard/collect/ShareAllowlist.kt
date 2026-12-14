@@ -590,6 +590,10 @@ spacefix.decoder_split.tap
 spacefix.restored
 spacemiss.glued_suspect.d#_#
 spacemiss.hand_glued
+spacemiss.shadow.gain
+spacemiss.shadow.lost
+spacemiss.shadow.lost_undone
+spacemiss.strip_split
 strayspace.checked
 strayspace.end_checked
 strayspace.end_joined

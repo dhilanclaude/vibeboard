@@ -440,6 +440,7 @@ public final class InputLogic {
                 && mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && !mWordComposer.isResumed() && suggestion.equals(mWordComposer.getTypedWord()));
         // vibeboard: a split of the typed string into words (dev.vibeboard.shadow.SpaceRepair) is restored the same way: the composing word is its last word, so the
         // composing region is widened over the other words first, and the pick replaces the whole split; nothing was learned as one word to unlearn
+        dev.vibeboard.shadow.PersonalSpaceRate.onPick(mWordComposer.isComposingWord() ? mWordComposer.getTypedWord() : null, suggestion); // vibeboard: a split picked from the strip is evidence of a missed space (a count)
         final int vbSplitBefore = mVbWordMemory.splitPrefixLength(mWordComposer, suggestion);
         if (vbSplitBefore > 0) {
             final int vbEnd = mConnection.getExpectedSelectionStart();
