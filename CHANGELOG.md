@@ -13,6 +13,8 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Next draft (after 0.4.1, not yet released)
 
+- **Internal checks only, nothing changes on your keyboard.** New tests pin how "Let the keyboard choose" counts (the evidence figure of a row is the share of the model's answers that came in time at its last look, and the "since words" figure is the moment of its last decision, so both stay almost constant after a decision while the total of counted words keeps growing), that its spelling comparison runs only while you have not set the spelling channel yourself, that two rare usage counters are still counted, and how much work one key-shape picture needs (a guard against pictures getting costlier).
+
 ## 0.4.1 (2026-12-13)
 
 Everything that changed since 0.4.0. This release is the code of 0.4.1-rc8 (release candidates 1 to 8 were drafts for testing and are not separate releases). Development builds (`0.4.1-devN`) in between were not published.
