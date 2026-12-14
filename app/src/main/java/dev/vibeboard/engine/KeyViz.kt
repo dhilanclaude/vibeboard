@@ -399,6 +399,24 @@ object KeyViz {
         if (active()) { try { main.post(requestRunnable); val g = fieldGen; main.postDelayed({ ensureAt(g, 0) }, ENSURE_MS[0]) } catch (_: Throwable) {} }
     }
 
+    /** tests: whether the keyboard view counts as on screen (null: the view's own answer) */
+    @Volatile internal var shownForTest: Boolean? = null
+
+    /**
+     * A key was pressed (main thread, [VbTouch.keyUp]). onStartInput closes the field ([fieldClosed]) and onStartInputView opens it again ([fieldOpened]); Android calls the second only when the
+     * input view is to be shown, so after a picker or another app took the editor briefly (an input type of 0, no real field) the keyboard can stay on screen and be typed on while the field counts as
+     * closed: nothing was drawn, however many letters were typed, until the keyboard was hidden and shown. A key press on a keyboard that is on screen is proof that a field is open (the gate of the field,
+     * [machineryOrUrl], still decides whether shapes may show there): open it. Counted in `keyviz.field_reopened_by_key`.
+     */
+    @JvmStatic fun keyPressed() {
+        if (fieldOpen || !active()) return
+        val v = viewRef?.get() ?: return
+        if (!(shownForTest ?: v.isShown)) return
+        VbTouch.counted("keyviz.field_reopened_by_key")
+        dev.vibeboard.engine.DiagLog.d("VbKeyViz", "a key was pressed while the field counted as closed: opened")
+        fieldOpened()
+    }
+
     /** a keyboard was loaded (main thread; any configuration, also while the keyboard is hidden): what was asked for belongs to the old one, so the next picture is asked for again */
     @JvmStatic fun keyboardLoaded() {
         askedFor = null
