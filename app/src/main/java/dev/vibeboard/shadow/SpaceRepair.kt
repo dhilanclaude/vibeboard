@@ -286,6 +286,7 @@ object SpaceRepair {
     @JvmStatic @JvmOverloads fun onRestore(typed: String, scorecard: Boolean = false) {
         lastSplit = null; decoderSplit = null
         VbCollect.countOnly(C_RESTORED)
+        PersonalSpaceRate.onRestore(typed)
         if (!decoderOn) try { dev.vibeboard.auto.AutoSettings.onDuelRestored(dev.vibeboard.auto.AutoSettings.K_REPAIR) } catch (_: Throwable) {}   // (a restored split of the decoder's own reading is not this setting's)
         if (scorecard) VbCollect.countArm("restored.spacefix") // the strip path: the collector finds no word of its own to count (the split's words are not one pending word); the Backspace revert is counted there
         synchronized(blocked) { recent[typed.lowercase()] }?.let { VbCollect.countOnly(C_RESTORED_BY + kindOf(it)) }

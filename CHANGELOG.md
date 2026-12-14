@@ -13,6 +13,7 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Next draft (after 0.4.1, not yet released)
 
+- **New switch, off: "Learn how often you miss a space" (Text correction).** The word decoder assumes you leave out the space between two words about once in 1,000 words, the same for everyone. With the switch on it learns your own rate from what you do: spaces you add by hand to a run-together word, splits you pick from the suggestions, and splits you undo (counts only, never the words; half-life half a year; never below 0.04 percent or above 2 percent of word boundaries). Someone who often forgets the space gets run-together words split more readily; someone who never does, less. With the switch off nothing changes in what you type; the keyboard only counts what your own rate would have changed (numbers, kept like the other counters), so that it can be judged before it is turned on.
 - **Internal checks only, nothing changes on your keyboard.** New tests pin how "Let the keyboard choose" counts (the evidence figure of a row is the share of the model's answers that came in time at its last look, and the "since words" figure is the moment of its last decision, so both stay almost constant after a decision while the total of counted words keeps growing), that its spelling comparison runs only while you have not set the spelling channel yourself, that two rare usage counters are still counted, and how much work one key-shape picture needs (a guard against pictures getting costlier).
 
 ## 0.4.1 (2026-12-13)

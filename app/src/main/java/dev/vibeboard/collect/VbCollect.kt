@@ -244,6 +244,7 @@ object VbCollect {
         dev.vibeboard.shadow.LiveDecoder.spellingChannel = p.getBoolean(dev.vibeboard.shadow.LiveDecoder.PREF_SPELLING_CHANNEL, dev.vibeboard.auto.AutoSettings.valueFor(p, dev.vibeboard.shadow.LiveDecoder.PREF_SPELLING_CHANNEL)?.let { it == 1 } ?: dev.vibeboard.shadow.LiveDecoder.DEFAULT_SPELLING_CHANNEL)   // an automatic value acts only where nothing is stored
         dev.vibeboard.shadow.LiveDecoder.bkspLetter = p.getBoolean(dev.vibeboard.shadow.LiveDecoder.PREF_BKSP_LETTER, dev.vibeboard.shadow.LiveDecoder.DEFAULT_BKSP_LETTER)
         dev.vibeboard.shadow.LiveDecoder.eagerSplit = p.getBoolean(dev.vibeboard.shadow.LiveDecoder.PREF_EAGER_SPLIT, dev.vibeboard.auto.AutoSettings.valueFor(p, dev.vibeboard.shadow.LiveDecoder.PREF_EAGER_SPLIT)?.let { it == 1 } ?: dev.vibeboard.shadow.LiveDecoder.DEFAULT_EAGER_SPLIT)
+        dev.vibeboard.shadow.PersonalSpaceRate.enabled = p.getBoolean(dev.vibeboard.shadow.PersonalSpaceRate.PREF, dev.vibeboard.shadow.PersonalSpaceRate.DEFAULT)
         dev.vibeboard.inspect.DecisionInspector.apply(p.getBoolean(dev.vibeboard.inspect.DecisionInspector.PREF, dev.vibeboard.inspect.DecisionInspector.DEFAULT))
         dev.vibeboard.typing.VbComplete.on = p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_COMPLETIONS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_COMPLETIONS)
         dev.vibeboard.typing.VbComplete.middleOn = p.getBoolean(dev.vibeboard.typing.VbTypingSettings.PREF_COMPLETE_SPACE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_COMPLETE_SPACE)

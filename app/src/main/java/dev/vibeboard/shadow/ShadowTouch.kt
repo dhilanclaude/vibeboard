@@ -18,7 +18,9 @@ import dev.vibeboard.engine.decode.TouchModel
 import kotlin.math.abs
 
 /** The touch model of one keyboard geometry for the shadow decoder, and what it was made from. */
-class ShadowTouchModel(val model: TouchModel, val personal: Boolean, val moves: MoveModel, val letterTaps: Double, val builtAtMs: Long)
+class ShadowTouchModel(val model: TouchModel, val personal: Boolean, val moves: MoveModel, val letterTaps: Double, val builtAtMs: Long,
+                        /** the personal missed-space rate of this typist at [builtAtMs] (dev.vibeboard.engine.learn.MissedSpaceRate); the decoder reads it only with the setting vb_personal_space_rate on */
+                        val spaceMiss: Double = dev.vibeboard.engine.learn.MissedSpaceRate.PRIOR)
 
 /** Builds the decoder's touch model from the collector's live statistics (the same cell sums an export carries). */
 object ShadowTouch {
@@ -97,9 +99,10 @@ object ShadowTouch {
         val sums = sums(stats, g)
         val letterTaps = sums.entries.filter { it.key in 'a'.code..'z'.code }.sumOf { it.value.n }
         val moves = MoveModel.fromCounters({ name -> stats.counterTotal(name).toDouble() }, AVG_LETTERS, AVG_DOUBLES)
+        val spaceMiss = PersonalSpaceRate.rateOf(stats, nowMs)
         if (letterTaps < MIN_LETTER_TAPS)
-            return ShadowTouchModel(TouchModel.simple(kg, DEFAULT_SD, tailWeight = TAIL_WEIGHT, tailScale = TAIL_SCALE, slip = SLIP), false, moves, letterTaps, nowMs)
-        return ShadowTouchModel(TouchModel.fit(kg, sums, FitOptions(tailWeight = TAIL_WEIGHT, tailScale = TAIL_SCALE, slip = userSlip(stats, kg))), true, moves, letterTaps, nowMs)
+            return ShadowTouchModel(TouchModel.simple(kg, DEFAULT_SD, tailWeight = TAIL_WEIGHT, tailScale = TAIL_SCALE, slip = SLIP), false, moves, letterTaps, nowMs, spaceMiss)
+        return ShadowTouchModel(TouchModel.fit(kg, sums, FitOptions(tailWeight = TAIL_WEIGHT, tailScale = TAIL_SCALE, slip = userSlip(stats, kg))), true, moves, letterTaps, nowMs, spaceMiss)
     }
 
     /**

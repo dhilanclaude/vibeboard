@@ -423,6 +423,9 @@ class StatsStore(private val random: Random = Random()) {
 
     fun counterTotal(name: String) = synchronized(counterLock) { counters.entries.filter { it.key.name == name }.sumOf { it.value } }
 
+    /** the weekly counters named in [names] (a copy; numbers only), for the learners that weigh counts by age */
+    fun countersOf(names: Set<String>): Map<CounterKey, Long> = synchronized(counterLock) { counters.filter { it.key.name in names } }
+
     /**
      * The gate of one write of a tap's statistics: [touchOnly] (the field keeps nothing general, but its "learn key positions here" switch is on, [FieldLearn]): only the
      * aggregate touch statistics may be written ([Keep.allowedTouch]); otherwise the general gate ([Keep.allowed]).

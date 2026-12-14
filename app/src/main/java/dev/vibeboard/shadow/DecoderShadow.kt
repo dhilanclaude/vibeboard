@@ -600,6 +600,7 @@ object DecoderShadow : DecoderHook {
             val ex = note?.extras ?: LiveDecoder.DecodeExtras.NONE
             d.params.bkspLive = LiveDecoder.bkspLetter
             d.params.splitCommonMargin = if (LiveDecoder.eagerSplit && asset != null) dev.vibeboard.engine.decode.LiveParams.EAGER_SPLIT_MARGIN else null
+            d.params.pOmitSpace = PersonalSpaceRate.priorFor(touch)
             val r = d.decode(c.xs, c.ys, context, if (knownUser) UserWords.lpOf(ls.lexicon, uc.knownF) else null, typed.lowercase(), extra = ex.pair, bksp = ex.bksp)
             val ms = (System.nanoTime() - t0) / 1e6f
             Timing.record("decoder_shadow", ms, c.xs.size)

@@ -6635,3 +6635,28 @@ A period that lands by accident ends the sentence: an automatic space follows, t
 | 2.5 | -1.62 [0.59] | +2.22 [0.91] | +3.84 [1.24] |
 
 Reading: a margin applied everywhere costs about one intended period for every stray one it removes, so it is worth only where an intended period is nearly impossible: that is what the context guard is limited to, and there the loss is zero by construction while the gain is the share of strays that fall in those places, which no data had; the new counters measure it. The learned margin is capped at 0.5 nat for that reason (0.64 to 0.85 intended periods lost per stray avoided). Most of the stray periods are Enter taps that land in the period's cell (the 2026-12-01 finding), which no margin of the period moves much. The comma: a margin of 0.5 nat on the comma removed a further 0.85 [0.7] strays per 1,000 words and lost 2.7 [0.9] intended commas (three to one); a margin of 1 nat 0.95 against 3.7 (four to one): so the comma gets none.
+
+## 200. Personal missed-space rate (setting `vb_personal_space_rate`, off by default; stored: counts only)
+
+The decoder's price of a Space that was never tapped (`DecoderParams.pOmitSpace`, "justate" read as "just ate" with no tap for the space) is the constant 0.001 for every
+typist. This section adds a per-typist estimate of that rate, `dev.vibeboard.engine.learn.MissedSpaceRate`, fed by `dev.vibeboard.shadow.PersonalSpaceRate` from counters the keyboard keeps
+anyway. With the setting off (the default) the decoder keeps the constant: every decision is the same as before (rule version unchanged), and the keyboard only counts, in shadow,
+what the personal rate would have changed.
+
+**Evidence (all counts, weekly counters of the stats store).** For: `spacemiss.hand_glued` (a Space typed by hand inside a run-together word), `spacemiss.strip_split` (new: a split of
+the typed letters picked from the strip), and, with weight 0.25 because it is the keyboard's own guess, the automatic splits (`spacefix.split`, `spacefix.decoder_split`). Against:
+`spacefix.restored` (the user restored the typed string over a split), weight 2; the net evidence never goes below zero. Exposure: the words counters (one word boundary each).
+**Estimate:** `(0.001 x 3000 + evidence) / (3000 + boundaries)`, so that with few observations it stays at the prior 0.001, kept between a floor of 0.0004 (a typist who never
+leaves a space out) and a cap of 0.02. Counters weigh by age with a half-life of 26 weeks (the bucket of weeks older than the kept ones counts as 39 weeks old). The estimate is
+a lower bound for a typist who leaves some glued words alone, which is the safe side. It is built with the touch model (`ShadowTouchModel.spaceMiss`).
+
+**Decision.** On: `pOmitSpace` is the estimate, in the live decision and the shadow decoder. Eager split ("Run-together words") shares it without a change of its own: its margin is
+unchanged and the split reading pays the prior, so a higher rate lowers the price of a split for a typist who drops spaces and a lower rate raises it.
+**Shadow (off).** From each live decision's ranked readings, plain score arithmetic (the prior is part of the touch term: nats = alpha x omitted spaces x ln(rate / 0.001); no second decode,
+the cascade's mixture is not replayed): `spacemiss.shadow.gain` (a split that lost would have won), `spacemiss.shadow.lost` (a split that was made would not have been),
+`spacemiss.shadow.lost_undone` (of those, the typed string was then restored: an error the personal rate would have avoided).
+
+**Replay (public typists, simulated dropped spaces, eager split on).** Typists who never drop a space gain slightly from the floor
+(J -0.02 per 100 words); at 0.3 % (about the owner) and 1 % there is nothing to gain and the constant is already near the best; at 3 % and 5 % dropped spaces the personal rate
+gains J 0.15 / 0.37 per 100 words and fixes 2 / 5 wrong words per 1,000, at 0.4 / 0.5 more false splits of correct words per 1,000. The best prior stays below the typist's true rate,
+which is why the cap is 0.02.
