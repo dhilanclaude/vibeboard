@@ -19,9 +19,7 @@ import kotlin.math.sqrt
 class GammaTap(val dTouch: Double, val rLabel: Double, val rComp: Double, val rPrinted: Double = rLabel, val core: Boolean = false,
                val labelPrinted: Boolean = false, val compPrinted: Boolean = false,
                /** the cap the field applied to this tap when it differs from the mode's (Free at a word start: Balanced's; TapField.capInEffect); NaN: the mode's */
-               val capNats: Double = Double.NaN,
-               /** the tap is the first letter of a word (or of a field): read only by the shadow split ([GammaSplit]); the decision never looks at it */
-               val first: Boolean = false) {
+               val capNats: Double = Double.NaN) {
     /**
      * The label's decision margin over the competitor at the context weight [g] under the cap [capMode] of the mode, or this tap's own [capNats] (TapField: a key's context term is
      * max(g (ln P - max ln P), -cap); inside the core no key but the printed one gains more from the context than the printed key). Positive: the label wins.
@@ -66,26 +64,21 @@ class GammaEstimator(val g0: Double = 0.5, val cap: Double = Double.POSITIVE_INF
     var cooldown = 0L; var fallbacks = 0L; var since = 0L
     @Volatile var estimate = Estimate(g0, 0.0, GRID_MAX, 0.0, false); private set
 
-    /** the shadow: the same taps fitted with a weight for first letters and one for later letters (numbers only; never read by a decision) */
-    val split = GammaSplit(g0, cap)
-    private val zbuf = DoubleArray(NG)
 
     /** the learned value the decision may use: [applied] once the estimate is ready and no fallback is cooling down, else null (the default acts) */
     fun inEffect(): Double? = if (estimate.ready && cooldown == 0L) applied else null
 
     /** a labeled contested tap of tier [tier] (0 kept, 1 autocorrected, 2 explicit) decided at the context weight [gLive] */
-    fun observe(t: GammaTap, tier: Int, gLive: Double, judge: Boolean = true) {
+    fun observe(t: GammaTap, tier: Int, gLive: Double) {
         if (!t.dTouch.isFinite() || !t.rLabel.isFinite() || !t.rComp.isFinite() || !t.rPrinted.isFinite()) return
         for (j in loss.indices) loss[j] *= LAMBDA
         for (j in wrong.indices) wrong[j] *= LAMBDA
         sw = sw * LAMBDA + 1.0; sw2 = sw2 * LAMBDA * LAMBDA + 1.0
         for (i in 0 until NG) {
             val z = t.margin(GRID[i], cap)
-            zbuf[i] = z
             if (z <= 0) wrong[i] += 1.0
             loss[i] += softplus(-z)
         }
-        split.observe(t, zbuf, estimate, judge)
         taps++
         if (tier == 1) autoTaps++ else if (tier >= 2) explicitTaps++
         // the monitor: only where the learned value decided (the switch on and the value in effect), its flips against the default's
@@ -104,7 +97,6 @@ class GammaEstimator(val g0: Double = 0.5, val cap: Double = Double.POSITIVE_INF
     /** recomputes the estimate and moves [applied] one step */
     fun refresh() {
         val e = compute(); estimate = e
-        split.refresh()
         val target = if (e.ready && cooldown == 0L) e.value.coerceIn(LO, HI) else g0
         applied = (applied + (target - applied).coerceIn(-STEP, STEP)).coerceIn(LO, HI)
     }
@@ -121,7 +113,6 @@ class GammaEstimator(val g0: Double = 0.5, val cap: Double = Double.POSITIVE_INF
     fun clear() {
         loss.fill(0.0); wrong.fill(0.0); sw = 0.0; sw2 = 0.0; taps = 0; autoTaps = 0; explicitTaps = 0; applied = g0
         helped = 0.0; harmed = 0.0; cooldown = 0; fallbacks = 0; since = 0; estimate = Estimate(g0, 0.0, GRID_MAX, 0.0, false)
-        split.clear()
     }
 
     /** an older copy's statistics added to these (a backup read in): sums add, counts add */
@@ -130,7 +121,6 @@ class GammaEstimator(val g0: Double = 0.5, val cap: Double = Double.POSITIVE_INF
         for (j in wrong.indices) wrong[j] += o.wrong[j]
         sw += o.sw; sw2 += o.sw2; taps += o.taps; autoTaps += o.autoTaps; explicitTaps += o.explicitTaps; fallbacks += o.fallbacks
         estimate = compute()
-        split.add(o.split)
     }
 
     fun encode(): DoubleArray {
