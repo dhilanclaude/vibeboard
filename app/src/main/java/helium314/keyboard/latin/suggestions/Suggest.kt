@@ -32,6 +32,7 @@ import helium314.keyboard.latin.define.DecoderSpecificConstants.SHOULD_REMOVE_PR
 import helium314.keyboard.latin.dictionary.Dictionary
 import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.settings.SettingsValuesForSuggestion
+import helium314.keyboard.latin.utils.JniUtils
 import helium314.keyboard.latin.utils.AutoCorrectionUtils
 import helium314.keyboard.latin.utils.Log
 import helium314.keyboard.latin.utils.BackgroundGatheringCache
@@ -521,6 +522,8 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             if (dev.vibeboard.swipe.SwipeTyping.canDecode(keyboard))
                 return dev.vibeboard.swipe.SwipeTyping.suggestions(wordComposer, ngramContext, keyboard, inputStyle, sequenceNumber, capsMode, locale,
                     FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive))
+            // without a gesture library the native gesture policy does not exist (a null traversal): asking it kills the process (swipe crash 2026-12-15)
+            if (!JniUtils.sHaveGestureLib) return dev.vibeboard.swipe.SwipeTyping.notReady(inputStyle)
             if (inputStyle == InputStyle.TAIL_BATCH) dev.vibeboard.swipe.SwipeTyping.stockLibrary()
         }
         // vibeboard: no capitals the user did not ask for (see getSuggestedWordsForNonBatchInput)

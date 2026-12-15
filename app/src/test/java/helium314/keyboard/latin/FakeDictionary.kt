@@ -39,6 +39,8 @@ object FakeDictionary {
     val blocked = HashSet<String>()
     var userAsks = 0
     var userReads = 0
+    /** how many times the gesture (batch) path asked the dictionaries: the native gesture policy sits behind it */
+    var glideAsks = 0
 
     fun reset() {
         locale = Locale.ENGLISH
@@ -47,7 +49,7 @@ object FakeDictionary {
         nextWord = emptyList()
         glide = emptyList()
         valid.clear()
-        user.clear(); blocked.clear(); userAsks = 0; userReads = 0
+        user.clear(); blocked.clear(); userAsks = 0; userReads = 0; glideAsks = 0
     }
 
     // typical scores: IntMax for whitelisted, 1.5M for exact match, 600k for close match
@@ -96,7 +98,7 @@ class VbShadowFacilitator {
     fun getSuggestionResults(composedData: ComposedData, ngramContext: NgramContext, keyboard: Keyboard,
                              settingsValuesForSuggestion: SettingsValuesForSuggestion, sessionId: Int, inputStyle: InputStyle
     ): SuggestionResults = FakeDictionary.results(when {
-        composedData.mIsBatchMode -> FakeDictionary.glide
+        composedData.mIsBatchMode -> { FakeDictionary.glideAsks++; FakeDictionary.glide }
         composedData.mTypedWord.isEmpty() -> FakeDictionary.nextWord
         else -> FakeDictionary.typing[composedData.mTypedWord.lowercase()] ?: FakeDictionary.defaultTyping
     })
