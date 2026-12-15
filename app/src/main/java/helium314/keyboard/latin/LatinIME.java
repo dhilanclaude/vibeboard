@@ -220,6 +220,8 @@ public class LatinIME extends InputMethodService implements
                             latinIme.mSettings.getCurrent(),
                             suggestedWords, latinIme.mKeyboardSwitcher);
                     latinIme.onTailBatchInputResultShown(suggestedWords);
+                    removeCallbacks(latinIme.mVbTailHoldWatchdog); // vibeboard: the swipe's result is in: the input held during its wait goes on, in order
+                    dev.vibeboard.swipe.TailHold.release();
                     break;
                 case MSG_RESET_CACHES:
                     final SettingsValues settingsValues = latinIme.mSettings.getCurrent();
@@ -740,6 +742,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onStartInput(EditorInfo editorInfo, final boolean restarting) {
+        mHandler.removeCallbacks(mVbTailHoldWatchdog); dev.vibeboard.swipe.TailHold.clear(); // vibeboard: a new field: input held for the old one is dropped
         dev.vibeboard.typing.EditorTrace.lifeInput = true; // vibeboard
         mInputLogic.mConnection.vbForgetHiddenSelection(); // vibeboard: a new input brings a new initial selection
         if (editorInfo == null) editorInfo = dev.vibeboard.collect.UnknownField.make(); // vibeboard: the system may start input without an EditorInfo: nothing of the field is known, so it is a private one (nothing learned, kept or remembered), never the previous field's state
@@ -790,6 +793,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onFinishInput() {
+        mHandler.removeCallbacks(mVbTailHoldWatchdog); dev.vibeboard.swipe.TailHold.clear(); // vibeboard
         dev.vibeboard.typing.EditorTrace.lifeInput = false; dev.vibeboard.typing.EditorTrace.lifeView = false; // vibeboard
         dev.vibeboard.typing.EditorTrace.callback("onFinishInput", ""); // vibeboard
         mHandler.onFinishInput();
@@ -1441,8 +1445,13 @@ public class LatinIME extends InputMethodService implements
         mInputLogic.onUpdateBatchInput(batchPointers);
     }
 
+    /** releases the input held during a swipe's wait for the lexicon if the result never comes (the wait is 3 s; this is the net) */
+    private final Runnable mVbTailHoldWatchdog = dev.vibeboard.swipe.TailHold::release;
+
     public void onEndBatchInput(final InputPointers batchPointers) {
         if (dev.vibeboard.inspect.DecisionInspector.evalActive || KeyboardEmojiSearch.isActive()) return; // vibeboard
+        // vibeboard: this swipe will wait for the decoder's lexicon (input handler thread): keys, swipes and picks that follow are held and replayed in order after its result
+        if (dev.vibeboard.swipe.TailHold.holdIfWaiting()) mHandler.postDelayed(mVbTailHoldWatchdog, 4500);
         mInputLogic.onEndBatchInput(batchPointers);
         mGestureConsumer.onGestureCompleted(batchPointers);
     }
@@ -1591,6 +1600,7 @@ public class LatinIME extends InputMethodService implements
     // interface
     @Override
     public void pickSuggestionManually(SuggestedWordInfo suggestionInfo) {
+        if (dev.vibeboard.swipe.TailHold.defer(() -> pickSuggestionManually(suggestionInfo))) return; // vibeboard: a swipe waits for the lexicon: this pick follows it
         if (dev.vibeboard.inspect.DecisionInspector.evalActive || KeyboardEmojiSearch.isActive()) return; // vibeboard: nothing is sent to the editor while the inspector or the emoji search is typed into
         dev.vibeboard.engine.FnKeys.forget(); // vibeboard
         dev.vibeboard.predict.VbPredict.onPick(mInputLogic.mSuggestedWords, suggestionInfo); // vibeboard: which slot of the predictions was tapped

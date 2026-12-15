@@ -519,7 +519,9 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         // vibeboard: swipe typing with the Vibeboard decoder (vb_swipe_typing) instead of the gesture library
         // (where it cannot run, the lexicon not built yet or a layout without the 26 letters, the gesture library answers, as with the switch off: the swipe used to type nothing)
         if (Settings.getValues().mVbTyping.swipeTyping) {
-            if (dev.vibeboard.swipe.SwipeTyping.canDecode(keyboard))
+            // a swipe that ends before the lexicon is built waits for it (bounded; the input handler thread, never the main thread; input is held meanwhile: TailHold)
+            if (dev.vibeboard.swipe.SwipeTyping.canDecode(keyboard)
+                || (inputStyle == InputStyle.TAIL_BATCH && dev.vibeboard.swipe.SwipeTyping.awaitReady(keyboard)))
                 return dev.vibeboard.swipe.SwipeTyping.suggestions(wordComposer, ngramContext, keyboard, inputStyle, sequenceNumber, capsMode, locale,
                     FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive))
             // without a gesture library the native gesture policy does not exist (a null traversal): asking it kills the process (swipe crash 2026-12-15)

@@ -117,7 +117,8 @@ object VbCollect {
             SecureStore.onBadFile = { try { r.executor.execute { HealthLog.note(r.app, "store_bad") } } catch (_: Throwable) {} }   // a store file set aside (SecureStore.quarantine): a number only
             try { r.executor.execute { TempSweep.sweepStores(r.app) } } catch (_: Throwable) {}   // stale temporary files of interrupted saves
             dev.vibeboard.llm.LlmEngine.healthSink = { name -> HealthLog.note(r.app, name) }   // the model's load guard: numbers only (HealthLog)
-            r.main.postDelayed({ scheduleLoad(r); dev.vibeboard.shadow.DecoderShadow.start(r.app) }, 4000) // not on the way to the first frame
+            r.main.post { dev.vibeboard.shadow.DecoderShadow.start(r.app) } // the lexicon build (background thread, lowest priority) starts at once: a swipe in the first seconds waits for it
+            r.main.postDelayed({ scheduleLoad(r) }, 4000) // not on the way to the first frame
         } catch (_: Throwable) { rt = null }
     }
 

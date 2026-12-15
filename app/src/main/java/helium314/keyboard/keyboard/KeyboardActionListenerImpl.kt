@@ -113,6 +113,7 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
     }
 
     override fun onCodeInput(primaryCode: Int, x: Int, y: Int, isKeyRepeat: Boolean) {
+        if (dev.vibeboard.swipe.TailHold.defer { onCodeInput(primaryCode, x, y, isKeyRepeat) }) return // vibeboard: a swipe waits for the lexicon: this key follows it
         dev.vibeboard.collect.TapLedger.output(primaryCode, false) // vibeboard: the tap ledger: the touch being handled produced this
         if (helium314.keyboard.keyboard.emoji.KeyboardEmojiSearch.isActive()) dev.vibeboard.engine.FnKeys.forget() // vibeboard: keys typed into the emoji search say nothing about the field's text
         else dev.vibeboard.engine.FnKeys.onCode(primaryCode, isKeyRepeat) { connection.codePointBeforeCursor } // vibeboard
@@ -167,6 +168,7 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
     }
 
     override fun onTextInput(text: String?) {
+        if (dev.vibeboard.swipe.TailHold.defer { onTextInput(text) }) return // vibeboard
         dev.vibeboard.collect.TapLedger.output(0, true) // vibeboard: the tap ledger
         if (helium314.keyboard.keyboard.emoji.KeyboardEmojiSearch.isActive()) dev.vibeboard.engine.FnKeys.forget() else dev.vibeboard.engine.FnKeys.onText() // vibeboard
         latinIME.onTextInput(text)
@@ -184,15 +186,31 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
     }
 
     override fun onStartBatchInput() {
+        if (dev.vibeboard.swipe.TailHold.defer { onStartBatchInput() }) return // vibeboard
         dev.vibeboard.engine.FnKeys.forget() // vibeboard
         latinIME.onStartBatchInput()
     }
 
-    override fun onUpdateBatchInput(batchPointers: InputPointers?) = latinIME.onUpdateBatchInput(batchPointers)
+    override fun onUpdateBatchInput(batchPointers: InputPointers?) {
+        if (dev.vibeboard.swipe.TailHold.active) { // vibeboard: the points are copied: the keyboard reuses its arrays for the next swipe
+            val own = dev.vibeboard.swipe.TailHold.copyOf(batchPointers)
+            if (dev.vibeboard.swipe.TailHold.defer { latinIME.onUpdateBatchInput(own) }) return
+        }
+        latinIME.onUpdateBatchInput(batchPointers)
+    }
 
-    override fun onEndBatchInput(batchPointers: InputPointers?) = latinIME.onEndBatchInput(batchPointers)
+    override fun onEndBatchInput(batchPointers: InputPointers?) {
+        if (dev.vibeboard.swipe.TailHold.active) { // vibeboard
+            val own = dev.vibeboard.swipe.TailHold.copyOf(batchPointers)
+            if (dev.vibeboard.swipe.TailHold.defer { latinIME.onEndBatchInput(own) }) return
+        }
+        latinIME.onEndBatchInput(batchPointers)
+    }
 
-    override fun onCancelBatchInput() = latinIME.onCancelBatchInput()
+    override fun onCancelBatchInput() {
+        if (dev.vibeboard.swipe.TailHold.defer { latinIME.onCancelBatchInput() }) return // vibeboard
+        latinIME.onCancelBatchInput()
+    }
 
     // User released a finger outside any key
     override fun onCancelInput() { }
