@@ -63,7 +63,8 @@ class VbSwipeCorrectnessTest : VbInputHarness() {
         DecoderShadow.reset(); DecoderShadow.inlineForTest = true; DecoderShadow.setAppForTest(null)
         DecoderShadow.installLexiconForTest(lexicon)
         SwipeTyping.reset(); SwipeTyping.geometryForTest = geo; SwipeTyping.outcomesForTest.clear(); SwipeTyping.decodesForTest = 0
-        SwipeTyping.countsForTest.clear(); SwipeTyping.trackCountsForTest = true
+        SwipeTyping.countsForTest.clear(); SwipeTyping.trackCountsForTest = true; SwipeTyping.waitMsForTest = 0L
+        dev.vibeboard.swipe.TailHold.clear()
         setInputType(android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE)
         setText("")
     }
@@ -253,6 +254,108 @@ class VbSwipeCorrectnessTest : VbInputHarness() {
         swipe("hello")
         assertTrue(FakeDictionary.glideAsks > 0)
         assertTrue(SwipeTyping.countsForTest.contains(SwipeTyping.C_STOCK))
+    }
+
+    // ---- the swipe waits for the lexicon (follow-up 2026-12-15): the first word after a process start is not lost
+
+    private fun installLexiconAfter(ms: Long) = Thread { Thread.sleep(ms); DecoderShadow.installLexiconForTest(lexicon) }.also { it.start() }
+
+    @Test fun aSwipeThatEndsBeforeTheLexiconIsBuiltWaitsForItAndTypesItsWord() {
+        DecoderShadow.reset()
+        SwipeTyping.waitMsForTest = 3000
+        val builder = installLexiconAfter(300)
+        swipe("hello")
+        builder.join()
+        assertEquals("hello ", text)
+        assertEquals(0, FakeDictionary.glideAsks)
+        assertEquals(1, SwipeTyping.countsForTest.count { it == SwipeTyping.C_WAITED })
+        assertFalse(SwipeTyping.countsForTest.contains(SwipeTyping.C_WAIT_TIMEOUT))
+        assertFalse(SwipeTyping.countsForTest.contains(SwipeTyping.C_NO_RESULT_NOT_READY))
+    }
+
+    @Test fun theWaitIsBoundedAndThenTheSwipeTypesNothingAsBefore() {
+        DecoderShadow.reset()
+        SwipeTyping.waitMsForTest = 200
+        val t0 = System.nanoTime()
+        swipe("hello")
+        val ms = (System.nanoTime() - t0) / 1_000_000
+        assertEquals("", text)
+        assertTrue(ms in 190..2500, "waited $ms ms")
+        assertTrue(SwipeTyping.countsForTest.contains(SwipeTyping.C_WAITED))
+        assertTrue(SwipeTyping.countsForTest.contains(SwipeTyping.C_WAIT_TIMEOUT))
+        assertTrue(SwipeTyping.countsForTest.contains(SwipeTyping.C_NO_RESULT_NOT_READY))
+        // a lexicon that does not come must not stall every swipe: the next one does not wait
+        val t1 = System.nanoTime()
+        swipe("world")
+        assertTrue((System.nanoTime() - t1) / 1_000_000 < 150)
+        assertEquals(1, SwipeTyping.countsForTest.count { it == SwipeTyping.C_WAITED })
+    }
+
+    @Test fun noWaitOnALayoutWithoutLetters() {
+        DecoderShadow.reset()
+        SwipeTyping.waitMsForTest = 3000
+        SwipeTyping.geometryForTest = null
+        val t0 = System.nanoTime()
+        swipe("hello")
+        assertTrue((System.nanoTime() - t0) / 1_000_000 < 500, "waiting would not help")
+        assertFalse(SwipeTyping.countsForTest.contains(SwipeTyping.C_WAITED))
+    }
+
+    @Test fun noWaitWithTheGestureLibrary() {
+        JniUtils.sHaveGestureLib = true
+        DecoderShadow.reset()
+        SwipeTyping.waitMsForTest = 3000
+        val t0 = System.nanoTime()
+        swipe("hello")
+        assertTrue((System.nanoTime() - t0) / 1_000_000 < 500)
+        assertFalse(SwipeTyping.countsForTest.contains(SwipeTyping.C_WAITED))
+    }
+
+    @Test fun aWaitingSwipeStartsTheBuildWhenNoneWasTried() {
+        DecoderShadow.reset()
+        DecoderShadow.setAppForTest(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        DecoderShadow.buildForTest = { _ -> Thread.sleep(200); DecoderShadow.installLexiconForTest(lexicon) }
+        try {
+            SwipeTyping.waitMsForTest = 3000
+            swipe("hello")
+            assertEquals("hello ", text)
+            assertEquals(1, SwipeTyping.countsForTest.count { it == SwipeTyping.C_WAITED })
+        } finally { DecoderShadow.buildForTest = null; DecoderShadow.setAppForTest(null) }
+    }
+
+    @Test fun aBuildThatLeftNoLexiconEndsTheWaitAtOnce() {
+        DecoderShadow.reset()
+        DecoderShadow.setAppForTest(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        DecoderShadow.buildForTest = { _ -> } // a build that finds no dictionary leaves nothing
+        try {
+            SwipeTyping.waitMsForTest = 3000
+            val t0 = System.nanoTime()
+            swipe("hello")
+            assertTrue((System.nanoTime() - t0) / 1_000_000 < 1500, "no build is coming: no wait")
+            assertEquals("", text)
+        } finally { DecoderShadow.buildForTest = null; DecoderShadow.setAppForTest(null) }
+    }
+
+    @Test fun keysAndSwipesThatComeDuringTheWaitFollowTheSwipeInOrder() {
+        DecoderShadow.reset()
+        SwipeTyping.waitMsForTest = 3000
+        val builder = installLexiconAfter(200)
+        val l = latinIME.mKeyboardActionListener
+        latinIME.onStartBatchInput(); handleMessages()
+        latinIME.onEndBatchInput(trace("hello")) // the first swipe ends; its result is computed after the wait and comes back as a message
+        builder.join()
+        assertTrue(dev.vibeboard.swipe.TailHold.active, "the swipe's result is awaited")
+        l.onTextInput("x") // a key before the result is in
+        l.onStartBatchInput(); l.onEndBatchInput(trace("world")) // and a second swipe
+        assertEquals("", text, "nothing ran before the first swipe's word")
+        assertEquals(3, dev.vibeboard.swipe.TailHold.pending())
+        handleMessages() // the result: the word, then the held input in order
+        assertFalse(dev.vibeboard.swipe.TailHold.active)
+        assertEquals(0, dev.vibeboard.swipe.TailHold.pending())
+        assertTrue(text.startsWith("hello x"), "text: [$text]")
+        assertTrue(text.indexOf("x") < text.indexOf("world"), "text: [$text]")
+        assertEquals(1, SwipeTyping.countsForTest.count { it == SwipeTyping.C_WAITED })
+        assertTrue(SwipeTyping.countsForTest.count { it == SwipeTyping.C_WAIT_HELD } >= 3)
     }
 
     // ---- spaces and capitals around swiped words

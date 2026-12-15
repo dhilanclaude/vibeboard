@@ -81,6 +81,14 @@ object SwipeTyping {
     const val C_NO_RESULT_NOT_READY = "swipe.no_result.not_ready"
     /** a swipe handed to the keyboard's own gesture library because the decoder could not run */
     const val C_STOCK = "swipe.stock_library"
+    /** a swipe that came before the lexicon was built and waited for it (swipe crash follow-up 2026-12-15); numbers only */
+    const val C_WAITED = "swipe.waited"
+    /** of those, the swipes whose wait ran out with no lexicon: they typed nothing */
+    const val C_WAIT_TIMEOUT = "swipe.wait_timeout"
+    /** key, text, pick and swipe events that arrived during such a wait and were replayed in order after it */
+    const val C_WAIT_HELD = "swipe.wait_held"
+    /** the longest a swipe waits for the lexicon, ms */
+    const val WAIT_MS = 3000L
     const val C_DELETED = "swipe.deleted"
     const val C_PAIR_AUTOMATIC = "swipe.pair_automatic"
     const val C_PAIR_OFFERED = "swipe.pair_offered"
@@ -239,6 +247,39 @@ object SwipeTyping {
         if (inputStyle == InputStyle.TAIL_BATCH) { last = null; noResult = true; countEmpty(C_NO_RESULT_NOT_READY) }
         return SuggestedWords.emptyInstance
     }
+
+    /** tests: the wait in ms instead of [WAIT_MS] (-1: the default) */
+    @Volatile @JvmField var waitMsForTest = -1L
+    /** after a wait ran out, swipes do not wait again until this time (System.nanoTime): a lexicon that does not come must not stall every swipe */
+    @Volatile private var noWaitUntil = 0L
+
+    /**
+     * Whether a swipe that ends now would wait for the lexicon (main thread: input is held meanwhile, see [TailHold]): swipe typing is on, the keyboard has no gesture library,
+     * it is not a password field, there is no lexicon yet but one can still come, and the last wait did not run out a moment ago.
+     */
+    @JvmStatic fun wouldWait(): Boolean = try {
+        val sv = Settings.getValues()
+        sv != null && sv.mVbTyping.swipeTyping && !helium314.keyboard.latin.utils.JniUtils.sHaveGestureLib && !sv.mInputAttributes.mIsPasswordField
+            && DecoderShadow.lexiconParts() == null && System.nanoTime() >= noWaitUntil && DecoderShadow.lexiconComing()
+    } catch (_: Throwable) { false }
+
+    /**
+     * The end of a swipe found the decoder not ready (input handler thread): waits up to [WAIT_MS] for the lexicon and says whether the decoder can run now.
+     * No wait on a layout without the 26 letters (it would not help), in a password field, or right after a wait ran out.
+     */
+    @JvmStatic fun awaitReady(keyboard: Keyboard): Boolean {
+        if (!wouldWait()) return false
+        if (geometryForTest == null && geometryOf(keyboard) == null) return false
+        val t0 = System.nanoTime()
+        val got = DecoderShadow.awaitLexicon(if (waitMsForTest >= 0) waitMsForTest else WAIT_MS)
+        count(C_WAITED)
+        timing("swipe_wait", (System.nanoTime() - t0) / 1e6f)
+        if (!got) { count(C_WAIT_TIMEOUT); noWaitUntil = System.nanoTime() + 30_000_000_000L }
+        return got && canDecode(keyboard)
+    }
+
+    /** an event was held during a wait (counted by [TailHold]) */
+    @JvmStatic fun countHeld() = count(C_WAIT_HELD)
 
     private fun countEmpty(reason: String) { count(C_NO_RESULT); count(reason) }
 
@@ -629,7 +670,7 @@ object SwipeTyping {
 
     fun reset() {
         synchronized(lock) { decoder = null; decLex = null; decGeom = null; decParams = null; lm = null; lmLex = null; lmAsset = null; geomKb = null; geom = null; keyGeom = null }
-        last = null; pending = null; afterDelete = null; earlier = null; synchronized(waiting) { waiting.clear() }; rowsForTest.clear()
+        last = null; pending = null; afterDelete = null; earlier = null; synchronized(waiting) { waiting.clear() }; rowsForTest.clear(); noWaitUntil = 0L; waitMsForTest = -1L
     }
 }
 

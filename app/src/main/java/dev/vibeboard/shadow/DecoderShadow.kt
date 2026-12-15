@@ -158,10 +158,35 @@ object DecoderShadow : DecoderHook {
     /** the lexicon, the n-gram and the user words are needed for the text while the decoder decides, repairs spaces or reads swipes; else only the shadow reads them */
     private fun lexStage() = if (liveCorrects || swipeOn || repairOn) Cpu.Stage.LEXICON else Cpu.Stage.DECODER_SHADOW
 
+    /** the builds scheduled so far: a swipe that waits for the lexicon starts one when none was tried, and gives up when one was tried and left nothing */
+    private val attempts = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /** whether a lexicon can still come: it exists, a build is in flight, or none was tried yet (the decoder is not started or has not been asked) */
+    @JvmStatic fun lexiconComing(): Boolean = lex != null || building || app == null || attempts.get() == 0
+
+    /**
+     * Blocks the calling thread (the input handler thread of a swipe, never the main thread) until the lexicon exists, for at most [maxMs]. Starts a build when none was
+     * tried yet; returns false at once when a build was tried and left no lexicon (no main dictionary file: waiting would not help), and after [maxMs] when it is still building.
+     */
+    @JvmStatic fun awaitLexicon(maxMs: Long): Boolean {
+        val end = System.nanoTime() + maxMs * 1_000_000L
+        var kicked = false
+        while (true) {
+            if (lex != null) return true
+            if (System.nanoTime() >= end) return false
+            if (app != null && !building && lex == null) {
+                if (attempts.get() == 0 && !kicked) { kicked = true; scheduleLexicon() }
+                else if (attempts.get() > 0) return lex != null
+            }
+            try { Thread.sleep(10) } catch (_: InterruptedException) { return lex != null }
+        }
+    }
+
     private fun scheduleLexicon(retryNo: Int = 0) {
         val ctx = app ?: return
         if (building) return
         building = true
+        attempts.incrementAndGet()
         try {
             builder.execute {
                 val t0 = System.nanoTime()
@@ -705,7 +730,7 @@ object DecoderShadow : DecoderHook {
 
     /** Forgets the models and the lexicon (tests, and when the setting is switched off and memory should go). */
     @JvmStatic fun reset() {
-        userLex = null; lastWalkStartMs = 0L; userStale = false; userMain = null; userSource = null; lastKeyMs = 0L; idlePosted.set(false); lex = null; forgetTouchModels(); usable.clear(); unusable.clear(); lastCheckMs = 0L
+        userLex = null; lastWalkStartMs = 0L; userStale = false; userMain = null; userSource = null; lastKeyMs = 0L; idlePosted.set(false); lex = null; attempts.set(0); forgetTouchModels(); usable.clear(); unusable.clear(); lastCheckMs = 0L
         decoder = null; decoderLex = null; decoderTouch = null; decoderAsset = null; shadowUni = null
         KeyTargetShadow.reset()
     }
