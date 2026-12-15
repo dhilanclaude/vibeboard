@@ -11,11 +11,16 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
-## Next draft (after 0.4.1, not yet released)
+## 0.4.2-rc1 (2026-12-15, pre-release)
+
+Everything that changed since 0.4.1, the latest release. Development builds (`0.4.2-devN`) in between were not published.
+Updating keeps your settings and everything the keyboard learned. Everything that is new is off, or fixes a fault.
+
+- **Fixed: the key shapes did not come back after a file picker or another app took the text field while the keyboard stayed on screen.** The keyboard treated such a field as closed and stopped drawing your learned key shapes until you hid and showed it again. Now a key press on the visible keyboard brings them back.
 
 - **Fixed: the keyboard crashed when you swiped a word in the first seconds after it started.** Right after the keyboard process starts (for example the first time you open the keyboard after a while, when the system had stopped it) the word decoder is still loading its word list. A swipe in that moment reached a part of the engine that a normal build does not have, and the keyboard closed. Now such a swipe types nothing, and swipes work as soon as the word list is ready (a few seconds). Tests pin that the missing part is never asked.
 - **New switch, off: "Learn how often you miss a space" (Text correction).** The word decoder assumes you leave out the space between two words about once in 1,000 words, the same for everyone. With the switch on it learns your own rate from what you do: spaces you add by hand to a run-together word, splits you pick from the suggestions, and splits you undo (counts only, never the words; half-life half a year; never below 0.04 percent or above 2 percent of word boundaries). Someone who often forgets the space gets run-together words split more readily; someone who never does, less. With the switch off nothing changes in what you type; the keyboard only counts what your own rate would have changed (numbers, kept like the other counters), so that it can be judged before it is turned on.
-- **Internal checks only, nothing changes on your keyboard.** New tests pin how "Let the keyboard choose" counts (the evidence figure of a row is the share of the model's answers that came in time at its last look, and the "since words" figure is the moment of its last decision, so both stay almost constant after a decision while the total of counted words keeps growing), that its spelling comparison runs only while you have not set the spelling channel yourself, that two rare usage counters are still counted, and how much work one key-shape picture needs (a guard against pictures getting costlier).
+- **Internal checks only, nothing changes on your keyboard.** New tests pin how "Let the keyboard choose" counts (the evidence figure of a row is the share of the model's answers that came in time at its last look, and the "since words" figure is the moment of its last decision, so both stay almost constant after a decision while the total of counted words keeps growing), that its spelling comparison runs only while you have not set the spelling channel yourself, that two rare usage counters are still counted, and how much work one key-shape picture needs (a guard against pictures getting costlier). The experiment that weighed the first letter of a word separately was removed (it did not pay off); nothing you see changes.
 
 ## 0.4.1 (2026-12-13)
 
