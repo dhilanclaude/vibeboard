@@ -268,6 +268,8 @@ public final class BinaryDictionary extends Dictionary {
                 session.mIsBeginningOfSentenceArray);
         final InputPointers inputPointers = composedData.mInputPointers;
         final boolean isGesture = composedData.mIsBatchMode;
+        // no gesture library: the native gesture policy is missing and the native call would dereference null (swipe crash 2026-12-15)
+        if (isGesture && !JniUtils.sHaveGestureLib) return null;
         final int inputSize;
         if (!isGesture) {
             inputSize =

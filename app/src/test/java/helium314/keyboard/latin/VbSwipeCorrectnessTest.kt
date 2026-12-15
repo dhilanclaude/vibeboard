@@ -19,6 +19,7 @@ import helium314.keyboard.ShadowLocaleManagerCompat
 import helium314.keyboard.keyboard.KeyboardElement
 import helium314.keyboard.latin.common.InputPointers
 import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.latin.utils.JniUtils
 import helium314.keyboard.latin.utils.prefs
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -68,6 +69,7 @@ class VbSwipeCorrectnessTest : VbInputHarness() {
     }
 
     @AfterTest fun swipeOff() {
+        JniUtils.sHaveGestureLib = false
         SwipeTyping.geometryForTest = null; SwipeTyping.reset(); SwipeTyping.trackCountsForTest = false; SwipeTyping.countsForTest.clear()
         DecoderShadow.inlineForTest = false; DecoderShadow.reset()
         FakeKeyboard.element = KeyboardElement.ALPHABET
@@ -205,6 +207,7 @@ class VbSwipeCorrectnessTest : VbInputHarness() {
     }
 
     @Test fun anEarlierEmptySwipeDoesNotHoldBackASwipeTheGestureLibraryAnswers() {
+        JniUtils.sHaveGestureLib = true // a phone with the gesture library
         swipe(shortSlide())
         assertTrue(SwipeTyping.noResult(), "control: the empty swipe")
         SwipeTyping.geometryForTest = null
@@ -212,6 +215,44 @@ class VbSwipeCorrectnessTest : VbInputHarness() {
         assertFalse(SwipeTyping.noResult(), "the swipe went to the gesture library: its words are committed")
         assertTrue(SwipeTyping.countsForTest.contains(SwipeTyping.C_STOCK))
         assertEquals(1, emptyCounts().filter { it == SwipeTyping.C_NO_RESULT }.size, "only the first swipe counted as empty")
+    }
+
+    // ---- swipe crash 2026-12-15: no gesture library, the decoder not ready: the native gesture policy is not there and must never be asked
+
+    @Test fun withoutAGestureLibraryASwipeBeforeTheLexiconIsBuiltNeverAsksTheNativeGesturePolicy() {
+        assertFalse(JniUtils.sHaveGestureLib, "control: a normal build has no gesture library")
+        DecoderShadow.reset() // the lexicon is built on a background thread after start and after a dictionary reload
+        swipe("hello")
+        assertEquals(0, FakeDictionary.glideAsks, "asking the gesture policy of a build without the library dereferenced null and killed the keyboard")
+        assertEquals("", text)
+        assertTrue(SwipeTyping.noResult())
+        assertTrue(SwipeTyping.countsForTest.contains(SwipeTyping.C_NO_RESULT_NOT_READY))
+        assertFalse(SwipeTyping.countsForTest.contains(SwipeTyping.C_STOCK))
+    }
+
+    @Test fun withoutAGestureLibraryALayoutWithoutLettersNeverAsksTheNativeGesturePolicy() {
+        SwipeTyping.geometryForTest = null
+        swipe("hello")
+        assertEquals(0, FakeDictionary.glideAsks)
+        assertEquals("", text)
+    }
+
+    @Test fun onceTheLexiconIsBuiltTheSameSwipeTypesItsWord() {
+        DecoderShadow.reset()
+        swipe("hello")
+        assertEquals("", text, "control: not ready")
+        DecoderShadow.installLexiconForTest(lexicon)
+        swipe("hello")
+        assertEquals("hello ", text)
+        assertEquals(0, FakeDictionary.glideAsks)
+    }
+
+    @Test fun withTheGestureLibraryTheNotReadyDecoderStillHandsTheSwipeToIt() {
+        JniUtils.sHaveGestureLib = true
+        DecoderShadow.reset()
+        swipe("hello")
+        assertTrue(FakeDictionary.glideAsks > 0)
+        assertTrue(SwipeTyping.countsForTest.contains(SwipeTyping.C_STOCK))
     }
 
     // ---- spaces and capitals around swiped words

@@ -231,6 +231,15 @@ object SwipeTyping {
         count(C_STOCK)
     }
 
+    /**
+     * The decoder cannot run and there is no gesture library either (a normal build has none): the native gesture policy then does not exist, and asking
+     * it dereferences a null pointer and kills the keyboard. The swipe comes out empty and is counted as not ready.
+     */
+    @JvmStatic fun notReady(inputStyle: InputStyle): SuggestedWords {
+        if (inputStyle == InputStyle.TAIL_BATCH) { last = null; noResult = true; countEmpty(C_NO_RESULT_NOT_READY) }
+        return SuggestedWords.emptyInstance
+    }
+
     private fun countEmpty(reason: String) { count(C_NO_RESULT); count(reason) }
 
     /** The suggestions for a batch input (a gesture); empty for the updates during the gesture, a password field, or a trace that is not a swipe. */
