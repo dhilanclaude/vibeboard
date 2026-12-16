@@ -11,11 +11,12 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
-## 0.4.2-rc2 (2026-12-16, pre-release)
+## 0.4.2-rc3 (2026-12-16, pre-release)
 
 Everything that changed since 0.4.1, the latest release. Development builds (`0.4.2-devN`) in between were not published.
 Updating keeps your settings and everything the keyboard learned. Everything that is new is off, or fixes a fault.
 
+- **Fixed: a swipe in a private field (incognito, password, no-learning) that waited for the word list could, rarely, leave its wait count and duration in the statistics of the next ordinary field.** It needed a field change in the first second of the wait, and it was numbers only, never text. The privacy check now happens before the wait.
 - **Fixed: the key shapes did not come back after a file picker or another app took the text field while the keyboard stayed on screen.** The keyboard treated such a field as closed and stopped drawing your learned key shapes until you hid and showed it again. Now a key press on the visible keyboard brings them back.
 
 - **Fixed: the keyboard crashed when you swiped a word in the first seconds after it started.** Right after the keyboard process starts (for example the first time you open the keyboard after a while, when the system had stopped it) the word decoder is still loading its word list. A swipe in that moment reached a part of the engine that a normal build does not have, and the keyboard closed. Now such a swipe waits, for up to 3 seconds, until the word list is ready and then types the word; taps and swipes you make during the wait follow in order after it. If the list is still not ready after 3 seconds, nothing is typed for that swipe. The word list is kept on the phone and an app update does not clear it, so the wait is short (about a second or two); only a fresh install or cleared data builds it from scratch, which takes longer. Tests pin that the missing part is never asked and that the order of input is kept.
