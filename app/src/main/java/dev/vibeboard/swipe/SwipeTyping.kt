@@ -270,11 +270,14 @@ object SwipeTyping {
     @JvmStatic fun awaitReady(keyboard: Keyboard): Boolean {
         if (!wouldWait()) return false
         if (geometryForTest == null && geometryOf(keyboard) == null) return false
+        val ticket = Keep.ticket()   // the field the swipe ended in, taken before the wait and asked after it (below)
         val t0 = System.nanoTime()
         val got = DecoderShadow.awaitLexicon(if (waitMsForTest >= 0) waitMsForTest else WAIT_MS)
-        count(C_WAITED)
-        timing("swipe_wait", (System.nanoTime() - t0) / 1e6f)
-        if (!got) { count(C_WAIT_TIMEOUT); noWaitUntil = System.nanoTime() + 30_000_000_000L }
+        // the wait lasts up to WAIT_MS (3 s), longer than the 2 s [Keep.lateMs] window that refuses a late timing entry after a private field: a swipe made in a private field
+        // whose field was replaced by an ordinary one during the wait must leave nothing (its ticket is void then), whatever the clock says. Judged now, not at the swipe's start only
+        val mine = Keep.allowed(ticket)
+        if (mine) { count(C_WAITED); timing("swipe_wait", (System.nanoTime() - t0) / 1e6f) }
+        if (!got) { if (mine) count(C_WAIT_TIMEOUT); noWaitUntil = System.nanoTime() + 30_000_000_000L }
         return got && canDecode(keyboard)
     }
 

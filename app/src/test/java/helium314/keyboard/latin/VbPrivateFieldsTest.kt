@@ -127,7 +127,9 @@ class VbPrivateFieldsTest : VbInputHarness() {
         val doc = java.util.zip.GZIPInputStream(java.io.ByteArrayInputStream(out.toByteArray())).readBytes().toString(Charsets.UTF_8).trimEnd().replace(Regex(",\"settings\":[{].*[}]\$", RegexOption.DOT_MATCHES_ALL), "}")
         val sb = StringBuilder("export=").append(sha(doc.toByteArray()))
         val roots = listOf(latinIME.filesDir.parentFile!!, VbCollect.credentialFilesDir(latinIME)).distinct()
-        for (root in roots) root.walkTopDown().filter { it.isFile && !it.path.contains("shared_prefs") && !(it.path.contains("/dicts/") && it.name == "main.dict") }  // the main dictionary is not typing data
+        // the installed dictionaries are not typing data, and the keyboard extracts the bundled one on a background thread through a hidden temporary file (".main.dict.tmp", since 0.4.2-dev230) that
+        // exists for a moment: in a fingerprint taken then and not in the next one it was a flaky failure of this test (a file of the dictionary folder, never of a private field)
+        for (root in roots) root.walkTopDown().filter { it.isFile && !it.path.contains("shared_prefs") && !it.path.contains("/dicts/") }
             .sortedBy { it.path }   // the order of a directory changes when a file is replaced
             .forEach { sb.append('\n').append(it.path.removePrefix(root.path)).append('=').append(sha(it.readBytes())) }
         sb.append("\ntrace=").append(EditorTrace.size()).append(':').append(sha(EditorTrace.export().toByteArray()))
