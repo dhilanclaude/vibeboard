@@ -117,7 +117,9 @@ object VbCollect {
             SecureStore.onBadFile = { try { r.executor.execute { HealthLog.note(r.app, "store_bad") } } catch (_: Throwable) {} }   // a store file set aside (SecureStore.quarantine): a number only
             try { r.executor.execute { TempSweep.sweepStores(r.app) } } catch (_: Throwable) {}   // stale temporary files of interrupted saves
             dev.vibeboard.llm.LlmEngine.healthSink = { name -> HealthLog.note(r.app, name) }   // the model's load guard: numbers only (HealthLog)
-            r.main.post { dev.vibeboard.shadow.DecoderShadow.start(r.app) } // the lexicon build (background thread, lowest priority) starts at once: a swipe in the first seconds waits for it
+            // the lexicon build (background thread, lowest priority) starts at once when the keyboard's own main dictionary file is there, so that a swipe in the first seconds waits for about a second;
+            // in the first process after an install there is none for a few seconds and the build would take the smaller bundled copy: it keeps the 4 s delay
+            r.main.postDelayed({ dev.vibeboard.shadow.DecoderShadow.start(r.app) }, if (dev.vibeboard.shadow.DecoderShadow.ownDictionaryPresent(r.app)) 0L else 4000L)
             r.main.postDelayed({ scheduleLoad(r) }, 4000) // not on the way to the first frame
         } catch (_: Throwable) { rt = null }
     }
