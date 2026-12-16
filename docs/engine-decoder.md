@@ -6689,3 +6689,13 @@ which is why the cap is 0.02.
 **Tests.** `DictAtomicExtractTest` (4): the target does not exist while the copy is stalled half way and holds all bytes afterwards with no temporary file left; a failed copy leaves nothing; a failed copy keeps an existing file; folder creation and replacement. With the copy written in place (temporary file = target) 2 of them fail (checked); with the change all pass.
 
 **Not changed.** A dictionary file the user imports is still copied by the old in-place helper; (not changed here; an import happens while the keyboard is already running).
+
+## 203. The swipe's wait records only for the field the swipe ended in (no setting, no default, no rule version change, export schema unchanged)
+
+**Why.** A swipe that ends before the decoder has its lexicon waits up to 3 s on the input handler thread (section 201) and then counts `swipe.waited` (and `swipe.wait_timeout`) and records the `swipe_wait` timing. The privacy gate (`Keep`) was asked when the wait was over, not when it began. A timing entry is refused for 2 s after a private field ends (`Keep.lateMs`), shorter than the wait, so a swipe made in a private field (no personalized learning, incognito) whose field was replaced by an ordinary one during the first second of a 3 s wait was recorded into the ordinary field's statistics: a duration and a count, no text, but something from a private field.
+
+**What.** `SwipeTyping.awaitReady` takes `Keep.ticket()` before the wait and records the counters and the timing only if `Keep.allowed(ticket)` holds after it: a ticket taken in a private field is void, and so is one from before a field change.
+
+**Tests.** `VbSwipeWaitPrivacyTest` (4): a wait in an ordinary field is counted and timed (control); a wait that began in a private field, then ordinary, leaves no counter and no timing entry, also when it ran out; a field that becomes private during the wait leaves nothing. With the old code the two private-start tests fail (checked).
+
+**Test isolation (not an app change).** `VbPrivateFieldsTest.timingEntriesFromAPrivateFieldAreRefused` failed now and then since 0.4.2-dev230: its fingerprint of the app's files counted the hidden `.main.dict.tmp` that the keyboard's background dictionary extraction leaves for a moment (section 202). The fingerprint now ignores the whole dictionary folder, which holds no typing data.
