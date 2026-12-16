@@ -167,15 +167,31 @@ object DictionaryInfoUtils {
         val cacheDir = getCacheDirectoryForLocale(locale, context) ?: return null
         val targetFile = File(cacheDir, "${dictionaryFileName.substringBefore("_")}.dict")
         try {
-            FileUtils.copyStreamToNewFile(
-                context.assets.open(ASSETS_DICTIONARY_FOLDER + File.separator + dictionaryFileName),
-                targetFile
-            )
+            context.assets.open(ASSETS_DICTIONARY_FOLDER + File.separator + dictionaryFileName).use { copyToNewFileAtomically(it, targetFile) }
         } catch (e: IOException) {
             Log.e(TAG, "Could not extract assets dictionary $dictionaryFileName", e)
             return null
         }
         return targetFile
+    }
+
+    /**
+     * vibeboard: writes [input] to a temporary file beside [target] and renames it, so that [target] never exists half written. The decoder's lexicon build
+     * starts as soon as the keyboard's own main dictionary file exists; with the file written in place it could read the first part only and cache a lexicon
+     * with a fraction of the words (the first process after an install, acceptance step 28, 0.4.2-dev229). A failed copy leaves no file, and a file that was there stays.
+     */
+    fun copyToNewFileAtomically(input: java.io.InputStream, target: File) {
+        val dir = target.parentFile ?: throw IOException("no parent folder")
+        if (!dir.exists() && !dir.mkdirs()) throw IOException("could not create parent folder")
+        val tmp = File(dir, ".${target.name}.tmp") // a name no dictionary lookup matches (they look for "main" before "_" or the exact name "main.dict")
+        try {
+            tmp.outputStream().use { out -> input.copyTo(out) }
+            if (!tmp.renameTo(target)) throw IOException("could not rename ${tmp.name} to ${target.name}")
+        } catch (e: Throwable) {
+            try { tmp.delete() } catch (_: Throwable) {}
+            if (e is IOException) throw e
+            throw IOException(e)
+        }
     }
 
     fun getAssetsDictionaryList(context: Context): Array<String>? =
