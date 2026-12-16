@@ -158,6 +158,10 @@ object DecoderShadow : DecoderHook {
     /** the lexicon, the n-gram and the user words are needed for the text while the decoder decides, repairs spaces or reads swipes; else only the shadow reads them */
     private fun lexStage() = if (liveCorrects || swipeOn || repairOn) Cpu.Stage.LEXICON else Cpu.Stage.DECODER_SHADOW
 
+    /** whether the keyboard's own main dictionary file for the current language exists (false in the first process after an install, for the first seconds) */
+    @JvmStatic fun ownDictionaryPresent(ctx: Context): Boolean =
+        try { DictionarySources.mainDictFile(ctx.applicationContext, currentLocale()) != null } catch (_: Throwable) { false }
+
     /** the builds scheduled so far: a swipe that waits for the lexicon starts one when none was tried, and gives up when one was tried and left nothing */
     private val attempts = java.util.concurrent.atomic.AtomicInteger(0)
 
