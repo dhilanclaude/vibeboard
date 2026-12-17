@@ -627,11 +627,17 @@ object KeyViz {
 
     /** the real decision of a new touch at view pixel (x, y) with [prior] (null: none in play) as a label: index + 1 into the keys, 0 for none */
     internal fun decider(keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, prior: KeyPriors.Snapshot?, ki: KeyIndex, printed: Boolean = false): Decision {
-        if (printed) return Decision { x, y -> val k = KeyDetector.stockKeyAt(keyboard, x + cx, y + cy); if (k == null) 0 else ki.index[k] ?: 0 }   // a long press under "printed keys"
+        if (printed) return Decision { x, y -> evalCount++; val k = KeyDetector.stockKeyAt(keyboard, x + cx, y + cy); if (k == null) 0 else ki.index[k] ?: 0 }   // a long press under "printed keys"
         val zero = KeyPriors.zeroFor(keyboard)
         val alias = if (zero == null && prior == null) KeyPriors.aliasFor(keyboard) else null
-        return Decision { x, y -> val k = vizAt(keyboard, hit, prior, zero, alias, x + cx, y + cy); if (k == null) 0 else ki.index[k] ?: 0 }
+        return Decision { x, y -> evalCount++; val k = vizAt(keyboard, hit, prior, zero, alias, x + cx, y + cy); if (k == null) 0 else ki.index[k] ?: 0 }
     }
+
+    /**
+     * Evaluations of the decision function made by the traces of the key-viz thread (that thread only, so no atomic: a trace's work, whatever it draws). With [runPending]'s CPU time it gives the two
+     * figures that tell a rise in the stage's CPU apart: evaluations per picture (the work) and CPU per evaluation (the phone: its clock, its cores, the garbage collector).
+     */
+    @JvmField internal var evalCount = 0L
 
     /** The borders of the regions of [KeyDetector.vbDecideAt] with [prior] as line work (view px), traced from the decision function itself. Borders against "no key" (the margins of the keyboard) are not drawn. */
     fun borders(keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, prior: KeyPriors.Snapshot?, w: Int, h: Int, printed: Boolean = false): RegionBorders {
@@ -807,7 +813,7 @@ object KeyViz {
             val sh = KeyBorders.build(keyboard, ki, hit, if (priorInEffect) prior else null, w, h, padL, padT, printed, look, prior)
             lastTraceMs = (System.nanoTime() - t0) / 1e6f; lastStat = "borders " + (sh?.outlines?.size ?: -1) + " outlines (" + KeyBorders.phases + ")"
             if (sh == null) { picFailed(); return null }
-            picMade()
+            picMade(); VbTouch.counted(dev.vibeboard.collect.Counter.KEYVIZ_KIND_BORDERS)
             return Picture(keyboard, w, h, null, Summary(0, 0, 0, 0, 0, 0), Labels(0, 0, ki.keys, IntArray(0)), "", null, null, null, true, eventAt).also { it.borders = sh }
         }
         val effPrior = if (priorInEffect) prior else null
@@ -958,6 +964,7 @@ object KeyViz {
                 pic.regions = try { if (pic.lines != null) litRegionsFor(r.keyboard, r.cx, r.cy, r.hit, null, r.w, r.h, r.padL, r.padT, if (litRadiusPx > 0f) litRadiusPx else KeyLook.LIT_RADIUS_DP * (r.view.get()?.resources?.displayMetrics?.density ?: 2f)) else null } catch (_: Throwable) { null }
             if (r.gen != fieldGen) return
             holdPics[h] = HoldPic(key, pic)
+            VbTouch.counted(dev.vibeboard.collect.Counter.KEYVIZ_KIND_HOLD)
             if (SymbolPos.hold == h) main.post { showHold(h, key, r) }
         } catch (_: Throwable) {}
     }
@@ -1103,8 +1110,25 @@ object KeyViz {
 
     /** the work of the key-viz thread for one request, measured in the battery account (stage key_viz: this thread's CPU, not the time it waits for a prior) */
     private fun runPending() {
-        val cpu0 = dev.vibeboard.collect.Cpu.begin()
-        try { runPendingImpl() } finally { dev.vibeboard.collect.Cpu.end(dev.vibeboard.collect.Cpu.Stage.KEY_VIZ, cpu0) }
+        val cpu0 = dev.vibeboard.collect.Cpu.begin(); val ev0 = evalCount
+        try { runPendingImpl() } finally {
+            dev.vibeboard.collect.Cpu.end(dev.vibeboard.collect.Cpu.Stage.KEY_VIZ, cpu0)
+            countWork(cpu0, ev0)
+        }
+    }
+
+    /**
+     * The calls that traced (numbers only, counted like `keyviz.pictures`, so not in a field where nothing is kept): how many, how many decision evaluations they made, and their thread CPU in
+     * microseconds. Ratios: evaluations per call (the work of a picture), microseconds per evaluation (the cost of the work on this phone).
+     */
+    internal fun countWork(cpu0: Long, ev0: Long) {
+        val evals = evalCount - ev0
+        if (evals <= 0L) return
+        try {
+            VbCollect.countOnly(dev.vibeboard.collect.Counter.KEYVIZ_WORK_CALLS)
+            VbCollect.countOnly(dev.vibeboard.collect.Counter.KEYVIZ_EVALS, evals)
+            if (cpu0 != 0L) VbCollect.countOnly(dev.vibeboard.collect.Counter.KEYVIZ_WORK_US, maxOf(0L, (dev.vibeboard.collect.Cpu.clock() - cpu0) / 1000L))
+        } catch (_: Throwable) {}
     }
 
     private fun runPendingImpl() {
@@ -1182,6 +1206,7 @@ object KeyViz {
             pic.gen = r.gen
             if (litRegions && fastPic != null && pic.borders == null)   // the lit key's region (a read-only drawing aid: the decision function is only asked, as for the lines)
                 pic.regions = try { if (pic.lines != null) litRegionsFor(r.keyboard, r.cx, r.cy, r.hit, if (r.inEffect) snap else null, r.w, r.h, r.padL, r.padT, if (litRadiusPx > 0f) litRadiusPx else KeyLook.LIT_RADIUS_DP * (r.view.get()?.resources?.displayMetrics?.density ?: 2f)) else null } catch (_: Throwable) { null }
+            if (pic.regions != null) VbTouch.counted(dev.vibeboard.collect.Counter.KEYVIZ_KIND_LIT)
             if (r.gen != fieldGen) return                           // the field changed while this was computed: nothing of it is kept or shown
             beforeCommitForTest?.invoke()
             if (r.pausedAtAsk != KeyPriors.paused) { last = null; try { main.post(requestRunnable) } catch (_: Throwable) {}; return }   // the hold was toggled while it was traced: a picture of the other state is never shown or cached
