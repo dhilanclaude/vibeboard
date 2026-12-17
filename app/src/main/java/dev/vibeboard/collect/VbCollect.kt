@@ -287,7 +287,9 @@ object VbCollect {
                     val left = HealthLog.fold(r.app, r.config.touch) { n, by -> r.collector.countHealth(n, by) }.keys
                     // "Let the keyboard choose": a crash or an ANR of the last process puts its recent choices back to the standard and pauses choosing
                     if (left.any { it == "crash_java" || it == "crash_native" || it == "anr" }) try { dev.vibeboard.auto.AutoSettings.onCrash(r.app) } catch (_: Throwable) {}
-                    if (left.any { it != "cold_start" }) save(r, force = true, minIntervalMs = 0)
+                    // exit counters by build (ExitLog: the system's exit records of this package, once per process, at most the last 16, numbers only)
+                    val exits = try { ExitLog.fold(r.app, r.config.touch) { w, k -> r.collector.countExit(w, k) } } catch (_: Throwable) { emptyList() }
+                    if (left.any { it != "cold_start" } || exits.isNotEmpty()) save(r, force = true, minIntervalMs = 0)
                 } catch (_: Throwable) {}
                 try { LearnedBackup.of(r.app).afterLoad(BackupTransport.Part.STATS, r.store()) } catch (_: Throwable) {} // vibeboard: a restored copy is merged now
                 Timing.record("store_load", (System.nanoTime() - t0) / 1e6f, 1)

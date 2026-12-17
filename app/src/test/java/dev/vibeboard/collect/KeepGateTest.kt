@@ -82,6 +82,7 @@ class KeepGateTest {
         "collect/SecureStore.kt" to "exception: the encrypted container, writes what its gated owner holds",
         "collect/BackupTransport.kt" to "exception: copies of stores that are already kept",
         "collect/HealthLog.kt" to "exception: health counters: a private file of fixed counter names (nine, no text, no field, no device data) left by the crash handler and read at the next start, then counted through Collector.countHealth (collection switch only; dropped when it is off)",
+        "collect/ExitLog.kt" to "exception: exit counters by build: a private file of numbers only (the newest processed time and one versionCode with its first-seen time per line, at most 16 lines, no text, no field, no device data) and counters exit.REASON.vNNN made from the system's exit records (reason, signal number, importance, time), counted through Collector.countExit (collection switch only; owner-approved numbers-only evaluation counters; not on the share allowlist)",
         "collect/VbBackupAgent.kt" to "exception: the restore of the backup copy: streams the saved files back through AtomicFiles; it reads the copies the gated backup wrote and holds no text of its own",
         "collect/AtomicFiles.kt" to "exception: a helper that replaces a small file whole; what it writes is handed over by callers that are gated (the correction log counters) or are user actions (the blacklist)",
         "collect/ui/LearnedListDialog.kt" to "exception: settings screen (the Hide dictionary words checkbox: one boolean, no typed content)",
