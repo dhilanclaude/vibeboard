@@ -397,6 +397,15 @@ class Collector(
         store.countHealth(week(), "health.$name", by)
     }
 
+    /**
+     * An exit counter (ExitLog: how an earlier process of this app ended, by versionCode; numbers only), `exit.REASON.vNNN...` in the week of the exit. Like a health
+     * counter it is made from nothing typed (so no field state matters) and needs only the collection switch. The names are the closed shape of [ExitLog.isKey].
+     */
+    fun countExit(week: Int, key: String, by: Long = 1) {
+        if (!config.touch || by <= 0 || !ExitLog.isKey(key)) return
+        store.countHealth(week, key, by)
+    }
+
     /** A count made outside any field (the review screen of the correction log): with collection switched on, whatever field was open last. */
     fun countOutsideField(name: String) {
         if (!config.touch) return
