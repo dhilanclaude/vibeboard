@@ -99,7 +99,10 @@ fun KeyShapesByFieldScreen(onClickBack: () -> Unit) {
                         Box(Modifier.weight(1f).padding(end = 4.dp).heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) { Text(name, style = MaterialTheme.typography.bodyMedium) }
                         for (col in FieldTable.Col.values()) {
                             val enabled = col != FieldTable.Col.SHIFT || keyOn
-                            Cell(name, row, col, enabled, prefs) {
+                            // the state is read HERE, in the scope that is composed again after a tap, and given to the cell: a cell that read the preference itself got parameters that never
+                            // changed (the same preferences, row, column, a lambda), so Compose skipped it and the box kept showing its old state until the page was opened again
+                            val on = FieldTable.isOn(row, col, prefs)
+                            Cell(name, row, col, enabled, on) {
                                 if (FieldTable.tap(prefs, row, col, confirmed = false)) changed() else pending = row
                             }
                         }
@@ -174,8 +177,7 @@ private fun HeaderRow() {
 
 /** one cell: a tri-state checkbox in a 52 x 48 dp touch target, announced as "row, column, state" */
 @Composable
-private fun Cell(rowName: String, row: FieldShapes.Row, col: FieldTable.Col, enabled: Boolean, prefs: android.content.SharedPreferences, onTap: () -> Unit) {
-    val on = FieldTable.isOn(row, col, prefs)
+private fun Cell(rowName: String, row: FieldShapes.Row, col: FieldTable.Col, enabled: Boolean, on: Boolean, onTap: () -> Unit) {
     val warn = FieldTable.asksFirst(row, col)
     val stateName = stringResource(if (on) R.string.vb_ft_state_on else R.string.vb_ft_state_off)
     val extra = (if (warn) " " + stringResource(R.string.vb_ft_cell_asks) else "") + (if (!enabled) " " + stringResource(R.string.vb_ft_cell_needs_targets) else "")
