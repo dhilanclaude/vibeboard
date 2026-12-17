@@ -6699,3 +6699,26 @@ which is why the cap is 0.02.
 **Tests.** `VbSwipeWaitPrivacyTest` (4): a wait in an ordinary field is counted and timed (control); a wait that began in a private field, then ordinary, leaves no counter and no timing entry, also when it ran out; a field that becomes private during the wait leaves nothing. With the old code the two private-start tests fail (checked).
 
 **Test isolation (not an app change).** `VbPrivateFieldsTest.timingEntriesFromAPrivateFieldAreRefused` failed now and then since 0.4.2-dev230: its fingerprint of the app's files counted the hidden `.main.dict.tmp` that the keyboard's background dictionary extraction leaves for a moment (section 202). The fingerprint now ignores the whole dictionary folder, which holds no typing data.
+
+## 204. What a key-shape picture costs: it does not grow with what was learned (counters only; no setting, no default, no rule version change, export schema unchanged; six new counter names)
+
+**Question.** The battery account's stage `key_viz` (the CPU of the key-viz thread) can rise from one export to the next. Does the cost of one picture grow with the amount of learned data (stored taps, contexts, the learner's evidence), so that it would grow without bound as someone types?
+
+**Answer from the code.** No. One picture is a trace of the decision function ([KeyViz.borders], [RegionBorders.trace]) over the keyboard's pixels: a coarse grid, then a refinement along each border, then a self-check of 60 short segments. Its inputs are the keys (a fixed number), the pixels, the prior of the word (a vector over about 40 keys), the touch model (one set of parameters per key: mean, covariance and the tail, fitted once from sums that are added to, never listed) and the learned centers (one offset per key). Nothing in the path reads the stored tap sample, the cells of the statistics, the counters, the learner's evidence or any list that grows with typing. The context weight the learner estimates (its `n_eff`) only decides which number is used as the weight; it is not read while tracing. What a picture does depend on is how irregular the regions are (a few percent of evaluations) and the kind of picture (see below).
+
+**Measurement** (JVM, Robolectric, the real keyboard, synthetic taps of a typical shape: per key a mean offset of about a tenth of a key and a spread of about 0.27 by 0.30 of a key; the touch model fitted from the taps by the same `TouchModel.fit` the app uses and its means installed as the learned centers; CPU time of the calling thread, medians of 25 pictures after warm-up, one core of a cloud server):
+
+| learned taps | fitted width (key) | evaluations per line picture | line picture | lit regions of every key | key borders |
+|---|---|---|---|---|---|
+| none (the default model) | 0.300 | 4,373 | 6.6 ms | 3.3 ms | 12.5 ms |
+| 1,000 | 0.266 | 4,429 | 7.6 ms | 2.6 ms | 13.6 ms |
+| 5,000 | 0.278 | 4,382 | 5.6 ms | 2.5 ms | 13.3 ms |
+| 20,000 | 0.273 | 4,350 | 5.6 ms | 2.0 ms | 13.3 ms |
+| 60,000 | 0.271 | 4,347 | 5.4 ms | 2.1 ms | 8.6 ms |
+| 200,000 | 0.270 | 4,347 | 5.5 ms | 2.1 ms | 8.5 ms |
+
+The milliseconds fall a little with more data (the run was on a shared machine and the first rows were measured under load); the evaluations do not move. A run of 2,500 pictures in a row, each from a new snapshot with a new random prior and the function keys in play, shows no drift: 5.1 ms and 4,415 evaluations (range 4,281 to 4,517) in every block of 250. Building the decision function of a new snapshot costs 0.02 to 0.1 ms (it is built once per snapshot). A picture allocates about 0.7 MB (lines, and the same again for the lit regions) or 2.6 MB (key borders): working arrays of the trace, not garbage per evaluation.
+
+**Guard.** `KeyVizWorkGuardTest.aPictureCostsTheSameWhateverTheTouchModelHasLearned`: the evaluations of a picture for a touch model fitted from 300, 5,000 and 200,000 taps (learned centers installed) lie within a tenth of each other and inside the existing bounds. A change that makes a picture depend on how much was learned fails there.
+
+**Counters** (numbers only, weekly counters of the export, counted like `keyviz.pictures`, so not in a field where nothing is kept; no schema change): `keyviz.work_calls` (requests of the key-viz thread that traced), `keyviz.evals` (the decision evaluations of those requests, the lit-region and hold traces and the self-check included) and `keyviz.work_us` (their thread CPU in microseconds), and the pictures by kind: `keyviz.kind_borders` (key borders), `keyviz.kind_lit` (lit regions of every key, made after a line picture) and `keyviz.kind_hold` (the picture of a long press's rule, made ahead). Reading them: evaluations per request is the work of a picture (about 4,400 per trace: one for the lines, one more for the lit regions when "Light up keys while pressed" uses the resized area) and must not move with what the person types; `work_us` per evaluation is what that work costs on that phone (its clock, the cores the thread is put on, the garbage collector). A rise of the stage with the first flat and the second rising is the phone; the first rising is the code or the settings (kinds), not the data.

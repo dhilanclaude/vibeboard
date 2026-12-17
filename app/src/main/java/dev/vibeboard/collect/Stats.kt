@@ -100,6 +100,14 @@ object Counter {
     /** fields that opened with a key-shape picture due (numbers only): 1.5 s after the start, and of those the ones with no picture to draw (`keyviz.field_nopic`, with the reason in `keyviz.field_nopic_unasked|asked|otherkb|noshow`) */
     const val KEYVIZ_FIELD_CHECKS = "keyviz.field_checks"
     const val KEYVIZ_FIELD_NOPIC = "keyviz.field_nopic"
+    /** the work of the key-viz thread, counted like `keyviz.pictures` (numbers only): requests that traced, the decision evaluations they made, and their thread CPU in microseconds; evaluations per request is the work of a picture, microseconds per evaluation is what that work costs on this phone */
+    const val KEYVIZ_WORK_CALLS = "keyviz.work_calls"
+    const val KEYVIZ_EVALS = "keyviz.evals"
+    const val KEYVIZ_WORK_US = "keyviz.work_us"
+    /** pictures by kind (numbers only): key borders (the shapes of "Key borders"), the lit regions of every key made after a line picture, and the picture of a long press's rule made ahead */
+    const val KEYVIZ_KIND_BORDERS = "keyviz.kind_borders"
+    const val KEYVIZ_KIND_LIT = "keyviz.kind_lit"
+    const val KEYVIZ_KIND_HOLD = "keyviz.kind_hold"
     /** taps labeled as aimed at the space bar although they landed on a letter key (the space was missed) */
     const val MISSED_SPACE = "words.missed_space"
     /** taps on the space bar labeled as aimed at the letter the final word has there */
