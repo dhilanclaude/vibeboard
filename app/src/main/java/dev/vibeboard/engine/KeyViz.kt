@@ -661,8 +661,10 @@ object KeyViz {
         for (i in 0 until n) { val k = ki.keys[i]
             cl[4 * i] = k.x - k.horizontalGap / 2 - 1; cl[4 * i + 1] = k.y - 1; cl[4 * i + 2] = k.x + k.width + (k.horizontalGap + 1) / 2 + 1; cl[4 * i + 3] = k.y + k.height + k.verticalGap + 1
             if (edges) { // a key at the edge of the keyboard: its region reaches the edge of the view (the hit box of an edge key does), so the cell is open on that side
-                if (k.x - k.horizontalGap / 2 <= 0) cl[4 * i] = Int.MIN_VALUE / 2
-                if (k.x + k.width + (k.horizontalGap + 1) / 2 >= keyboard.mOccupiedWidth - 1) cl[4 * i + 2] = Int.MAX_VALUE / 2
+                // (the first and the last key of a ROW, indented or not: a and l sit half a key in from the edge, their region still runs out to it, as the lines drawn show)
+                val sameRow = { o: Key -> o !== k && o.y < k.y + k.height && o.y + o.height > k.y }
+                if (k.x - k.horizontalGap / 2 <= 0 || ki.keys.none { sameRow(it) && it.x < k.x }) cl[4 * i] = Int.MIN_VALUE / 2
+                if (k.x + k.width + (k.horizontalGap + 1) / 2 >= keyboard.mOccupiedWidth - 1 || ki.keys.none { sameRow(it) && it.x > k.x }) cl[4 * i + 2] = Int.MAX_VALUE / 2
                 if (k.y <= 0) cl[4 * i + 1] = Int.MIN_VALUE / 2
                 if (k.y + k.height + k.verticalGap >= keyboard.mOccupiedHeight - 1) cl[4 * i + 3] = Int.MAX_VALUE / 2 } }
         val decide = Decision { x, y ->
@@ -953,7 +955,7 @@ object KeyViz {
             pic.gen = r.gen
             // the lit key of a long press is drawn in the shape of the rule that chose it (the context-free regions under "learned"; "printed" lights the printed rectangle, see litPath)
             if (litRegions && pic.borders == null && h != SymbolKeys.PRINTED)
-                pic.regions = try { pic.lines?.let { litShapesOf(it, r.keyboard, r.padL, r.padT, r.w, r.h, KeyLook.LIT_RADIUS_DP * (r.view.get()?.resources?.displayMetrics?.density ?: 2f)) } } catch (_: Throwable) { null }
+                pic.regions = try { if (pic.lines != null) litRegionsFor(r.keyboard, r.cx, r.cy, r.hit, null, r.w, r.h, r.padL, r.padT, if (litRadiusPx > 0f) litRadiusPx else KeyLook.LIT_RADIUS_DP * (r.view.get()?.resources?.displayMetrics?.density ?: 2f)) else null } catch (_: Throwable) { null }
             if (r.gen != fieldGen) return
             holdPics[h] = HoldPic(key, pic)
             if (SymbolPos.hold == h) main.post { showHold(h, key, r) }

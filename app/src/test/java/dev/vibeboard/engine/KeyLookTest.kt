@@ -297,9 +297,11 @@ class KeyLookTest {
         val hit = HitEngine.keyHitFor(kb)
         val lit = assertNotNull(dev.vibeboard.testing.retryRandomSelfCheck { KeyViz.litRegionsFor(kb, -padL, -padT, hit, snap, w, h, padL, padT, 0f) }, "the lit regions")
         val dec = KeyViz.decider(kb, -padL, -padT, hit, snap, ki)
+        fun firstInRow(k: Key) = ki.keys.none { it !== k && it.y < k.y + k.height && it.y + it.height > k.y && it.x < k.x }
+        fun lastInRow(k: Key) = ki.keys.none { it !== k && it.y < k.y + k.height && it.y + it.height > k.y && it.x > k.x }
         fun open(k: Key) = intArrayOf(
-            if (k.x - k.horizontalGap / 2 <= 0) Int.MIN_VALUE / 2 else k.x - k.horizontalGap / 2 - 1, if (k.y <= 0) Int.MIN_VALUE / 2 else k.y - 1,
-            if (k.x + k.width + (k.horizontalGap + 1) / 2 >= kb.mOccupiedWidth - 1) Int.MAX_VALUE / 2 else k.x + k.width + (k.horizontalGap + 1) / 2 + 1,
+            if (k.x - k.horizontalGap / 2 <= 0 || firstInRow(k)) Int.MIN_VALUE / 2 else k.x - k.horizontalGap / 2 - 1, if (k.y <= 0) Int.MIN_VALUE / 2 else k.y - 1,
+            if (k.x + k.width + (k.horizontalGap + 1) / 2 >= kb.mOccupiedWidth - 1 || lastInRow(k)) Int.MAX_VALUE / 2 else k.x + k.width + (k.horizontalGap + 1) / 2 + 1,
             if (k.y + k.height + k.verticalGap >= kb.mOccupiedHeight - 1) Int.MAX_VALUE / 2 else k.y + k.height + k.verticalGap + 1)
         var tested = 0; var edgeKeys = 0
         for (i in ki.keys.indices) {
@@ -330,6 +332,58 @@ class KeyLookTest {
         }
         assertTrue(tested >= 30, "most keys were compared ($tested)")
         assertTrue(edgeKeys >= 4, "edge keys were compared ($edgeKeys)")
+    }
+
+    /**
+     * The edge keys' lit fill is the drawn border (owner bug on 0.4.2-rc3: the short press of 'a' lit a rounded rectangle from the key's printed left edge, a black strip between it and the
+     * screen edge, and a blob; 'a' and 'l' sit half a key in from the edge of the keyboard, so their cells were not opened towards the edge). The expected region here does NOT use the
+     * cell rule of the code under test: it is the decision map itself, the very function the lines are traced from, over the keyboard's rows and the whole width of a padded view, and every
+     * letter and digit key is compared (at least 98 percent of its pixels lit, under 2 percent lit outside it, away from the border) for both the live picture's lit regions and the
+     * regions of a long-press picture. A key whose region runs to the edge of the view must have a fill that does too.
+     */
+    @Test fun theLitFillOfEveryLetterKeyIsItsDrawnRegionOutToTheEdgeOfTheView() {
+        val seen = HashSet<Char>(); var tested = 0; val fails = ArrayList<String>()
+        for ((mode, sureKey) in modes) {
+            val snap = setUp(mode, sureKey)
+            val ki = KeyViz.keyIndex(kb)
+            val padL = 12; val padT = 4
+            val w = kb.mOccupiedWidth + 2 * padL; val h = kb.mOccupiedHeight + padT + 40
+            val hit = HitEngine.keyHitFor(kb)
+            val live = assertNotNull(dev.vibeboard.testing.retryRandomSelfCheck { KeyViz.litRegionsFor(kb, -padL, -padT, hit, snap, w, h, padL, padT, 0f) }, "the lit regions")
+            // a long press's picture has no prior in play (KeyViz.runHold makes its lit regions by the same call)
+            val hold = assertNotNull(dev.vibeboard.testing.retryRandomSelfCheck { KeyViz.litRegionsFor(kb, -padL, -padT, hit, null, w, h, padL, padT, 0f) }, "the long-press lit regions")
+            for ((name, shapes, prior) in listOf(Triple("live", live, snap), Triple("hold", hold, null))) {
+                val dec = KeyViz.decider(kb, -padL, -padT, hit, prior, ki)
+                for (i in ki.keys.indices) {
+                    if (!ki.rule[i + 1]) continue
+                    val key = ki.keys[i]; val code = VbTouch.mapKey(key.code)
+                    val outs = shapes.outlines.filter { VbTouch.mapKey(ki.keys[it.label - 1].code) == code }
+                    fun inRegion(x: Int, y: Int): Boolean = y >= padT && y < padT + kb.mOccupiedHeight && dec.at(x, y) == i + 1
+                    fun inLit(x: Int, y: Int): Boolean = outs.count { it.contains(x + 0.5f, y + 0.5f) } % 2 == 1
+                    var area = 0; var covered = 0; var spill = 0; var minX = Int.MAX_VALUE; var maxX = -1
+                    val miss = intArrayOf(Int.MAX_VALUE, Int.MAX_VALUE, -1, -1)   // where the drawn region is not lit: x0 y0 x1 y1
+                    for (y in 1 until h - 1) for (x in 0 until w) {
+                        val a = inRegion(x, y); val b = inLit(x, y)
+                        if (a) { minX = minOf(minX, x); maxX = maxOf(maxX, x) }
+                        var edge = false; for (dy in -1..1) for (dx in -1..1) if (inRegion(x + dx, y + dy) != a) edge = true
+                        if (edge) continue
+                        if (a) { area++; if (b) covered++ else { miss[0] = minOf(miss[0], x); miss[1] = minOf(miss[1], y); miss[2] = maxOf(miss[2], x); miss[3] = maxOf(miss[3], y) } } else if (b) spill++
+                    }
+                    if (area < 300) continue
+                    val tag = "$name $mode, key ${key.code.toChar()} (printed x ${key.x}..${key.x + key.width})"
+                    if (outs.isEmpty()) { fails.add("$tag: no lit region (drawn region $area px)"); continue }
+                    if (covered < area * 0.98) fails.add("$tag: the fill covers only $covered of $area px of the drawn region, which spans x $minX..$maxX; unlit part at ${miss.toList()}")
+                    if (spill >= area * 0.02) fails.add("$tag: $spill px lit outside the drawn region ($area px)")
+                    // (the keyboard's own edges are at padL and w - padL; a fill may run on into the padding)
+                    if (minX <= padL + 1 && outs.minOf { it.left } > padL + 1.5f) fails.add("$tag: the region reaches the left edge of the keyboard, the fill starts at ${outs.minOf { it.left }}")
+                    if (maxX >= w - padL - 2 && outs.maxOf { it.right } < w - padL - 1.5f) fails.add("$tag: the region reaches the right edge of the keyboard, the fill ends at ${outs.maxOf { it.right }} of ${w - padL}")
+                    tested++; if (code < 128) seen.add(code.toChar())
+                }
+            }
+        }
+        for (c in "qaplzm") if (c !in seen) fails.add("the edge key $c was not compared ($seen)")
+        if (tested < 60) fails.add("keys compared: $tested")
+        assertTrue(fails.isEmpty(), "${fails.size} problems: " + fails.take(12).joinToString(" | "))
     }
 
     @Test fun theLitRegionHasNoVerticalOffset() {
