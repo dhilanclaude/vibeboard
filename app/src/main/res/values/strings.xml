@@ -1219,7 +1219,7 @@ New dictionary:
     <string name="vb_move_in_url_summary">Off (as before): in a field for a web address the keys follow where you tap and stay still. On: they move there as in ordinary fields (Protected, Balanced or Free as chosen under Key targets), from the first letter, also when the field holds a search with a space. The word typed so far is read for it in memory only; this switch learns, counts and stores nothing, and the language model\'s letter table is not used there.</string>
     <string name="vb_key_shapes_title">Key shapes by field type</string>
     <string name="vb_key_shapes_summary">For each kind of text field: learned key shapes, keys that move with what you type, and what is learned</string>
-    <string name="vb_key_shapes_shift_off_note">Needs Key targets to be on. Nothing changes while it is off.</string>
+    <string name="vb_key_shapes_shift_off_note">The Shift boxes are grayed out and cannot be changed, because Key targets is off. Turn Key targets on (Typing accuracy) to use them; a grayed box still shows what will apply then.</string>
     <string name="vb_fs_cat_password">Password fields</string>
     <string name="vb_fs_cat_email">E-mail address fields</string>
     <string name="vb_fs_cat_web">Web address fields</string>
