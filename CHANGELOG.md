@@ -11,11 +11,12 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
-## 0.4.2-rc4 (2026-12-17, pre-release)
+## 0.4.2-rc5 (2026-12-17, pre-release)
 
 Everything that changed since 0.4.1, the latest release. Development builds (`0.4.2-devN`) in between were not published.
 Updating keeps your settings and everything the keyboard learned. Everything that is new is off, or fixes a fault.
 
+- **Fixed: on the "Key shapes by field type" page (Settings > Typing accuracy) a tapped box did not redraw until the page was reopened.** The tap did change the setting, but the box kept showing the old state, so the boxes looked impossible to uncheck. Now every tap shows at once. The legend also says why the Shift boxes are grayed out (Key targets is off). If you tapped boxes on an earlier test build, look at the page again: your taps did change settings.
 - **Fixed: with learned key shapes drawn, the pressed light of a key at the end of a row did not reach the keyboard edge.** On keys such as A and L (the ends of the indented second row) it showed a black strip and a stray bump instead. Now the light of every letter fills its drawn outline out to the edge, and in the long-press picture 1 and 0 are fully lit too (they were only half lit).
 - **Fixed: a swipe in a private field (incognito, password, no-learning) that waited for the word list could, rarely, leave its wait count and duration in the statistics of the next ordinary field.** It needed a field change in the first second of the wait, and it was numbers only, never text. The privacy check now happens before the wait.
 - **Fixed: the key shapes did not come back after a file picker or another app took the text field while the keyboard stayed on screen.** The keyboard treated such a field as closed and stopped drawing your learned key shapes until you hid and showed it again. Now a key press on the visible keyboard brings them back.
