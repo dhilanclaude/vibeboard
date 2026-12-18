@@ -1160,6 +1160,8 @@ New dictionary:
     <string name="vb_space_long_press_summary">Nothing: holding does nothing and you can slide at once to move the cursor. Input method picker: holding opens the keyboard picker, as in HeliBoard (needs the long press space to change language setting)</string>
     <string name="vb_space_long_press_nothing">Nothing (cursor control)</string>
     <string name="vb_space_long_press_picker">Input method picker</string>
+    <string name="vb_space_forgiving">Forgiving space bar</string>
+    <string name="vb_space_forgiving_summary">A touch that starts on the space bar and slips off it still types a space: the finger sliding off the bottom of the keyboard, or touching the strip of the screen right under the space bar (where the navigation bar sits). A touch is only dropped when the finger clearly did something else (moved more than one and a half key heights, a cursor swipe, a long press popup).</string>
     <string name="vb_autospace_keep_domains">Keep domain endings attached</string>
     <string name="vb_autospace_keep_domains_summary">When you type com, org, net, edu, gov or io after a period, the automatic space before it is removed, so google.com stays as typed (needs the autospace after punctuation setting)</string>
 

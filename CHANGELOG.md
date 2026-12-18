@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Next draft
+
+- **New setting, off: "Forgiving space bar" (Settings > Advanced, next to the other space bar settings).** A tap-only typist can lose a space without noticing: a thumb that lands low on the space bar either rolls off the bottom of the keyboard or touches the strip of the screen right under it, where the system's navigation bar sits, and no space is typed. With the switch on, a touch that starts on the space bar and slips off it still types a space: the finger sliding off the bottom of the keyboard, or a touch landing in the top part of the strip under the keyboard (it is handed to the keyboard as a touch on the lowest row of its keys; the navigation bar's own buttons still get their touches first). A touch is only dropped when the finger clearly did something else: it moved more than one and a half key heights, it was a cursor swipe, or it opened a long press popup. It is off for now; whether it becomes the default is the owner's call. Counts only, no text: `spaceforgive.kept`, `spaceforgive.strip` and `spaceforgive.error`.
+
 ## 0.4.2-rc6 (2026-12-18, pre-release)
 
 Everything that changed since 0.4.1, the latest release. Development builds (`0.4.2-devN`) in between were not published.
