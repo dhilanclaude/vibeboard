@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Next draft
+
+- **The "Forgiving space bar" now chooses itself, and only saves real taps.** The setting (Settings > Advanced) is no longer simply off: the keyboard watches, in numbers only, how often a tap on the space bar slips off the bottom of the keyboard or lands in the strip of the screen right under it, and turns the setting on for a typist for whom that happens in at least 0.3 % of space taps (and off again only when it clearly stops). If you set the switch yourself, your choice always stays; the keyboard's choice shows under Settings > Your changes > "Chosen by the keyboard". The setting itself is stricter: it saves only a space (a tap under the space bar, not under Enter, the period or any other key), and only a tap: a quick touch that stays put. A swipe up to go home, the back swipe from the side, a drag on the navigation bar or a long rest types nothing. Counts only, no text: `spaceauto.*` counters (space taps, saved touches, what came next, a landing histogram in 8 bins).
+
 ## 0.4.2-rc7 (2026-12-18, pre-release)
 
 Everything that changed since 0.4.1, the latest release. Development builds (`0.4.2-devN`) in between were not published.
