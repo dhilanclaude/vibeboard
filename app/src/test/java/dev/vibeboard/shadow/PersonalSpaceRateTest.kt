@@ -67,7 +67,7 @@ class PersonalSpaceRateTest {
     @Test fun theRunPassForEveryoneReadsFourWordsOrMore() {
         val p = paramsFor(0.03, false)   // the switch off: the constant, whatever the typist's counters say
         assertEquals(MissedSpaceRate.PRIOR, p.pOmitSpace, 1e-12)
-        assertEquals(5, p.runGaps); assertEquals(3, p.runMinGaps); assertEquals(0.02, p.runPOmit!!, 1e-12)
+        assertEquals(7, p.runGaps); assertEquals(3, p.runMinGaps); assertEquals(0.02, p.runPOmit!!, 1e-12)
     }
 
     @Test fun theRunPassReadsThreeWordsOnlyWithTheSwitchOnAndAHighRate() {

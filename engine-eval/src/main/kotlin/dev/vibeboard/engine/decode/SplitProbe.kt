@@ -32,6 +32,7 @@ fun splitProbe(file: String, sim: Simulator, dec: Decoder, p: DecoderParams, lex
             shown++
             println("  %-22s words=%d lm=%8.2f (base %8.2f) touch=%8.2f alpha*touch=%8.2f score=%8.2f lead=%7.2f %s".format(h.text, h.words, h.lmLogProb, h.lmBase, h.touchLogLik, alpha * h.touchLogLik, h.score, h.score - lit.score, if (h.isLiteral) "<- typed string" else if (h.score - lit.score > need) "beats the margin" else "below the margin by %.2f".format(need - (h.score - lit.score))))
         }
+        for (h in r.ranked.filter { it.words >= 4 }.take(8)) println("  [4+] %-40s words=%d lm=%8.2f alpha*touch=%8.2f score=%8.2f lead=%7.2f bounds=%s".format(h.text, h.words, h.lmLogProb, alpha * h.touchLogLik, h.score, h.score - lit.score, h.bounds))
         val split = r.ranked.firstOrNull { it.words > 1 }
         if (split != null) {
             println("  best split %-14s: d lm=%.2f, d alpha*touch=%.2f (of which the omitted-space prior %.2f), lead=%.2f, need=%.2f, short = %.2f" .format("\"" + split.text + "\"", split.lmLogProb - lit.lmLogProb, alpha * (split.touchLogLik - lit.touchLogLik), Math.log(p.pOmitSpace) * alpha, split.score - lit.score, need, p.shortMarginFor(r.literal)))

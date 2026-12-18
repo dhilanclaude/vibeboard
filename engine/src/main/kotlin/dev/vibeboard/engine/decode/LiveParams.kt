@@ -61,7 +61,7 @@ object LiveParams {
      * and learned at [RUN_PERSONAL_MIN_RATE] or more (the replay: they add 0.06 to 0.16 false splits per 1,000 words, which the typists who miss spaces repay many times over); the price of an
      * omitted space in the pass is then [RUN_POMIT_PER_RATE] times the rate, between [RUN_POMIT] and [RUN_POMIT_MAX]. Off with "Split run-together words" off.
      */
-    const val RUN_GAPS = 5
+    const val RUN_GAPS = 7
     const val RUN_MIN_GAPS = 3
     const val RUN_MIN_GAPS_PERSONAL = 2
     const val RUN_POMIT = 0.02
