@@ -96,7 +96,7 @@ class VbDefaultsTest {
         D("vb_show_posture", dev.vibeboard.engine.PostureBadge.PREF, dev.vibeboard.engine.PostureBadge.DEFAULT, false),
         D("vb_space_after_pick", dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_AFTER_PICK, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_AFTER_PICK, true),
         D("vb_space_edge", dev.vibeboard.engine.HitEngine.SPACE_PREF, dev.vibeboard.engine.HitEngine.DEFAULT, true),
-        D("vb_space_forgiving", dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_FORGIVING, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_FORGIVING, false),   // new key: off (the owner decides)
+        D("vb_space_forgiving", dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_FORGIVING, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_FORGIVING, false),   // new key: off (the maintainer decides)
         D("vb_space_long_press", dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_LONG_PRESS, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_LONG_PRESS, "nothing"),
         D("vb_space_swipe_vertical", dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_SWIPE_VERTICAL, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_SWIPE_VERTICAL, true),
         D("vb_space_swipe_vibration", dev.vibeboard.typing.VbTypingSettings.PREF_SPACE_SWIPE_VIBRATION, dev.vibeboard.typing.VbTypingSettings.DEFAULT_SPACE_SWIPE_VIBRATION, 40),   // new key (0.3.2): percent of the usual strength of the cursor swipe's tick; 40 (100 before, defaults generation 11, a correction)

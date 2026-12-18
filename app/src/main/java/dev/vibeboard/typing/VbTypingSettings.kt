@@ -429,7 +429,7 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val DEFAULT_LIGHT_UP_SHAPE = LIGHT_UP_REGION
         const val PREF_SPACE_LONG_PRESS = "vb_space_long_press"
         const val PREF_SPACE_FORGIVING = "vb_space_forgiving"
-        /** off: the owner decides whether it becomes the default */
+        /** off: the maintainer decides whether it becomes the default */
         const val DEFAULT_SPACE_FORGIVING = false
         const val SPACE_LONG_PRESS_NOTHING = "nothing"
         const val SPACE_LONG_PRESS_PICKER = "picker"
