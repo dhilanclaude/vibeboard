@@ -720,6 +720,7 @@ public class LatinIME extends InputMethodService implements
     @Override
     public void setInputView(final View view) {
         super.setInputView(view);
+        dev.vibeboard.typing.SpaceForgive.install(this); // vibeboard: touches in the strip under the keyboard (vb_space_forgiving, checked at each touch-down)
         // updateSoftInputWindowLayoutParameters needs to happen after setInputView
         mKeyboardSwitcher.updateSoftInputWindowLayoutParameters();
         updateSuggestionStripView(view);

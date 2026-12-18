@@ -588,6 +588,9 @@ spacefix.decoder_split
 spacefix.decoder_split.omit
 spacefix.decoder_split.tap
 spacefix.restored
+spaceforgive.error
+spaceforgive.kept
+spaceforgive.strip
 spacemiss.glued_suspect.d#_#
 spacemiss.hand_glued
 spacemiss.shadow.gain

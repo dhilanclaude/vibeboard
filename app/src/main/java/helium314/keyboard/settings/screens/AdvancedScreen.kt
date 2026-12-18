@@ -86,6 +86,7 @@ fun advancedItems(context: Context): List<Any> {
         VbTypingSettings.PREF_SPACE_SWIPE_VIBRATION,
         VbTypingSettings.PREF_SPACE_SWIPE_VERTICAL,
         VbTypingSettings.PREF_SPACE_LONG_PRESS,
+        VbTypingSettings.PREF_SPACE_FORGIVING,
         rowIf(horizontal == KeyboardActionListener.SwipeAction.SWITCH_LANGUAGE || vertical == KeyboardActionListener.SwipeAction.SWITCH_LANGUAGE,
             Settings.PREF_LANGUAGE_SWIPE_DISTANCE, reason = R.string.vb_needs_language_swipe),
         rowIf(touchpad, Settings.PREF_TOUCHPAD_SENSITIVITY, Settings.PREF_SPACE_VERTICAL_SWIPE, reason = R.string.vb_needs_touchpad),
@@ -144,6 +145,9 @@ fun createAdvancedSettings(context: Context) = listOf(
         R.string.vb_space_swipe_vertical, R.string.vb_space_swipe_vertical_summary
     ) {
         SwitchPreference(it, VbTypingSettings.DEFAULT_SPACE_SWIPE_VERTICAL)
+    },
+    Setting(context, VbTypingSettings.PREF_SPACE_FORGIVING, R.string.vb_space_forgiving, R.string.vb_space_forgiving_summary) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_SPACE_FORGIVING)
     },
     Setting(context, VbTypingSettings.PREF_SPACE_LONG_PRESS, R.string.vb_space_long_press, R.string.vb_space_long_press_summary) {
         val items = listOf(
