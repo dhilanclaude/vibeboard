@@ -1235,6 +1235,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         if (prior != null) prior.result = if (pa != null) priorEnd(pa.total, prior.kp, m) else KeyPrior.flat(prior.kp, m)
         // the run pass: a typed string that is not a word, long enough to hold three or more words, read by a wider search (readings of many words are scored below)
         var runR: List<Multi> = emptyList()
+        val runOnly = HashSet<String>()   // the readings only the run pass found
         if (p.runGaps > 0 && segment && m >= p.runMinTaps && m <= p.runMaxTaps && literalLp == null && lex.indexOf(literal) < 0 && spaceIdx >= 0 && (!p.runExact || cuttable(literal, p.runMinGaps + 1, p.runGaps + 1, p.splitCommonMinLp)) && (!p.runNeedsMulti || multiR.isNotEmpty())) runR = runPass(xs, ys, m)
         val li = texts.indexOf(literal)
         if (li >= 0) { tl[li] = max(tl[li], litLl) } else { texts += literal; tl += litLl; nw += 1 }
@@ -1307,7 +1308,11 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
             if (runR.isNotEmpty()) {   // the run pass's readings: a reading both passes found counts once, with the better of its two touch scores
                 val byWords = HashMap<List<String>, Multi>()
                 for (r in top) byWords[r.words] = r
-                for (r in runR.sortedByDescending { p.alpha * it.ll + it.uni }.take(p.segTopK)) { val o = byWords[r.words]; if (o == null || r.ll > o.ll) byWords[r.words] = r }
+                for (r in runR.sortedByDescending { p.alpha * it.ll + it.uni }.take(p.segTopK)) {
+                    val o = byWords[r.words]
+                    if (o == null) runOnly += r.words.joinToString(" ")
+                    if (o == null || r.ll > o.ll) byWords[r.words] = r
+                }
                 top = byWords.values.sortedByDescending { p.alpha * it.ll + it.uni }
             }
             for (r in top) {
@@ -1327,6 +1332,14 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
                 val ws = h.text.split(' ')
                 fun allAtLeast(lp: Double) = ws.all { w -> val j = lex.indexOf(w); j >= 0 && lex.lp[j] >= lp }
                 if (known && !allAtLeast(p.splitBlockExemptLp)) h.blocked = true else h.commonSplit = allAtLeast(p.splitCommonMinLp)
+            }
+        }
+        // a reading only the run pass found stays in the ranking only when it would win the decision (it is then the decoder's own choice, as a two-word split is); a loser would take a place among
+        // the few readings the model is asked about, away from the one-word corrections the model would have chosen
+        if (runOnly.isNotEmpty()) {
+            val lit0 = hyps.first { it.isLiteral }
+            hyps.removeAll { h ->
+                h.text in runOnly && (h.blocked || h.score - lit0.score <= (if (h.commonSplit) p.splitCommonMargin!! else if (p.splitMargin != null) p.splitMargin!! else if (unknown) (p.unknownMargin ?: p.margin) else p.margin) + p.shortMarginFor(literal))
             }
         }
         val held = holdWord?.let { try { it(literal) } catch (_: Throwable) { false } } == true
