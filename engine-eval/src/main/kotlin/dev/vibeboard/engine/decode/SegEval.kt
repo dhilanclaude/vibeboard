@@ -100,9 +100,9 @@ class SegSystem(private val label: String, private val dec: Decoder, private val
     private val dumpLabels: Set<String> = (System.getenv("SEGDUMP_LABELS") ?: "").split(',').toSet()
     fun run(tok: SimToken, ctx: List<String>): Pair<String, List<String>> {
         val lit = Literal.printed(geometry, tok.xs, tok.ys)
-        val t0 = System.nanoTime()
+        val t0 = System.nanoTime(); val c0 = CPU.currentThreadCpuTime; val rp0 = dec.runPasses; val rt0 = dec.runPassTimeouts
         val r = dec.decode(tok.xs, tok.ys, ctx)
-        val ns = System.nanoTime() - t0
+        val ns = System.nanoTime() - t0; val cpuNs = CPU.currentThreadCpuTime - c0
         if (check != null) {   // the one-word hypotheses (texts and scores) must be those of the decoder without multi-word readings
             val c = check.decode(tok.xs, tok.ys, ctx)
             val a = r.ranked.filter { it.words == 1 }.map { Pair(it.text, it.score) }; val b = c.ranked.map { Pair(it.text, it.score) }
@@ -128,7 +128,8 @@ class SegSystem(private val label: String, private val dec: Decoder, private val
         val n = tok.intended.size
         val ww = SegBook.wordsWrong(out, tok.intended)
         m.add("tokens"); m.add("words", n.toDouble()); m.add("words_wrong", ww.toDouble()); if (out != tok.text) m.add("tok_wrong")
-        m.add("ns", ns.toDouble()); m.add("taps", tok.xs.size.toDouble())
+        m.add("ns", ns.toDouble()); m.add("cpu_ns", cpuNs.toDouble()); if (n > 1) m.add("cpu_glued", cpuNs.toDouble()); if (dec.runPasses > rp0) { m.add("cpu_pass", cpuNs.toDouble()); if (cpuNs > 20_000_000L) m.add("pass_over20ms"); if (cpuNs > 50_000_000L) m.add("pass_over50ms") }; m.add("taps", tok.xs.size.toDouble()); m.add("run_passes", (dec.runPasses - rp0).toDouble()); m.add("run_timeouts", (dec.runPassTimeouts - rt0).toDouble())
+        if (n > 1 && tok.omits > 0 && tok.hiddenSpaces == tok.omits && Eval.norm(lit) == Eval.norm(tok.intended.joinToString(""))) m.add("exact_omit_${minOf(n, 6)}")
         if (r.bestMulti != null) m.add("multi_gen")
         if (n == 1) {
             m.add("single")
@@ -139,7 +140,8 @@ class SegSystem(private val label: String, private val dec: Decoder, private val
         } else {
             val omits = tok.omits; val taps = tok.hiddenSpaces - omits
             val type = if (omits == 0) "tap" else if (taps == 0) "omit" else "mixed"
-            val k = minOf(n, 4)
+            val k = minOf(n, 6)
+            m.add("ns_glued_$k", ns.toDouble()); m.add("taps_glued_$k", tok.xs.size.toDouble()); if (tok.xs.size > 24) m.add("long_glued_$k")
             m.add("glued_${type}_$k"); if (out == tok.text) { m.add("rec_${type}_$k"); m.add("recby_" + kindOf(r, out)) }
             else dump?.let { if (label in dumpLabels) synchronized(it) { it.println("$label\tmissed_$type\t${tok.text}\t$out\t${ctx.takeLast(2).joinToString(" ")}") } }
             if (out.split(' ').size == n) m.add("segok_${type}_$k")
@@ -148,6 +150,8 @@ class SegSystem(private val label: String, private val dec: Decoder, private val
         return Pair(out, (listOf(out) + r.top(3)).distinct().take(3))
     }
 }
+
+private val CPU = java.lang.management.ManagementFactory.getThreadMXBean()
 
 /** the boundary kinds of the committed reading [out] of [r]: "tap" (every boundary a space tap on a letter), "omit" (every boundary an omitted space), "mixed", "unk" */
 fun kindOf(r: DecodeResult, out: String): String {

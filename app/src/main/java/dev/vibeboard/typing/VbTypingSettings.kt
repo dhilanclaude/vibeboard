@@ -194,6 +194,9 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     /** vb_space_long_press: what holding the space bar does: "nothing" (the swipe takes over) or "picker" (the input method picker, as in HeliBoard) */
     val spaceLongPressPicker = prefs.getString(PREF_SPACE_LONG_PRESS, DEFAULT_SPACE_LONG_PRESS) == SPACE_LONG_PRESS_PICKER
 
+    /** vb_space_forgiving: a touch that starts on the space bar and slips off it (below the keyboard, or into the strip under it) still types a space (docs/engine-decoder.md, "Forgiving space bar") */
+    val spaceForgiving = prefs.getBoolean(PREF_SPACE_FORGIVING, DEFAULT_SPACE_FORGIVING)
+
     /** a shortcut from the personal dictionary is expanded when committing the word */
     val expandShortcuts = prefs.getBoolean(PREF_EXPAND_SHORTCUTS, DEFAULT_EXPAND_SHORTCUTS)
 
@@ -425,6 +428,9 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val LIGHT_UP_PRINTED = "printed"
         const val DEFAULT_LIGHT_UP_SHAPE = LIGHT_UP_REGION
         const val PREF_SPACE_LONG_PRESS = "vb_space_long_press"
+        const val PREF_SPACE_FORGIVING = "vb_space_forgiving"
+        /** off: the maintainer decides whether it becomes the default */
+        const val DEFAULT_SPACE_FORGIVING = false
         const val SPACE_LONG_PRESS_NOTHING = "nothing"
         const val SPACE_LONG_PRESS_PICKER = "picker"
         const val DEFAULT_LEARN_ON_RESTORE = true

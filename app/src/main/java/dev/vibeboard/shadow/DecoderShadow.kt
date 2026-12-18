@@ -629,19 +629,20 @@ object DecoderShadow : DecoderHook {
             val ex = note?.extras ?: LiveDecoder.DecodeExtras.NONE
             d.params.bkspLive = LiveDecoder.bkspLetter
             d.params.splitCommonMargin = if (LiveDecoder.eagerSplit && asset != null) dev.vibeboard.engine.decode.LiveParams.EAGER_SPLIT_MARGIN else null
-            d.params.pOmitSpace = PersonalSpaceRate.priorFor(touch)
+            PersonalSpaceRate.apply(d.params, touch)
             val r = d.decode(c.xs, c.ys, context, if (knownUser) UserWords.lpOf(ls.lexicon, uc.knownF) else null, typed.lowercase(), extra = ex.pair, bksp = ex.bksp)
             val ms = (System.nanoTime() - t0) / 1e6f
             Timing.record("decoder_shadow", ms, c.xs.size)
             // "Let the keyboard choose": the run-together split decided again with the OTHER state (a bounded window, shadow thread only), to be scored against the final word
             var splitAlt: String? = null
             if (asset != null && dev.vibeboard.auto.AutoSettings.duelWanted(dev.vibeboard.auto.AutoSettings.K_SPLIT) && !notDecidedEarly(note?.eligible, c.xs.size)) {
-                val saved = d.params.splitCommonMargin
+                val saved = d.params.splitCommonMargin; val savedRun = d.params.runGaps
                 try {
                     d.params.splitCommonMargin = if (LiveDecoder.eagerSplit) null else dev.vibeboard.engine.decode.LiveParams.EAGER_SPLIT_MARGIN
+                    if (d.params.splitCommonMargin == null) d.params.runGaps = 0
                     (d.lm as? dev.vibeboard.engine.personal.PersonalLm)?.startDecision()
                     splitAlt = d.decode(c.xs, c.ys, context, if (knownUser) UserWords.lpOf(ls.lexicon, uc.knownF) else null, typed.lowercase(), extra = ex.pair, bksp = ex.bksp).output
-                } catch (_: Throwable) { splitAlt = null } finally { d.params.splitCommonMargin = saved }
+                } catch (_: Throwable) { splitAlt = null } finally { d.params.splitCommonMargin = saved; d.params.runGaps = savedRun }
             }
             // "Let the keyboard choose": the word decided again with the other setting of the spelling channel, to be scored against the final word (bounded window, off the typing path: this is the shadow thread)
             var altOut: String? = null

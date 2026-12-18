@@ -180,6 +180,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     private final dev.vibeboard.swipe.GestureGuard mVbGuard = new dev.vibeboard.swipe.GestureGuard(); // vibeboard: long press or word swipe, never both
     private Key mVbSlideKey = null; // vibeboard: the key the touch went down on
     private boolean mVbBackspaceSent = false; // vibeboard: this touch already sent Backspace at touch-down (vb_backspace_on_press)
+    private boolean mVbForgiveKept = false; // vibeboard: this touch left every key but the space bar stayed its key (vb_space_forgiving)
     private boolean mVbStaticDown = false; // vibeboard: this touch began while the key targets were held still for one press (KeyPriors.PauseState.ONE_SHOT): its completion ends that
     private static boolean sInKeySwipe = false;
 
@@ -759,6 +760,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
 
     private void onDownEventInternal(final int x, final int y, final long eventTime) {
         mVbBackspaceSent = false; // vibeboard
+        mVbForgiveKept = false; // vibeboard
         mVbDownKey = null; mVbSymbolKey = null; // vibeboard
         mVbArmedX = false; mVbArmedY = false; mVbDownX = x; mVbTravel = 0; mVbCursorMoved = false; // vibeboard
         Key key = onDownKey(x, y, eventTime);
@@ -1193,11 +1195,28 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             }
         } else { // newKey == null
             if (oldKey != null && isMajorEnoughMoveToBeOnNewKey(x, y, eventTime, newKey)) {
-                dragFingerOutFromOldKey(oldKey, x, y);
+                if (vbSpaceForgiven(oldKey, x, y)) mVbForgiveKept = true; // vibeboard: the space bar stays the key of this touch (vb_space_forgiving)
+                else dragFingerOutFromOldKey(oldKey, x, y);
             }
         }
         if (mIsInSlidingKeyInput) {
             sDrawingProxy.showSlidingKeyInputPreview(this);
+        }
+    }
+
+    /**
+     * vibeboard, vb_space_forgiving: a touch that went down on the space bar (not a key swipe, no popup panel) and then left every key keeps the space bar as its
+     * key while the finger is within 1.5 key heights of where it went down, so that the lift types the space as for a tap (dev.vibeboard.typing.SpaceForgive).
+     */
+    private boolean vbSpaceForgiven(final Key oldKey, final int x, final int y) {
+        try {
+            if (oldKey.getCode() != Constants.CODE_SPACE || mVbDownKey == null || mVbDownKey.getCode() != Constants.CODE_SPACE) return false;
+            if (mKeySwipeAllowed || mIsTrackingForActionDisabled || sInGesture || isShowingPopupKeysPanel() || mKeyboard == null) return false;
+            if (!Settings.getValues().mVbTyping.getSpaceForgiving()) return false;
+            return dev.vibeboard.typing.SpaceForgive.keeps(x - mStartX, y - mStartY, mKeyboard.mMostCommonKeyHeight);
+        } catch (Throwable t) {
+            dev.vibeboard.typing.SpaceForgive.count(dev.vibeboard.typing.SpaceForgive.C_ERROR);
+            return false;
         }
     }
 
@@ -1332,6 +1351,10 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         if (mVbGuard.getLongPressed() && sGestureEnabler.shouldHandleGesture()) {
             if (currentKey != null) callListenerOnRelease(currentKey, currentKey.getCode(), true);
             return;
+        }
+        if (mVbForgiveKept) { // vibeboard: a touch that left every key and still types the space (vb_space_forgiving)
+            mVbForgiveKept = false;
+            if (currentKey != null && currentKey.getCode() == Constants.CODE_SPACE) dev.vibeboard.typing.SpaceForgive.count(dev.vibeboard.typing.SpaceForgive.C_KEPT);
         }
         detectAndSendKey(currentKey, mKeyX, mKeyY, eventTime);
         if (isInSlidingKeyInput) {
