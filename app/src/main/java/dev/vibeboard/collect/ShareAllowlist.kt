@@ -584,6 +584,17 @@ sc.#.taps_wrong
 sc.#.words
 sc.#.words.edited
 space_swipe_cursor_moved
+spaceauto.hist.#
+spaceauto.next_glue
+spaceauto.next_late
+spaceauto.next_other
+spaceauto.next_retry
+spaceauto.rejected_roll
+spaceauto.rejected_strip
+spaceauto.roll
+spaceauto.strip
+spaceauto.strip_seen
+spaceauto.taps
 spacefix.decoder_split
 spacefix.decoder_split.omit
 spacefix.decoder_split.tap

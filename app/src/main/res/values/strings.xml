@@ -1161,7 +1161,7 @@ New dictionary:
     <string name="vb_space_long_press_nothing">Nothing (cursor control)</string>
     <string name="vb_space_long_press_picker">Input method picker</string>
     <string name="vb_space_forgiving">Forgiving space bar</string>
-    <string name="vb_space_forgiving_summary">A touch that starts on the space bar and slips off it still types a space: the finger sliding off the bottom of the keyboard, or touching the strip of the screen right under the space bar (where the navigation bar sits). A touch is only dropped when the finger clearly did something else (moved more than one and a half key heights, a cursor swipe, a long press popup).</string>
+    <string name="vb_space_forgiving_summary">A tap that starts on the space bar and slips off it still types a space: the finger sliding off the bottom of the keyboard, or tapping the strip of the screen right under the space bar (where the navigation bar sits). Only taps count: a swipe up to go home, a long rest or a tap under any other key types nothing. The keyboard turns this on by itself when your space taps often land at or past the bottom edge (Settings > Let the keyboard choose); switch it here to decide yourself.</string>
     <string name="vb_autospace_keep_domains">Keep domain endings attached</string>
     <string name="vb_autospace_keep_domains_summary">When you type com, org, net, edu, gov or io after a period, the automatic space before it is removed, so google.com stays as typed (needs the autospace after punctuation setting)</string>
 
@@ -2193,6 +2193,9 @@ New dictionary:
     <string name="vb_auto_spell_learning">Comparing both settings on your own words (%1$d of %2$d words where they differ). The standard is used until then.</string>
     <string name="vb_auto_spell_kept">On your own words the two settings do about equally well, so the standard stays.</string>
     <string name="vb_auto_spell_changed">Where the two settings differ, the one now in use matched what you finally wrote in %1$d of 100 words.</string>
+    <string name="vb_auto_space_learning">Watching where your space taps land (%1$d of the %2$d space taps it needs). Off until then.</string>
+    <string name="vb_auto_space_on">%1$d of your last %2$d space taps landed at or below the bottom edge of the keyboard, where it could not hear them. Now they type a space.</string>
+    <string name="vb_auto_space_kept">Your space taps land on the space bar (%1$d of your last %2$d went past the bottom edge), so this stays off.</string>
     <string name="vb_auto_gamma_learned">learned %1$s</string>
     <string name="vb_auto_duel_learning">Comparing both settings on your own typing (%1$d of %2$d cases where they differ). The standard is used until then.</string>
     <string name="vb_auto_duel_kept">On your own typing the other setting is not better, so the standard stays.</string>

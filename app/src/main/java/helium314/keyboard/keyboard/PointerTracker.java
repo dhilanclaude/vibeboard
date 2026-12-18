@@ -181,6 +181,8 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     private Key mVbSlideKey = null; // vibeboard: the key the touch went down on
     private boolean mVbBackspaceSent = false; // vibeboard: this touch already sent Backspace at touch-down (vb_backspace_on_press)
     private boolean mVbForgiveKept = false; // vibeboard: this touch left every key but the space bar stayed its key (vb_space_forgiving)
+    private boolean mVbRollShadow = false; // vibeboard: this touch went down on the space bar and left every key within the limit (what the forgiving space bar saves; counted for "Let the keyboard choose")
+    private int mVbTapDownY, mVbTapMinY; private long mVbTapDownEvt; // vibeboard: where and when the touch went down and how high it went (the tap test)
     private boolean mVbStaticDown = false; // vibeboard: this touch began while the key targets were held still for one press (KeyPriors.PauseState.ONE_SHOT): its completion ends that
     private static boolean sInKeySwipe = false;
 
@@ -805,6 +807,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             mVbSlideCandidate = SlideOpensPopup.eligible(key, mKeyboard, SlideOpensPopup.inputModeFree(key.getCode(), sGestureEnabler.shouldHandleGesture(), mKeySwipeAllowed)); // vibeboard
         }
         VbTouch.downKey(mPointerId, key, mKeyDetector.vbStockKey(x, y)); // vibeboard
+        vbSpaceAutoDown(key, x, y, eventTime); // vibeboard: space taps and their landing, counted for "Let the keyboard choose"
         if (key != null) dev.vibeboard.collect.TapLedger.downKey(mPointerId, key.getCode()); // vibeboard: the tap ledger
         if (key != null && vbSendBackspaceAtPress(key, x, y, eventTime)) mVbBackspaceSent = true; // vibeboard
     }
@@ -1157,6 +1160,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     }
 
     private void onMoveEventInternal(final int x, final int y, final long eventTime) {
+        if (y < mVbTapMinY) mVbTapMinY = y; // vibeboard: the tap test (how high the touch went)
         if (mVbSlideCandidate && vbSlideMove(x, y)) return; // vibeboard
         final Key oldKey = mCurrentKey;
 
@@ -1195,7 +1199,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             }
         } else { // newKey == null
             if (oldKey != null && isMajorEnoughMoveToBeOnNewKey(x, y, eventTime, newKey)) {
-                if (vbSpaceForgiven(oldKey, x, y)) mVbForgiveKept = true; // vibeboard: the space bar stays the key of this touch (vb_space_forgiving)
+                if (vbSpaceRoll(oldKey, x, y)) mVbForgiveKept = true; // vibeboard: the space bar stays the key of this touch (vb_space_forgiving)
                 else dragFingerOutFromOldKey(oldKey, x, y);
             }
         }
@@ -1205,18 +1209,49 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     }
 
     /**
-     * vibeboard, vb_space_forgiving: a touch that went down on the space bar (not a key swipe, no popup panel) and then left every key keeps the space bar as its
-     * key while the finger is within 1.5 key heights of where it went down, so that the lift types the space as for a tap (dev.vibeboard.typing.SpaceForgive).
+     * key while the finger is within 1.5 key heights of where it went down, so that the lift types the space if the touch was a tap (dev.vibeboard.typing.SpaceForgive, SpaceTap).
+     * Returns whether the setting is in effect; whether it is or not, a touch that fits is marked for the count of "Let the keyboard choose" (mVbRollShadow).
      */
-    private boolean vbSpaceForgiven(final Key oldKey, final int x, final int y) {
+    private boolean vbSpaceRoll(final Key oldKey, final int x, final int y) {
         try {
             if (oldKey.getCode() != Constants.CODE_SPACE || mVbDownKey == null || mVbDownKey.getCode() != Constants.CODE_SPACE) return false;
             if (mKeySwipeAllowed || mIsTrackingForActionDisabled || sInGesture || isShowingPopupKeysPanel() || mKeyboard == null) return false;
-            if (!Settings.getValues().mVbTyping.getSpaceForgiving()) return false;
-            return dev.vibeboard.typing.SpaceForgive.keeps(x - mStartX, y - mStartY, mKeyboard.mMostCommonKeyHeight);
+            if (!dev.vibeboard.typing.SpaceForgive.keeps(x - mStartX, y - mStartY, mKeyboard.mMostCommonKeyHeight)) return false;
+            mVbRollShadow = dev.vibeboard.auto.AutoSpace.wanted;
+            return dev.vibeboard.typing.SpaceForgive.effective(Settings.getValues().mVbTyping);
         } catch (Throwable t) {
             dev.vibeboard.typing.SpaceForgive.count(dev.vibeboard.typing.SpaceForgive.C_ERROR);
             return false;
+        }
+    }
+
+    /** vibeboard: whether the touch that is lifting at ([x], [y]) was a tap: short, small, no motion upward (dev.vibeboard.typing.SpaceTap) */
+    private boolean vbRollTap(final int x, final int y, final long eventTime) {
+        final int kh = mKeyboard != null ? mKeyboard.mMostCommonKeyHeight : 0;
+        return dev.vibeboard.typing.SpaceTap.rollTap(eventTime - mVbTapDownEvt, mVbTapDownY - mVbTapMinY, kh)
+                && dev.vibeboard.typing.SpaceForgive.keeps(x - mStartX, y - mStartY, kh);
+    }
+
+    /** vibeboard: every key that goes down (not a touch the strip handed on, that one was counted there): the space bar's landing, for "Let the keyboard choose" */
+    private void vbSpaceAutoDown(final Key key, final int x, final int y, final long eventTime) {
+        mVbRollShadow = false; mVbTapDownY = y; mVbTapMinY = y; mVbTapDownEvt = eventTime;
+        if (key == null || mKeyboard == null || dev.vibeboard.typing.SpaceForgive.forwarding) return;
+        try {
+            dev.vibeboard.auto.AutoSpace.keyDown(key.getCode(), y, key.getY() + key.getHeight() / 2, mKeyboard.mMostCommonKeyHeight, eventTime);
+        } catch (Throwable t) {
+            dev.vibeboard.typing.SpaceForgive.count(dev.vibeboard.typing.SpaceForgive.C_ERROR);
+        }
+    }
+
+    /** vibeboard: a touch that rolled off the space bar while the setting is off (or its tracking was disabled): the lift types nothing; it counts as a saved touch if it was a tap and nothing else was hit */
+    private void vbRollShadowUp(final int x, final int y, final long eventTime) {
+        mVbRollShadow = false;
+        try {
+            if (mCurrentKey != null && !mIsTrackingForActionDisabled) return; // the lift types a key: nothing was lost
+            if (vbRollTap(x, y, eventTime)) dev.vibeboard.auto.AutoSpace.rescued(false, mVbTapDownEvt, eventTime);
+            else dev.vibeboard.auto.AutoSpace.rejected(false);
+        } catch (Throwable t) {
+            dev.vibeboard.typing.SpaceForgive.count(dev.vibeboard.typing.SpaceForgive.C_ERROR);
         }
     }
 
@@ -1265,6 +1300,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     }
 
     private void onUpEventInternalBody(final int x, final int y, final long eventTime) {
+        if (mVbRollShadow && !mVbForgiveKept) vbRollShadowUp(x, y, eventTime); // vibeboard: the setting is off: what it would have saved, counted
         // vibeboard: a lift while a deferred long press waits for the allowance is that long press (a deliberate rest of at least the timeout)
         if (mVbGuard.takeDeferPending() && !isShowingPopupKeysPanel() && !mIsTrackingForActionDisabled) onLongPressed();
         vbHoldEnd(); // vibeboard: the long-press picture ends with the finger
@@ -1352,9 +1388,17 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             if (currentKey != null) callListenerOnRelease(currentKey, currentKey.getCode(), true);
             return;
         }
-        if (mVbForgiveKept) { // vibeboard: a touch that left every key and still types the space (vb_space_forgiving)
-            mVbForgiveKept = false;
-            if (currentKey != null && currentKey.getCode() == Constants.CODE_SPACE) dev.vibeboard.typing.SpaceForgive.count(dev.vibeboard.typing.SpaceForgive.C_KEPT);
+        if (mVbForgiveKept) { // vibeboard: a touch that left every key and still types the space (vb_space_forgiving), if it was a tap
+            mVbForgiveKept = false; mVbRollShadow = false;
+            if (currentKey != null && currentKey.getCode() == Constants.CODE_SPACE) {
+                if (!vbRollTap(x, y, eventTime)) { // a long rest, a motion upward or too far: not a tap, the lift types nothing
+                    dev.vibeboard.auto.AutoSpace.rejected(false);
+                    callListenerOnRelease(currentKey, currentKey.getCode(), true);
+                    return;
+                }
+                dev.vibeboard.typing.SpaceForgive.count(dev.vibeboard.typing.SpaceForgive.C_KEPT);
+                dev.vibeboard.auto.AutoSpace.rescued(false, mVbTapDownEvt, eventTime);
+            }
         }
         detectAndSendKey(currentKey, mKeyX, mKeyY, eventTime);
         if (isInSlidingKeyInput) {

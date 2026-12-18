@@ -48,6 +48,8 @@ object AutoSettings {
     const val K_REPAIR = "vb_repair_missing_spaces"
     const val K_STRAY = "vb_repair_stray_spaces"
     const val K_NUMROW = "vb_number_row_by_touch"
+    /** the forgiving space bar: chosen from the share of space taps it saves (dev.vibeboard.auto.AutoSpace), not by a duel; its numbers are stored in their own preference ([AutoSpace.PREF]) */
+    const val K_FORGIVE = "vb_space_forgiving"
     /** label only: the context weight learns by itself (dev.vibeboard.engine.learn.GammaEstimator); nothing is chosen here */
     const val K_GAMMA = "vb_learn_gamma"
     /**
@@ -85,7 +87,7 @@ object AutoSettings {
     private val ALL = listOf(SPELL) + DUELS + listOf(FN)
     private fun duelOf(key: String): Duel? = ALL.firstOrNull { it.key == key }
     private fun duelOfChooser(c: Int): Duel? = ALL.firstOrNull { it.c == c }
-    val KEYS = listOf(K_WAIT, K_PRESET, K_SPIN, K_SAMPLE, K_LEARN, K_SPELL, K_FN) + DUELS.map { it.key }
+    val KEYS = listOf(K_WAIT, K_PRESET, K_SPIN, K_SAMPLE, K_LEARN, K_SPELL, K_FN) + DUELS.map { it.key } + listOf(K_FORGIVE)
 
     /**
      * Settings that are NEVER automatic, whatever a later phase adds (project decisions, 2026-12-04): the key target mode, and the touch tail (it stays at its default, off, and is in no comparison window and has no
@@ -104,8 +106,9 @@ object AutoSettings {
     const val C_REPAIR = 8
     const val C_STRAY = 9
     const val C_NUMROW = 10
+    const val C_FORGIVE = 11
     private const val NBASE = 3          // the choosers of phase A: their numbers come first in the stored list; phase B's follow at its end
-    private const val NCHOOSERS = 11
+    private const val NCHOOSERS = 12
     private val NLAG = AutoRules.LAG_BOUNDS.size + 1
     private val NANS = AutoRules.ANS_BOUNDS.size + 1
 
@@ -150,6 +153,7 @@ object AutoSettings {
             K_WAIT -> states[C_WAIT].takeIf { it.phase == AutoRules.DECIDED }?.value
             K_SAMPLE -> states[C_SAMPLE].takeIf { it.phase == AutoRules.DECIDED }?.value
             K_LEARN -> states[C_LEARN].takeIf { it.phase == AutoRules.DECIDED }?.value
+            K_FORGIVE -> states[C_FORGIVE].takeIf { it.phase == AutoRules.DECIDED }?.value
             else -> duelOf(key)?.let { d -> states[d.c].takeIf { it.phase == AutoRules.DECIDED }?.value }   // (the preset and the waiting flag are read through [LlmAuto] by the llm layer)
         }
     }
@@ -168,6 +172,7 @@ object AutoSettings {
             if (LlmAuto.preset != -1 || LlmAuto.wait != -1) engineStale = true   // the running engine still has the automatic arrangement: put the standard back (see [fieldStarted], [refresh] with a context)
             LlmAuto.preset = -1; LlmAuto.wait = -1
         } else { ensureLoaded(prefs); applyArm(prefs) }
+        mirrorSpace()
     }
 
     /** the engine was told an automatic arrangement that is no longer in effect (the switch went off) and has not been told the standard yet */
@@ -223,6 +228,7 @@ object AutoSettings {
             changed = changed or evaluateTyping(prefs)
         }
         if (changed || dirtyWords >= 25) { save(prefs); dirtyWords = 0 }
+        mirrorSpace()
     }
 
     private fun checkMarkers(context: Context, prefs: SharedPreferences): Boolean {
@@ -285,6 +291,7 @@ object AutoSettings {
         C_ARM -> AutoRules.ARMS[0].id
         C_SAMPLE -> AutoRules.SAMPLE_DEFAULT
         C_LEARN -> 0
+        C_FORGIVE -> 0
         else -> duelOfChooser(c)!!.let { if (it.default) 1 else 0 }
     }
 
@@ -342,6 +349,7 @@ object AutoSettings {
         var ch = false
         if (tourActive) { tourActive = false; tourArm = 0; tourRound = 0; tour.forEach { it.clear() }; ch = true; applyArm(prefs); applyEngine(context, prefs) }
         for (d in ALL) d.wanted = false
+        AutoSpace.wanted = false
         return ch
     }
 
@@ -364,6 +372,8 @@ object AutoSettings {
         if (tourActive) { tourActive = false; tourArm = 0; tourRound = 0; tour.forEach { it.clear() } }
         applyArm(prefs)
         try { applyEngine(context, prefs) } catch (_: Throwable) {}
+        AutoSpace.wanted = false
+        mirrorSpace()
         save(prefs)
     }
 
@@ -459,6 +469,7 @@ object AutoSettings {
     /** the typing-based choosers, looked at most every [AutoRules.EVAL_EVERY_WORDS] words and only at the start of a field */
     private fun evaluateTyping(prefs: SharedPreferences): Boolean {
         for (d in ALL) if (d.eager) d.wanted = on && !prefs.contains(d.key) && states[d.c].phase == AutoRules.LEARNING
+        AutoSpace.wanted = on && !prefs.contains(K_FORGIVE)   // the forgiving space bar counts while the keyboard chooses it (also after it decided: it may go off again)
         if (lastBEval >= 0 && totalWords >= lastBEval && totalWords - lastBEval < AutoRules.EVAL_EVERY_WORDS) return false
         lastBEval = totalWords
         var ch = false
@@ -480,7 +491,35 @@ object AutoSettings {
         }
         // the duels: the spelling channel (the decoder's shadow decides each word with both settings), the comma and period model, split, the space repairs, the number row, the function-key targets
         for (d in ALL) ch = evaluateDuel(prefs, d) or ch
+        ch = evaluateSpace(prefs) or ch
         return ch
+    }
+
+    // ------------------------------------------------------------------ the forgiving space bar (AutoSpace)
+
+    @Volatile private var spaceOnMirror = false
+    /** the value the keyboard chose for the forgiving space bar acts: the switch is on and the chooser decided "on" (a value the person stored is read by the caller first: SpaceForgive.effective) */
+    private fun mirrorSpace() { val s = states[C_FORGIVE]; spaceOnMirror = on && s.phase == AutoRules.DECIDED && s.value == 1 }
+    /** whether the keyboard chose the forgiving space bar (read on the touch path: a volatile, no lock) */
+    @JvmStatic fun spaceForgiveOn(): Boolean = spaceOnMirror
+
+    /**
+     * One look at the forgiving space bar: the share of space taps it saves, from the running tally (a window of 2,000 to 4,000 space taps), through [AutoSpace.propose] and [AutoRules.decide] (two looks 500 words apart,
+     * the rest after a change, the crash ban). Nothing happens while the setting is the person's own.
+     */
+    private fun evaluateSpace(prefs: SharedPreferences): Boolean {
+        if (prefs.contains(K_FORGIVE)) return false
+        val st = states[C_FORGIVE]
+        val old = st.effective(0)
+        val snap = AutoSpace.snapshot()
+        val p = allowed(C_FORGIVE, AutoSpace.propose(snap.taps, snap.needed(), old == 1))
+        val o = AutoRules.decide(st, AutoRules.Evidence(p), 0, totalWords)
+        states[C_FORGIVE] = o.state
+        evidence[C_FORGIVE] = if (snap.taps > 0) snap.needed() * 100_000L / snap.taps else -1L   // saved touches per 100,000 space taps
+        if (o.changedTo != null) addLog(logIndexOf(C_FORGIVE), old, o.changedTo, o.reason)
+        AutoSpace.afterLook()
+        mirrorSpace()
+        return true
     }
 
     private const val DUEL_RETEST_WORDS = 40_000L
@@ -648,6 +687,7 @@ object AutoSettings {
         valueFor(prefs, K_WAIT)?.let { e.putInt(K_WAIT, it) }
         valueFor(prefs, K_SAMPLE)?.let { e.putString(K_SAMPLE, it.toString()) }
         valueFor(prefs, K_LEARN)?.let { e.putBoolean(K_LEARN, it == 1) }
+        valueFor(prefs, K_FORGIVE)?.let { e.putBoolean(K_FORGIVE, it == 1) }
         for (d in ALL) valueFor(prefs, d.key)?.let { e.putBoolean(d.key, it == 1) }
         // (not while a tournament runs: then LlmAuto holds the arm being tried, which the keyboard did not choose)
         if (!tourActive && LlmAuto.preset >= 0 && !prefs.contains(K_PRESET)) e.putInt(K_PRESET, LlmAuto.preset)
@@ -715,7 +755,7 @@ object AutoSettings {
             RowInfo(K_SPIN, mode(K_SPIN), spin, arm.phase, arm.changes, evidence[C_ARM], arm.sinceWords),
             row(K_SAMPLE, C_SAMPLE, sample),
             flag(K_LEARN, C_LEARN, false),
-        ) + DUELS.map { flag(it.key, it.c, it.default) } + listOf(FN, SPELL).map { flag(it.key, it.c, it.default) }
+        ) + DUELS.map { flag(it.key, it.c, it.default) } + listOf(FN, SPELL).map { flag(it.key, it.c, it.default) } + listOf(flag(K_FORGIVE, C_FORGIVE, false))
     }
 
     /** how far along the evidence is, for the "still learning" line: asked decisions in the window and the tournament's arm */
@@ -759,6 +799,7 @@ object AutoSettings {
         if (loaded) return
         loaded = true
         try { decode(prefs.getString(STATE_PREF, null)) } catch (_: Throwable) { clearState(); deviceHash = 0L; modelMark = 0L; totalWords = 0L; lastEvalWords = -1L /* unreadable: start again from the defaults, not from half of a list */ }
+        try { AutoSpace.decode(prefs.getString(AutoSpace.PREF, null)) { st, ev -> states[C_FORGIVE] = st; evidence[C_FORGIVE] = ev } } catch (_: Throwable) { AutoSpace.clear(); states[C_FORGIVE] = ChooserState(); evidence[C_FORGIVE] = -1L }
         on = enabled(prefs)   // the stored switch counts from the first read of a process, not only from its first field
         applyArm(prefs)       // a decided arrangement acts (and shows) before the first field of this process
     }
@@ -770,6 +811,7 @@ object AutoSettings {
         slotWords = 0; safeAsked = 0; safeInTime = 0; safeBefore = 1000L; pausedUntil = -1L
         learnedSeen = 0; learnedEvents = 0; banned.clear()
         for (d in ALL) d.forget()
+        AutoSpace.clear(); mirrorSpace()
     }
 
     /**
@@ -782,7 +824,7 @@ object AutoSettings {
         dropLegacyState(context, prefs)
         clearState(); totalWords = 0; lastEvalWords = -1; lastBEval = -1; dirtyWords = 0
         LlmAuto.preset = -1; LlmAuto.wait = -1
-        prefs.edit().remove(STATE_PREF).apply()
+        prefs.edit().remove(STATE_PREF).remove(AutoSpace.PREF).apply()
         applyEngine(context, prefs)
     }
 
@@ -800,7 +842,7 @@ object AutoSettings {
     /** a stored value of a controlled setting was removed somewhere else (Revert in "Your changes"): the thread arrangement follows at once */
     @JvmStatic @Synchronized fun manualRemoved(context: Context, prefs: SharedPreferences) { applyArm(prefs); applyEngine(context, prefs) }
 
-    @Synchronized fun save(prefs: SharedPreferences) { if (legacyFailed) return; try { prefs.edit().putString(STATE_PREF, encode()).apply() } catch (_: Throwable) {} }
+    @Synchronized fun save(prefs: SharedPreferences) { if (legacyFailed) return; try { prefs.edit().putString(STATE_PREF, encode()).putString(AutoSpace.PREF, AutoSpace.encode(states[C_FORGIVE], evidence[C_FORGIVE])).apply() } catch (_: Throwable) {} }
 
     internal fun encode(): String {
         val n = ArrayList<Long>()
@@ -858,6 +900,7 @@ object AutoSettings {
         lastWordsSeen = -1; lastCpuNs = -1; slotWords = 0; dirtyWords = 0; safeAsked = 0; safeInTime = 0; safeBefore = 1000L; pausedUntil = -1L
         learnedSeen = 0; lastBEval = -1; banned.clear()
         for (d in ALL) { d.forget(); d.wanted = false; states[d.c] = ChooserState(); evidence[d.c] = -1L }
+        AutoSpace.clear(); AutoSpace.wanted = false; spaceOnMirror = false
         dev.vibeboard.engine.FnKeys.shadowWanted = false
         LlmAuto.preset = -1; LlmAuto.wait = -1
     }
