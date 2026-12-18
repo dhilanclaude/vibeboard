@@ -163,7 +163,7 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
             // the run pass (rungaps=N: up to N gaps, 0: off; runpomit=P per omitted space; runmin=G the least gaps it supplies; runmintaps, runmaxtaps, runbeam, runcuts, runprune, runbudget=ms)
             runGaps = (o["rungaps"] ?: "0").toInt(), runPOmit = o["runpomit"]?.toDouble(), runMinGaps = (o["runmin"] ?: "2").toInt(), runMinTaps = (o["runmintaps"] ?: "8").toInt(),
             runMaxTaps = (o["runmaxtaps"] ?: "32").toInt(), runBeam = (o["runbeam"] ?: "32").toInt(), runCuts = (o["runcuts"] ?: "4").toInt(), runPrune = (o["runprune"] ?: "40").toDouble(),
-            runBudgetMs = (o["runbudget"] ?: "25").toDouble(), runExact = o["runexact"] == "1", runNeedsMulti = o["runmulti"] == "1",
+            runBudgetMs = (o["runbudget"] ?: "25").toDouble(), runExact = o["runexact"] == "1", runNeedsMulti = o["runmulti"] == "1", runKeepLosers = o["runkeep"] == "1", runExactCuts = (o["runcutdp"] ?: "1") == "1", runTopK = (o["runtopk"] ?: "8").toInt(),
             // short words: shortmargins=E1,E2 extra margins for literals of 1, 2 letters (DecoderParams.shortMargins; default none)
             chatLetterBonus = (o["chatbonus"] ?: "0").toDouble(),
             shortMargins = o["shortmargins"]?.let { v -> doubleArrayOf(0.0) + v.split(',').map { it.toDouble() } } ?: DoubleArray(0),

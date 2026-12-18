@@ -207,6 +207,15 @@ class DecoderParams(
     var runExact: Boolean = false,
     /** true: the run pass starts only when the ordinary search found a reading of two or more words for the typed string (within its prune) */
     var runNeedsMulti: Boolean = false,
+    /** diagnostics: keep the readings only the run pass found even when they would not win the decision (they are dropped from the ranking otherwise) */
+    var runKeepLosers: Boolean = false,
+    /**
+     * true: the run pass also cuts the typed letters, exactly as typed, into [runMinGaps] + 1 to [runGaps] + 1 common words by dynamic programming (the best cut for each number of words by the sum of
+     * the words' unigram log probabilities): the beam search keeps too few states to find an exactly typed run of four or more words reliably, this finds it at once.
+     */
+    var runExactCuts: Boolean = true,
+    /** readings of the run pass (beam and exact cuts) that are scored by the n-gram */
+    var runTopK: Int = 8,
     /** tokens of up to this many taps are searched by the run pass (the ordinary search stops at 24; at most 32) */
     var runMaxTaps: Int = 32,
     /** the run pass's own beam: multi-word states kept per layer, word ends per layer that open a boundary, and the prune below the best one-word state (nats) */
@@ -615,6 +624,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
      */
     private fun search(lx: Lexicon, bw: DoubleArray, xs: DoubleArray, ys: DoubleArray, from: Int, to: Int, inc: Boolean = false) {
         candN = 0
+        multiBest.clear()   // also when the token is too long: the readings of an earlier search must never be read as these
         val m = to - from
         if (m <= 0 || m > maxTouches) return
         chM = m
@@ -824,6 +834,41 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         }
         for (k in minWords..maxWords) if (reach[n] and (1 shl k) != 0) return true
         return false
+    }
+
+    /**
+     * The exact cuts of the run pass ([DecoderParams.runExactCuts]): [literal] (letters a-z only) cut into [DecoderParams.runMinGaps] + 1 .. [DecoderParams.runGaps] + 1 words of the lexicon, each of unigram
+     * log probability at least [DecoderParams.splitCommonMinLp], the best cut (largest sum of unigram log probabilities) for each number of words. The touch term of a reading is the literal's own ([litLl]: the
+     * letters are the typed ones) plus the price of its omitted spaces.
+     */
+    private fun exactCuts(literal: String, litLl: Double): List<Multi> {
+        val p = params
+        val n = literal.length
+        val minW = p.runMinGaps + 1; val maxW = p.runGaps + 1
+        if (n < minW * 1 || literal.any { it !in 'a'..'z' }) return emptyList()
+        val neg = Double.NEGATIVE_INFINITY
+        val best = Array(n + 1) { DoubleArray(maxW + 1) { neg } }; val back = Array(n + 1) { IntArray(maxW + 1) }
+        best[0][0] = 0.0
+        for (i in 0 until n) for (w in 0 until maxW) {
+            val b = best[i][w]
+            if (b == neg) continue
+            for (j in i + 1..minOf(n, i + 14)) {
+                val wi = lex.indexOf(literal.substring(i, j))
+                if (wi < 0 || lex.lp[wi] < p.splitCommonMinLp) continue
+                val v = b + lex.lp[wi]
+                if (v > best[j][w + 1]) { best[j][w + 1] = v; back[j][w + 1] = j - i }
+            }
+        }
+        val price = ln(p.runPOmit ?: p.pOmitSpace)
+        val out = ArrayList<Multi>()
+        for (w in minW..maxW) {
+            if (best[n][w] == neg) continue
+            val words = ArrayList<String>(); var j = n; var k = w
+            while (k > 0) { val len = back[j][k]; words += literal.substring(j - len, j); j -= len; k-- }
+            words.reverse()
+            out += Multi(words, "o".repeat(w - 1), litLl + (w - 1) * price, best[n][w])
+        }
+        return out
     }
 
     private fun runPass(xs: DoubleArray, ys: DoubleArray, m: Int): List<Multi> {
@@ -1236,7 +1281,10 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         // the run pass: a typed string that is not a word, long enough to hold three or more words, read by a wider search (readings of many words are scored below)
         var runR: List<Multi> = emptyList()
         val runOnly = HashSet<String>()   // the readings only the run pass found
-        if (p.runGaps > 0 && segment && m >= p.runMinTaps && m <= p.runMaxTaps && literalLp == null && lex.indexOf(literal) < 0 && spaceIdx >= 0 && (!p.runExact || cuttable(literal, p.runMinGaps + 1, p.runGaps + 1, p.splitCommonMinLp)) && (!p.runNeedsMulti || multiR.isNotEmpty())) runR = runPass(xs, ys, m)
+        if (p.runGaps > 0 && segment && m >= p.runMinTaps && m <= p.runMaxTaps && literalLp == null && lex.indexOf(literal) < 0 && spaceIdx >= 0 && (!p.runExact || cuttable(literal, p.runMinGaps + 1, p.runGaps + 1, p.splitCommonMinLp)) && (!p.runNeedsMulti || multiR.isNotEmpty())) {
+            runR = runPass(xs, ys, m)
+            if (p.runExactCuts) runR = runR + exactCuts(literal, litLl)
+        }
         val li = texts.indexOf(literal)
         if (li >= 0) { tl[li] = max(tl[li], litLl) } else { texts += literal; tl += litLl; nw += 1 }
         val literalIdx = texts.indexOf(literal)
@@ -1308,7 +1356,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
             if (runR.isNotEmpty()) {   // the run pass's readings: a reading both passes found counts once, with the better of its two touch scores
                 val byWords = HashMap<List<String>, Multi>()
                 for (r in top) byWords[r.words] = r
-                for (r in runR.sortedByDescending { p.alpha * it.ll + it.uni }.take(p.segTopK)) {
+                for (r in runR.sortedByDescending { p.alpha * it.ll + it.uni }.take(p.runTopK)) {
                     val o = byWords[r.words]
                     if (o == null) runOnly += r.words.joinToString(" ")
                     if (o == null || r.ll > o.ll) byWords[r.words] = r
@@ -1336,7 +1384,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         }
         // a reading only the run pass found stays in the ranking only when it would win the decision (it is then the decoder's own choice, as a two-word split is); a loser would take a place among
         // the few readings the model is asked about, away from the one-word corrections the model would have chosen
-        if (runOnly.isNotEmpty()) {
+        if (runOnly.isNotEmpty() && !p.runKeepLosers) {
             val lit0 = hyps.first { it.isLiteral }
             hyps.removeAll { h ->
                 h.text in runOnly && (h.blocked || h.score - lit0.score <= (if (h.commonSplit) p.splitCommonMargin!! else if (p.splitMargin != null) p.splitMargin!! else if (unknown) (p.unknownMargin ?: p.margin) else p.margin) + p.shortMarginFor(literal))

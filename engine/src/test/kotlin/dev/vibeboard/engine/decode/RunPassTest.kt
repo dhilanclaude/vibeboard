@@ -104,7 +104,7 @@ class RunPassTest {
     }
 
     @Test fun theTimeBudgetEndsThePassWithoutAReading() {
-        val d = decoder(params(true) { runBudgetMs = 1e-6 })
+        val d = decoder(params(true) { runBudgetMs = 1e-6; runExactCuts = false })
         val r = decode(d, "seeyouintheworld")
         assertEquals("seeyouintheworld", r.output)
         assertEquals(1, d.runPasses)
@@ -123,11 +123,27 @@ class RunPassTest {
         assertNull(decode(d, "seeyouinthewprld").bestMulti?.takeIf { it.words > 4 })
     }
 
+    /** the strings a device check typed with no space (exact taps, empty field): every one is split into its words by the live settings of the pass */
+    @Test fun runsTypedWithNoSpaceAreSplitWithTheLiveSettings() {
+        val words = ("this is a test i am going to the store there no problem with it we are today was very good time remember of keyboard love much " +
+            "thin sat tes ate ts pro wit hit usage remembered stores stored").split(" ")
+        val big = Lexicon.of(*words.mapIndexed { i, w -> w to (3000L - i * 20) }.toTypedArray())
+        val bigUni = UnigramLm(big, CharModel(big.words))
+        val p = DecoderParams(splitCommonMargin = LiveParams.EAGER_SPLIT_MARGIN, pOmitSpace = 0.001)
+        LiveParams.applyRunPass(p, 0.001, false, true)
+        val d = Decoder(big, model, bigUni, p)
+        for (s in listOf("this is a test", "i am going to the store", "there is no problem with it", "we are going to the store today",
+            "it was a very good time to remember", "this is a test of the keyboard", "i love this keyboard very much")) {
+            val r = taps(s.replace(" ", "")).let { d.decode(it.first, it.second, emptyList()) }
+            assertEquals(s, r.output, s)
+        }
+    }
+
     @Test fun theLivePriceOfAnOmittedSpaceInThePass() {
         // LiveParams: for everyone readings of four words or more, with the personal rate on and high those of three words too, at a higher price
         val p = DecoderParams(splitCommonMargin = LiveParams.EAGER_SPLIT_MARGIN)
         LiveParams.applyRunPass(p, 0.001, false, true)
-        assertEquals(5, p.runGaps); assertEquals(3, p.runMinGaps); assertEquals(10, p.runMinTaps); assertEquals(0.02, p.runPOmit)
+        assertEquals(7, p.runGaps); assertEquals(3, p.runMinGaps); assertEquals(10, p.runMinTaps); assertEquals(0.02, p.runPOmit)
         LiveParams.applyRunPass(p, 0.02, false, true)   // a high rate without the setting is not a personal rate
         assertEquals(3, p.runMinGaps)
         LiveParams.applyRunPass(p, 0.003, true, true)
@@ -141,7 +157,7 @@ class RunPassTest {
         LiveParams.applyRunPass(p, 0.02, true, false)   // "Split run-together words" off: no pass
         assertEquals(0, p.runGaps)
         assertEquals(0, LiveParams.decoderParams(ngram = true, eagerSplit = false).runGaps)
-        assertEquals(5, LiveParams.decoderParams(ngram = true, eagerSplit = true).runGaps)
+        assertEquals(7, LiveParams.decoderParams(ngram = true, eagerSplit = true).runGaps)
         assertEquals(0, LiveParams.decoderParams(ngram = false, eagerSplit = true).runGaps)
     }
 }
