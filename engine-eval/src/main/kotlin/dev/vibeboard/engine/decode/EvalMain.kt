@@ -135,7 +135,7 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
     val pool = OolPool.fromTrain("$dataDir/train.txt", lex)
     val text = SegLookalikes.inject(Eval.loadText("$dataDir/$split.txt", lex, pool, words, seed, (a["ool"] ?: "0.025").toDouble()), (a["lookalike"] ?: "0").toDouble(), seed, lex)
         .let { ShortWords.inject(it, (a["shortinject"] ?: "0").toDouble(), seed, lex) }   // must-stay short strings (ShortDump.kt)
-    val sim = Simulator(geometry, typist, rates, lex).also { it.slipSpace = (a["slipspace"] ?: "0").toDouble(); it.omitSpace = (a["omitspace"] ?: "0").toDouble()
+    val sim = Simulator(geometry, typist, rates, lex).also { it.slipSpace = (a["slipspace"] ?: "0").toDouble(); it.omitSpace = (a["omitspace"] ?: "0").toDouble(); it.runRate = (a["runrate"] ?: "0").toDouble(); it.omitCont = (a["omitcont"] ?: "0").toDouble(); it.runLen = (a["runlen"] ?: "3").toInt()
         it.rwInject = (a["rwinject"] ?: "0").toDouble()
         it.spInject = (a["spinject"] ?: "0").toDouble()
         a["sppairs"]?.let { f -> it.spPairs = java.io.File(f).readLines().mapNotNull { l -> val p = l.split("\t"); if (p.size == 2) p[0] to p[1] else null }.groupBy({ it.first }, { it.second }) } }
@@ -160,6 +160,10 @@ fun runShard(args: List<String>, extraLms: Map<String, LanguageModel>) {
             maxWords = (o["words"] ?: "4").toInt(), pOmitSpace = (o["pomit"] ?: "0.001").toDouble(), segBeam = (o["segbeam"] ?: "8").toInt(),
             segCutsPerLayer = (o["segcuts"] ?: "2").toInt(), segTopK = (o["segtopk"] ?: "4").toInt(), segPrune = (o["segprune"] ?: "15").toDouble(), splitMargin = o["splitmargin"]?.toDouble(),
             legacyHiddenSpace = o["legacy"] == "1",
+            // the run pass (rungaps=N: up to N gaps, 0: off; runpomit=P per omitted space; runmin=G the least gaps it supplies; runmintaps, runmaxtaps, runbeam, runcuts, runprune, runbudget=ms)
+            runGaps = (o["rungaps"] ?: "0").toInt(), runPOmit = o["runpomit"]?.toDouble(), runMinGaps = (o["runmin"] ?: "2").toInt(), runMinTaps = (o["runmintaps"] ?: "8").toInt(),
+            runMaxTaps = (o["runmaxtaps"] ?: "32").toInt(), runBeam = (o["runbeam"] ?: "32").toInt(), runCuts = (o["runcuts"] ?: "4").toInt(), runPrune = (o["runprune"] ?: "40").toDouble(),
+            runBudgetMs = (o["runbudget"] ?: "25").toDouble(), runExact = o["runexact"] == "1", runNeedsMulti = o["runmulti"] == "1",
             // short words: shortmargins=E1,E2 extra margins for literals of 1, 2 letters (DecoderParams.shortMargins; default none)
             chatLetterBonus = (o["chatbonus"] ?: "0").toDouble(),
             shortMargins = o["shortmargins"]?.let { v -> doubleArrayOf(0.0) + v.split(',').map { it.toDouble() } } ?: DoubleArray(0),

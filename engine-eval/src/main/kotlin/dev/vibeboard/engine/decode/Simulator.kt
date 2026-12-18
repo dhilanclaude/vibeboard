@@ -59,6 +59,11 @@ class Simulator(private val geometry: KeyboardGeometry, private val truth: Touch
     var slipSpace: Double = 0.0
     /** Probability that the space between two words gets no tap at all (the words are glued: "helloworld"); 0: never (and no random numbers used). */
     var omitSpace: Double = 0.0
+    /** Probability per word boundary that a run of [runLen] words is typed with no space taps at all (measurement of multi-gap splits); 0: never (and no random numbers used). */
+    var runRate: Double = 0.0
+    /** with [omitSpace]: probability that the space after an omitted space is omitted too (a burst of hurried typing); 0: the omissions are independent (and no random numbers used) */
+    var omitCont: Double = 0.0
+    var runLen: Int = 3
     private val slipKeys = intArrayOf('c'.code, 'v'.code, 'b'.code, 'n'.code, 'm'.code)
     /** Probability per word typed without other mistakes that one of its taps lands on an adjacent letter making another lexicon word (a forced real-word slip, drawn from that letter's touch model); 0: never (and no random numbers used). */
     /** Probability that a word with real misspellings in [spPairs] is typed as one of them (spelling channel evaluation); 0: never (no random numbers used). */
@@ -218,6 +223,7 @@ class Simulator(private val geometry: KeyboardGeometry, private val truth: Touch
     fun type(words: List<String>, oolFlags: BooleanArray, rnd: Random, trace: MutableList<DoubleArray>? = null): List<SimToken> {
         val out = ArrayList<SimToken>()
         var curX = ArrayList<Double>(); var curY = ArrayList<Double>(); var curW = ArrayList<String>(); var hidden = 0; var ool = 0; var slips = 0; var omits = 0
+        var runLeft = 0; var prevOmit = false
         var curSp: String? = null
         for ((wi, w) in words.withIndex()) {
             val spl = if (spInject > 0.0) spPairs[w]?.let { l -> if (rnd.nextDouble() < spInject) l[rnd.nextInt(l.size)] else null } else null
@@ -238,7 +244,10 @@ class Simulator(private val geometry: KeyboardGeometry, private val truth: Touch
             }
             curW += w; if (oolFlags[wi]) ool++
             if (wi == words.size - 1) break
-            if (omitSpace > 0.0 && rnd.nextDouble() < omitSpace) { hidden++; omits++; continue }
+            if (runLeft > 0) { runLeft--; hidden++; omits++; continue }
+            if (runRate > 0.0 && runLen >= 2 && rnd.nextDouble() < runRate) { runLeft = runLen - 2; hidden++; omits++; continue }
+            if (omitSpace > 0.0 && (if (prevOmit && omitCont > 0.0) rnd.nextDouble() < omitCont else rnd.nextDouble() < omitSpace)) { hidden++; omits++; prevOmit = true; continue }
+            prevOmit = false
             val slipKey = if (slipSpace > 0.0 && rnd.nextDouble() < slipSpace) slipKeys[rnd.nextInt(slipKeys.size)] else 0
             val sp = if (slipKey != 0) draw(slipKey, rnd, false) else draw(32, rnd, true)
             trace?.add(doubleArrayOf(if (slipKey != 0) slipKey.toDouble() else 32.0, sp[0], sp[1]))

@@ -189,6 +189,32 @@ class DecoderParams(
     var bkspLive: Boolean = false,
     /** a Backspace tap qualifies only within this many letter pitches of a letter key's cell (the reach of the key decision, TapFieldParams.reach) */
     var bkspReach: Double = 1.0,
+    /**
+     * The run pass (docs/engine-decoder.md, section "Runs of three to five words"): the most gaps (omitted spaces and space taps on letters) a token may be read with by the
+     * second, wider search that runs only for a typed string that is not a word (no lexicon word, no word of the user's) of at least [runMinTaps] taps. 0: no run pass, the decoder
+     * is exactly as before. The pass supplies readings of at least [runMinGaps] gaps; they compete with the other readings under the same decision rule.
+     */
+    var runGaps: Int = 0,
+    /** the probability of an omitted space in the run pass (per gap); null: [pOmitSpace] */
+    var runPOmit: Double? = null,
+    var runMinGaps: Int = 2,
+    var runMinTaps: Int = 8,
+    /**
+     * true: the run pass starts only when the typed letters, exactly as typed, can be cut into [runMinGaps] + 1 to [runGaps] + 1 common words (unigram log probability of at least
+     * [splitCommonMinLp]): the reading the run-together rule needs. A typed string with a slipped letter is then left to the ordinary search. false: every typed string that is no word
+     * of [runMinTaps] taps or more (for comparisons).
+     */
+    var runExact: Boolean = false,
+    /** true: the run pass starts only when the ordinary search found a reading of two or more words for the typed string (within its prune) */
+    var runNeedsMulti: Boolean = false,
+    /** tokens of up to this many taps are searched by the run pass (the ordinary search stops at 24; at most 32) */
+    var runMaxTaps: Int = 32,
+    /** the run pass's own beam: multi-word states kept per layer, word ends per layer that open a boundary, and the prune below the best one-word state (nats) */
+    var runBeam: Int = 32,
+    var runCuts: Int = 4,
+    var runPrune: Double = 40.0,
+    /** the run pass gives up (no reading from it) after this many milliseconds; 0: no limit */
+    var runBudgetMs: Double = 25.0,
 ) {
     /** the extra margin of [shortMargins] for replacing [literal] (its letters and digits counted: a digit slip such as "5he" is a three-key word) */
     fun shortMarginFor(literal: String): Double {
@@ -293,13 +319,20 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
     private val pitch = touch.geometry.pitch
     private val letterIdx = IntArray(26) { touch.indexOf('a'.code + it) }
     private val spaceIdx = touch.indexOf(32)
-    private val maxTouches = 24
+    /** taps beyond which the ordinary search does not decode a token; the run pass raises it for its own search ([DecoderParams.runMaxTaps]) */
+    private var maxTouches = 24
+    private val touchCap = TOUCH_CAP
+    /** the run pass's deadline (System.nanoTime), 0: none */
+    private var deadlineNs = 0L
+    /** runs of the run pass that gave up for the time budget (diagnostics) */
+    @JvmField var runPassTimeouts = 0
+    @JvmField var runPasses = 0
     private val maxDepth = 40
-    private val sets = Array(maxTouches + 3) { StateSet() }
-    private val ll = DoubleArray(maxTouches * 26)
-    private val best = DoubleArray(maxTouches)
-    private val avg = DoubleArray(maxTouches)
-    private val adjMemo = DoubleArray(maxTouches * 26)
+    private val sets = Array(touchCap + 3) { StateSet() }
+    private val ll = DoubleArray(touchCap * 26)
+    private val best = DoubleArray(touchCap)
+    private val avg = DoubleArray(touchCap)
+    private val adjMemo = DoubleArray(touchCap * 26)
     private val buckets = Array(maxDepth + 2) { IntList() }
     private val adj: Array<IntArray> = Array(26) { a ->
         val ka = touch.geometry.byCode['a'.code + a]!!
@@ -315,7 +348,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
     private var lInsRepeat = 0.0; private var lInsAdj = 0.0; private var lInsOther = 0.0
     private var spOn = false
     private var lSpSubV = 0.0; private var lSpSubO = 0.0; private var lSpOm = 0.0; private var lSpOmD = 0.0; private var lSpIns = 0.0; private var lSpInsD = 0.0; private var lSpSwap = 0.0; private var lSpSwapIe = 0.0
-    private val bestKey = IntArray(maxTouches)
+    private val bestKey = IntArray(touchCap)
     // the spelling channel (params.channel): log probabilities by letter, the first-letter factors, and per-tap memos of the sums over the tapped key
     private var chOn = false
     private var chOf: SpellingChannel? = null
@@ -327,8 +360,8 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
     // the channel's letter-blind component (SpellingChannel.blind) and the edits it prices
     private var bX = false; private var bS = false; private var bO = false; private var bW = false
     private var lBSubV = 0.0; private var lBSubO = 0.0; private var lBOm = 0.0; private var lBOmD = 0.0; private var lBIns = 0.0; private var lBInsD = 0.0; private var lBSwap = 0.0; private var lBSwapIe = 0.0
-    private val subMemo = DoubleArray(maxTouches * 26)
-    private val insMemo = DoubleArray(maxTouches * 27)
+    private val subMemo = DoubleArray(touchCap * 26)
+    private val insMemo = DoubleArray(touchCap * 27)
     private val isVowel = BooleanArray(27) { it == 0 || it == 4 || it == 8 || it == 14 || it == 20 }
 
     // segmentation: the words completed before the current one, as a chain of records (record 0: none); one table per search
@@ -340,8 +373,8 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
     /** word ends of the current layer that may open a boundary: state index and ordering score */
     private var cutK = IntArray(64); private var cutPot = DoubleArray(64); private var cutN = 0
     private val late = IntList()
-    private val spaceLl = DoubleArray(maxTouches)
-    private val spaceGate = BooleanArray(maxTouches)
+    private val spaceLl = DoubleArray(touchCap)
+    private val spaceGate = BooleanArray(touchCap)
     private var lOmitSp = 0.0; private var lSpaceTap = 0.0
     /** [decodeJoin]: index (relative to the searched range) of the tap that registered as Space inside the joined taps, -1 none; its cost when read as spurious */
     private var strayRel = -1; private var strayIns = 0.0
@@ -618,6 +651,7 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
         }
         val beta = p.potentialWeight
         for (i in start..m) {
+            if (deadlineNs != 0L && System.nanoTime() > deadlineNs) { multiBest.clear(); candN = 0; runPassTimeouts++; return }
             if (useCk && i == m - 1 && (ck == null || ck.m != m)) saveCk(ck, lx, seg, xs, ys, from, m)
             val s = sets[i]
             // beam: keep the best states by score + optimistic unigram bound (multi-word states: plus the unigram of their completed words), one-word and multi-word apart
@@ -771,6 +805,47 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
     }
 
     /** The multi-word readings of the latest search of the lexicon (words, boundary kinds, touch log-likelihood, unigram of the words). */
+    /**
+     * The run pass: the same segmentation search with wider limits (more gaps, a wider beam, a longer token) and its own price of an omitted space, for a typed string that is not a word.
+     * Called by [decode] only when [DecoderParams.runGaps] > 0. Restores every parameter it changes, also when the time budget ([DecoderParams.runBudgetMs]) ends it.
+     */
+    /** whether [s] (letters a-z only) can be cut into [minWords]..[maxWords] words of the lexicon, each of unigram log probability at least [minLp] (words of at most 14 letters) */
+    private fun cuttable(s: String, minWords: Int, maxWords: Int, minLp: Double): Boolean {
+        val n = s.length
+        if (n < minWords * 2 || s.any { it !in 'a'..'z' }) return false
+        // reach[i] bit k: the first i letters can be cut into k words
+        val reach = IntArray(n + 1); reach[0] = 1
+        for (i in 0 until n) {
+            if (reach[i] == 0) continue
+            for (j in i + 1..minOf(n, i + 14)) {
+                val w = lex.indexOf(s.substring(i, j))
+                if (w >= 0 && lex.lp[w] >= minLp) reach[j] = reach[j] or ((reach[i] shl 1) and ((1 shl (maxWords + 1)) - 1))
+            }
+        }
+        for (k in minWords..maxWords) if (reach[n] and (1 shl k) != 0) return true
+        return false
+    }
+
+    private fun runPass(xs: DoubleArray, ys: DoubleArray, m: Int): List<Multi> {
+        val p = params
+        val sMax = p.maxWords; val sBeam = p.segBeam; val sCuts = p.segCutsPerLayer; val sPrune = p.segPrune; val sOmit = p.pOmitSpace; val sTouch = maxTouches
+        runPasses++
+        try {
+            p.maxWords = p.runGaps + 1; p.segBeam = p.runBeam; p.segCutsPerLayer = p.runCuts; p.segPrune = p.runPrune
+            p.pOmitSpace = p.runPOmit ?: sOmit
+            maxTouches = minOf(p.runMaxTaps, touchCap)
+            setMoves()
+            deadlineNs = if (p.runBudgetMs > 0.0) System.nanoTime() + (p.runBudgetMs * 1e6).toLong() else 0L
+            segOn = true
+            search(lex, bestByWord, xs, ys, 0, m, false)
+            return multiReadings().filter { it.words.size - 1 >= p.runMinGaps && it.words.size - 1 <= p.runGaps }
+        } finally {
+            segOn = false; deadlineNs = 0L
+            p.maxWords = sMax; p.segBeam = sBeam; p.segCutsPerLayer = sCuts; p.segPrune = sPrune; p.pOmitSpace = sOmit; maxTouches = sTouch
+            setMoves()
+        }
+    }
+
     private fun multiReadings(): List<Multi> {
         if (multiBest.isEmpty()) return emptyList()
         val out = ArrayList<Multi>(multiBest.size)
@@ -1158,6 +1233,9 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
             multiR = multi; multi = emptyList()
         } finally { acc = null; compoundsOn = false }
         if (prior != null) prior.result = if (pa != null) priorEnd(pa.total, prior.kp, m) else KeyPrior.flat(prior.kp, m)
+        // the run pass: a typed string that is not a word, long enough to hold three or more words, read by a wider search (readings of many words are scored below)
+        var runR: List<Multi> = emptyList()
+        if (p.runGaps > 0 && segment && m >= p.runMinTaps && m <= p.runMaxTaps && literalLp == null && lex.indexOf(literal) < 0 && spaceIdx >= 0 && (!p.runExact || cuttable(literal, p.runMinGaps + 1, p.runGaps + 1, p.splitCommonMinLp)) && (!p.runNeedsMulti || multiR.isNotEmpty())) runR = runPass(xs, ys, m)
         val li = texts.indexOf(literal)
         if (li >= 0) { tl[li] = max(tl[li], litLl) } else { texts += literal; tl += litLl; nw += 1 }
         val literalIdx = texts.indexOf(literal)
@@ -1221,11 +1299,17 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
             }
         }
         // multi-word readings: the language model over the word sequence (the n-gram chain, each word after the real previous words and the words before it in the token)
-        if (multiR.isNotEmpty()) {
+        if (multiR.isNotEmpty() || runR.isNotEmpty()) {
             // only readings that can compete: by touch + unigram within [DecoderParams.segPrune] nats of the best one-word lexicon candidate (the n-gram rarely moves a word sequence that far)
             var bestOne = Double.NEGATIVE_INFINITY
             for (i in texts.indices) { val j = lex.indexOf(texts[i]); if (j >= 0) bestOne = max(bestOne, p.alpha * tl[i] + lex.lp[j]) }
-            val top = multiR.filter { bestOne == Double.NEGATIVE_INFINITY || p.alpha * it.ll + it.uni >= bestOne - p.segPrune }.sortedByDescending { p.alpha * it.ll + it.uni }.take(p.segTopK)
+            var top = multiR.filter { bestOne == Double.NEGATIVE_INFINITY || p.alpha * it.ll + it.uni >= bestOne - p.segPrune }.sortedByDescending { p.alpha * it.ll + it.uni }.take(p.segTopK)
+            if (runR.isNotEmpty()) {   // the run pass's readings: a reading both passes found counts once, with the better of its two touch scores
+                val byWords = HashMap<List<String>, Multi>()
+                for (r in top) byWords[r.words] = r
+                for (r in runR.sortedByDescending { p.alpha * it.ll + it.uni }.take(p.segTopK)) { val o = byWords[r.words]; if (o == null || r.ll > o.ll) byWords[r.words] = r }
+                top = byWords.values.sortedByDescending { p.alpha * it.ll + it.uni }
+            }
             for (r in top) {
                 var lmS = 0.0; var lmB = 0.0
                 val ctx = ArrayList<String>(context.size + r.words.size); ctx.addAll(context)
@@ -1273,10 +1357,10 @@ class Decoder(val lex: Lexicon, val touch: TouchModel, val lm: LanguageModel, va
             val litScore = hyps.first { it.isLiteral }.score
             val info = BkspInfo(bh.first.first, bh.first.second, bestB, if (bestB == null) Double.NEGATIVE_INFINITY else bestB.score - litScore, would,
                 would != literal && merged.first { it.text == would }.bksp)
-            return if (p.bkspLive) DecodeResult(literal, merged, would, pairs.isNotEmpty() || multiR.isNotEmpty(), unknown, info)
-                else DecodeResult(literal, hyps, out, pairs.isNotEmpty() || multiR.isNotEmpty(), unknown, info)
+            return if (p.bkspLive) DecodeResult(literal, merged, would, pairs.isNotEmpty() || multiR.isNotEmpty() || runR.isNotEmpty(), unknown, info)
+                else DecodeResult(literal, hyps, out, pairs.isNotEmpty() || multiR.isNotEmpty() || runR.isNotEmpty(), unknown, info)
         }
-        return DecodeResult(literal, hyps, out, pairs.isNotEmpty() || multiR.isNotEmpty(), unknown)
+        return DecodeResult(literal, hyps, out, pairs.isNotEmpty() || multiR.isNotEmpty() || runR.isNotEmpty(), unknown)
     }
 
     /**
@@ -1683,6 +1767,8 @@ class IntList { var a = IntArray(64); var n = 0
     fun clear() { n = 0 } }
 
 private const val FP_SIZE = 37
+/** the arrays of the search hold this many taps: the ordinary search decodes up to 24, the run pass up to DecoderParams.runMaxTaps (at most this) */
+private const val TOUCH_CAP = 32
 private const val MAX_CK = 8
 
 /** Hash set of beam states (trie node, edits used, record of the words completed before the current one; 0: none) with the best score per state. */
