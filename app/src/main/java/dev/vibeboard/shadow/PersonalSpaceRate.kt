@@ -61,6 +61,13 @@ object PersonalSpaceRate {
     /** the prior the decoder uses with [touch]'s model: the personal rate with the switch on, the constant otherwise */
     @JvmStatic fun priorFor(touch: ShadowTouchModel): Double = if (enabled) touch.spaceMiss else MissedSpaceRate.PRIOR
 
+    /** the decoder's price of an omitted space and its run pass for [touch]'s typist: the personal rate (switch on) or the constant, and [LiveParams.applyRunPass] with the eager split of [p] */
+    @JvmStatic fun apply(p: dev.vibeboard.engine.decode.DecoderParams, touch: ShadowTouchModel) {
+        val rate = priorFor(touch)
+        p.pOmitSpace = rate
+        LiveParams.applyRunPass(p, rate, enabled, p.splitCommonMargin != null)
+    }
+
     /** a split of the typed word [typed] was picked from the strip as [picked] (the same letters with Space inside): evidence for */
     @JvmStatic fun onPick(typed: String?, picked: String?) {
         try {

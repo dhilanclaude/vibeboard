@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Next draft
+
+- **Runs of four or more words typed with no space between them are now split.** The word decoder used to split at most four words, and in practice rarely more than two (a run such as "thisisatestofit" stayed as typed). With "Split run-together words" on (the default) the decoder now also tries a wider, time-limited search when a typed string is no word and has at least 10 letters, and splits it into up to six common words when that reading is clearly the better one. In a simulation of public typists, four-word runs went from 8 % to 58 % right and five-word runs from 0 % to 40 %, with no measurable rise in correct words being split (0.004 per 1,000 words). With "Learn how often you miss a space" on and a learned rate of 0.004 or more, runs of three words are split too. Nothing else changes.
+
 ## 0.4.2-rc6 (2026-12-18, pre-release)
 
 Everything that changed since 0.4.1, the latest release. Development builds (`0.4.2-devN`) in between were not published.

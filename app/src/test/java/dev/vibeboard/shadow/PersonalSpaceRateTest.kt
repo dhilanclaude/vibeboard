@@ -53,6 +53,36 @@ class PersonalSpaceRateTest {
         assertEquals(1000.0, e.boundaries, 1e-9)
     }
 
+    /** the decoder's price of an omitted space and its run pass for a typist whose personal rate is [rate] (the switch [on]); the setting is restored */
+    private fun paramsFor(rate: Double, on: Boolean, eager: Boolean = true): dev.vibeboard.engine.decode.DecoderParams {
+        val kg = dev.vibeboard.engine.decode.KeyboardGeometry.standard()
+        val touch = ShadowTouchModel(dev.vibeboard.engine.decode.TouchModel.simple(kg, 0.25), false, dev.vibeboard.engine.decode.MoveModel(), 0.0, now, rate)
+        val p = dev.vibeboard.engine.decode.LiveParams.decoderParams(ngram = true, eagerSplit = eager)
+        val was = PersonalSpaceRate.enabled
+        PersonalSpaceRate.enabled = on
+        try { PersonalSpaceRate.apply(p, touch) } finally { PersonalSpaceRate.enabled = was }
+        return p
+    }
+
+    @Test fun theRunPassForEveryoneReadsFourWordsOrMore() {
+        val p = paramsFor(0.03, false)   // the switch off: the constant, whatever the typist's counters say
+        assertEquals(MissedSpaceRate.PRIOR, p.pOmitSpace, 1e-12)
+        assertEquals(5, p.runGaps); assertEquals(3, p.runMinGaps); assertEquals(0.02, p.runPOmit!!, 1e-12)
+    }
+
+    @Test fun theRunPassReadsThreeWordsOnlyWithTheSwitchOnAndAHighRate() {
+        assertEquals(3, paramsFor(0.003, true).runMinGaps)
+        val p = paramsFor(0.013, true)
+        assertEquals(0.013, p.pOmitSpace, 1e-12)
+        assertEquals(2, p.runMinGaps); assertEquals(8, p.runMinTaps); assertEquals(0.065, p.runPOmit!!, 1e-12)
+        assertEquals(0.1, paramsFor(0.02, true).runPOmit!!, 1e-12)
+    }
+
+    @Test fun noRunPassWithoutTheRunTogetherSetting() {
+        assertEquals(0, paramsFor(0.02, true, eager = false).runGaps)
+        assertEquals(0, paramsFor(0.001, false, eager = false).runGaps)
+    }
+
     @Test fun onPickCountsOnlySplitsOfTheTypedLetters() {
         // no collector in a unit test: the call must be a harmless no-op, never throw
         PersonalSpaceRate.onPick("justate", "just ate")
