@@ -22,6 +22,7 @@ import org.robolectric.shadows.ShadowLog
 import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
+import dev.vibeboard.auto.AutoSpace
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -43,6 +44,8 @@ class VbSpaceForgiveTest {
     private val text get() = ShadowInputMethodService.text
     private val inputRoot: View
     private val counts = LinkedHashMap<String, Int>()
+    /** the tallies of AutoSpace are Long: a plain number on the left is compared as a Long */
+    private fun assertEquals(expected: Int, actual: Long, message: String? = null) = kotlin.test.assertEquals(expected.toLong(), actual, message)
 
     init {
         ShadowLog.setupLogging()
@@ -64,6 +67,7 @@ class VbSpaceForgiveTest {
         TapLedger.resetForTest()
         TapLedger.sink = { n -> counts[n] = (counts[n] ?: 0) + 1 }
         TapLedger.allowed = { true }
+        AutoSpace.clear(); AutoSpace.wanted = false; AutoSpace.gate = { true }; AutoSpace.counter = { n -> counts[n] = (counts[n] ?: 0) + 1 }
         type("hello world")
         assertEquals("hello world", text)
         counts.clear()
@@ -72,6 +76,7 @@ class VbSpaceForgiveTest {
     @AfterTest fun releasePointers() {
         ks.mainKeyboardView?.onTouchEvent(MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_CANCEL, 0f, 0f, 0))
         SpaceForgive.countHook = null
+        AutoSpace.wanted = false; AutoSpace.clear()
         TapLedger.resetForTest()
     }
 
@@ -86,7 +91,7 @@ class VbSpaceForgiveTest {
     private val keyHeight get() = keyboard.mMostCommonKeyHeight.toFloat()
 
     private fun send(action: Int, x: Float, y: Float) {
-        t += 120
+        t += if (action == MotionEvent.ACTION_DOWN) 120 else 15   // a touch is quick (tap test: 400 ms at most); touches are 120 ms apart
         if (action == MotionEvent.ACTION_DOWN) downTime = t
         ks.mainKeyboardView!!.onTouchEvent(MotionEvent.obtain(downTime, t, action, x, y, 0))
     }
@@ -100,12 +105,13 @@ class VbSpaceForgiveTest {
     private fun idle(ms: Long) = ShadowLooper.idleMainLooper(ms, TimeUnit.MILLISECONDS)
 
     /** a touch that goes down at the center of [key] (shifted by [downDx], [downDy]), moves through [path] (offsets from the key's center) and lifts at its end */
-    private fun gesture(key: Key, path: List<Pair<Float, Float>>, downDx: Float = 0f, downDy: Float = 0f) {
+    private fun gesture(key: Key, path: List<Pair<Float, Float>>, downDx: Float = 0f, downDy: Float = 0f, restMs: Long = 0L) {
         val cx = key.x + key.width / 2f
         val cy = key.y + key.height / 2f
         send(MotionEvent.ACTION_DOWN, cx + downDx, cy + downDy)
         for ((dx, dy) in path) send(MotionEvent.ACTION_MOVE, cx + dx, cy + dy)
         val last = path.lastOrNull() ?: (downDx to downDy)
+        t += restMs
         send(MotionEvent.ACTION_UP, cx + last.first, cy + last.second)
         idle(50)
     }
@@ -218,12 +224,12 @@ class VbSpaceForgiveTest {
         activity.setContentView(decor, FrameLayout.LayoutParams(kb.mOccupiedWidth, kb.mOccupiedHeight + 600 + strip))
         decor.measure(View.MeasureSpec.makeMeasureSpec(kb.mOccupiedWidth, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(kb.mOccupiedHeight + 600 + strip, View.MeasureSpec.EXACTLY))
         decor.layout(0, 0, kb.mOccupiedWidth, kb.mOccupiedHeight + 600 + strip)
-        decor.setOnTouchListener(SpaceForgive.StripForwarder({ ks.mainKeyboardView }, { Settings.getValues().mVbTyping.spaceForgiving }))
+        decor.setOnTouchListener(SpaceForgive.StripForwarder({ ks.mainKeyboardView }, { true }, { SpaceForgive.effective(Settings.getValues().mVbTyping) }, { AutoSpace.wanted }))
         return decor
     }
 
     private fun dispatch(decor: View, action: Int, x: Float, y: Float): Boolean {
-        t += 120
+        t += if (action == MotionEvent.ACTION_DOWN) 120 else 15
         if (action == MotionEvent.ACTION_DOWN) downTime = t
         val me = MotionEvent.obtain(downTime, t, action, x, y, 0)
         val r = decor.dispatchTouchEvent(me)
@@ -269,5 +275,194 @@ class VbSpaceForgiveTest {
         idle(50)
         assertEquals("hello world", text)
         assertEquals(0, c("spaceforgive.strip"))
+    }
+
+    // ---- the tap test, and what "Let the keyboard choose" counts ---------------------------------------------------------------------------------------------------------------
+
+    private fun stripPoint(decor: View, dx: Float = 0f, belowKh: Float = 0.3f): Pair<Float, Float> {
+        val kv = ks.mainKeyboardView!!
+        val loc = IntArray(2); kv.getLocationOnScreen(loc)
+        val dl = IntArray(2); decor.getLocationOnScreen(dl)
+        return (loc[0] - dl[0] + space.x + space.width / 2f + dx) to (loc[1] - dl[1] + kv.height + keyHeight * belowKh)
+    }
+
+    private fun tapStrip(decor: View, x: Float, y: Float, restMs: Long = 0L): Boolean {
+        val taken = dispatch(decor, MotionEvent.ACTION_DOWN, x, y)
+        t += restMs
+        dispatch(decor, MotionEvent.ACTION_UP, x, y)
+        idle(50)
+        return taken
+    }
+
+    @Test fun `on, a strip tap that rests too long types nothing`() {
+        val decor = windowWith(120); setOn(true)
+        val (x, y) = stripPoint(decor)
+        tapStrip(decor, x, y, restMs = 500)
+        assertEquals("hello world", text)
+        assertEquals(0, c("spaceforgive.strip"))
+    }
+
+    @Test fun `on, a swipe up that starts in the strip types nothing, slow or fast`() {
+        val decor = windowWith(120); setOn(true)
+        val (x, y) = stripPoint(decor)
+        for (step in listOf(0.15f, 0.4f)) {
+            dispatch(decor, MotionEvent.ACTION_DOWN, x, y)
+            for (i in 1..5) dispatch(decor, MotionEvent.ACTION_MOVE, x, y - keyHeight * step * i)
+            dispatch(decor, MotionEvent.ACTION_UP, x, y - keyHeight * step * 5)
+            idle(50)
+        }
+        assertEquals("hello world", text)
+        assertEquals(0, c("spaceforgive.strip"))
+        assertEquals(0, c("spaceforgive.error"))
+    }
+
+    @Test fun `on, a strip touch that Android cancels types nothing`() {
+        val decor = windowWith(120); setOn(true)
+        val (x, y) = stripPoint(decor)
+        dispatch(decor, MotionEvent.ACTION_DOWN, x, y)
+        dispatch(decor, MotionEvent.ACTION_MOVE, x, y + 2)
+        dispatch(decor, MotionEvent.ACTION_CANCEL, x, y + 2)
+        idle(50)
+        assertEquals("hello world", text)
+        assertEquals(0, c("spaceforgive.strip"))
+    }
+
+    @Test fun `on, a strip tap under any key but the space bar does nothing, as before the setting existed`() {
+        val decor = windowWith(120); setOn(true)
+        val kv = ks.mainKeyboardView!!
+        val loc = IntArray(2); kv.getLocationOnScreen(loc)
+        val dl = IntArray(2); decor.getLocationOnScreen(dl)
+        val bottomRow = keyboard.sortedKeys.filter { it.code != ' '.code && it.y == space.y && (it.x + it.width <= space.x - keyHeight * 0.3f || it.x >= space.x + space.width + keyHeight * 0.3f) }
+        assertTrue(bottomRow.size >= 3, "the bottom row has keys beside the space bar: ${bottomRow.map { it.code }}")
+        for (k in bottomRow) {
+            val taken = tapStrip(decor, loc[0] - dl[0] + k.x + k.width / 2f, loc[1] - dl[1] + kv.height + keyHeight * 0.3f)
+            assertEquals(false, taken, "key ${k.code} is not taken")
+        }
+        assertEquals("hello world", text)
+        assertEquals(0, c("spaceforgive.strip"))
+    }
+
+    @Test fun `on, a strip tap just beside the space bar types a space, a little farther nothing`() {
+        val decor = windowWith(120); setOn(true)
+        val (x0, y) = stripPoint(decor)
+        val half = space.width / 2f
+        assertEquals(true, tapStrip(decor, x0 + half + keyHeight * 0.1f, y))
+        assertEquals("hello world ", text)
+        assertEquals(false, tapStrip(decor, x0 + half + keyHeight * 0.35f, y))
+        assertEquals("hello world ", text)
+    }
+
+    @Test fun `not watching and off, the strip is left alone and nothing is counted`() {
+        val decor = windowWith(120)
+        val (x, y) = stripPoint(decor)
+        assertEquals(false, tapStrip(decor, x, y))
+        gesture(space, emptyList())
+        assertEquals(0, AutoSpace.snapshot().taps)
+        assertEquals(0, counts.keys.count { it.startsWith("spaceauto.") })
+    }
+
+    @Test fun `watching with the setting off, a strip tap under the space bar is counted and types nothing`() {
+        AutoSpace.wanted = true
+        val decor = windowWith(120)
+        val (x, y) = stripPoint(decor)
+        assertEquals(true, tapStrip(decor, x, y))
+        assertEquals("hello world", text)
+        val s = AutoSpace.snapshot()
+        assertEquals(1, s.strip); assertEquals(1, s.taps); assertEquals(1, s.needed()); assertEquals(1, s.stripSeen)
+        assertEquals(1, c("spaceauto.strip_seen")); assertEquals(1, c("spaceauto.strip"))
+    }
+
+    @Test fun `watching with the setting on, the strip tap is one space tap, not two`() {
+        AutoSpace.wanted = true
+        val decor = windowWith(120); setOn(true)
+        val (x, y) = stripPoint(decor)
+        tapStrip(decor, x, y)
+        assertEquals("hello world ", text)
+        val s = AutoSpace.snapshot()
+        assertEquals(1, s.strip); assertEquals(1, s.taps, "the forwarded touch is not counted again by the tracker"); assertEquals(0, s.hist.sum())
+        tapStrip(decor, x, y); type("a")
+        assertEquals(1, AutoSpace.snapshot().glue, "the next key after the second strip tap is a letter")
+    }
+
+    @Test fun `watching, a swipe in the strip is counted as rejected and never as a saved touch`() {
+        AutoSpace.wanted = true
+        val decor = windowWith(120)
+        val (x, y) = stripPoint(decor)
+        dispatch(decor, MotionEvent.ACTION_DOWN, x, y)
+        for (i in 1..4) dispatch(decor, MotionEvent.ACTION_MOVE, x, y - keyHeight * 0.3f * i)
+        dispatch(decor, MotionEvent.ACTION_UP, x, y - keyHeight * 1.2f)
+        val s = AutoSpace.snapshot()
+        assertEquals(0, s.strip); assertEquals(0, s.needed()); assertEquals(1, s.rejStrip); assertEquals(0, s.taps)
+    }
+
+    @Test fun `watching, space taps and their landing are counted in bins`() {
+        AutoSpace.wanted = true
+        gesture(space, emptyList())
+        gesture(space, emptyList(), downDy = -keyHeight * 0.35f)
+        gesture(space, emptyList(), downDy = keyHeight * 0.2f)
+        val s = AutoSpace.snapshot()
+        assertEquals(3, s.taps)
+        assertEquals(1, s.hist[1], "above the center by 0.35: bin 1 (-0.45 to -0.30)")
+        assertEquals(1, s.hist[4], "at the center: bin 4 (0 to 0.15)")
+        assertEquals(1, s.hist[5], "0.2 below: bin 5 (0.15 to 0.30)")
+        assertEquals(3, c("spaceauto.taps"))
+        assertEquals(0, s.roll)
+    }
+
+    @Test fun `watching with the setting off, a roll off the bottom is counted as saved and types nothing`() {
+        AutoSpace.wanted = true
+        gesture(space, rollOut(keyHeight * 0.3f))
+        assertEquals("hello world", text)
+        val s = AutoSpace.snapshot()
+        assertEquals(1, s.roll); assertEquals(1, s.taps); assertEquals(1, s.needed()); assertEquals(0, s.rejRoll)
+    }
+
+    @Test fun `watching with the setting on, the same roll types the space and is counted once`() {
+        AutoSpace.wanted = true; setOn(true)
+        gesture(space, rollOut(keyHeight * 0.3f))
+        assertEquals("hello world ", text)
+        val s = AutoSpace.snapshot()
+        assertEquals(1, s.roll); assertEquals(1, s.taps); assertEquals(1, c("spaceforgive.kept"))
+    }
+
+    @Test fun `a roll that rests too long types nothing and is not a saved touch`() {
+        AutoSpace.wanted = true; setOn(true)
+        gesture(space, rollOut(keyHeight * 0.3f), restMs = 600)
+        assertEquals("hello world", text)
+        assertEquals(0, c("spaceforgive.kept"))
+        var s = AutoSpace.snapshot()
+        assertEquals(0, s.roll); assertEquals(1, s.rejRoll)
+        setOn(false)
+        gesture(space, rollOut(keyHeight * 0.3f), restMs = 600)
+        s = AutoSpace.snapshot()
+        assertEquals(0, s.roll); assertEquals(2, s.rejRoll, "off: counted as rejected too")
+    }
+
+    @Test fun `a roll that first goes up types nothing and is not a saved touch`() {
+        AutoSpace.wanted = true; setOn(true)
+        gesture(space, listOf(0f to -keyHeight * 0.25f) + rollOut(keyHeight * 0.3f))
+        assertEquals("hello world", text)
+        val s = AutoSpace.snapshot()
+        assertEquals(0, s.roll); assertEquals(1, s.rejRoll)
+    }
+
+    @Test fun `what comes after a saved touch, a letter, the space bar again or something else`() {
+        AutoSpace.wanted = true
+        gesture(space, rollOut(keyHeight * 0.3f)); type("a")
+        gesture(space, rollOut(keyHeight * 0.3f)); gesture(space, emptyList())
+        gesture(space, rollOut(keyHeight * 0.3f)); type(",")
+        val s = AutoSpace.snapshot()
+        assertEquals(3, s.roll)
+        assertEquals(1, s.glue); assertEquals(1, s.retry); assertEquals(1, s.other)
+        assertEquals(2, s.needed(), "the retried one was not a missing space")
+    }
+
+    @Test fun `the stored setting of the person wins over what the keyboard chose`() {
+        assertEquals(false, SpaceForgive.effective(Settings.getValues().mVbTyping))
+        setOn(false)
+        assertEquals(true, Settings.getValues().mVbTyping.spaceForgivingStored)
+        assertEquals(false, SpaceForgive.effective(Settings.getValues().mVbTyping))
+        gesture(space, rollOut(keyHeight * 0.3f))
+        assertEquals("hello world", text)
     }
 }

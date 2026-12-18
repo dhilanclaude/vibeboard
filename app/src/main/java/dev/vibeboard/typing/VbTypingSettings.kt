@@ -196,6 +196,8 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
 
     /** vb_space_forgiving: a touch that starts on the space bar and slips off it (below the keyboard, or into the strip under it) still types a space (docs/engine-decoder.md, "Forgiving space bar") */
     val spaceForgiving = prefs.getBoolean(PREF_SPACE_FORGIVING, DEFAULT_SPACE_FORGIVING)
+    /** the person set it (a stored value): it wins over what the keyboard chose ("Let the keyboard choose", dev.vibeboard.auto.AutoSpace); see SpaceForgive.effective */
+    val spaceForgivingStored = prefs.contains(PREF_SPACE_FORGIVING)
 
     /** a shortcut from the personal dictionary is expanded when committing the word */
     val expandShortcuts = prefs.getBoolean(PREF_EXPAND_SHORTCUTS, DEFAULT_EXPAND_SHORTCUTS)

@@ -89,7 +89,7 @@ class DuelIdentityTest {
             if (r.nextInt(700) == 0) { AutoSettings.onCrash(ctx); AutoSettings.clearBansForTest() }   // the revert and the pause are pinned here as they were; the remembered option is new and has its own test (AutoCrashBanTest)
             AutoSettings.evaluateTypingForTest(prefs, words)
             setStatics { k -> if (prefs.contains(k)) prefs.getBoolean(k, false) else AutoSettings.valueFor(prefs, k)?.let { it == 1 } ?: defaults.getValue(k) }
-            val rows = AutoSettings.rows(prefs)
+            val rows = AutoSettings.rows(prefs).filter { it.key != AutoSettings.K_FORGIVE }   // (the forgiving space bar is not a duel: it has its own tests, AutoSpaceSettingsTest)
             rows.forEachIndexed { i, x -> if (x.changes > lastChanges[i]) changes += x.changes - lastChanges[i]; lastChanges[i] = x.changes }
             decided = maxOf(decided, rows.count { it.phase == AutoRules.DECIDED })
             val line = AutoSettings.encode() + "|" + wanted() + "|" + rows.joinToString(";") { "${it.key},${it.state},${it.value},${it.phase},${it.changes},${it.evidence},${it.sinceWords}" } + "|" +
@@ -107,11 +107,11 @@ class DuelIdentityTest {
     private fun chooserValues(): String {
         val f = AutoSettings::class.java.getDeclaredField("states"); f.isAccessible = true
         @Suppress("UNCHECKED_CAST") val st = f.get(AutoSettings) as Array<AutoRules.ChooserState>
-        return st.joinToString(",") { "${it.value}/${it.pending}/${it.ruleVersion}" }
+        return st.take(AutoSettings.C_FORGIVE).joinToString(",") { "${it.value}/${it.pending}/${it.ruleVersion}" }
     }
 
     /** what a reader of the stored list sees: every row, the two older tallies and the progress of each duel */
-    private fun facts(): String = AutoSettings.rows(prefs).joinToString(";") { "${it.key},${it.phase},${it.changes},${it.evidence},${it.sinceWords}" } + "|" + chooserValues() + "|" +
+    private fun facts(): String = AutoSettings.rows(prefs).filter { it.key != AutoSettings.K_FORGIVE }.joinToString(";") { "${it.key},${it.phase},${it.changes},${it.evidence},${it.sinceWords}" } + "|" + chooserValues() + "|" +
         AutoSettings.spellTally().joinToString(",") + "|" + AutoSettings.fnTally().joinToString(",") + "|" + keys.drop(2).joinToString(",") { AutoSettings.duelProgress(it).joinToString("/") }
 
     /** a list written by the code before the refactor (taken from the stream of seed 7919: switch on, several choosers decided, one still counting, tallies, a log) loads unchanged and is written back unchanged */
@@ -124,7 +124,7 @@ class DuelIdentityTest {
         // an older list (written before the duels and the safety numbers existed) still loads: cut the phase C numbers and the safety numbers, nothing is read from them
         val older = BLOB.split(',').dropLast(12 * 5 + 4).joinToString(",")
         AutoSettings.resetForTest(); AutoSettings.refresh(prefs); AutoSettings.decode(older)
-        assertEquals(BLOB_FACTS.substringBefore('|').let { it.split(';').size }, AutoSettings.rows(prefs).size)
+        assertEquals(BLOB_FACTS.substringBefore('|').let { it.split(';').size }, AutoSettings.rows(prefs).count { it.key != AutoSettings.K_FORGIVE })
     }
 
     @Test fun theSevenChoosersDecideExactlyAsBeforeTheRefactor() {
