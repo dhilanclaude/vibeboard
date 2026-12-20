@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Next draft (after 0.4.2-rc8, not yet released)
+
+- **"Key targets over function keys": a function key now gives up its edges where you keep hitting it by accident.** The emoji key (and the other function keys in the choice) counts, in three bands along each edge, how often a press there turned out to be aimed at the key on that side and how often it was meant (counts only). Where the accidents outnumber the meant presses by more than two, that edge moves in, by up to 30 % of the key, and a touch there goes to the key across the edge, for the emoji key X and C above it, the space bar on the right, the comma on the left. The middle always stays the key's. Before, the emoji key could only get a little thinner and hardly shorter: what was learned from the slips was capped together with what the text expects, at about 15 % of a key. That learned correction now also counts on top of the cap (up to 4 nats instead of 2), which lets the space bar take more of the emoji key's side after a word. Nothing changes until slips have been seen. New counters `fnkey.KEY.edge.*` (docs section 208).
+
 ## 0.4.2-rc8 (2026-12-18, pre-release)
 
 Everything that changed since 0.4.1, the latest release. Development builds (`0.4.2-devN`) in between were not published.

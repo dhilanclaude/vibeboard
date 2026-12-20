@@ -69,11 +69,14 @@ object FnKeys {
      * slips that went up: [biasUp]; the plain correction until one such slip was seen) and how far below its printed center its meant presses land ([aim]).
      */
     class Rates(private val start: DoubleArray, private val inside: DoubleArray, private val bias: DoubleArray,
-                private val biasUp: DoubleArray = bias, private val aim: DoubleArray = DoubleArray(bias.size)) {
+                private val biasUp: DoubleArray = bias, private val aim: DoubleArray = DoubleArray(bias.size),
+                private val inset: Array<DoubleArray?> = arrayOfNulls(bias.size)) {
         fun share(k: Kind, atStart: Boolean) = (if (atStart) start else inside)[k.ordinal]
         fun bias(k: Kind) = bias[k.ordinal]
         fun biasUp(k: Kind) = biasUp[k.ordinal]
         fun aim(k: Kind) = aim[k.ordinal]
+        /** how far each edge has moved in (by [FunctionKeys.Side] ordinal), null while none has */
+        fun inset(k: Kind): DoubleArray? = inset[k.ordinal]
 
         companion object {
             /** from the sums of the counters that start with [PREFIX] */
@@ -94,7 +97,15 @@ object FnKeys {
                     if (n <= 0L) bias[i] else FunctionKeys.bias(n, c("${k.id}.$EXPECTED_UP") / 1000.0)
                 }
                 val aim = DoubleArray(ks.size) { i -> val k = ks[i]; FunctionKeys.aimY(c("${k.id}.$AIM_N"), (c("${k.id}.$AIM_DOWN") - c("${k.id}.$AIM_UP")) / 1000.0) }
-                return Rates(DoubleArray(ks.size) { share(ks[it], true) }, DoubleArray(ks.size) { share(ks[it], false) }, bias, up, aim)
+                val inset = Array(ks.size) { i ->
+                    val k = ks[i]
+                    val d = DoubleArray(FunctionKeys.Side.entries.size) { si ->
+                        val sd = FunctionKeys.Side.entries[si]
+                        FunctionKeys.inset(LongArray(FunctionKeys.EDGE_BANDS) { b -> c(edgeName(k, sd, b, EDGE_SLIP)) }, LongArray(FunctionKeys.EDGE_BANDS) { b -> c(edgeName(k, sd, b, EDGE_MEANT)) })
+                    }
+                    if (d.any { it > 0.0 }) d else null
+                }
+                return Rates(DoubleArray(ks.size) { share(ks[it], true) }, DoubleArray(ks.size) { share(ks[it], false) }, bias, up, aim, inset)
             }
         }
     }
@@ -120,6 +131,15 @@ object FnKeys {
     const val AIM_N = "aim_n"
     const val AIM_DOWN = "aim_down"
     const val AIM_UP = "aim_up"
+    /**
+     * where the presses toward a neighbor on one side (slips, and touches that neighbor took and kept) and the meant presses landed, by band along that edge ([FunctionKeys.band]):
+     * `KIND.edge.SIDEBAND.slip` and `KIND.edge.SIDEBAND.meant`, e.g. `emoji.edge.top0.slip` (counts only)
+     */
+    const val EDGE = "edge"
+    const val EDGE_SLIP = "slip"
+    const val EDGE_MEANT = "meant"
+    /** the counter (without [PREFIX]) of band [band] along the edge [side] of [k] */
+    @JvmStatic fun edgeName(k: Kind, side: FunctionKeys.Side, band: Int, what: String) = "${k.id}.$EDGE.${side.id}$band.$what"
     fun bin(atStart: Boolean) = if (atStart) "start" else "inside"
 
     /** the counters were read (off the main thread): the numbers in effect from here on */
@@ -170,7 +190,7 @@ object FnKeys {
         val cell = cellOf(keyboard, stock) ?: return TapField.KEEP
         val k = kindOf(stock.code)!!
         val r = rates
-        return s.field(KeyPriors.mode, KeyPriors.touchTail, acro).decideFunction(x.toDouble(), y.toDouble(), cell, r.share(k, s.prior.touches == 0), r.bias(k), why, odds, r.biasUp(k), r.aim(k))
+        return s.field(KeyPriors.mode, KeyPriors.touchTail, acro).decideFunction(x.toDouble(), y.toDouble(), cell, r.share(k, s.prior.touches == 0), r.bias(k), why, odds, r.biasUp(k), r.aim(k), r.inset(k))
     }
 
     /**
@@ -182,7 +202,7 @@ object FnKeys {
         val cell = cellOf(keyboard, stock) ?: return TapField.KEEP
         val k = kindOf(stock.code)!!
         val r = rates
-        return f.decideFunction(x.toDouble(), y.toDouble(), cell, r.share(k, true), r.bias(k), why, null, r.biasUp(k), r.aim(k))
+        return f.decideFunction(x.toDouble(), y.toDouble(), cell, r.share(k, true), r.bias(k), why, null, r.biasUp(k), r.aim(k), r.inset(k))
     }
 
     /** what the no-prior picture of a web-address field depends on besides its function: the function keys' choice and numbers (null elsewhere, or with the option off) */
@@ -207,9 +227,13 @@ object FnKeys {
         // the keys above it that the decision lets take its top (adjacent, center above its top edge): a slip toward one of them teaches the correction they get
         val above = near.filterTo(HashSet()) { c -> s.geometry.keys.any { it.code == c && it.cy < top && TapField.adjacent(cell, it, s.geometry.pitch) } }
         val dy = if (cell.h > 0) ((y - cell.cy) / cell.h).coerceIn(-0.5, 0.5) else Double.NaN
+        val dx = if (cell.w > 0) ((x - cell.cx) / cell.w).coerceIn(-0.5, 0.5) else Double.NaN
+        // the side of the key each key within reach lies on: a press toward it tells about that edge
+        val sides = HashMap<Int, FunctionKeys.Side>()
+        for (g in s.geometry.keys) if (g.code in near) sides[g.code] = FunctionKeys.side(cell, g)
         watch.down(FnWatch.Press(k, start, 1.0 / (1.0 + exp(-odds[0])), near, if (out === stock) FnWatch.NONE else VbTouch.mapKey(out.code),
             would = if (shadow && would != TapField.KEEP) would else FnWatch.NONE, prefix = if (shadow) SHADOW_PREFIX else PREFIX,
-            expectedUp = if (odds[1] == Double.NEGATIVE_INFINITY) 0.0 else 1.0 / (1.0 + exp(-odds[1])), above = above, dy = dy))
+            expectedUp = if (odds[1] == Double.NEGATIVE_INFINITY) 0.0 else 1.0 / (1.0 + exp(-odds[1])), above = above, dy = dy, dx = dx, sides = sides))
     }
 
     /** a code is about to be handled ([before]: the code point before the cursor, read only for a Backspace that is being watched) */
@@ -242,7 +266,9 @@ class FnWatch(private val count: (String, Long) -> Unit, private val now: () -> 
                 /** the counter prefix in force when the press STARTED (the setting may change before its outcome is known); "" in tests */ val prefix: String = "",
                 /** the slip's probability toward a key above (without the correction); [above]: the mapped codes of the keys of [near] in the row above the key */
                 val expectedUp: Double = 0.0, val above: Set<Int> = emptySet(),
-                /** where the touch was, as a fraction of the cell's height below its center (above: negative); NaN: not known */ val dy: Double = Double.NaN) {
+                /** where the touch was, as a fraction of the cell's height below its center (above: negative); NaN: not known */ val dy: Double = Double.NaN,
+                /** as [dy], across: right of the center positive */ val dx: Double = Double.NaN,
+                /** the side of the key's cell each key of [near] lies on */ val sides: Map<Int, FunctionKeys.Side> = emptyMap()) {
         internal var deleted = NONE
         /** the key that followed the undone press (a slip's aim) */
         internal var toward = NONE
@@ -331,6 +357,12 @@ class FnWatch(private val count: (String, Long) -> Unit, private val now: () -> 
         }
         // a slip toward the row above (or a touch taken by a key there that stayed): what lets that row take the key's top ([FnKeys.Rates.biasUp])
         if ((what == SLIPPED && p.toward in p.above) || (what == KEPT && p.taken in p.above)) count("${p.prefix}${p.kind.id}.${FnKeys.UP}", 1)
+        // where on the key the presses toward a neighbor and the meant ones land, by band along each edge ([FnKeys.Rates.inset])
+        if (!p.dx.isNaN() && !p.dy.isNaN()) {
+            val to = if (what == SLIPPED) p.toward else if (what == KEPT) p.taken else NONE
+            if (to != NONE) p.sides[to]?.let { sd -> FunctionKeys.band(FunctionKeys.depth(sd, p.dx, p.dy)).let { b -> if (b >= 0) count(p.prefix + FnKeys.edgeName(p.kind, sd, b, FnKeys.EDGE_SLIP), 1) } }
+            if (what == MEANT || what == BACK) for (sd in FunctionKeys.Side.entries) FunctionKeys.band(FunctionKeys.depth(sd, p.dx, p.dy)).let { b -> if (b >= 0) count(p.prefix + FnKeys.edgeName(p.kind, sd, b, FnKeys.EDGE_MEANT), 1) }
+        }
         // where the presses meant for the key land ([FnKeys.Rates.aim])
         if ((what == MEANT || what == BACK) && !p.dy.isNaN()) {
             count("${p.prefix}${p.kind.id}.${FnKeys.AIM_N}", 1)

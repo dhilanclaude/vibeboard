@@ -41,6 +41,8 @@ class FunctionKeysTest {
     }
 
     @Test fun theMiddleAndMostOfEveryFunctionKeyStaysItsOwn() {
+        // the learned correction adds to the context's capped lead (docs section 208): the worst case is measured with none, with 2 nats and with the most it can learn
+        for ((bias, minKept) in listOf(0.0 to MIN_KEPT_NO_BIAS, 2.0 to MIN_KEPT, FunctionKeys.BIAS_MAX to MIN_KEPT_MOST)) {
         val r = Random(11)
         var worst = 1.0; var where = ""; var digits = 0
         val off = { c: Int -> doubleArrayOf(((c * 37) % 60 - 30).toDouble(), ((c * 53) % 60 - 30).toDouble()) }
@@ -50,7 +52,7 @@ class FunctionKeysTest {
                 for (k in fns) {
                     var n = 0; var own = 0
                     grid(k, 9.0) { x, y ->
-                        val c = f.decideFunction(x, y, k, 1e-4, 2.0); n++
+                        val c = f.decideFunction(x, y, k, 1e-4, bias); n++
                         if (c == TapField.KEEP) own++ else if (c in 48..57) digits++
                         // the core: 40 % of the cell's width and height is inside the smooth core (u < 0.4)
                         if (max(abs(x - k.cx) / k.w, abs(y - k.cy) / k.h) < 0.16) assertEquals(TapField.KEEP, c, "the middle of ${k.code}")
@@ -58,9 +60,10 @@ class FunctionKeysTest {
                     if (own.toDouble() / n < worst) { worst = own.toDouble() / n; where = "key ${k.code} g $g tail $tail s $s" }
                 }
             }
-        println("FNKEYS smallest share of its cell a function key keeps: %.3f (%s)".format(worst, where))
+        println("FNKEYS smallest share of its cell a function key keeps with a correction of %.0f: %.3f (%s)".format(bias, worst, where))
         assertEquals(0, digits)
-        assertTrue(worst >= MIN_KEPT, "kept %.3f (%s)".format(worst, where))
+        assertTrue(worst >= minKept, "bias %.0f: kept %.3f (%s)".format(bias, worst, where))
+        }
     }
 
     @Test fun whatAKeyTakesOfAFunctionKeyIsInOnePieceWithIt() {
@@ -123,7 +126,7 @@ class FunctionKeysTest {
         }
     }
 
-    private companion object { const val MIN_KEPT = 0.42 }
+    private companion object { const val MIN_KEPT_NO_BIAS = 0.42; const val MIN_KEPT = 0.22; const val MIN_KEPT_MOST = 0.21 }
 
     // ---- the emoji key's top: the key above learns from the slips that go up, and the key's own term follows where it is pressed
 
@@ -191,5 +194,100 @@ class FunctionKeysTest {
         assertEquals(0.0, FunctionKeys.aimY(50, -10.0), "pressed high: the printed center")
         assertEquals(0.2 * 40 / 48, FunctionKeys.aimY(40, 0.2 * 40), 1e-9)
         assertEquals(FunctionKeys.AIM_MAX, FunctionKeys.aimY(1000, 900.0))
+    }
+
+    // ---- docs section 208: the learned correction outside the context's cap, and the edges that move in where the slips land
+
+    @Test fun aLearnedCorrectionAddsToTheCappedContextLead() {
+        val f = field(TapFieldParams.balanced(1.0).withTail(true), sharp(32), 0.25)   // the space bar far likelier than the key: the context alone is at the cap
+        fun bar(bias: Double): Int { var n = 0; grid(emoji, 3.0) { x, y -> if (f.decideFunction(x, y, emoji, 0.001, bias) == 32) n++ }; return n }
+        assertTrue(bar(2.0) > bar(0.0), "a correction learned from slips takes more than the context alone may: ${bar(0.0)} -> ${bar(2.0)}")
+        assertTrue(bar(FunctionKeys.BIAS_MAX) >= bar(2.0))
+        assertEquals(FunctionKeys.EDGE_BANDS * FunctionKeys.EDGE_BAND, FunctionKeys.INSET_MAX, 1e-12)
+        assertEquals(4.0, FunctionKeys.BIAS_MAX); assertEquals(FunctionKeys.BIAS_MAX, FunctionKeys.bias(100_000, 0.0))
+    }
+
+    @Test fun theSidesDepthsAndBandsOfAnEdge() {
+        assertEquals(FunctionKeys.Side.TOP, FunctionKeys.side(emoji, xKey))
+        assertEquals(FunctionKeys.Side.RIGHT, FunctionKeys.side(emoji, geo.byCode[32]!!))
+        assertEquals(FunctionKeys.Side.LEFT, FunctionKeys.side(emoji, geo.byCode[','.code]!!))
+        assertEquals(0.05, FunctionKeys.depth(FunctionKeys.Side.TOP, 0.0, -0.45), 1e-12); assertEquals(0.95, FunctionKeys.depth(FunctionKeys.Side.BOTTOM, 0.0, -0.45), 1e-12)
+        assertEquals(0.2, FunctionKeys.depth(FunctionKeys.Side.RIGHT, 0.3, 0.0), 1e-12); assertEquals(0.8, FunctionKeys.depth(FunctionKeys.Side.LEFT, 0.3, 0.0), 1e-12)
+        assertEquals(0, FunctionKeys.band(0.0)); assertEquals(1, FunctionKeys.band(0.15)); assertEquals(2, FunctionKeys.band(0.29)); assertEquals(-1, FunctionKeys.band(0.3)); assertEquals(-1, FunctionKeys.band(-0.01))
+        assertEquals(0.3, FunctionKeys.INSET_MAX, 1e-12)
+        fun l(vararg v: Long) = v
+        assertEquals(0.0, FunctionKeys.inset(l(0, 0, 0), l(0, 0, 0)))
+        assertEquals(0.0, FunctionKeys.inset(l(2, 0, 0), l(0, 0, 0)), "two slips are not more than the assumed meant presses")
+        assertEquals(0.1, FunctionKeys.inset(l(3, 0, 0), l(0, 0, 0)), 1e-12)
+        assertEquals(0.2, FunctionKeys.inset(l(1, 6, 0), l(0, 1, 9)), 1e-12, "the band nearer the edge goes with a deeper one")
+        assertEquals(0.0, FunctionKeys.inset(l(3, 0, 0), l(2, 0, 0)))
+        assertEquals(0.3, FunctionKeys.inset(l(0, 0, 9), l(5, 5, 0)), 1e-12)
+        val ins = DoubleArray(4).also { it[FunctionKeys.Side.TOP.ordinal] = 0.2; it[FunctionKeys.Side.RIGHT.ordinal] = 0.1 }
+        assertEquals(1 shl FunctionKeys.Side.TOP.ordinal, FunctionKeys.insetSides(ins, 0.0, -0.35))
+        assertEquals((1 shl FunctionKeys.Side.TOP.ordinal) or (1 shl FunctionKeys.Side.RIGHT.ordinal), FunctionKeys.insetSides(ins, 0.45, -0.45))
+        assertEquals(0, FunctionKeys.insetSides(ins, 0.0, -0.25)); assertEquals(0, FunctionKeys.insetSides(ins, 0.35, 0.0))
+    }
+
+    private fun insets(top: Double = 0.0, left: Double = 0.0, right: Double = 0.0) = DoubleArray(4).also {
+        it[FunctionKeys.Side.TOP.ordinal] = top; it[FunctionKeys.Side.LEFT.ordinal] = left; it[FunctionKeys.Side.RIGHT.ordinal] = right
+    }
+
+    @Test fun aTouchInAnInsetGoesToAKeyOnThatSideAndNothingElseChanges() {
+        // where the space bar is likely it owns the bottom of the letters above too, and the inset follows it there; with x or e the keys above have their bottom edge
+        val eLikely = KeyPrior(DoubleArray(KeyPrior.CODES.size) { when (KeyPrior.CODES[it]) { 'e'.code -> 0.3; 32 -> 0.02; else -> 0.02 } }, 0.0, 1)
+        val aboveOwnTheirEdge = listOf(sharp('x'.code), eLikely)
+        for (p in modes(1.0, false) + modes(1.0, true)) for (pr in listOf(xUnlikely(), sharp(32)) + aboveOwnTheirEdge) {
+            val f = field(p, pr, 0.25)
+            val ins = insets(top = 0.3, right = 0.1)
+            var top = 0; var topAbove = 0
+            val e = 0.01 * geo.pitch
+            grid(emoji, 3.0) { x, y ->
+                val a = f.decideFunction(x, y, emoji, 0.004, 0.0)
+                val b = f.decideFunction(x, y, emoji, 0.004, 0.0, inset = ins)
+                assertEquals(a, f.decideFunction(x, y, emoji, 0.004, 0.0, inset = DoubleArray(4)), "no inset: the decision before")
+                val fx = (x - emoji.cx) / emoji.w; val fy = (y - emoji.cy) / emoji.h
+                if (FunctionKeys.insetSides(ins, fx, fy) == 0) assertEquals(a, b, "outside the insets nothing changes ($x, $y) $p")
+                else if (FunctionKeys.insetSides(ins, fx, fy) == 1 shl FunctionKeys.Side.TOP.ordinal) {
+                    // only the top inset: the key that has the point straight above the top edge, or the key keeps it
+                    val py = emoji.cy - emoji.h / 2 - e; val above = geo.keyAt(x, py)!!
+                    assertTrue(b == TapField.KEEP || b == f.decide(x, py, above.code), "the top inset goes to the key across the edge ($x, $y): $b $p")
+                    top++
+                    if (b != TapField.KEEP && FunctionKeys.side(emoji, geo.byCode[b]!!) == FunctionKeys.Side.TOP) topAbove++
+                }
+                if (b == TapField.KEEP) assertEquals(TapField.KEEP, a, "an inset never gives the key a touch ($x, $y)")
+            }
+            if (pr in aboveOwnTheirEdge) assertTrue(topAbove > top / 2, "most of the top inset went to the keys above: $topAbove of $top ($p)")
+        }
+    }
+
+    @Test fun whatTheInsetsGiveAwayIsInOnePieceWithTheKeysThatTakeIt() {
+        // a step of 2 px: a touch in an inset joins the point 1 px across the edge, and specks the ordinary decision already leaves there (Free with a near-certain letter) show in both maps
+        val r = Random(7); var bad = 0; var maps = 0
+        val w = geo.widthPx.toInt(); val step = 2
+        val ins = insets(top = 0.3, left = 0.2, right = 0.2)
+        for (p in modes(1.0, true) + modes(1.0, false)) for (s in listOf(0.2, 0.3)) for (pr in listOf(sharp(32), sharp('x'.code), sharp('m'.code), xUnlikely(), random(r))) {
+            val f = field(p, pr, s)
+            val gw = w / step; val gh = 730 / step
+            val g = IntArray(gw * gh); val g0 = IntArray(gw * gh)
+            for (j in 0 until gh) for (i in 0 until gw) {
+                val x = i * step + 1.0; val y = j * step + 1.0
+                val k = geo.printedKey(x, y)
+                val c = if (k.code < 0) f.decideFunction(x, y, k, 0.003, 0.0, inset = ins).let { if (it == TapField.KEEP) k.code else it } else f.decide(x, y, k.code)
+                g[j * gw + i] = c + 100; g0[j * gw + i] = (if (k.code < 0) k.code else c) + 100
+            }
+            val res = RegionCheck.check(g, gw, gh, minWidth = 1, tipPx = 12, crumbsOk = true)
+            // the map without the insets with every speck counted: an inset may extend a speck the ordinary decision leaves at the edge (it joins the point across), never make a new piece
+            val old = RegionCheck.check(g0, gw, gh, minWidth = 1, tipPx = 0, crumbsOk = false).problems.size
+            if (res.problems.size > old) {
+                println("FNKEYS inset ${p.capNats} s $s: ${res.problems}")
+                bad += res.problems.size - old
+                // the grid samples the point across the edge only to within a pixel: where a border of the ordinary decision passes between the two (a sub-pixel coincidence), one row
+                // of the inset may look cut off. Such a row is small; a piece of real size is a failure whatever the count
+                for (pr in res.problems) { val px = Regex("second piece of (\\d+) px").find(pr)?.groupValues?.get(1)?.toInt(); assertTrue(px != null && px <= 40, "an inset made a piece: $pr") }
+            }
+            maps++
+        }
+        println("FNKEYS insets: $maps maps, $bad more islands (small rows only)")
+        assertTrue(bad * 20 <= maps, "at most one small row in 20 maps: $bad in $maps")
     }
 }

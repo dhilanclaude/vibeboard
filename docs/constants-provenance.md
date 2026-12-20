@@ -57,6 +57,7 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | PRUNE_EPS | 1e-6 | design | the margin (nats) a candidate's upper bound must lie below the best score before the candidate is skipped in `TapField.decide`: far above floating-point error in the sums (about 1e-12), far below any difference between scores that decides a key; it changes no decision (OneFieldTest compares with the definition) |
 | TapFieldParams.MAX_SLIP | 0.015 | geometry | the largest slip share that keeps every key's center against the widest gap of Free (section "Slips") |
 | TapField.KEEP | Int.MIN_VALUE | design | sentinel: a function key keeps the touch |
+| TapField.ACROSS | 0.01 | design | how far across a function key's edge (pitches) the point is whose key takes a touch in a learned inset: one pixel or so, so the inset joins that key's region (docs/engine-decoder.md section 208) |
 | TapField.TOPOLOGIES | 4 | assumption | cache size: the neighbor topologies and slip-neighbor lists kept (one per reach and layout in use; the comparison of key-target modes builds every mode in turn) |
 | PunctuationPrior.BASE | 0.01 | assumption | generic prior of a punctuation key |
 
@@ -67,11 +68,15 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | FunctionKeys.SHARE_WEIGHT | 300.0 | assumption | pseudo-presses of the starting share of a function key (round; a few days of typing outweigh it) |
 | FunctionKeys.BIAS_WEIGHT | 4.0 | assumption | pseudo-slips of the starting correction (round: a handful of slips moves it) |
 | FunctionKeys.BIAS_MIN | -2.0 | assumption | bound of the learned correction (nats, about 1 to 7) |
-| FunctionKeys.BIAS_MAX | 2.0 | assumption | bound of the learned correction (nats, about 7 to 1) |
+| FunctionKeys.BIAS_MAX | 4.0 | assumption | bound of the learned correction (nats, about 55 to 1); a positive correction adds to the context's capped lead (docs/engine-decoder.md section 208) |
 | FunctionKeys.MAX_LEAD | 2.0 | simulation | Gaussian taps with a tail at synthetic keys, leads 2, 3 and 4 compared (docs/engine-decoder.md section 128); as DIGIT_LEAD |
 | FunctionKeys.MIN_SHARE | 1e-4 | design | the floor of the probabilities inside the context term ([TapFieldParams.minProb]) |
 | FunctionKeys.AIM_PRIOR | 8.0 | assumption | pseudo-presses at the printed center of a function key's learned aim (docs/engine-decoder.md section 195); as OffsetBuilder.KEY_PRIOR, a letter's key level |
 | FunctionKeys.AIM_MAX | 0.5 | design | the learned aim goes at most to the key's bottom edge (half the cell), as the learned letter centers and the marks' vertical part are clamped |
+| FunctionKeys.EDGE_BANDS | 3 | design | bands along each edge of a function key whose slips and meant presses are counted (docs/engine-decoder.md section 208) |
+| FunctionKeys.EDGE_BAND | 0.1 | design | depth of one band, a fraction of the cell (a tenth of a key: coarse enough for a few dozen presses) |
+| FunctionKeys.INSET_MAX | 0.3 | design | the most an edge moves in (the bands' depth): the middle 40 % stays the key's, as Balanced's smooth core (BALANCED_CORE 0.4) |
+| FunctionKeys.EDGE_PRIOR | 2.0 | assumption | meant presses assumed in each band: three slips and no meant press are the least that moves an edge |
 
 ## SpaceEdge.kt (the space bar's learned edge)
 

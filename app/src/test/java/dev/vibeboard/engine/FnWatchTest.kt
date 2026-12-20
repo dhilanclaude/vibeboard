@@ -150,4 +150,46 @@ class FnWatchTest {
         assertEquals(FunctionKeys.aimY(40, 8.0), r.aim(Kind.EMOJI), 1e-12)
         assertEquals(0.0, r.aim(Kind.SHIFT)); assertEquals(r.bias(Kind.SHIFT), r.biasUp(Kind.SHIFT))
     }
+
+    // ---- where on the key the slips and the meant presses land, by band along each edge (docs section 208)
+
+    private val sides = mapOf('x'.code to FunctionKeys.Side.TOP, ' '.code to FunctionKeys.Side.RIGHT, ','.code to FunctionKeys.Side.LEFT)
+    private fun pressOn(k: Kind, dx: Double, dy: Double, taken: Int = FnWatch.NONE) = w.down(FnWatch.Press(k, false, 0.25, near, taken, dy = dy, dx = dx, sides = sides))
+    private fun edges() = counts.filterKeys { ".${FnKeys.EDGE}." in it }
+
+    @Test fun aSlipIsCountedInTheBandOfTheEdgeItWentToward() {
+        counts.clear(); pressOn(Kind.EMOJI, 0.0, -0.45); code(KeyCode.EMOJI); code(KeyCode.ALPHA); code('x'.code)   // 0.05 from the top, toward the key above
+        assertEquals(mapOf("emoji.edge.top0.slip" to 1L), edges())
+        counts.clear(); pressOn(Kind.EMOJI, 0.33, -0.1); code(KeyCode.EMOJI); code(KeyCode.ALPHA); code(' '.code)   // 0.17 from the right edge, toward the space bar
+        assertEquals(mapOf("emoji.edge.right1.slip" to 1L), edges())
+        counts.clear(); pressOn(Kind.EMOJI, 0.0, -0.1); code(KeyCode.EMOJI); code(KeyCode.ALPHA); code('x'.code)   // 0.4 from the top: past the bands
+        assertEquals(emptyMap(), edges())
+        counts.clear(); pressOn(Kind.EMOJI, 0.0, -0.25, taken = 'x'.code); code('x'.code); code('y'.code)   // taken by the key above and kept: a slip at 0.25
+        assertEquals(mapOf("emoji.edge.top2.slip" to 1L), edges())
+        counts.clear(); pressOn(Kind.EMOJI, 0.0, -0.45); code(KeyCode.EMOJI); code(KeyCode.ALPHA); clock += 60_000; code('x'.code)
+        assertEquals(emptyMap(), edges(), "unknown: nothing")
+        counts.clear(); press(Kind.EMOJI); code(KeyCode.EMOJI); code(KeyCode.ALPHA); code('x'.code)
+        assertEquals(emptyMap(), edges(), "no place known: nothing")
+    }
+
+    @Test fun aMeantPressIsCountedInTheBandOfEveryEdgeItIsNear() {
+        counts.clear(); pressOn(Kind.EMOJI, 0.42, -0.35); code(KeyCode.EMOJI); code(0x1F600)   // 0.15 from the top, 0.08 from the right
+        assertEquals(mapOf("emoji.edge.top1.meant" to 1L, "emoji.edge.right0.meant" to 1L), edges())
+        counts.clear(); pressOn(Kind.EMOJI, 0.0, 0.0); code(KeyCode.EMOJI); code(0x1F600)   // the middle: no band
+        assertEquals(emptyMap(), edges())
+        counts.clear(); pressOn(Kind.EMOJI, 0.0, -0.45, taken = 'x'.code); code('x'.code); code(KeyCode.DELETE); code(KeyCode.EMOJI)   // taken away and given back: meant
+        assertEquals(mapOf("emoji.edge.top0.meant" to 1L), edges())
+    }
+
+    @Test fun anEdgeMovesInWhereItsSlipsOutnumberItsMeantPresses() {
+        val p = FnKeys.PREFIX
+        assertEquals(null, FnKeys.Rates.of(emptyMap()).inset(Kind.EMOJI))
+        val r = FnKeys.Rates.of(mapOf("${p}emoji.edge.top0.slip" to 5L, "${p}emoji.edge.top1.slip" to 4L, "${p}emoji.edge.top1.meant" to 1L, "${p}emoji.edge.top2.slip" to 3L, "${p}emoji.edge.top2.meant" to 9L,
+            "${p}emoji.edge.right0.slip" to 2L, "${p}shift.edge.left0.slip" to 9L))
+        val e = r.inset(Kind.EMOJI)!!
+        assertEquals(0.2, e[FunctionKeys.Side.TOP.ordinal], 1e-12, "top: bands 0 and 1 go, band 2 has more meant presses")
+        assertEquals(0.0, e[FunctionKeys.Side.RIGHT.ordinal], "right: two slips are not enough")
+        assertEquals(0.1, r.inset(Kind.SHIFT)!![FunctionKeys.Side.LEFT.ordinal], 1e-12)
+        assertEquals(null, r.inset(Kind.BACKSPACE))
+    }
 }

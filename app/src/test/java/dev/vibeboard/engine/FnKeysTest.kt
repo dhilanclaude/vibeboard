@@ -277,4 +277,46 @@ class FnKeysTest {
         }
         assertTrue(gained > 0, "the key above took part of the emoji key's top")
     }
+
+    // ---- docs section 208: the edges move in where the slips land
+
+    @Test fun learnedEdgesGiveTheEmojiKeysTopAndSideToTheKeysThereAndThePictureFollows() {
+        FnKeys.on = true
+        val up = aboveEmoji()
+        val s = snapshot(peaked('e'.code)); KeyPriors.publishForTest(s)
+        val before = map()
+        val p = FnKeys.PREFIX
+        FnKeys.load(mapOf("${p}emoji.edge.top0.slip" to 6L, "${p}emoji.edge.top1.slip" to 5L, "${p}emoji.edge.top1.meant" to 1L, "${p}emoji.edge.right0.slip" to 4L))
+        val ins = FnKeys.rates.inset(dev.vibeboard.engine.decode.FunctionKeys.Kind.EMOJI)!!
+        assertEquals(0.2, ins[dev.vibeboard.engine.decode.FunctionKeys.Side.TOP.ordinal], 1e-9); assertEquals(0.1, ins[dev.vibeboard.engine.decode.FunctionKeys.Side.RIGHT.ordinal], 1e-9)
+        val after = map()
+        var gained = 0
+        for ((q, k) in after) {
+            val was = before[q]
+            if (was === k) continue
+            assertEquals(KeyCode.EMOJI, stock(q.first, q.second).code, "only the emoji key's cell changes, at $q: was ${was?.code} now ${k.code}")
+            assertTrue(k.code != KeyCode.EMOJI, "the emoji key only loses area, at $q (was ${was?.code})")
+            if (k === up) gained++
+        }
+        assertTrue(gained > 0, "the letter above took the top band")
+        // the middle stays the emoji key's
+        val e = key(KeyCode.EMOJI); assertEquals(e, after[(e.x + e.width / 2) / 2 * 2 to (e.y + e.height / 2) / 2 * 2])
+        // the picture is the decision, and the cached picture is keyed by what was learned
+        val w = kb.mOccupiedWidth; val h = kb.mOccupiedHeight
+        val d = KeyDetector().also { it.setKeyboard(kb, 0f, 0f) }
+        val ov = KeyViz.labels(kb, 0, 0, HitEngine.keyHitFor(kb), s, w, h)
+        var differ = 0
+        for (y in 0 until h) for (x in 0 until w) { d.vbRefresh(); if (d.detectHitKey(x, y) !== ov.keyAt(x, y)) differ++ }
+        assertEquals(0, differ, "overlay pixels different from the tap decision")
+    }
+
+    @Test fun aSlipOntoTheEmojiKeysTopIsCountedInItsBand() {
+        FnKeys.on = true
+        val s = snapshot(peaked('e'.code)); KeyPriors.publishForTest(s)
+        val e = key(KeyCode.EMOJI); val up = aboveEmoji()
+        pressEmoji(s, e.y + 2, KeyCode.ALPHA, up.code, 'e'.code)   // the very top, switched back at once, then the letter above
+        assertEquals(1L, counter("emoji.edge.top0.slip"), VbCollect.data()!!.stats.counterSums(FnKeys.PREFIX).toString())
+        pressEmoji(s, e.y + e.height / 2, 0x1F600, 'e'.code)   // used, in the middle: no band
+        assertTrue(VbCollect.data()!!.stats.counterSums(FnKeys.PREFIX).keys.none { it.contains(".edge.") && it.endsWith(".meant") })
+    }
 }

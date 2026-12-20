@@ -650,7 +650,8 @@ class TapField(
     /**
      * The key for a touch at ([x], [y]) printed on the function key with the cell [cell] (not a candidate): the code of the candidate that takes it, or
      * [KEEP]. The function key scores with the same touch term as a candidate (its center stretched to a segment when it is wide) and no context; a
-     * candidate that shares a border with it (digits left out) with its touch term and its lead: gamma (ln P(k) - ln [share]) + [bias], at most [FunctionKeys.MAX_LEAD], times the weight
+     * candidate that shares a border with it (digits left out) with its touch term and its lead: gamma (ln P(k) - ln [share]), at most [FunctionKeys.MAX_LEAD], plus the learned correction [bias] (outside that cap: what was learned from
+     * the slips adds to what the context may give, docs section 208), times the weight
      * of the smooth core around the function key's middle ([TapFieldParams.BALANCED_CORE], in every mode), in which the key keeps the touch whatever
      * the candidates' learned centers say. A candidate that does not have the nearest point of its own cell takes nothing (no islands). A candidate the context does not expect leads by a negative amount, and a candidate's own cell is never
      * touched by this function: the function keys only lose area. Without a prior: [KEEP]. [why] as in [decide]. [odds] (null or size >= 1): the best
@@ -661,8 +662,14 @@ class TapField(
      * neighbor gets the larger of it and [bias], so it never takes less than before. [aimY]: where the presses meant for the key land, as a fraction of the cell's height
      * below its printed center (0 or more, [FunctionKeys.aimY]); the key's own touch term is the smaller of the one around the printed center and the one around that
      * point, so the key only ever loses area by it (its top, when it is pressed low). [odds]: [0] the best neighbor's odds, and when it has room [1] the best neighbor above's.
+     *
+     * [inset] (null, or by [FunctionKeys.Side] ordinal): how far each edge has moved in, as a fraction of the cell's height (top, bottom) or width (left, right), learned from where the
+     * slips toward that side and the meant presses land ([FunctionKeys.inset]). A touch within it goes to the key that has the points just across that edge, straight out from the touch (in a
+     * corner where two insets meet, across the nearer edge), as [decide] gives them: that key's region goes on straight into the inset, so what it takes is one piece with it and the
+     * rest of the function key stays one piece (each touch in the inset is joined straight to the point across, which has the same key). The point is [ACROSS] pitches out; where it is
+     * no candidate's (another function key, a digit, outside the keyboard) the touch is decided as without the inset. At most [FunctionKeys.INSET_MAX] a side, so the middle stays the key's.
      */
-    fun decideFunction(x: Double, y: Double, cell: Key, share: Double, bias: Double, why: IntArray? = null, odds: DoubleArray? = null, biasUp: Double = bias, aimY: Double = 0.0): Int {
+    fun decideFunction(x: Double, y: Double, cell: Key, share: Double, bias: Double, why: IntArray? = null, odds: DoubleArray? = null, biasUp: Double = bias, aimY: Double = 0.0, inset: DoubleArray? = null): Int {
         if (why != null) { why[0] = -2; why[1] = -2 }
         if (odds != null) { odds[0] = Double.NEGATIVE_INFINITY; if (odds.size > 1) odds[1] = Double.NEGATIVE_INFINITY }
         if (prior == null) return KEEP
@@ -674,6 +681,20 @@ class TapField(
         if (aimY > 0.0) { val dyA = y - (cell.cy + aimY * cell.h); sf = min(sf, ownTouch(-dx * dx * inv - dyA * dyA * invY)) }
         val lnShare = ln(max(share, FunctionKeys.MIN_SHARE))
         val top = cell.cy - cell.h / 2
+        // inside a learned inset the touch goes to the key across that edge ([decideInset])
+        val fx = (x - cell.cx) / cell.w; val fy = (y - cell.cy) / cell.h
+        val cutSides = if (inset == null) 0 else FunctionKeys.insetSides(inset, fx, fy)
+        if (cutSides != 0) {
+            // the odds (for the learners) are the ordinary rule's: the inset changes who gets the touch, not what the context and the touch say
+            val c = decideInset(x, y, cell, fx, fy, cutSides, why)
+            // no key across the edge to give it to: the ordinary rule (which may still give it to a neighbor, as without the inset)
+            if (c == KEEP || odds != null) {
+                val w2 = if (why != null && c == KEEP) why else null
+                val o = decideFunction(x, y, cell, share, bias, w2, odds, biasUp, aimY, null)
+                if (c == KEEP) { if (why != null) why[0] = why[0] xor (1 shl 22); return o }
+            }
+            return c
+        }
         var best = -1; var bs = sf; var ob = Double.NEGATIVE_INFINITY; var obUp = Double.NEGATIVE_INFINITY
         var plain = -1; var ps = sf   // the choice with the plain correction for every neighbor (the decision before [biasUp]): the fallback when [best] is no piece of its region
         var mask = 1 shl 25
@@ -684,12 +705,13 @@ class TapField(
             mask = mask xor ((i + 1) * 0x9E3779B1.toInt() ushr 4)
             val raw = params.gamma * (lnP[i] - lnShare)
             val t = logTouchIdx(i, x, y) - pen
-            fun lead(v: Double) = min(v, FunctionKeys.MAX_LEAD).let { if (it > 0) w * it else it }
+            // the context's part at most MAX_LEAD; a positive learned correction on top of that cap (a negative one lowers the capped sum, as before)
+            fun lead(b: Double) = min(raw + b, FunctionKeys.MAX_LEAD + max(b, 0.0)).let { if (it > 0) w * it else it }
             val above = keys[i].cy < top
-            val s = t + lead(raw + (if (above) max(bias, biasUp) else bias))
+            val s = t + lead(if (above) max(bias, biasUp) else bias)
             if (s > bs) { bs = s; best = i }
-            if (above && biasUp > bias) { val s0 = t + lead(raw + bias); if (s0 > ps) { ps = s0; plain = i } } else if (s > ps) { ps = s; plain = i }
-            if (odds != null) { val o = t + lead(raw) - sf; ob = max(ob, o); if (above) obUp = max(obUp, o) }
+            if (above && biasUp > bias) { val s0 = t + lead(bias); if (s0 > ps) { ps = s0; plain = i } } else if (s > ps) { ps = s; plain = i }
+            if (odds != null) { val o = t + lead(0.0) - sf; ob = max(ob, o); if (above) obUp = max(obUp, o) }
         }
         if (odds != null) { odds[0] = ob; if (odds.size > 1) odds[1] = obUp }
         // only a key that has the point of its own cell nearest to the touch: what it takes is then one piece with the rest of its region
@@ -705,6 +727,26 @@ class TapField(
         }
         val c = if (best < 0) KEEP else codes[best]
         if (why != null) { why[0] = mask; why[1] = c }
+        return c
+    }
+
+    /** [decideFunction] for a touch inside a learned inset of the sides [sides] (bits of [FunctionKeys.Side.ordinal]); ([fx], [fy]): the touch in fractions of [cell] from its center */
+    private fun decideInset(x: Double, y: Double, cell: Key, fx: Double, fy: Double, sides: Int, why: IntArray?): Int {
+        var sd = FunctionKeys.Side.TOP; var dMin = Double.POSITIVE_INFINITY
+        for (s in FunctionKeys.Side.entries) if ((sides and (1 shl s.ordinal)) != 0) { val d = FunctionKeys.depth(s, fx, fy); if (d < dMin) { dMin = d; sd = s } }
+        val inner = IntArray(2); var h = (1 shl 23) xor (sd.ordinal shl 20)
+        fun acrossAt(e: Double): Int {
+            val px = when (sd) { FunctionKeys.Side.LEFT -> cell.cx - cell.w / 2 - e; FunctionKeys.Side.RIGHT -> cell.cx + cell.w / 2 + e; else -> x }
+            val py = when (sd) { FunctionKeys.Side.TOP -> cell.cy - cell.h / 2 - e; FunctionKeys.Side.BOTTOM -> cell.cy + cell.h / 2 + e; else -> y }
+            val across = geometry.keyAt(px, py)
+            if (across == null || across.code == cell.code) return KEEP
+            val d = decide(px, py, across.code, inner)
+            h = h xor inner[0] xor (across.code * 0x85EBCA6B.toInt() ushr 6)   // the discrete inputs of the point across: within a block of equal why the result is constant along the depth
+            val i = index[d]
+            return if (i == null || isDigit[i]) KEEP else d
+        }
+        val c = acrossAt(ACROSS * pitch)
+        if (why != null) { why[0] = h; why[1] = c }
         return c
     }
 
@@ -845,6 +887,9 @@ class TapField(
     companion object {
         /** [decideFunction]: the function key keeps the touch */
         const val KEEP = Int.MIN_VALUE
+
+        /** [decideFunction] in a learned inset: how far across the edge (pitches) the point is whose key takes the touch */
+        const val ACROSS = 0.01
 
         /**
          * The largest slip share the decision function takes: at a letter's center an adjacent letter's touch term stays at least ln(1 / (0.015 x 1/2)) = 4.9
