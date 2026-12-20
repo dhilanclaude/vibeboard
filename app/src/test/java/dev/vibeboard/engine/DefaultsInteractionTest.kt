@@ -273,6 +273,7 @@ class DefaultsInteractionTest {
             "TapFieldParams.BAR_OFF_MARKS" to "part of the comma-and-period rule: with punctByTouch (a factor) the space bar takes no touch inside the marks' cells (the setups carry both; guard property \"bar\")",
             "TapField.TOPOLOGIES" to "cache size",
             "TapField.KEEP" to "sentinel: a function key keeps the touch (Key targets over function keys, off by default)",
+            "TapField.ACROSS" to "the point across a function key's edge whose key takes a touch in a learned inset (Key targets over function keys, off by default; at rest nothing is learned, so there is no inset)",
             "KeyPriors.DEFAULT" to "the earlier on/off switch (aliased by the mode)",
             "KeyPriors.LABELS_PROTECTED_DEFAULT" to "drawing", "KeyPriors.LABELS_FREE_DEFAULT" to "drawing", "KeyPriors.PAUSE_KEY_DEFAULT" to "a button",
             "KeyPriors.DEFAULT_TOUCH_TAIL" to "a setting of the defaults generations (a factor there)",
