@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Next draft (after 0.4.2-rc9, not yet released)
+
+- **Fixed: with "Free" key targets a key could be left a thin strip or crumb that nobody can hit, drawn as two nearly parallel lines between keys.** In Free a key the context is sure of takes over the cells of the keys beside it, and where it did not take a neighbor whole, the neighbor was left a sliver a millimeter or two wide (most often after a very likely letter, with learned key centers). A letter whose region would be narrower than about 3 mm now has none: its neighbors take it, as they take a key the context is more sure of anyway. Only Free changes, only where such a strip was left (in a test state, 0.2 % of the keyboard's area); Protected and Balanced are as before. Thin necks of a sure key between two other keys are not covered yet.
+
 ## 0.4.2-rc9 (2026-12-21, pre-release)
 
 Everything that changed since 0.4.1, the latest release. Development builds (`0.4.2-devN`) in between were not published.

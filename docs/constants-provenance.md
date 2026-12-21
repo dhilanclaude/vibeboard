@@ -50,6 +50,10 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | TapFieldParams.DIGIT_LEAD | 2.0 | public | How We Type typists (top-row residuals for digit taps: the public data has no digit taps) on public text: digits decided as a letter 65 to 24 per 1,000 at the learned width, letters 26.9 to 28.0; every digit keeps at least 87 % of its cell at weights 0.5 to 2.0 (section 120) |
 | TapFieldParams.FREE_REST_LIMITS | true | design | a word-start prior is broad: Free uses Balanced's cap and core until a key of the word is pressed (section 120) |
 | TapFieldParams.FREE_SOFT_REACH | 0.25 | geometry | Free's reach penalty in key pitches: half a pitch past one pitch costs 2 nats |
+| TapFieldParams.FREE_SLIVER_MIN | 0.45 | design | Free: a letter whose region would be narrower than 0.45 of a key (3 mm on a phone, below which no fingertip aims) has none; the cost 0.16 % of the keyboard's area in the synthetic sweep of `FreeSliverTest` (section 209) |
+| TapFieldParams.SLIVER_DEFICIT | 2.5 | geometry | a letter is looked at by that guard only if an adjacent letter leads it by this many nats: the slip share (1 to 1.5 %, 4.2 to 4.6 nats) starts to cover a center there and a border slides about 6 px a nat |
+| TapFieldParams.SLIVER_DEAD | -10000.0 | assumption | numerical: the context term of a covered letter, far below any score |
+| TapField.SLIVER_STEP | 0.12 | geometry | grid of the guard's search for a disk in a region, in key pitches (a quarter of the least width finds any region of the least width) |
 | TapFieldParams.SOFT_MAX | 40.0 | assumption | numerical bound: a key this far beyond the reach is not looked at |
 | TapFieldParams.TOUCH_TAIL_WEIGHT | 0.04 | public | How We Type letter taps (4 % x 4 against 4 % x 3, x 5, x 8: section 102) |
 | TapFieldParams.TOUCH_TAIL_SCALE | 4.0 | public | as TOUCH_TAIL_WEIGHT |
