@@ -56,7 +56,31 @@ fun keyPriorEval(args: List<String>) {
     // `advfloor=F`: the floor of the confidently wrong prior of `adv=1` systems (default: the same as floor=, i.e. 0.95 on the neighbor)
     val advKp = a["advfloor"]?.let { KeyPriorParams(unknownFloor = it.toDouble()) } ?: kp
     val pool = OolPool.fromTrain("$dataDir/train.txt", lex)
-    val text = Eval.loadText("$dataDir/$split.txt", lex, pool, words, seed, (a["ool"] ?: "0.025").toDouble())
+    // `modefile=PATH [shard=K/N]` (URL mode): raw lines (web addresses, or ordinary text with its punctuation) typed as runs of letters, one run a word; `words=` caps the words;
+    // for every letter tap whether the token before it is a web address (UrlLike): the metrics u_* (inside) and o_* (outside) count the taps and the wrong keys; the context weight of the
+    // systems with `urlscale=` is scaled inside
+    val modeFlags = ArrayList<Array<BooleanArray>>()
+    val text = a["modefile"]?.let { mf ->
+        val sk = (a["shard"] ?: "0/1").substringBefore('/').toInt(); val sn = (a["shard"] ?: "0/1").substringAfter('/').toInt()
+        val sents = ArrayList<List<String>>()
+        var n = 0
+        for ((li, line) in File(mf).readLines().withIndex()) {
+            if (li % sn != sk || n >= words) continue
+            val runs = ArrayList<String>(); val fl = ArrayList<BooleanArray>()
+            var i = 0
+            while (i < line.length) {
+                if (line[i] !in 'a'..'z' && line[i] !in 'A'..'Z') { i++; continue }
+                var j = i; while (j < line.length && (line[j] in 'a'..'z' || line[j] in 'A'..'Z')) j++
+                val at = i
+                runs += line.substring(i, j).lowercase()
+                fl += BooleanArray(j - i) { p -> UrlLike.kindOfText(line.substring(0, at + p), false) != UrlLike.Kind.NONE }
+                i = j
+            }
+            if (runs.isEmpty()) continue
+            sents += runs; modeFlags += fl.toTypedArray(); n += runs.size
+        }
+        Eval.Text(sents, sents.map { s -> BooleanArray(s.size) { s[it] !in lex } }, 0.0, 0.0)
+    } ?: Eval.loadText("$dataDir/$split.txt", lex, pool, words, seed, (a["ool"] ?: "0.025").toDouble())
     val rnd = Random(seed * 7919 + 17)
     val rnd2 = Random(seed * 31 + 5)   // the comparison's uniform points (the taps of every system stay those of the earlier runs)
     // `dump=PATH`: per tap of every field system, the eligible candidates' touch terms and floored log priors ("t" lines), and per token the intended word,
@@ -110,7 +134,11 @@ fun keyPriorEval(args: List<String>) {
               /** `axes=1`: a width across and one up and down (TapField.sharedSigmas); `edge=1`: the space bar's edge (the static base's) inside the function; `zero=1`: no context term */
               val axes: Boolean = false, val edge: Boolean = false, val zero: Boolean = false,
               /** `edgebr=F` (see [staticOf]); `join=1`: the keyboard's stray-space joins (two tokens over one Space; a word's last letter on the bar + Space) */
-              val edgeBr: Double = 1.0, val join: Boolean = false, val slip: Double = 0.0)
+              val edgeBr: Double = 1.0, val join: Boolean = false, val slip: Double = 0.0,
+              /** `urlscale=F` (with `modefile=`): the context weight times F at the taps typed inside a web address (URL mode, docs "URL mode"); the other taps keep the weight */
+              val urlScale: Double? = null,
+              /** `urlctx=0` (with `modefile=`): inside a web address the prior is made without the previous words (the word-prefix part of the table only) */
+              val urlNoCtx: Boolean = false)
     val specs = (a["systems"]?.let { File(it).readLines() } ?: listOf(
         "printed base=printed", "static base=static", "edge base=edge", "bayes base=bayes",
         "g0.5c2 base=edge gamma=0.5 cap=2 core=0.5", "g1c2 base=edge gamma=1 cap=2 core=0.5", "g1c3 base=edge gamma=1 cap=3 core=0.5",
@@ -126,7 +154,7 @@ fun keyPriorEval(args: List<String>) {
                     tailWeight = o["ttail"]?.let { t -> if (t == "1") TapFieldParams.TOUCH_TAIL_WEIGHT else t.substringBefore(',').toDouble() } ?: 0.0,
                     tailScale = o["ttail"]?.takeIf { ',' in it }?.substringAfter(',')?.toDouble() ?: TapFieldParams.TOUCH_TAIL_SCALE) } },
             o["sigma"]?.toDouble(), o["punct"] != "0", o["cmp"] == "1", o["adv"] == "1", o["axes"] == "1", o["edge"] == "1", o["zero"] == "1",
-            (o["edgebr"] ?: "1").toDouble(), o["join"] == "1", (o["slip"] ?: "0").toDouble())
+            (o["edgebr"] ?: "1").toDouble(), o["join"] == "1", (o["slip"] ?: "0").toDouble(), o["urlscale"]?.toDouble(), o["urlctx"] == "0")
     }
     // `modes=FILE` (`mnotice=P`): the comparison of key-target modes with simulated labels ([ModesSim])
     val modesSim = a["modes"]?.let { ModesSim.parse(File(it).readLines(), (a["mnotice"] ?: "0.7").toDouble(), seed) }
@@ -275,6 +303,7 @@ fun keyPriorEval(args: List<String>) {
         val mixCache = HashMap<String, KeyPrior>()
         for ((s, sys) in systems.withIndex()) {
             val fieldCache = java.util.IdentityHashMap<KeyPrior, TapField>()
+            val urlFieldCache = java.util.IdentityHashMap<KeyPrior, TapField>()
             val modeFields = java.util.IdentityHashMap<KeyPrior, Array<TapField>>()
             var modeTap: Array<TapField>? = null
             val m = metrics[s]
@@ -325,11 +354,12 @@ fun keyPriorEval(args: List<String>) {
             for ((i, t) in tr.withIndex()) {
                 val aim = t[0].toInt(); val x = t[1]; val y = t[2]; val wi = t[3].toInt(); val pos = t[4].toInt()
                 if (wi >= 0) lastWi = wi
+                val inMode = wi >= 0 && modeFlags.isNotEmpty() && modeFlags[si][wi].let { it.isNotEmpty() && it[minOf(pos, it.size - 1)] }
                 if (ts.isEmpty()) { start = i; tokWi = wi }
                 val st = staticOf(x, y, sys.base)
                 var k = st
                 if (sys.rule != null) {
-                    val ctx = out.takeLast(2)
+                    val ctx = if (sys.urlNoCtx && inMode) emptyList() else out.takeLast(2)
                     val key = "$start|${ts.length}|$ts|${ctx.joinToString(" ")}"
                     val ngPrior = cache.getOrPut(key) {
                         val t0 = System.nanoTime()
@@ -359,7 +389,7 @@ fun keyPriorEval(args: List<String>) {
                     else {
                         // the comma and period keys get the prior the app gives them without a model reading: the n-gram word end, floored
                         val pr = PunctuationPrior.apply(if (adv) advPrior(aim, x, y) else prior, ts.isEmpty(), null)
-                        val field = if (adv) fieldFor(sys, pr, fp) else fieldCache.getOrPut(if (sys.zero) zeroKey else prior) { fieldFor(sys, pr, fp) }
+                        val field = if (adv) fieldFor(sys, pr, fp) else if (inMode && sys.urlScale != null) urlFieldCache.getOrPut(prior) { fieldFor(sys, pr, fp.withGamma(fp.gamma * sys.urlScale)) } else fieldCache.getOrPut(if (sys.zero) zeroKey else prior) { fieldFor(sys, pr, fp) }
                         k = field.decide(x, y, printedOf(x, y).code)
                         if (modesSim != null && !adv && !sys.zero) modeTap = modeFields.getOrPut(prior) { Array(modesSim.params.size) { fieldFor(sys, pr, modesSim.params[it]) } }
                         if (dumpOut != null && !adv) {
@@ -414,6 +444,12 @@ fun keyPriorEval(args: List<String>) {
                     if (k != st) { m.add("flips"); if (st == 32) m.add("flip_bad_space") else if (k == 32) m.add("flip_good_space") }
                 } else {
                     m.add("taps$sfx")
+                    if (modeFlags.isNotEmpty()) {
+                        val pre = if (inMode) "u" else "o"
+                        m.add(pre + "_taps" + sfx); if (k != aim) m.add(pre + "_wrong" + sfx)
+                        if (pos == 0) { m.add(pre + "_first_taps"); if (k != aim) m.add(pre + "_first_wrong") }
+                        if (k != st) { if (st == aim) m.add(pre + "_flip_bad") else if (k == aim) m.add(pre + "_flip_good") }
+                    }
                     if (k != aim) { m.add("wrong$sfx"); wordOk[wi] = false }
                     if (k == 32) { m.add("to_space$sfx"); toSpaceW[wi] = true }
                     if (k != st) { m.add("flips"); if (st == aim) m.add("flip_bad$sfx") else if (k == aim) m.add("flip_good$sfx") }

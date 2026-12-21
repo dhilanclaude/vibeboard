@@ -168,6 +168,8 @@ object VbSearch {
             "key targets overlay pixel exact reference slow $DEBUG", VbScreen.DEVELOPER),
         VbEntry(dev.vibeboard.typing.AcroWord.PREF, R.string.vb_acronym_trust_title, R.string.vb_acronym_trust_summary,
             "acronym acronyms initialism capitals caps lock shift uppercase gpu llm key targets context trust taps less confident predicted next keys autocorrect replace replacements", VbScreen.TYPING),
+        VbEntry(dev.vibeboard.typing.UrlWord.PREF, R.string.vb_url_mode_title, R.string.vb_url_mode_summary,
+            "url urls web address link website www http https domain dot com e-mail email @ path slash key targets context trust taps less confident predicted next letters autocorrect replace learn words", VbScreen.TYPING),
         VbEntry("vb_key_shapes_open", R.string.vb_key_shapes_title, R.string.vb_key_shapes_summary,
             "password e-mail email web address url private incognito field shapes shift learned centers move moving context lock screen learn words keys positions table reset defaults checkbox", VbScreen.TYPING, opens = VbScreen.KEY_SHAPES),
         VbEntry(CollectPrefs.TOUCH, R.string.vb_collect_touch_title, R.string.vb_collect_touch_summary,

@@ -569,6 +569,16 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         return s.isEmpty() ? null : s;
     }
 
+    // vibeboard: the token before the cursor for "Recognize web addresses while typing" (dev.vibeboard.engine.decode.UrlLike): the characters after the last whitespace, the composing word
+    // included, from the cache (nothing is read from the editor); "" when no valid cache or the cursor is at the start
+    @NonNull public String vbTokenBeforeCursor() {
+        if (INVALID_CURSOR_POSITION == mExpectedSelStart || mExpectedSelStart <= 0) return "";
+        final int n = mCommittedTextBeforeComposingText.length();
+        final StringBuilder sb = new StringBuilder(mComposingText.length() + 310);
+        sb.append(mCommittedTextBeforeComposingText, Math.max(0, n - 310), n).append(mComposingText);
+        return dev.vibeboard.engine.decode.UrlLike.tokenOf(sb);
+    }
+
     public boolean hasTextAfterCursor() {
         final CharSequence after = getTextAfterCursor(1, 0);
         return !TextUtils.isEmpty(after);

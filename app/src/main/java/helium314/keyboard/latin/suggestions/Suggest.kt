@@ -182,7 +182,10 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         val vbAcroWord = !resultsArePredictions && typedWordString.isNotEmpty() && dev.vibeboard.typing.AcroWord.typedWordIs(typedWordString, wordComposer.capitalizedMode)
         val vbAcroStock = vbAcroWord && vbHasAutoCorrection && !dev.vibeboard.typing.LearnedCapitals.isAllCapsLearned((suggestionsContainer.firstOrNull() ?: suggestionResults.firstOrNull())?.word ?: "")
         if (vbAcroStock) dev.vibeboard.typing.AcroWord.suppressed("autocorrect")
-        val hasAutoCorrection = vbHasAutoCorrection && !(vbAcroStock && dev.vibeboard.typing.AcroWord.trust) && !isNumber && !(isCorrectionEnabled && !resultsArePredictions && LearnedCorrections.blocks(typedWordString,
+        // vibeboard: "Recognize web addresses while typing": the pieces of a web address are never autocorrected (and the word decoder skips them below), unless the setting is off (counted only)
+        val vbUrlWord = !resultsArePredictions && typedWordString.isNotEmpty() && dev.vibeboard.typing.UrlWord.inAddress()
+        if (vbUrlWord && vbHasAutoCorrection) dev.vibeboard.typing.UrlWord.suppressed("autocorrect")
+        val hasAutoCorrection = vbHasAutoCorrection && !(vbAcroStock && dev.vibeboard.typing.AcroWord.trust) && !(vbUrlWord && dev.vibeboard.typing.UrlWord.trust) && !isNumber && !(isCorrectionEnabled && !resultsArePredictions && LearnedCorrections.blocks(typedWordString,
             (suggestionsContainer.firstOrNull() ?: suggestionResults.firstOrNull())?.word, "heliboard"))
             // vibeboard: a typed hyphen is never removed or moved by the keyboard's own autocorrection (docs/engine-decoder.md, section "Hyphens")
             && dev.vibeboard.engine.decode.Compounds.keepsHyphens(typedWordString, (suggestionsContainer.firstOrNull() ?: suggestionResults.firstOrNull())?.word ?: typedWordString)
@@ -242,7 +245,9 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         // vibeboard: the word decoder decides (experimental, vb_decoder_corrects), where no text replacement or automatic I forces a correction.
         // It replaces the keyboard's own decision in both directions, also for tokens with digits (it covers the digit slips through the touch model).
         // whether the decoder may decide this token at all (the switch aside): the shadow decoder logs "not decided by the decoder" for the others (would_kind 3)
-        val decoderEligible = forcedCorrection == null && isCorrectionEnabled && !isNumber && !resultsArePredictions && !wordComposer.isResumed
+        val decoderEligible0 = forcedCorrection == null && isCorrectionEnabled && !isNumber && !resultsArePredictions && !wordComposer.isResumed
+        if (vbUrlWord && decoderEligible0 && vb.decoderCorrects) dev.vibeboard.typing.UrlWord.suppressed("decoder")
+        val decoderEligible = decoderEligible0 && !(vbUrlWord && dev.vibeboard.typing.UrlWord.trust)
                 && !wordComposer.isCursorFrontOrMiddleOfComposingWord && !(wordComposer.isMostlyCaps && !wordComposer.isAllUpperCase)
                 && !(typedWordString.any { it.isDigit() } && !(vb.digitSlipsAllowed(Settings.getValues().mInputAttributes.mInputType) && Settings.getValues().mShowsNumberRow))
         dev.vibeboard.shadow.CascadeLive.thresholdNow = vb.cascadeThreshold // vibeboard: the shadow logs what the cascade would do at this threshold, whatever the switches say

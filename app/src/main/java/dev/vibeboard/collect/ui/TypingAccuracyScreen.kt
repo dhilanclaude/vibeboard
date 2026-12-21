@@ -168,6 +168,9 @@ fun TypingAccuracyScreen(onClickBack: () -> Unit) {
                 // vibeboard: "Trust taps more in acronyms" (on by default): less context in a word typed as an acronym; the word decoder and the autocorrection leave it alone (docs section 125)
                 SwitchPreference(stringResource(R.string.vb_acronym_trust_title), key = dev.vibeboard.typing.AcroWord.PREF, default = dev.vibeboard.typing.AcroWord.DEFAULT,
                     description = stringResource(R.string.vb_acronym_trust_summary)) { on -> dev.vibeboard.typing.AcroWord.trust = on }
+                // vibeboard: "Recognize web addresses while typing": less context while a web address or an e-mail address is typed; its pieces are not autocorrected or learned as words (docs "URL mode")
+                SwitchPreference(stringResource(R.string.vb_url_mode_title), key = dev.vibeboard.typing.UrlWord.PREF, default = dev.vibeboard.typing.UrlWord.DEFAULT,
+                    description = stringResource(R.string.vb_url_mode_summary)) { on -> dev.vibeboard.typing.UrlWord.trust = on }
                 PreferenceCategory(stringResource(R.string.vb_cat_touch_learning))
                 SwitchPreference(stringResource(R.string.vb_hit_title), key = dev.vibeboard.engine.HitEngine.PREF, default = dev.vibeboard.engine.HitEngine.DEFAULT,
                     description = stringResource(R.string.vb_hit_summary))
