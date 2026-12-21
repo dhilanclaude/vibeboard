@@ -107,7 +107,7 @@ class FnWatchTest {
         assertTrue(r.share(Kind.BACKSPACE, false) < Kind.BACKSPACE.inside)
     }
 
-    // ---- docs section 214: the emoji key learns only from what was counted since it competes as a key
+    // ---- docs section 215: the emoji key learns only from what was counted since it competes as a key
 
     @Test fun theEmojiKeysOldCountersAreNotReadButTheModelsNormalizerIs() {
         val p = FnKeys.PREFIX
@@ -171,7 +171,7 @@ class FnWatchTest {
         assertEquals(0.0, r.aim(Kind.SHIFT)); assertEquals(r.bias(Kind.SHIFT), r.biasUp(Kind.SHIFT))
     }
 
-    // ---- where on the key the slips and the meant presses land, by band along each edge (docs section 208)
+    // ---- where on the key the slips and the meant presses land, by band along each edge (docs section 209)
 
     private val sides = mapOf('x'.code to FunctionKeys.Side.TOP, ' '.code to FunctionKeys.Side.RIGHT, ','.code to FunctionKeys.Side.LEFT)
     private fun pressOn(k: Kind, dx: Double, dy: Double, taken: Int = FnWatch.NONE) = w.down(FnWatch.Press(k, false, 0.25, near, taken, dy = dy, dx = dx, sides = sides))

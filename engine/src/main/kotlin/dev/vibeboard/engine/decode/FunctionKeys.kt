@@ -24,14 +24,14 @@ object FunctionKeys {
     /** pseudo-presses of the starting share, and pseudo-slips of the starting correction */
     const val SHARE_WEIGHT = 300.0
     const val BIAS_WEIGHT = 4.0
-    /** the range of the learned correction (nats); it adds to the context's lead (docs sections 208 and 210) */
+    /** the range of the learned correction (nats); it adds to the context's lead (docs sections 209 and 211) */
     const val BIAS_MIN = -2.0
     const val BIAS_MAX = 4.0
     /** a share is never taken as less than this */
     const val MIN_SHARE = 1e-4
 
     /**
-     * How likely an emoji is at a word start, by the language model (docs section 209): the emoji key's share there is multiplied by [emojiFactor] (in [TapField.decideFunction] its log
+     * How likely an emoji is at a word start, by the language model (docs section 210): the emoji key's share there is multiplied by [emojiFactor] (in [TapField.decideFunction] its log
      * adds to the neighbors' leads, as a correction does). The model gives p, the
      * chance that the next token begins with an emoji (docs section 146: it tells the places an emoji follows from the others with AUC 0.82 on public tweets, and the odds
      * that one follows grow with p to the power 0.5 to 0.65, [EMOJI_POWER]). The factor is p^[EMOJI_POWER] over its mean at this user's word starts ([emojiNorm]), so the learned
@@ -75,7 +75,7 @@ object FunctionKeys {
      */
     fun aimY(n: Long, sum: Double): Double = if (n <= 0) 0.0 else (sum / (n + AIM_PRIOR)).coerceIn(0.0, AIM_MAX)
     /**
-     * The learned center of a key that competes as a key (docs section 213), along one axis: the mean of [n] meant presses whose offsets from the printed center sum to [sum]
+     * The learned center of a key that competes as a key (docs section 214), along one axis: the mean of [n] meant presses whose offsets from the printed center sum to [sum]
      * (fractions of the cell, right or down positive), shrunk toward the printed center as [aimY] is, at most [AIM_MAX] either way (as the learned letter centers are clamped).
      */
     fun aimCentre(n: Long, sum: Double): Double = if (n <= 0) 0.0 else (sum / (n + AIM_PRIOR)).coerceIn(-AIM_MAX, AIM_MAX)
@@ -84,7 +84,7 @@ object FunctionKeys {
     /** the farthest the learned aim goes below the printed center: half the cell, its bottom edge (as the learned letter centers and the marks' vertical part are clamped) */
     const val AIM_MAX = 0.5
 
-    // ---- where the slips land: each edge of a function key moves in where the presses toward the key on that side outnumber the meant ones (docs section 208)
+    // ---- where the slips land: each edge of a function key moves in where the presses toward the key on that side outnumber the meant ones (docs section 209)
 
     /** the four sides of a function key's cell; [id] is part of the counters' names */
     enum class Side(val id: String) { TOP("top"), BOTTOM("bottom"), LEFT("left"), RIGHT("right") }
