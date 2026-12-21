@@ -95,6 +95,42 @@ class FunctionKeysTest {
         assertEquals(0, bad)
     }
 
+    @Test fun aKeyThatSpilledOverTheKeyAcrossAnEdgeGoesOnIntoTheFunctionKey() {
+        // docs section 212: where the point just across an edge is a key's that is not the key printed there (the bar over the bottom of c), the point just inside is
+        // never the function key's: no sharp corner that the key goes around. Where the printed key has its edge, the function key may keep it.
+        val r = Random(7); var spills = 0; var kept = 0
+        val off = { c: Int -> doubleArrayOf(((c * 37) % 60 - 30).toDouble(), ((c * 53) % 60 - 30).toDouble()) }
+        val e = TapField.ACROSS * geo.pitch
+        for (p in modes(1.0, true) + modes(1.0, false)) for (s in listOf(0.2, 0.3)) for (o in listOf<(Int) -> DoubleArray?>({ null }, off))
+            for (pr in listOf(sharp(32), sharp('x'.code), sharp('m'.code), sharp(','.code), random(r), random(r))) for (fac in listOf(1.0, 1 / FunctionKeys.EMOJI_DOWN)) {
+                val f = field(p, pr, s, o)
+                for (k in fns) for (sd in FunctionKeys.Side.entries) {
+                    val along = if (sd == FunctionKeys.Side.TOP || sd == FunctionKeys.Side.BOTTOM) k.w else k.h
+                    var t = 2.0
+                    while (t < along - 2.0) {
+                        val (ix, iy, ax, ay) = when (sd) {
+                            FunctionKeys.Side.TOP -> listOf(k.cx - k.w / 2 + t, k.cy - k.h / 2 + 0.5, k.cx - k.w / 2 + t, k.cy - k.h / 2 - e)
+                            FunctionKeys.Side.BOTTOM -> listOf(k.cx - k.w / 2 + t, k.cy + k.h / 2 - 0.5, k.cx - k.w / 2 + t, k.cy + k.h / 2 + e)
+                            FunctionKeys.Side.LEFT -> listOf(k.cx - k.w / 2 + 0.5, k.cy - k.h / 2 + t, k.cx - k.w / 2 - e, k.cy - k.h / 2 + t)
+                            FunctionKeys.Side.RIGHT -> listOf(k.cx + k.w / 2 - 0.5, k.cy - k.h / 2 + t, k.cx + k.w / 2 + e, k.cy - k.h / 2 + t)
+                        }
+                        t += 3.0
+                        val across = geo.keyAt(ax, ay) ?: continue
+                        if (!f.isCandidate(across.code) || across.code in 48..57) continue
+                        val owner = f.decide(ax, ay, across.code)
+                        if (owner == across.code || owner in 48..57) continue
+                        // the end of a spill, where its margin and so the depth it takes go to 0 (thinner than the half pixel looked at): within one step of a point it does not have
+                        val step = if (sd == FunctionKeys.Side.TOP || sd == FunctionKeys.Side.BOTTOM) doubleArrayOf(3.0, 0.0) else doubleArrayOf(0.0, 3.0)
+                        if (listOf(-1.0, 1.0).any { g -> val bx = ax + g * step[0]; val by = ay + g * step[1]; geo.keyAt(bx, by)?.code != across.code || f.decide(bx, by, across.code) != owner }) continue
+                        spills++
+                        if (f.decideFunction(ix, iy, k, 0.003, 0.0, shareFactor = fac) == TapField.KEEP) { kept++; println("FNKEYS kept a spilled edge: key ${k.code} $sd at (%.1f, %.1f), $owner over ${across.code}".format(ix, iy)) }
+                    }
+                }
+            }
+        println("FNKEYS edge points whose outside a key spilled over: $spills, kept by the function key: $kept")
+        assertTrue(spills > 100, "the priors make spills"); assertEquals(0, kept)
+    }
+
     @Test fun theSharesAndTheCorrectionFollowTheCounts() {
         val k = FunctionKeys.Kind.EMOJI
         assertEquals(k.inside, FunctionKeys.share(k, false, 0, 0), 1e-9)
@@ -161,7 +197,8 @@ class FunctionKeysTest {
                 // function key instead (docs section 211: no corner kept that x's region is cut off from)
                 val e = 0.01 * geo.pitch
                 val edge = f.decide(x.coerceIn(xKey.cx - xKey.w / 2 + e, xKey.cx + xKey.w / 2 - e), xKey.cy + xKey.h / 2 - e, 'x'.code)
-                if (a != b) { assertEquals(if (edge == 'x'.code) 'x'.code else edge, b, "with the key above's correction x, or the key that has its edge, takes more ($x, $y): $p"); if (b != 'x'.code) corner++ }
+                if (a != b) assertEquals(if (edge == 'x'.code) 'x'.code else edge, b, "with the key above's correction x, or the key that has its edge, takes more ($x, $y): $p")
+                if (b == 32 && y < emoji.cy - emoji.h / 4) corner++
                 if (b == 'x'.code) assertTrue(y < emoji.cy, "x takes from the top half only ($x, $y)")
                 // a correction of the key above below the plain one changes nothing: it gets the larger of the two
                 assertEquals(a, f.decideFunction(x, y, emoji, 0.004, 0.0, biasUp = -2.0))
@@ -169,7 +206,7 @@ class FunctionKeysTest {
             }
             assertTrue(after > before, "the slips that went up let x take part of the top: $before -> $after ($p)")
         }
-        println("FNKEYS touches the bar took through x's correction: $corner")
+        println("FNKEYS touches in the emoji key's top quarter the bar takes: $corner")
         assertTrue(corner > 0, "the bar, which has the bottom of x's cell at the corner, takes the corner")
     }
 
@@ -223,8 +260,10 @@ class FunctionKeysTest {
         }
         assertTrue(bar(0.9999, 0.0) > bar(0.3, 0.0), "no cap: a surer context takes more: ${bar(0.3, 0.0)} -> ${bar(0.9999, 0.0)}")
         assertTrue(bar(0.3, 2.0) > bar(0.3, 0.0), "a correction learned from slips adds: ${bar(0.3, 0.0)} -> ${bar(0.3, 2.0)}")
-        fun bar(bias: Double) = bar(0.9999, bias)
-        assertTrue(bar(FunctionKeys.BIAS_MAX) >= bar(2.0))
+        // the most correction leaves the key no more than 2 nats do (the correction lifts every neighbor, so the bar alone may get a little less of it)
+        val f = field(TapFieldParams.balanced(1.0).withTail(true), KeyPrior(DoubleArray(KeyPrior.CODES.size) { if (KeyPrior.CODES[it] == 32) 0.9999 else 0.0001 / (KeyPrior.CODES.size - 1) }, 0.0, 1), 0.25)
+        fun kept(bias: Double): Int { var n = 0; grid(emoji, 3.0) { x, y -> if (f.decideFunction(x, y, emoji, 0.001, bias) == TapField.KEEP) n++ }; return n }
+        assertTrue(kept(FunctionKeys.BIAS_MAX) <= kept(2.0), "kept with the most correction ${kept(FunctionKeys.BIAS_MAX)}, with 2 nats ${kept(2.0)}")
         assertEquals(FunctionKeys.EDGE_BANDS * FunctionKeys.EDGE_BAND, FunctionKeys.INSET_MAX, 1e-12)
         assertEquals(4.0, FunctionKeys.BIAS_MAX); assertEquals(FunctionKeys.BIAS_MAX, FunctionKeys.bias(100_000, 0.0))
     }

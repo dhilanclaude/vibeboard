@@ -58,6 +58,7 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | TapFieldParams.MAX_SLIP | 0.015 | geometry | the largest slip share that keeps every key's center against the widest gap of Free (section "Slips") |
 | TapField.KEEP | Int.MIN_VALUE | design | sentinel: a function key keeps the touch |
 | TapField.ACROSS | 0.01 | design | how far across a function key's edge (pitches) the point is whose key takes a touch in a learned inset: one pixel or so, so the inset joins that key's region (docs/engine-decoder.md section 208) |
+| TapField.SPILL_DEPTH | 0.3 | design | how deep (a fraction of the cell's height or width) a key that has spilled over the key across a function key's edge goes on into the function key at most, its margin there fading into its plain contest with the function key: the bands' depth (`FunctionKeys.INSET_MAX`), which leaves the middle 40 % (docs/engine-decoder.md section 212) |
 | TapField.TOPOLOGIES | 4 | assumption | cache size: the neighbor topologies and slip-neighbor lists kept (one per reach and layout in use; the comparison of key-target modes builds every mode in turn) |
 | PunctuationPrior.BASE | 0.01 | assumption | generic prior of a punctuation key |
 

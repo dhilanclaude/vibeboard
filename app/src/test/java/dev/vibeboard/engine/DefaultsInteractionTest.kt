@@ -274,6 +274,7 @@ class DefaultsInteractionTest {
             "TapField.TOPOLOGIES" to "cache size",
             "TapField.KEEP" to "sentinel: a function key keeps the touch (Key targets over function keys, off by default)",
             "TapField.ACROSS" to "the point across a function key's edge whose key takes a touch in a learned inset (Key targets over function keys, off by default; at rest nothing is learned, so there is no inset)",
+            "TapField.SPILL_DEPTH" to "how deep a key that spilled over the key across a function key's edge goes on into the function key (Key targets over function keys, off by default)",
             "KeyPriors.DEFAULT" to "the earlier on/off switch (aliased by the mode)",
             "KeyPriors.LABELS_PROTECTED_DEFAULT" to "drawing", "KeyPriors.LABELS_FREE_DEFAULT" to "drawing", "KeyPriors.PAUSE_KEY_DEFAULT" to "a button",
             "KeyPriors.DEFAULT_TOUCH_TAIL" to "a setting of the defaults generations (a factor there)",

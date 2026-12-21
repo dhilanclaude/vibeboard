@@ -101,6 +101,8 @@ class ModelKeyPriorsShareTest {
 
     @Test fun theModelsChanceOfAnEmojiIsKeptForTheSlotThatAskedAndReadOnlyForTheEmojiKey() {
         dev.vibeboard.strip.EmojiWeights.modelWanted = false
+        // the option's state may be left by another test in the same run: start from the default (off)
+        FnKeys.resetForTest()
         try {
             KeyPriors.stateChanged("", arrayOf("we", "have"))
             ModelKeyPriors.requested(engine, "We have ")

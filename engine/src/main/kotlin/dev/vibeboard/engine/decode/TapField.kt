@@ -733,9 +733,58 @@ class TapField(
             best = if (oi != null && !isDigit[oi] && o != codes[best]) oi else -1
             mask = if (best >= 0) mask xor (1 shl 24) xor (oi!! shl 4) else mask or (1 shl 29)
         }
-        val c = if (best < 0) KEEP else codes[best]
+        var c = if (best < 0) KEEP else codes[best]
+        if (c == KEEP) {
+            // a key that has spilled over the key across an edge goes on into this one (docs section 212)
+            val sp = spillAt(x, y, cell, w, bias, biasUp, own, lnShare, sf)
+            mask = mask xor sp[1].toInt()
+            if (sp[0] >= 0) { c = sp[0].toInt(); mask = mask xor (1 shl 21) }
+        }
         if (why != null) { why[0] = mask; why[1] = c }
         return c
+    }
+
+    /**
+     * Where a candidate O has taken the edge of the key P across an edge of the function key's [cell] (O has the point just across, straight out from the touch, and O is not
+     * P: the space bar over the bottom of c after a word), O goes on into the function key: at the edge it takes the touch, and over the outer [SPILL_DEPTH] of the cell its
+     * margin there fades into its plain contest with the function key, `phi m + (1 - phi) z > 0`, where m is O's margin over P at the point across ([score], or for a mark the rule that decides it), z O's score here
+     * less the function key's (as in [decideFunction]) and phi falls smoothly from 1 at the edge to 0 at that depth. So where O's region meets the edge from outside its border
+     * goes on into the cell with no step: the function key keeps no sharp corner that O goes around, and where m is near 0 (the end of O's spill) so is the depth it takes.
+     * Where P has its own edge nothing changes. [0]: the code that takes the touch, or -1; [1]: the discrete inputs (a hash of the points across's decisions), for the why.
+     */
+    private fun spillAt(x: Double, y: Double, cell: Key, w: Double, bias: Double, biasUp: Double, own: Double, lnShare: Double, sf: Double): DoubleArray {
+        val out = doubleArrayOf(-1.0, 0.0)
+        val e = ACROSS * pitch; val top = cell.cy - cell.h / 2
+        val inner = IntArray(2); var h = 0; var bestV = 0.0
+        for (sd in FunctionKeys.Side.entries) {
+            val dim = if (sd == FunctionKeys.Side.TOP || sd == FunctionKeys.Side.BOTTOM) cell.h else cell.w
+            val d = FunctionKeys.depth(sd, (x - cell.cx) / cell.w, (y - cell.cy) / cell.h) * dim
+            val dMax = SPILL_DEPTH * dim
+            if (d < 0.0 || d >= dMax) continue
+            val ax = when (sd) { FunctionKeys.Side.LEFT -> cell.cx - cell.w / 2 - e; FunctionKeys.Side.RIGHT -> cell.cx + cell.w / 2 + e; else -> x }
+            val ay = when (sd) { FunctionKeys.Side.TOP -> top - e; FunctionKeys.Side.BOTTOM -> cell.cy + cell.h / 2 + e; else -> y }
+            val across = geometry.keyAt(ax, ay) ?: continue
+            val pi = index[across.code] ?: continue
+            if (across.code == cell.code || isDigit[pi]) continue
+            val o = decide(ax, ay, across.code, inner)
+            h = h xor inner[0] xor ((sd.ordinal + 1) * 0x27D4EB2D ushr 3)
+            val oi = index[o] ?: continue
+            if (o == across.code || isDigit[oi]) continue
+            // O's margin over P at the point across: a key decided by touch (a mark) by the rule that decides it there (its touch term against P's score with P's lead over it clamped), else the scores
+            val pa = reachPenalty(oi, ax, ay)
+            val m = max(if (apart[oi] && pa >= 0) logTouchIdx(oi, ax, ay) - pa - (logTouchIdx(pi, ax, ay) + leadOver(pi, oi, apartRef[oi]))
+                        else score(o, ax, ay, across.code) - score(across.code, ax, ay, across.code), 1e-3)
+            val pen = reachPenalty(oi, x, y)
+            val z = if (pen < 0) -50.0 else {
+                val b = if (keys[oi].cy < top) max(bias, biasUp) else bias
+                logTouchIdx(oi, x, y) - pen + (params.gamma * (lnP[oi] - lnShare) + b + own).let { if (it > 0) w * it else it } - sf
+            }
+            val t = 1 - d / dMax; val phi = t * t * (3 - 2 * t)
+            val v = phi * m + (1 - phi) * z
+            if (v > bestV) { bestV = v; out[0] = o.toDouble() }
+        }
+        out[1] = h.toDouble()
+        return out
     }
 
     /** [decideFunction] for a touch inside a learned inset of the sides [sides] (bits of [FunctionKeys.Side.ordinal]); ([fx], [fy]): the touch in fractions of [cell] from its center */
@@ -904,6 +953,8 @@ class TapField(
 
         /** [decideFunction] in a learned inset: how far across the edge (pitches) the point is whose key takes the touch */
         const val ACROSS = 0.01
+        /** [decideFunction]: how deep (a fraction of the cell's height or width) a key that has spilled over the key across an edge goes on into the function key at most ([spillAt]); the bands' depth ([FunctionKeys.INSET_MAX]), which leaves the middle 40 % */
+        const val SPILL_DEPTH = 0.3
 
         /**
          * The largest slip share the decision function takes: at a letter's center an adjacent letter's touch term stays at least ln(1 / (0.015 x 1/2)) = 4.9

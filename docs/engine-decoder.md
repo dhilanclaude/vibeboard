@@ -6944,3 +6944,32 @@ Without a learned correction (the starting share and a 1 % share, mid-word, afte
 **Tests.**
 - `FunctionKeysTest`: `theCorrectionOfTheKeyAboveLetsItTakeTheTopOrTheKeyThatHasItsEdgeThere` replaces `theCorrectionOfTheKeyAboveLetsItTakeTheTopAndOnlyThat`. With the key above's correction every point that changes goes to x, or to the key that has the bottom of x's cell above it, and the bar takes part of the corner (6 grid points in the three modes). The islands, kept-share and simulation tests unchanged and passing.
 - The app's function-key tests unchanged.
+
+## 212. A key that spilled over the key across an edge goes on into the function key (part of "Key targets over function keys"; no setting, no rule version change, no new counter; new constant `TapField.SPILL_DEPTH`; branch emoji-edges, after section 211)
+
+**Why.** Section 211 still left the case of the user's next screenshot: the space bar had the strip just above the emoji key's top-right part, past its right edge (it had taken the bottom of the letter there), while inside the emoji key no neighbor beat the key. So the key kept a square corner and the bar's region went around it. The user: "The key is retaining a sharp corner still, even when the spacebar is spilling over it. Ideally this should never happen." The function key never competes outside its cell, so the bar wins the strip above against the letter alone; inside the cell it must beat the emoji key, which is closer. Where those two contests disagree the border has a step at the edge.
+
+**What** (`TapField.spillAt`, every function key; only where the touch would otherwise stay the function key's). For each edge whose point just across ([ACROSS] out, straight from the touch) has a candidate O that is not the key P printed there, O goes on into the function key: it takes the touch when `phi m + (1 - phi) z > 0`.
+- m: O's margin over P at the point across (the difference of `TapField.score`; for a mark decided by touch, its touch term against P's score with P's lead over it clamped, the rule that gave it the point).
+- z: O's score at the touch less the function key's, as in `decideFunction` (the uncapped lead faded by the core, the learned corrections).
+- phi: 1 at the edge, falling smoothly (smoothstep) to 0 at `SPILL_DEPTH` = 0.3 of the cell's height or width, the bands' depth, so the middle 40 % is untouched.
+
+At the edge the touch is O's wherever the point across is, so O's border with P outside goes on into the cell with no step. Where O's spill ends, m goes to 0, and so does the depth it takes, so the corner is rounded off rather than cut. Where P has its own edge nothing changes. What O takes is one piece with its region across the edge.
+
+**Measured.** Synthetic keyboard, `FunctionKeysTest`:
+- `aKeyThatSpilledOverTheKeyAcrossAnEdgeGoesOnIntoTheFunctionKey`: every function key, every side, two touch widths, offsets on and off, six priors, the emoji factor 1 and 1/8. 11746 edge points have a spilled key just across (leaving out the last sample before a spill ends, where the depth taken is thinner than the half pixel looked at); the function key keeps none of them.
+- Islands: 120 maps, none more than without the option; insets as before.
+- The smallest share kept (0.208 to 0.188) and the simulation's worst case (40.3 % of meant emoji taps lost, 3.7 % of slips to a third key) are as in section 210: the simulation's taps rarely land in the outer band where a spill is.
+- The emoji key's share in section 209's contexts, of 3834 points (p = 1e-7 / usual / 1e-2), section 211 in brackets: word start 1886 / 2969 / 3661 (1894 / 3076 / 3834); end of a word 1068 / 1638 / 2938 (1117 / 1855 / 3415). The bar after a word spills over the letters above, and now goes on into the key's top.
+
+Through the real keyboard (Robolectric, a scratch map, not kept), the emoji key's rows from the top, after a word with a 1 % share:
+- before: the bar 8 columns at the top and 7 in the middle, a square corner under the bar's strip over c;
+- now: the bar 13 columns in the top row, 12, then 9 further down: the corner rounded into the strip above.
+
+Mid-word, where c has taken the corner of x's cell above, c now takes a row (2 px) of the top edge under it, for the same reason. With the starting share after a word the bar already had the top and nothing changes.
+
+**Not measured.** Real slips and meant presses on function keys. Not verified on a phone.
+
+**Tests.**
+- `FunctionKeysTest`: the spill test above. `theCorrectionOfTheKeyAboveLetsItTakeTheTopOrTheKeyThatHasItsEdgeThere` now asserts that the bar has part of the emoji key's top quarter (it no longer needs x's correction to get there). In `theLeadOverAFunctionKeyHasNoCapAndALearnedCorrectionAddsToIt`, the most correction now has to leave the key no more than 2 nats do, instead of giving the bar at least as much: the correction lifts every neighbor, so x and the comma win a few touches the bar had through its spill.
+- `DefaultsInteractionTest`: `TapField.SPILL_DEPTH` is no factor at rest (the option is off by default). Registry row added.
