@@ -52,7 +52,7 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | TapFieldParams.FREE_SOFT_REACH | 0.25 | geometry | Free's reach penalty in key pitches: half a pitch past one pitch costs 2 nats |
 | TapFieldParams.FREE_SLIVER_MIN | 0.5 | design | Free: a letter whose region would be narrower than 0.5 of a key (3.2 mm on a phone, about where no fingertip aims) has none; the cost 0.18 % of the keyboard's area in the synthetic sweep of `FreeSliverTest` and fewer than one tap in 5,000 in a replay (section 209; 0.45 left strips of 2 mm, 0.6 changed three times as many taps) |
 | TapFieldParams.SLIVER_DEFICIT | 2.5 | geometry | a letter is looked at by that guard only if an adjacent letter leads it by this many nats: the slip share (1 to 1.5 %, 4.2 to 4.6 nats) starts to cover a center there and a border slides about 6 px a nat |
-| TapFieldParams.SLIVER_DEAD | -10000.0 | assumption | numerical: the context term of a covered letter, far below any score |
+| TapFieldParams.SLIVER_DEAD | -1e4 | assumption | numerical: the context term of a covered letter, far below any score |
 | TapField.SLIVER_STEP | 0.12 | geometry | grid of the guard's search for a disk in a region, in key pitches (a quarter of the least width finds any region of the least width) |
 | TapFieldParams.SOFT_MAX | 40.0 | assumption | numerical bound: a key this far beyond the reach is not looked at |
 | TapFieldParams.TOUCH_TAIL_WEIGHT | 0.04 | public | How We Type letter taps (4 % x 4 against 4 % x 3, x 5, x 8: section 102) |
