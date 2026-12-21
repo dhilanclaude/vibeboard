@@ -77,6 +77,12 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | FunctionKeys.EDGE_BAND | 0.1 | design | depth of one band, a fraction of the cell (a tenth of a key: coarse enough for a few dozen presses) |
 | FunctionKeys.INSET_MAX | 0.3 | design | the most an edge moves in (the bands' depth): the middle 40 % stays the key's, as Balanced's smooth core (BALANCED_CORE 0.4) |
 | FunctionKeys.EDGE_PRIOR | 2.0 | assumption | meant presses assumed in each band: three slips and no meant press are the least that moves an edge |
+| FunctionKeys.EMOJI_POWER | 0.6 | public | the emoji key's share at a word start grows with the model's chance p of an emoji to this power (docs/engine-decoder.md section 209): public tweets, the odds that an emoji follows grow with p to the power 0.64, 0.52 and 0.51 for the three models (section 146; as `EmojiWeights.POWER`) |
+| FunctionKeys.EMOJI_DOWN | 8.0 | assumption | the least the model's chance makes of the emoji key's share is an eighth (as the strip's `EmojiWeights.MODEL_RANGE_DOWN`): a model sure that no emoji comes is still wrong now and then |
+| FunctionKeys.EMOJI_UP | 100.0 | design | no bound in practice (the share's own, 0.5, is): with the strip's 4 the factor's mean fell to about 0.6 where p spreads over three orders of magnitude, and the key would have shrunk everywhere |
+| FunctionKeys.EMOJI_USUAL | 6e-5 | public | the starting neutral p: about the median p after a word where the emoji list has an emoji, public tweets (section 146; as `EmojiWeights.USUAL`) |
+| FunctionKeys.EMOJI_NORM_WEIGHT | 50.0 | assumption | word starts the starting neutral point weighs as (round: a few minutes of typing outweigh it) |
+| FunctionKeys.EMOJI_SCALE | 1e6 | design | p^0.6 is counted in millionths (counters are whole numbers; p^0.6 of 1e-8 is 1.6e-5, 16 millionths) |
 
 ## SpaceEdge.kt (the space bar's learned edge)
 

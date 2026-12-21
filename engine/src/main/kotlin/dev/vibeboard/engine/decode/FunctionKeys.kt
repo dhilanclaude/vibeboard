@@ -2,6 +2,7 @@
 package dev.vibeboard.engine.decode
 
 import kotlin.math.ln
+import kotlin.math.pow
 
 /**
  * Key targets over the function keys (the option "Key targets over function keys"; docs/engine-decoder.md "Key targets over function keys"): the numbers
@@ -30,6 +31,32 @@ object FunctionKeys {
     const val MAX_LEAD = 2.0
     /** a share is never taken as less than this */
     const val MIN_SHARE = 1e-4
+
+    /**
+     * How likely an emoji is at a word start, by the language model (docs section 209): the emoji key's share there is multiplied by [emojiFactor] (in [TapField.decideFunction] its log
+     * adds to the neighbors' leads outside [MAX_LEAD], as a correction does: inside the cap it changed nothing where the space bar is likely, at the end of a word). The model gives p, the
+     * chance that the next token begins with an emoji (docs section 146: it tells the places an emoji follows from the others with AUC 0.82 on public tweets, and the odds
+     * that one follows grow with p to the power 0.5 to 0.65, [EMOJI_POWER]). The factor is p^[EMOJI_POWER] over its mean at this user's word starts ([emojiNorm]), so the learned
+     * share stays the share on average: the key keeps less of its cell where the model sees no emoji coming and more where it does. At least 1/[EMOJI_DOWN] of the share (a model
+     * that is sure no emoji comes is still wrong now and then); [EMOJI_UP] is high enough to be no bound in practice (the share's own, 0.5, is): with the strip's 4 the places where an
+     * emoji is likely could not make up for the many where it is not, and the mean factor fell to about 0.6 where p spreads over three orders of magnitude. A factor above 1 only lowers the
+     * neighbors' leads (the key keeps more of its own cell).
+     */
+    const val EMOJI_POWER = 0.6
+    const val EMOJI_DOWN = 8.0
+    const val EMOJI_UP = 100.0
+    /** the mean of p^[EMOJI_POWER] before any is learned: that of p = [EMOJI_USUAL] (about the median p after a word where the emoji list has one, docs section 146), weighing as [EMOJI_NORM_WEIGHT] word starts */
+    const val EMOJI_USUAL = 6e-5
+    const val EMOJI_NORM_WEIGHT = 50.0
+    /** p^[EMOJI_POWER] is counted times this (counters are whole numbers) */
+    const val EMOJI_SCALE = 1e6
+
+    /** the mean of p^[EMOJI_POWER] over [n] word starts whose sum (times [EMOJI_SCALE]) is [scaledSum], shrunk to the starting one */
+    fun emojiNorm(n: Long, scaledSum: Long): Double = (scaledSum / EMOJI_SCALE + EMOJI_NORM_WEIGHT * EMOJI_USUAL.pow(EMOJI_POWER)) / (n + EMOJI_NORM_WEIGHT)
+
+    /** what the model's chance [p] of an emoji (NaN or negative: not known) does to the emoji key's share at a word start, with the learned mean [norm] ([emojiNorm]) */
+    fun emojiFactor(p: Double, norm: Double): Double =
+        if (p.isNaN() || p < 0.0 || norm <= 0.0) 1.0 else (p.coerceAtLeast(1e-12).pow(EMOJI_POWER) / norm).coerceIn(1 / EMOJI_DOWN, EMOJI_UP)
 
     /** the share of all [presses] (at a word start or inside a word) that were this key on purpose ([intended]), shrunk to the starting share */
     fun share(kind: Kind, start: Boolean, intended: Long, presses: Long): Double {

@@ -319,4 +319,71 @@ class FnKeysTest {
         pressEmoji(s, e.y + e.height / 2, 0x1F600, 'e'.code)   // used, in the middle: no band
         assertTrue(VbCollect.data()!!.stats.counterSums(FnKeys.PREFIX).keys.none { it.contains(".edge.") && it.endsWith(".meant") })
     }
+
+    // ---- docs section 209: the model's chance of an emoji
+
+    private fun startSnapshot(emojiP: Double): KeyPriors.Snapshot {
+        val kg = ShadowTouch.keyboardGeometry(VbTouch.geometryFor(kb)!!)
+        val flat = KeyPrior.flat(KeyPriorParams())
+        val start = KeyPrior(DoubleArray(KeyPrior.CODES.size) { flat.prob(KeyPrior.CODES[it]) }, 0.05, 0)   // a word start: no taps yet
+        return KeyPriors.Snapshot(KeyPriors.currentState(), VbTouch.geometryFor(kb)!!.profile.signature, start, TouchModel.simple(kg, 0.25, tailWeight = 0.04, tailScale = 3.0), kg, emojiP = emojiP)
+    }
+
+    @Test fun anEmojiTheModelSeesNoRoomForShrinksTheEmojiKeyAtAWordStartAndThePictureFollows() {
+        FnKeys.on = true
+        val e = key(KeyCode.EMOJI)
+        fun emojiPixels(m: Map<Pair<Int, Int>, Key>) = m.values.count { it.code == KeyCode.EMOJI }
+        KeyPriors.publishForTest(startSnapshot(Double.NaN)); val unknown = map()
+        KeyPriors.publishForTest(startSnapshot(dev.vibeboard.engine.decode.FunctionKeys.EMOJI_USUAL)); val usual = map()
+        val s = startSnapshot(1e-7); KeyPriors.publishForTest(s); val unlikely = map()
+        KeyPriors.publishForTest(startSnapshot(1e-2)); val likely = map()
+        println("FNKEYS real keyboard: emoji key pixels (step 2) unknown ${emojiPixels(unknown)}, usual ${emojiPixels(usual)}, unlikely ${emojiPixels(unlikely)}, likely ${emojiPixels(likely)}")
+        assertEquals(emojiPixels(unknown), emojiPixels(usual), "the usual chance is the share as learned")
+        assertTrue(emojiPixels(unlikely) < emojiPixels(usual) * 0.85, "an emoji the model does not expect: the key keeps clearly less")
+        assertTrue(emojiPixels(likely) >= emojiPixels(usual))
+        // only the emoji key's cell changes, and it only loses
+        for ((q, k) in unlikely) {
+            val was = usual[q]
+            if (was === k) continue
+            assertEquals(KeyCode.EMOJI, stock(q.first, q.second).code, "only the emoji key's cell changes, at $q: was ${was?.code} now ${k.code}")
+            assertTrue(k.code != KeyCode.EMOJI, "the emoji key only loses area, at $q")
+        }
+        // the middle stays the emoji key's
+        assertEquals(e, unlikely[(e.x + e.width / 2) / 2 * 2 to (e.y + e.height / 2) / 2 * 2])
+        // the picture is the decision
+        KeyPriors.publishForTest(s)
+        val w = kb.mOccupiedWidth; val h = kb.mOccupiedHeight
+        val d = KeyDetector().also { it.setKeyboard(kb, 0f, 0f) }
+        val ov = KeyViz.labels(kb, 0, 0, HitEngine.keyHitFor(kb), s, w, h)
+        var differ = 0
+        for (y in 0 until h) for (x in 0 until w) { d.vbRefresh(); if (d.detectHitKey(x, y) !== ov.keyAt(x, y)) differ++ }
+        assertEquals(0, differ, "overlay pixels different from the tap decision")
+    }
+
+    @Test fun insideAWordTheModelsChanceChangesNothing() {
+        FnKeys.on = true
+        val kg = ShadowTouch.keyboardGeometry(VbTouch.geometryFor(kb)!!)
+        fun snap(p: Double) = KeyPriors.Snapshot(KeyPriors.currentState(), VbTouch.geometryFor(kb)!!.profile.signature, peaked('e'.code), TouchModel.simple(kg, 0.25, tailWeight = 0.04, tailScale = 3.0), kg, emojiP = p)
+        KeyPriors.publishForTest(snap(Double.NaN)); val a = map()
+        KeyPriors.publishForTest(snap(1e-9)); val b = map()
+        assertTrue(a.all { (q, k) -> b[q] === k }, "a prior with taps (inside a word) ignores the model's chance of an emoji")
+    }
+
+    @Test fun aPressThatBeginsAWordCountsTheModelsChanceForTheNormalizer() {
+        FnKeys.on = true
+        val s = startSnapshot(1e-4); KeyPriors.publishForTest(s)
+        val e = key(KeyCode.EMOJI)
+        pressEmoji(s, e.y + e.height / 2, 0x1F600)
+        assertEquals(1L, counter("emoji.model_n"))
+        assertEquals(Math.round(Math.pow(1e-4, dev.vibeboard.engine.decode.FunctionKeys.EMOJI_POWER) * dev.vibeboard.engine.decode.FunctionKeys.EMOJI_SCALE), counter("emoji.model_sum"))
+        // unknown: not counted
+        val u = startSnapshot(Double.NaN); KeyPriors.publishForTest(u)
+        pressEmoji(u, e.y + e.height / 2, 0x1F600)
+        assertEquals(1L, counter("emoji.model_n"))
+        // and the normalizer follows the counts
+        val pre = FnKeys.PREFIX
+        FnKeys.load(mapOf("${pre}emoji.model_n" to 1000L, "${pre}emoji.model_sum" to 1000L * 100))
+        assertEquals(dev.vibeboard.engine.decode.FunctionKeys.emojiNorm(1000, 100_000), FnKeys.rates.emojiNorm, 1e-12)
+        assertTrue(FnKeys.rates.emojiNorm < dev.vibeboard.engine.decode.FunctionKeys.emojiNorm(0, 0))
+    }
 }

@@ -14,6 +14,7 @@ import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode
 import helium314.keyboard.latin.common.Constants
 import java.util.IdentityHashMap
 import kotlin.math.exp
+import kotlin.math.pow
 
 /**
  * "Key targets over function keys" (setting [PREF], off by default; docs/engine-decoder.md "Key targets over function keys"): with key targets on and a context
@@ -70,8 +71,12 @@ object FnKeys {
      */
     class Rates(private val start: DoubleArray, private val inside: DoubleArray, private val bias: DoubleArray,
                 private val biasUp: DoubleArray = bias, private val aim: DoubleArray = DoubleArray(bias.size),
-                private val inset: Array<DoubleArray?> = arrayOfNulls(bias.size)) {
+                private val inset: Array<DoubleArray?> = arrayOfNulls(bias.size),
+                /** the mean of p^[FunctionKeys.EMOJI_POWER] of the model's chance of an emoji at this user's word starts ([FunctionKeys.emojiNorm]) */
+                val emojiNorm: Double = FunctionKeys.emojiNorm(0, 0)) {
         fun share(k: Kind, atStart: Boolean) = (if (atStart) start else inside)[k.ordinal]
+        /** what the language model's chance of an emoji next, [emojiP], does to the share of [k] ([FunctionKeys.emojiFactor]: the emoji key at a word start only, docs section 209; NaN: not known, 1) */
+        fun factor(k: Kind, atStart: Boolean, emojiP: Double): Double = if (k == Kind.EMOJI && atStart && !emojiP.isNaN()) FunctionKeys.emojiFactor(emojiP, emojiNorm) else 1.0
         fun bias(k: Kind) = bias[k.ordinal]
         fun biasUp(k: Kind) = biasUp[k.ordinal]
         fun aim(k: Kind) = aim[k.ordinal]
@@ -105,7 +110,8 @@ object FnKeys {
                     }
                     if (d.any { it > 0.0 }) d else null
                 }
-                return Rates(DoubleArray(ks.size) { share(ks[it], true) }, DoubleArray(ks.size) { share(ks[it], false) }, bias, up, aim, inset)
+                return Rates(DoubleArray(ks.size) { share(ks[it], true) }, DoubleArray(ks.size) { share(ks[it], false) }, bias, up, aim, inset,
+                    FunctionKeys.emojiNorm(c("${Kind.EMOJI.id}.$EMOJI_N"), c("${Kind.EMOJI.id}.$EMOJI_SUM")))
             }
         }
     }
@@ -136,6 +142,9 @@ object FnKeys {
      * `KIND.edge.SIDEBAND.slip` and `KIND.edge.SIDEBAND.meant`, e.g. `emoji.edge.top0.slip` (counts only)
      */
     const val EDGE = "edge"
+    /** the word starts pressed at with the model's chance p of an emoji known (`emoji.model_n`), and the sum of p^[FunctionKeys.EMOJI_POWER] times [FunctionKeys.EMOJI_SCALE] there (`emoji.model_sum`): the emoji key's normalizer (docs section 209; counts only) */
+    const val EMOJI_N = "model_n"
+    const val EMOJI_SUM = "model_sum"
     const val EDGE_SLIP = "slip"
     const val EDGE_MEANT = "meant"
     /** the counter (without [PREFIX]) of band [band] along the edge [side] of [k] */
@@ -190,7 +199,7 @@ object FnKeys {
         val cell = cellOf(keyboard, stock) ?: return TapField.KEEP
         val k = kindOf(stock.code)!!
         val r = rates
-        return s.field(KeyPriors.mode, KeyPriors.touchTail, acro).decideFunction(x.toDouble(), y.toDouble(), cell, r.share(k, s.prior.touches == 0), r.bias(k), why, odds, r.biasUp(k), r.aim(k), r.inset(k))
+        return s.field(KeyPriors.mode, KeyPriors.touchTail, acro).decideFunction(x.toDouble(), y.toDouble(), cell, r.share(k, s.prior.touches == 0), r.bias(k), why, odds, r.biasUp(k), r.aim(k), r.inset(k), r.factor(k, s.prior.touches == 0, s.emojiP))
     }
 
     /**
@@ -216,6 +225,12 @@ object FnKeys {
         if ((shadow && !shadowWanted) || !VbCollect.collectingTaps()) return
         val start = s.prior.touches == 0
         VbCollect.countOnly((if (shadow) SHADOW_PREFIX else PREFIX) + ALL + "." + bin(start))
+        // the model's chance of an emoji where a press began a word: its mean is the emoji key's normalizer (the same presses as the share's)
+        if (start && !s.emojiP.isNaN() && s.emojiP >= 0.0) {
+            val pre = if (shadow) SHADOW_PREFIX else PREFIX
+            VbCollect.countOnly(pre + Kind.EMOJI.id + "." + EMOJI_N)
+            VbCollect.countOnly(pre + Kind.EMOJI.id + "." + EMOJI_SUM, Math.round(s.emojiP.coerceAtLeast(0.0).pow(FunctionKeys.EMOJI_POWER) * FunctionKeys.EMOJI_SCALE))
+        }
         val k = kindOf(stock.code)
         if (k == null || !inSet(k) || cellOf(keyboard, stock) == null) return
         val odds = DoubleArray(2)

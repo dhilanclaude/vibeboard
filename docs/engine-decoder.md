@@ -6836,3 +6836,40 @@ Lifting one limit at a time (8 typists, 3,000 words; right %, prior 0.001 / 0.02
   - islands: 60 maps (three modes, with and without the tail, two spreads, five contexts), insets of 0.3, 0.2 and 0.2 on every function key, on a 2-px grid, against the map without insets with every speck counted. One map in 20 may show a small row that looks cut off: the grid samples the point across only to a pixel, and there a border of the ordinary decision passes between the two. Any larger piece fails.
 - `FnWatchTest`: a slip is counted in the band of the edge it went toward (also a kept take, not an unknown outcome or a press with no place); a meant press in the band of every edge it is near; the insets from the counts.
 - `FnKeysTest` (through the real keyboard): with learned bands, only the emoji key's pixels change, never toward it, the letter above takes the top, the middle stays, and the picture is the decision; a slip onto the top counts in the top band.
+
+## 209. The emoji key follows the model's chance of an emoji, and no corner of a function key is left cut off (part of "Key targets over function keys"; no setting, no rule version change; new counters `fnkey.emoji.model_n`, `fnkey.emoji.model_sum`; branch emoji-edges, after section 208)
+
+**Why.** After section 208 the emoji key still kept most of its key wherever an emoji was unlikely: its share at a word start is one learned number for every place. The language model knows when an emoji comes (section 146: the chance p that the next token begins with an emoji tells the places an emoji follows from the others with AUC 0.82 on public tweets), and a next-word prediction reads p anyway (`LlmBackend.emojiStart`, from the same distribution, no extra decode).
+
+**What.** At a word start, the emoji key's share is multiplied by `FunctionKeys.emojiFactor` = p^0.6 / m, at least 1/8 (`EMOJI_POWER`, `EMOJI_DOWN`; `EMOJI_UP` 100 is no bound in practice, the share's own 0.5 is). m is the mean of p^0.6 over this user's word starts (`emojiNorm`: the counters below, shrunk to the mean of p = 6e-5 weighing as 50 word starts): the learned share is the share on average, so the factor's mean over the same presses is 1 and the key is as large as before on average. It is smaller where the model sees no emoji coming and larger where it does. The power is the one of the strip (section 146: the odds that an emoji follows grow with p to the power 0.5 to 0.65). With the strip's upper bound of 4 the factor's mean fell to about 0.6 where p spreads over three orders of magnitude (`FunctionKeysTest`), so the key would have shrunk everywhere.
+
+**How it enters the decision** (`TapField.decideFunction`, parameter `shareFactor`). As the learned correction of section 208, outside the context's cap: -gamma ln(factor) adds to every neighbor's lead, on top of `MAX_LEAD` when positive, and lowers the capped sum when negative. Inside the cap (the factor applied to the share) it changed nothing where it matters most. After a word the space bar and the comma are at the cap already: the emoji key kept 75 % of its key with p usual and the same with p = 1e-7. At a word start it went from 81 % to 74 %.
+
+**Where p comes from.** `ModelKeyPriors.emojiArrived`: the prediction's emoji tap (`LlmEngine.emojiTap`, now set when the strip wants it OR the emoji key takes part, `emojiKeyWants`: the option or its comparison on, the emoji key in the choice) keeps p for the word slot that asked the text (`askFor`, as the marks of section 76), the newest only, dropped with the slot. The snapshot carries it (`Snapshot.emojiP`) only at a word start (no letters typed), with the model in the key targets (`ModelKeyPriors.live`) and not ahead; NaN otherwise, and NaN means factor 1. It arrives in the same job as the slot's letter table, before it, so the snapshot made when the table arrives has it. Inside a word, with no model, in an address field (no prior) or before the answer, nothing changes. The picture follows: `KeyViz.sameRegions` compares `emojiP`, and the picture is the decision (`FnKeysTest`).
+
+**Counters** (`fnkey.emoji.model_n`: first decisions at a word start with p known, the same presses as `fnkey.all.start`; `fnkey.emoji.model_sum`: the sum of p^0.6 in millionths, `EMOJI_SCALE`): numbers only, under the family's rules. The comparison of "Let the keyboard choose" counts them under `fnshadow.`. The odds the learners read (the expected slips of section 128) include the factor, so the correction does not learn back what the model already said.
+
+**Corners.** With the stronger lead the islands test found pieces of the emoji key at its top corners, cut off from the rest: in 4 of 60 maps, up to 40 grid cells (640 px²). A corner between the comma and the key above went to neither, because the leader (the comma) failed the island check (section 128, `ownsNearest`): the key above-left had taken the comma's own corner next to it. The same corners showed on the phone ("weird behavior at the top corners"). When the leader and the leader without the key above's correction both fail, the touch now goes to the best of the other keys that beat the function key there and own their nearest point. When none does, it goes to the key that owns the nearest point of the leader's cell (it took that corner from the leader, and its region goes on into this one). That leader is taken without the key above's correction, which only ever lets the keys above take more (`theCorrectionOfTheKeyAboveLetsItTakeTheTopAndOnlyThat`). This holds for every function key, with the model's factor or without it.
+
+**Measured** (synthetic keyboard, `FunctionKeysTest`, the touch tail on, the emoji key on a 2-px grid; share 0.004).
+- A word start (c and x begin words, the space bar unlikely): the key keeps 81 % with p usual, 49 % with p = 1e-7, all of it with p = 1e-2 (Balanced and Free; Protected 84 %, 54 %, all).
+- The end of a word (space bar 0.5, comma 0.08): 75 %, 45 %, 89 %.
+- Through the real keyboard (`FnKeysTest`, a word start with a flat prior): 274 samples of the emoji key with p unknown or usual, 181 with p = 1e-7 (-34 %), 315 with p = 1e-2.
+- The smallest share of its cell a function key keeps, with the factor at its least (1/8), alone and with the most correction: 0.229, the same as with the most correction alone (bound 0.21): the smooth core holds the middle.
+- Islands: 120 maps, with and without the factor at its least: none more than without the option (5 more before the corner rule).
+
+**Not measured.** The factor's effect on real slips (no public data has slips onto function keys). The distribution of p at a phone's word starts: the normalizer learns it. Not verified on a phone.
+
+**Tests.**
+- `FunctionKeysTest` (engine):
+  - the factor: none without p, 1 at the neutral p, the power, the bounds, and its mean over a user's word starts is 1 with the learned normalizer;
+  - the emoji key keeps less with an unlikely emoji and more with a likely one, at a word start and at the end of a word, in every mode, the middle always;
+  - the smallest share kept with the factor at its least;
+  - islands with the factor.
+- `FnKeysTest` (the real keyboard):
+  - an unlikely emoji shrinks the emoji key by more than 15 %, only its cell changes, only toward its neighbors, the middle stays, and the picture is the decision;
+  - inside a word p changes nothing;
+  - a press that begins a word counts p for the normalizer (not when p is unknown), and the normalizer follows the counts.
+- `ModelKeyPriorsShareTest`:
+  - p is read only when the strip or the emoji key wants it;
+  - it is kept for the slot that asked, not for a text nobody asked nor for an earlier slot.

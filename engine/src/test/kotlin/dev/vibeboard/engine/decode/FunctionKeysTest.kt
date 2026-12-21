@@ -4,6 +4,7 @@ package dev.vibeboard.engine.decode
 import java.util.Random
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.pow
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -41,8 +42,11 @@ class FunctionKeysTest {
     }
 
     @Test fun theMiddleAndMostOfEveryFunctionKeyStaysItsOwn() {
-        // the learned correction adds to the context's capped lead (docs section 208): the worst case is measured with none, with 2 nats and with the most it can learn
-        for ((bias, minKept) in listOf(0.0 to MIN_KEPT_NO_BIAS, 2.0 to MIN_KEPT, FunctionKeys.BIAS_MAX to MIN_KEPT_MOST)) {
+        // the learned correction adds to the context's capped lead (docs section 208): the worst case is measured with none, with 2 nats and with the most it can learn;
+        // the model's word on the emoji key adds too (section 209): with an emoji as unlikely as it can count, alone and with the most correction
+        val low = 1 / FunctionKeys.EMOJI_DOWN
+        for ((bias, minKept, fac) in listOf(Triple(0.0, MIN_KEPT_NO_BIAS, 1.0), Triple(2.0, MIN_KEPT, 1.0), Triple(FunctionKeys.BIAS_MAX, MIN_KEPT_MOST, 1.0),
+                Triple(0.0, MIN_KEPT_NO_EMOJI, low), Triple(FunctionKeys.BIAS_MAX, MIN_KEPT_NO_EMOJI_MOST, low))) {
         val r = Random(11)
         var worst = 1.0; var where = ""; var digits = 0
         val off = { c: Int -> doubleArrayOf(((c * 37) % 60 - 30).toDouble(), ((c * 53) % 60 - 30).toDouble()) }
@@ -52,7 +56,7 @@ class FunctionKeysTest {
                 for (k in fns) {
                     var n = 0; var own = 0
                     grid(k, 9.0) { x, y ->
-                        val c = f.decideFunction(x, y, k, 1e-4, bias); n++
+                        val c = f.decideFunction(x, y, k, 1e-4, bias, shareFactor = fac); n++
                         if (c == TapField.KEEP) own++ else if (c in 48..57) digits++
                         // the core: 40 % of the cell's width and height is inside the smooth core (u < 0.4)
                         if (max(abs(x - k.cx) / k.w, abs(y - k.cy) / k.h) < 0.16) assertEquals(TapField.KEEP, c, "the middle of ${k.code}")
@@ -60,23 +64,24 @@ class FunctionKeysTest {
                     if (own.toDouble() / n < worst) { worst = own.toDouble() / n; where = "key ${k.code} g $g tail $tail s $s" }
                 }
             }
-        println("FNKEYS smallest share of its cell a function key keeps with a correction of %.0f: %.3f (%s)".format(bias, worst, where))
+        println("FNKEYS smallest share of its cell a function key keeps with a correction of %.0f and the model's factor %.3f: %.3f (%s)".format(bias, fac, worst, where))
         assertEquals(0, digits)
-        assertTrue(worst >= minKept, "bias %.0f: kept %.3f (%s)".format(bias, worst, where))
+        assertTrue(worst >= minKept, "bias %.0f factor %.3f: kept %.3f (%s)".format(bias, fac, worst, where))
         }
     }
 
     @Test fun whatAKeyTakesOfAFunctionKeyIsInOnePieceWithIt() {
         val r = Random(3); var tips = 0; var maps = 0; var bad = 0; var before = 0
         val w = geo.widthPx.toInt(); val step = 4
-        for (p in modes(1.0, true) + modes(1.0, false)) for (s in listOf(0.2, 0.3)) for (pr in listOf(sharp(32), sharp('x'.code), sharp('m'.code), random(r), random(r))) {
+        // with and without the model's word on the key (section 209: an emoji as unlikely as it counts)
+        for (fac in listOf(1.0, 1 / FunctionKeys.EMOJI_DOWN)) for (p in modes(1.0, true) + modes(1.0, false)) for (s in listOf(0.2, 0.3)) for (pr in listOf(sharp(32), sharp('x'.code), sharp('m'.code), random(r), random(r))) {
             val f = field(p, pr, s)
             val gw = w / step; val gh = 730 / step
             val g = IntArray(gw * gh); val g0 = IntArray(gw * gh)
             for (j in 0 until gh) for (i in 0 until gw) {
                 val x = i * step + 2.0; val y = j * step + 2.0
                 val k = geo.printedKey(x, y)
-                val c = if (k.code < 0) f.decideFunction(x, y, k, 0.003, 0.0).let { if (it == TapField.KEEP) k.code else it } else f.decide(x, y, k.code)
+                val c = if (k.code < 0) f.decideFunction(x, y, k, 0.003, 0.0, shareFactor = fac).let { if (it == TapField.KEEP) k.code else it } else f.decide(x, y, k.code)
                 g[j * gw + i] = c + 100; g0[j * gw + i] = (if (k.code < 0) k.code else c) + 100
             }
             // the pieces of the function keys and of the keys that took from them; minWidth 1: only islands count
@@ -84,7 +89,7 @@ class FunctionKeysTest {
             // (Free's reach can leave islands among the letters under random priors: the same map without the function keys' part tells)
             val old = RegionCheck.check(g0, gw, gh, minWidth = 1, tipPx = 6, crumbsOk = true).problems.size
             before += old; bad += maxOf(0, res.problems.size - old); tips += res.tips; maps++
-            if (res.problems.isNotEmpty()) println("FNKEYS ${p.capNats} s $s: ${res.problems}")
+            if (res.problems.isNotEmpty()) println("FNKEYS ${p.capNats} s $s factor $fac: ${res.problems}")
         }
         println("FNKEYS $maps maps, $tips tips, $before islands without the option, $bad more with it")
         assertEquals(0, bad)
@@ -126,7 +131,7 @@ class FunctionKeysTest {
         }
     }
 
-    private companion object { const val MIN_KEPT_NO_BIAS = 0.42; const val MIN_KEPT = 0.22; const val MIN_KEPT_MOST = 0.21 }
+    private companion object { const val MIN_KEPT_NO_BIAS = 0.42; const val MIN_KEPT = 0.22; const val MIN_KEPT_MOST = 0.21; const val MIN_KEPT_NO_EMOJI = 0.21; const val MIN_KEPT_NO_EMOJI_MOST = 0.21 }
 
     // ---- the emoji key's top: the key above learns from the slips that go up, and the key's own term follows where it is pressed
 
@@ -206,6 +211,50 @@ class FunctionKeysTest {
         assertEquals(FunctionKeys.EDGE_BANDS * FunctionKeys.EDGE_BAND, FunctionKeys.INSET_MAX, 1e-12)
         assertEquals(4.0, FunctionKeys.BIAS_MAX); assertEquals(FunctionKeys.BIAS_MAX, FunctionKeys.bias(100_000, 0.0))
     }
+
+    // ---- docs section 209: the model's chance of an emoji
+
+    @Test fun theModelsChanceOfAnEmojiScalesTheEmojiKeysShareAroundItsLearnedMean() {
+        val k = FunctionKeys.Kind.EMOJI
+        val norm0 = FunctionKeys.emojiNorm(0, 0)
+        assertEquals(FunctionKeys.EMOJI_USUAL.pow(FunctionKeys.EMOJI_POWER), norm0, 1e-12)
+        // not known: nothing changes
+        assertEquals(1.0, FunctionKeys.emojiFactor(Double.NaN, norm0)); assertEquals(1.0, FunctionKeys.emojiFactor(-1.0, norm0))
+        // the usual chance: the share as learned; ten times less: less than half; very unlikely: an eighth at most; likely: more (bounded by the share's own bound)
+        assertEquals(1.0, FunctionKeys.emojiFactor(FunctionKeys.EMOJI_USUAL, norm0), 1e-9)
+        assertEquals(10.0.pow(-FunctionKeys.EMOJI_POWER), FunctionKeys.emojiFactor(FunctionKeys.EMOJI_USUAL / 10, norm0), 1e-9)
+        assertEquals(1 / FunctionKeys.EMOJI_DOWN, FunctionKeys.emojiFactor(1e-12, norm0), 1e-12)
+        assertTrue(FunctionKeys.emojiFactor(1e-2, norm0) > 10.0)
+        // the mean is learned: a user whose word starts are mostly emoji-poor gets that as the neutral point, so the share stays the share on average
+        val ps = List(1000) { if (it % 10 == 0) 1e-3 else 3e-6 }
+        val sum = ps.sumOf { Math.round(it.pow(FunctionKeys.EMOJI_POWER) * FunctionKeys.EMOJI_SCALE) }
+        val norm = FunctionKeys.emojiNorm(ps.size.toLong(), sum)
+        val mean = ps.sumOf { FunctionKeys.emojiFactor(it, norm) } / ps.size
+        assertEquals(1.0, mean, 0.05, "the factor's mean over this user's word starts")
+        assertTrue(FunctionKeys.emojiFactor(3e-6, norm) < 0.6 && FunctionKeys.emojiFactor(1e-3, norm) > 2.0)
+    }
+
+    @Test fun anEmojiKeyTheModelSeesNoEmojiForKeepsLessOfItsCell() {
+        val norm = FunctionKeys.emojiNorm(0, 0)
+        fun prior(vararg ps: Pair<Char, Double>) = KeyPrior(DoubleArray(KeyPrior.CODES.size) { i -> ps.firstOrNull { it.first.code == KeyPrior.CODES[i] }?.second ?: 0.02 }, 0.0, 0)
+        // a word start (c and x as letters begin words, the space bar unlikely) and the end of a word (the space bar and the comma likely)
+        var lessSomewhere = 0
+        for (pr in listOf(prior('c' to 0.05, 'x' to 0.002, ' ' to 0.01), prior(' ' to 0.5, ',' to 0.08, 'c' to 0.01, 'x' to 0.001))) for (p in modes(1.0, true)) {
+            val f = field(p, pr, 0.25)
+            fun dec(x: Double, y: Double, chance: Double) = f.decideFunction(x, y, emoji, FunctionKeys.Kind.EMOJI.start, 0.0, shareFactor = FunctionKeys.emojiFactor(chance, norm))
+            fun kept(chance: Double): Int { var n = 0; grid(emoji, 2.0) { x, y -> if (dec(x, y, chance) == TapField.KEEP) n++ }; return n }
+            val unlikely = kept(1e-7); val usual = kept(FunctionKeys.EMOJI_USUAL); val likely = kept(1e-2)
+            println("FNKEYS emoji key keeps (of ${grid2(emoji)}) with the model's chance 1e-7 / usual / 1e-2: $unlikely / $usual / $likely")
+            // (the island guard makes it not quite monotone: a key that would lead a little more may lose the touch as no piece of its region, a few pixels)
+            val slack = grid2(emoji) / 200
+            assertTrue(unlikely <= usual + slack && usual <= likely + slack, "$unlikely $usual $likely")
+            if (unlikely < usual) lessSomewhere++
+            // the middle stays
+            assertEquals(TapField.KEEP, dec(emoji.cx, emoji.cy, 1e-12))
+        }
+        assertTrue(lessSomewhere >= 5, "an unlikely emoji shrinks the key ($lessSomewhere of 6)")
+    }
+    private fun grid2(k: Key): Int { var n = 0; grid(k, 2.0) { _, _ -> n++ }; return n }
 
     @Test fun theSidesDepthsAndBandsOfAnEdge() {
         assertEquals(FunctionKeys.Side.TOP, FunctionKeys.side(emoji, xKey))

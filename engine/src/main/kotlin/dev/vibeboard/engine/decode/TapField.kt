@@ -669,7 +669,7 @@ class TapField(
      * rest of the function key stays one piece (each touch in the inset is joined straight to the point across, which has the same key). The point is [ACROSS] pitches out; where it is
      * no candidate's (another function key, a digit, outside the keyboard) the touch is decided as without the inset. At most [FunctionKeys.INSET_MAX] a side, so the middle stays the key's.
      */
-    fun decideFunction(x: Double, y: Double, cell: Key, share: Double, bias: Double, why: IntArray? = null, odds: DoubleArray? = null, biasUp: Double = bias, aimY: Double = 0.0, inset: DoubleArray? = null): Int {
+    fun decideFunction(x: Double, y: Double, cell: Key, share: Double, bias: Double, why: IntArray? = null, odds: DoubleArray? = null, biasUp: Double = bias, aimY: Double = 0.0, inset: DoubleArray? = null, shareFactor: Double = 1.0): Int {
         if (why != null) { why[0] = -2; why[1] = -2 }
         if (odds != null) { odds[0] = Double.NEGATIVE_INFINITY; if (odds.size > 1) odds[1] = Double.NEGATIVE_INFINITY }
         if (prior == null) return KEEP
@@ -680,6 +680,8 @@ class TapField(
         var sf = ownTouch(-dx * dx * inv - dy * dy * invY)
         if (aimY > 0.0) { val dyA = y - (cell.cy + aimY * cell.h); sf = min(sf, ownTouch(-dx * dx * inv - dyA * dyA * invY)) }
         val lnShare = ln(max(share, FunctionKeys.MIN_SHARE))
+        // the model's word on the key itself (the emoji key's [FunctionKeys.emojiFactor], docs section 209), weighed as the share is: like a correction, outside the context's cap
+        val own = if (shareFactor > 0.0 && shareFactor != 1.0) -params.gamma * ln(shareFactor) else 0.0
         val top = cell.cy - cell.h / 2
         // inside a learned inset the touch goes to the key across that edge ([decideInset])
         val fx = (x - cell.cx) / cell.w; val fy = (y - cell.cy) / cell.h
@@ -690,13 +692,15 @@ class TapField(
             // no key across the edge to give it to: the ordinary rule (which may still give it to a neighbor, as without the inset)
             if (c == KEEP || odds != null) {
                 val w2 = if (why != null && c == KEEP) why else null
-                val o = decideFunction(x, y, cell, share, bias, w2, odds, biasUp, aimY, null)
+                val o = decideFunction(x, y, cell, share, bias, w2, odds, biasUp, aimY, null, shareFactor)
                 if (c == KEEP) { if (why != null) why[0] = why[0] xor (1 shl 22); return o }
             }
             return c
         }
         var best = -1; var bs = sf; var ob = Double.NEGATIVE_INFINITY; var obUp = Double.NEGATIVE_INFINITY
         var plain = -1; var ps = sf   // the choice with the plain correction for every neighbor (the decision before [biasUp]): the fallback when [best] is no piece of its region
+        // every neighbor that beats the key, with its score: the last fallback (docs section 209)
+        var nOver = 0; val overI = IntArray(8); val overS = DoubleArray(8)
         var mask = 1 shl 25
         for (i in 0 until n) {
             if (isDigit[i] || !adjacent(cell, keys[i], pitch)) continue
@@ -705,25 +709,39 @@ class TapField(
             mask = mask xor ((i + 1) * 0x9E3779B1.toInt() ushr 4)
             val raw = params.gamma * (lnP[i] - lnShare)
             val t = logTouchIdx(i, x, y) - pen
-            // the context's part at most MAX_LEAD; a positive learned correction on top of that cap (a negative one lowers the capped sum, as before)
-            fun lead(b: Double) = min(raw + b, FunctionKeys.MAX_LEAD + max(b, 0.0)).let { if (it > 0) w * it else it }
+            // the context's part at most MAX_LEAD; a positive learned correction and the model's word on the key itself on top of that cap (negative ones lower the capped sum, as before)
+            fun lead(b: Double) = min(raw + b + own, FunctionKeys.MAX_LEAD + max(b, 0.0) + max(own, 0.0)).let { if (it > 0) w * it else it }
             val above = keys[i].cy < top
             val s = t + lead(if (above) max(bias, biasUp) else bias)
             if (s > bs) { bs = s; best = i }
+            if (s > sf && nOver < overI.size) { overI[nOver] = i; overS[nOver] = s; nOver++ }
             if (above && biasUp > bias) { val s0 = t + lead(bias); if (s0 > ps) { ps = s0; plain = i } } else if (s > ps) { ps = s; plain = i }
             if (odds != null) { val o = t + lead(0.0) - sf; ob = max(ob, o); if (above) obUp = max(obUp, o) }
         }
         if (odds != null) { odds[0] = ob; if (odds.size > 1) odds[1] = obUp }
         // only a key that has the point of its own cell nearest to the touch: what it takes is then one piece with the rest of its region
-        fun ownsNearest(i: Int): Boolean {
+        fun ownerOfNearest(i: Int): Int {
             val k = keys[i]; val e = 0.01 * pitch
             val px = x.coerceIn(k.cx - k.w / 2 + e, k.cx + k.w / 2 - e); val py = y.coerceIn(k.cy - k.h / 2 + e, k.cy + k.h / 2 - e)
-            return decide(px, py, codes[i]) == codes[i]
+            return decide(px, py, codes[i])
         }
+        fun ownsNearest(i: Int): Boolean = ownerOfNearest(i) == codes[i]
         if (best >= 0 && !ownsNearest(best)) {
             // the key above's correction may pick a key that is no piece of its region here; then the decision is the one without it, so the correction never gives the key area back
+            val first = best
             best = if (plain >= 0 && plain != best && ownsNearest(plain)) plain else -1
-            if (best < 0) mask = mask or (1 shl 29)
+            if (best < 0) {
+                // then the best of the other keys that beat it and are a piece of their region here: else a corner between two takers stays the function key's, cut off from the rest
+                // of it (the model's word on the emoji key made such corners common, docs section 209)
+                var bestS = Double.NEGATIVE_INFINITY
+                for (q in 0 until nOver) { val i = overI[q]; if (i != first && i != plain && overS[q] > bestS && ownsNearest(i)) { bestS = overS[q]; best = i } }
+                if (best < 0) {
+                    // none: the key that has the nearest point of the leader's cell (it took that corner from the leader) goes on into this one, so neither is cut off; the leader
+                    // without the key above's correction, which only ever lets the keys above take more
+                    if (plain >= 0) { val o = ownerOfNearest(plain); val oi = index[o]; if (oi != null && !isDigit[oi] && o != codes[plain]) best = oi }
+                }
+                mask = if (best >= 0) mask xor (1 shl 24) else mask or (1 shl 29)
+            }
         }
         val c = if (best < 0) KEEP else codes[best]
         if (why != null) { why[0] = mask; why[1] = c }
