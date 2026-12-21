@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package dev.vibeboard.engine.decode
 
+import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
@@ -650,8 +651,7 @@ class TapField(
     /**
      * The key for a touch at ([x], [y]) printed on the function key with the cell [cell] (not a candidate): the code of the candidate that takes it, or
      * [KEEP]. The function key scores with the same touch term as a candidate (its center stretched to a segment when it is wide) and no context; a
-     * candidate that shares a border with it (digits left out) with its touch term and its lead: gamma (ln P(k) - ln [share]), at most [FunctionKeys.MAX_LEAD], plus the learned correction [bias] (outside that cap: what was learned from
-     * the slips adds to what the context may give, docs section 208), times the weight
+     * candidate that shares a border with it (digits left out) with its touch term and its lead: gamma (ln P(k) - ln [share]) plus the learned correction [bias], with no cap (docs section 210; it was 2 nats until then), times the weight
      * of the smooth core around the function key's middle ([TapFieldParams.BALANCED_CORE], in every mode), in which the key keeps the touch whatever
      * the candidates' learned centers say. A candidate that does not have the nearest point of its own cell takes nothing (no islands). A candidate the context does not expect leads by a negative amount, and a candidate's own cell is never
      * touched by this function: the function keys only lose area. Without a prior: [KEEP]. [why] as in [decide]. [odds] (null or size >= 1): the best
@@ -704,13 +704,16 @@ class TapField(
         var mask = 1 shl 25
         for (i in 0 until n) {
             if (isDigit[i] || !adjacent(cell, keys[i], pitch)) continue
+            // only in the half of the function key that faces it: the nearest point of its cell within half the cell's width and height of the touch (with no cap on the lead a
+            // neighbor would otherwise win across the whole key, past the keys between, and what it took there was cut off from its region, docs section 210)
+            if (!faces(keys[i], cell, x, y)) continue
             val pen = reachPenalty(i, x, y)
             if (pen < 0) continue
             mask = mask xor ((i + 1) * 0x9E3779B1.toInt() ushr 4)
             val raw = params.gamma * (lnP[i] - lnShare)
             val t = logTouchIdx(i, x, y) - pen
-            // the context's part at most MAX_LEAD; a positive learned correction and the model's word on the key itself on top of that cap (negative ones lower the capped sum, as before)
-            fun lead(b: Double) = min(raw + b + own, FunctionKeys.MAX_LEAD + max(b, 0.0) + max(own, 0.0)).let { if (it > 0) w * it else it }
+            // the context, the learned correction and the model's word on the key itself, with no cap (docs section 210); faded out toward the middle by the core
+            fun lead(b: Double) = (raw + b + own).let { if (it > 0) w * it else it }
             val above = keys[i].cy < top
             val s = t + lead(if (above) max(bias, biasUp) else bias)
             if (s > bs) { bs = s; best = i }
@@ -749,6 +752,12 @@ class TapField(
     }
 
     /** [decideFunction] for a touch inside a learned inset of the sides [sides] (bits of [FunctionKeys.Side.ordinal]); ([fx], [fy]): the touch in fractions of [cell] from its center */
+    /** whether the cell of [k] faces the part of the function key's [cell] where ([x], [y]) is: its nearest point is within half the cell's width and height ([decideFunction]) */
+    private fun faces(k: Key, cell: Key, x: Double, y: Double): Boolean {
+        val px = x.coerceIn(k.cx - k.w / 2, k.cx + k.w / 2); val py = y.coerceIn(k.cy - k.h / 2, k.cy + k.h / 2)
+        return abs(px - x) <= cell.w / 2 && abs(py - y) <= cell.h / 2
+    }
+
     private fun decideInset(x: Double, y: Double, cell: Key, fx: Double, fy: Double, sides: Int, why: IntArray?): Int {
         var sd = FunctionKeys.Side.TOP; var dMin = Double.POSITIVE_INFINITY
         for (s in FunctionKeys.Side.entries) if ((sides and (1 shl s.ordinal)) != 0) { val d = FunctionKeys.depth(s, fx, fy); if (d < dMin) { dMin = d; sd = s } }

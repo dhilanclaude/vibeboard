@@ -6852,7 +6852,7 @@ Lifting one limit at a time (8 typists, 3,000 words; right %, prior 0.001 / 0.02
 **Corners.** With the stronger lead the islands test found pieces of the emoji key at its top corners, cut off from the rest: in 4 of 60 maps, up to 40 grid cells (640 px²). A corner between the comma and the key above went to neither, because the leader (the comma) failed the island check (section 128, `ownsNearest`): the key above-left had taken the comma's own corner next to it. The same corners showed on the phone ("weird behavior at the top corners"). When the leader and the leader without the key above's correction both fail, the touch now goes to the best of the other keys that beat the function key there and own their nearest point. When none does, it goes to the key that owns the nearest point of the leader's cell (it took that corner from the leader, and its region goes on into this one). That leader is taken without the key above's correction, which only ever lets the keys above take more (`theCorrectionOfTheKeyAboveLetsItTakeTheTopAndOnlyThat`). This holds for every function key, with the model's factor or without it.
 
 **Measured** (synthetic keyboard, `FunctionKeysTest`, the touch tail on, the emoji key on a 2-px grid; share 0.004).
-- A word start (c and x begin words, the space bar unlikely): the key keeps 81 % with p usual, 49 % with p = 1e-7, all of it with p = 1e-2 (Balanced and Free; Protected 84 %, 54 %, all).
+- A word start (c and x begin words, the space bar unlikely): the key keeps 80 % with p usual, 49 % with p = 1e-7, all of it with p = 1e-2 (Balanced and Free; Protected 84 %, 54 %, all).
 - The end of a word (space bar 0.5, comma 0.08): 75 %, 45 %, 89 %.
 - Through the real keyboard (`FnKeysTest`, a word start with a flat prior): 274 samples of the emoji key with p unknown or usual, 181 with p = 1e-7 (-34 %), 315 with p = 1e-2.
 - The smallest share of its cell a function key keeps, with the factor at its least (1/8), alone and with the most correction: 0.229, the same as with the most correction alone (bound 0.21): the smooth core holds the middle.
@@ -6873,3 +6873,50 @@ Lifting one limit at a time (8 typists, 3,000 words; right %, prior 0.001 / 0.02
 - `ModelKeyPriorsShareTest`:
   - p is read only when the strip or the emoji key wants it;
   - it is kept for the slot that asked, not for a text nobody asked nor for an earlier slot.
+
+## 210. No cap on a neighbor's lead over a function key; a neighbor takes only from the half that faces it (part of "Key targets over function keys"; no setting, no rule version change, no new counter; branch emoji-edges, after section 209)
+
+**Why.** Section 128 capped a neighbor's lead over a function key at 2 nats (`FunctionKeys.MAX_LEAD`), for every function key. Sections 208 and 209 then added the learned correction and the model's word on the emoji key outside that cap, so that they could act where the context was already at it. The user's call: the cap makes no sense as a rule of its own for the function keys, so it is gone. The letters keep their mode's own cap (`TapFieldParams.capNats`).
+
+**What.** The lead is `gamma (ln P(k) - ln share) + b - gamma ln(factor)`, where b is the learned correction (section 208) and factor the model's (section 209). As before it fades out toward the middle with Balanced's smooth core (in every mode), and a negative lead is not faded. `MAX_LEAD` and its registry row are removed. `BIAS_MAX` stays at 4.
+
+**The half that faces it** (`TapField.faces`). With no cap a neighbor with a sure context won across the whole function key, past the keys between. What it took there was cut off from its region: in the islands test 2 more maps than without the option, the comma on both sides of a strip the key above had taken, and the space bar in the far top-left corner. Now a neighbor competes only where the nearest point of its cell is within half the cell's width and height of the touch. So the key above takes only from the top half, the key beside only from its side's half, and a corner from either. With that, no map has more islands than without the option.
+
+**Measured.** Synthetic keyboard, `FunctionKeysTest`, as in sections 128 and 209.
+
+The simulation (`whatItCostsAndWhatItGains`: Gaussian taps with a 4 % x 4 tail; Balanced at its starting weight; the context gives the neighbor 0.1, 0.5 or 0.9):
+
+| share | meant emoji taps lost, tail off (width 0.22 / 0.28) | lost, tail on | slips caught, tail off | slips caught, tail on |
+|---|---|---|---|---|
+| 0.0005 | 5-5.5 % / 17-20 % | 17-19 % / 32-40 % | 66-86 % | 88-90 % |
+| 0.004 (the emoji key's start) | 2.0-2.3 % / 7.6-9.2 % | 5.9-9.6 % / 18-20 % | 55-82 % | 79-89 % |
+| 0.05 (Backspace's start) | 0.2-0.7 % / 0.6-2.9 % | 0.3-2.4 % / 1.1-7.4 % | 25-63 % | 37-80 % |
+
+With the cap (section 128's table, all shares together): 2-4 % / 6-17 % lost with the tail off and 2-5 % / 8-16 % with it on, 55-74 % and 61-72 % of slips caught. So a rarely pressed key held by a sloppy typist with the tail on now loses up to two fifths of its meant presses in the simulation, and the slips it catches rise by a fifth. The simulation does not learn: on a phone, presses given back raise the key's share, and fewer slips than expected lower the correction (as far as -2 nats); both move the edges back. A slip caught goes to a third key at most 3.7 % of the time (bound 5 %).
+
+The smallest share of its cell a function key keeps, any context, width and mode (`theMiddleAndMostOfEveryFunctionKeyStaysItsOwn`). Before this section the bounds were 0.42, 0.22 and 0.21; the middle is always kept.
+
+| correction | model's factor | kept | bound |
+|---|---|---|---|
+| none | 1 | 0.208 | 0.2 |
+| 2 nats | 1 | 0.203 | 0.19 |
+| 4 nats | 1 | 0.193 | 0.18 |
+| none | 1/8 | 0.188 | 0.18 |
+| 4 nats | 1/8 | 0.188 | 0.18 |
+
+The emoji key's share of its cell (section 209's contexts):
+- at the end of a word: 48 % with p usual, 29 % with p = 1e-7 (75 % and 45 % with the cap);
+- at a word start: unchanged (80 %, 49 %), the neighbors there are not at the cap.
+
+Through the real keyboard (a word start with a flat prior): 234 samples with p unknown (274 with the cap), 162 with p = 1e-7, 315 with p = 1e-2.
+
+Islands: 120 maps, none more than without the option; insets (section 208) as before.
+
+**Not measured.** Real slips and real meant presses on function keys (no public data has them). Not verified on a phone.
+
+**Tests.**
+- `FunctionKeysTest`:
+  - no cap: a surer context takes more of the key (both above the old cap), and a learned correction adds;
+  - the bounds above, the simulation's worst case (lost below 45 %, a third key below 5 %, every setting catches its share of slips);
+  - islands with the half rule.
+- The app's function-key tests are unchanged and pass (`FnKeysTest`: the picture is the decision, only the function keys' cells change).

@@ -24,17 +24,15 @@ object FunctionKeys {
     /** pseudo-presses of the starting share, and pseudo-slips of the starting correction */
     const val SHARE_WEIGHT = 300.0
     const val BIAS_WEIGHT = 4.0
-    /** the range of the learned correction (nats); a positive one adds to the context's lead outside [MAX_LEAD] (docs section 208), so the slips can move an edge further than the context alone may */
+    /** the range of the learned correction (nats); it adds to the context's lead (docs sections 208 and 210) */
     const val BIAS_MIN = -2.0
     const val BIAS_MAX = 4.0
-    /** the most another key's context term may lead the function key's (nats), whatever the context and the correction say (2: no islands, and most of a simulated typist's slips are caught; 3 and 4 catch a little more, leave islands and, with the touch tail, lose up to twice as many meant presses, docs section 124) */
-    const val MAX_LEAD = 2.0
     /** a share is never taken as less than this */
     const val MIN_SHARE = 1e-4
 
     /**
      * How likely an emoji is at a word start, by the language model (docs section 209): the emoji key's share there is multiplied by [emojiFactor] (in [TapField.decideFunction] its log
-     * adds to the neighbors' leads outside [MAX_LEAD], as a correction does: inside the cap it changed nothing where the space bar is likely, at the end of a word). The model gives p, the
+     * adds to the neighbors' leads, as a correction does). The model gives p, the
      * chance that the next token begins with an emoji (docs section 146: it tells the places an emoji follows from the others with AUC 0.82 on public tweets, and the odds
      * that one follows grow with p to the power 0.5 to 0.65, [EMOJI_POWER]). The factor is p^[EMOJI_POWER] over its mean at this user's word starts ([emojiNorm]), so the learned
      * share stays the share on average: the key keeps less of its cell where the model sees no emoji coming and more where it does. At least 1/[EMOJI_DOWN] of the share (a model

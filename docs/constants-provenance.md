@@ -68,8 +68,7 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | FunctionKeys.SHARE_WEIGHT | 300.0 | assumption | pseudo-presses of the starting share of a function key (round; a few days of typing outweigh it) |
 | FunctionKeys.BIAS_WEIGHT | 4.0 | assumption | pseudo-slips of the starting correction (round: a handful of slips moves it) |
 | FunctionKeys.BIAS_MIN | -2.0 | assumption | bound of the learned correction (nats, about 1 to 7) |
-| FunctionKeys.BIAS_MAX | 4.0 | assumption | bound of the learned correction (nats, about 55 to 1); a positive correction adds to the context's capped lead (docs/engine-decoder.md section 208) |
-| FunctionKeys.MAX_LEAD | 2.0 | simulation | Gaussian taps with a tail at synthetic keys, leads 2, 3 and 4 compared (docs/engine-decoder.md section 128); as DIGIT_LEAD |
+| FunctionKeys.BIAS_MAX | 4.0 | assumption | bound of the learned correction (nats, about 55 to 1); it adds to the context's lead, which has no cap since docs/engine-decoder.md section 210 (`MAX_LEAD`, 2 nats, removed there) |
 | FunctionKeys.MIN_SHARE | 1e-4 | design | the floor of the probabilities inside the context term ([TapFieldParams.minProb]) |
 | FunctionKeys.AIM_PRIOR | 8.0 | assumption | pseudo-presses at the printed center of a function key's learned aim (docs/engine-decoder.md section 195); as OffsetBuilder.KEY_PRIOR, a letter's key level |
 | FunctionKeys.AIM_MAX | 0.5 | design | the learned aim goes at most to the key's bottom edge (half the cell), as the learned letter centers and the marks' vertical part are clamped |

@@ -42,7 +42,7 @@ class FunctionKeysTest {
     }
 
     @Test fun theMiddleAndMostOfEveryFunctionKeyStaysItsOwn() {
-        // the learned correction adds to the context's capped lead (docs section 208): the worst case is measured with none, with 2 nats and with the most it can learn;
+        // with no cap on the lead (docs section 210) the learned correction adds to the context's lead (section 208): the worst case is measured with none, with 2 nats and with the most it can learn;
         // the model's word on the emoji key adds too (section 209): with an emoji as unlikely as it can count, alone and with the most correction
         val low = 1 / FunctionKeys.EMOJI_DOWN
         for ((bias, minKept, fac) in listOf(Triple(0.0, MIN_KEPT_NO_BIAS, 1.0), Triple(2.0, MIN_KEPT, 1.0), Triple(FunctionKeys.BIAS_MAX, MIN_KEPT_MOST, 1.0),
@@ -110,6 +110,7 @@ class FunctionKeysTest {
     @Test fun whatItCostsAndWhatItGains() {
         val r = Random(5)
         fun gauss(sx: Double, sy: Double): DoubleArray { val w = if (r.nextDouble() < 0.04) 2.0 else 0.94; return doubleArrayOf(r.nextGaussian() * sx * w * 108, r.nextGaussian() * sy * w * 108) }
+        var worstLost = 0.0; var worstWrong = 0.0; var fewSaved = 0
         for ((g, tail) in listOf(0.5 to false, 1.0 to true)) for (s in listOf(0.22, 0.28)) for (pn in listOf(0.1, 0.5, 0.9)) for (share in listOf(0.0005, 0.004, 0.05)) {
             var lost = 0; var n = 0; var slips = 0; var saved = 0; var wrong = 0
             for ((code, ax) in listOf(120 to 0.0, 122 to 0.0, 44 to 0.0, 32 to -1.5)) {
@@ -125,13 +126,15 @@ class FunctionKeysTest {
                     if (geo.printedKey(x2, y2) === emoji) { slips++; when (f.decideFunction(x2, y2, emoji, share, 0.0)) { code -> saved++; TapField.KEEP -> {}; else -> wrong++ } }
                 }
             }
-            println("FNKEYS sim tail $tail lead %.0f sd %.2f p %.1f share %.4f: emoji taps lost %.1f%%, slips into emoji saved %.0f%% of %d (to another key %d)".format(FunctionKeys.MAX_LEAD, s, pn, share, 100.0 * lost / n, 100.0 * saved / maxOf(1, slips), slips, wrong))
-            assertTrue(lost < 0.2 * n, "emoji taps lost"); assertTrue(saved > (if (share > 0.01) 0.2 else 0.45) * slips, "slips saved")   // a key often pressed on purpose gives up little to a neighbor that is not expected
-            assertTrue(wrong < 0.05 * slips, "slips to a third key")
+            println("FNKEYS sim tail $tail sd %.2f p %.1f share %.4f: emoji taps lost %.1f%%, slips into emoji saved %.0f%% of %d (to another key %d)".format(s, pn, share, 100.0 * lost / n, 100.0 * saved / maxOf(1, slips), slips, wrong))
+            worstLost = max(worstLost, lost.toDouble() / n); worstWrong = max(worstWrong, wrong.toDouble() / maxOf(1, slips))
+            if (saved <= (if (share > 0.01) 0.2 else 0.45) * slips) fewSaved++   // a key often pressed on purpose gives up little to a neighbor that is not expected
         }
+        println("FNKEYS sim worst: meant emoji taps lost %.1f%%, slips to a third key %.1f%%, settings that catch few slips %d".format(100 * worstLost, 100 * worstWrong, fewSaved))
+        assertTrue(worstLost < SIM_MAX_LOST, "emoji taps lost"); assertEquals(0, fewSaved, "slips saved"); assertTrue(worstWrong < 0.05, "slips to a third key")
     }
 
-    private companion object { const val MIN_KEPT_NO_BIAS = 0.42; const val MIN_KEPT = 0.22; const val MIN_KEPT_MOST = 0.21; const val MIN_KEPT_NO_EMOJI = 0.21; const val MIN_KEPT_NO_EMOJI_MOST = 0.21 }
+    private companion object { const val SIM_MAX_LOST = 0.45; const val MIN_KEPT_NO_BIAS = 0.2; const val MIN_KEPT = 0.19; const val MIN_KEPT_MOST = 0.18; const val MIN_KEPT_NO_EMOJI = 0.18; const val MIN_KEPT_NO_EMOJI_MOST = 0.18 }
 
     // ---- the emoji key's top: the key above learns from the slips that go up, and the key's own term follows where it is pressed
 
@@ -201,12 +204,18 @@ class FunctionKeysTest {
         assertEquals(FunctionKeys.AIM_MAX, FunctionKeys.aimY(1000, 900.0))
     }
 
-    // ---- docs section 208: the learned correction outside the context's cap, and the edges that move in where the slips land
+    // ---- docs section 208: the learned correction, and the edges that move in where the slips land; section 210: no cap on the lead
 
-    @Test fun aLearnedCorrectionAddsToTheCappedContextLead() {
-        val f = field(TapFieldParams.balanced(1.0).withTail(true), sharp(32), 0.25)   // the space bar far likelier than the key: the context alone is at the cap
-        fun bar(bias: Double): Int { var n = 0; grid(emoji, 3.0) { x, y -> if (f.decideFunction(x, y, emoji, 0.001, bias) == 32) n++ }; return n }
-        assertTrue(bar(2.0) > bar(0.0), "a correction learned from slips takes more than the context alone may: ${bar(0.0)} -> ${bar(2.0)}")
+    @Test fun theLeadOverAFunctionKeyHasNoCapAndALearnedCorrectionAddsToIt() {
+        // two contexts that both put the space bar far above the key: with the cap of 2 nats (before section 210) they took the same; now the surer one takes more
+        fun bar(pSpace: Double, bias: Double): Int {
+            val pr = KeyPrior(DoubleArray(KeyPrior.CODES.size) { if (KeyPrior.CODES[it] == 32) pSpace else (1 - pSpace) / (KeyPrior.CODES.size - 1) }, 0.0, 1)
+            val f = field(TapFieldParams.balanced(1.0).withTail(true), pr, 0.25)
+            var n = 0; grid(emoji, 3.0) { x, y -> if (f.decideFunction(x, y, emoji, 0.001, bias) == 32) n++ }; return n
+        }
+        assertTrue(bar(0.9999, 0.0) > bar(0.3, 0.0), "no cap: a surer context takes more: ${bar(0.3, 0.0)} -> ${bar(0.9999, 0.0)}")
+        assertTrue(bar(0.3, 2.0) > bar(0.3, 0.0), "a correction learned from slips adds: ${bar(0.3, 0.0)} -> ${bar(0.3, 2.0)}")
+        fun bar(bias: Double) = bar(0.9999, bias)
         assertTrue(bar(FunctionKeys.BIAS_MAX) >= bar(2.0))
         assertEquals(FunctionKeys.EDGE_BANDS * FunctionKeys.EDGE_BAND, FunctionKeys.INSET_MAX, 1e-12)
         assertEquals(4.0, FunctionKeys.BIAS_MAX); assertEquals(FunctionKeys.BIAS_MAX, FunctionKeys.bias(100_000, 0.0))
