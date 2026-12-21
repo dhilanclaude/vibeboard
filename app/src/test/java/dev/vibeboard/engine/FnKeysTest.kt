@@ -256,58 +256,69 @@ class FnKeysTest {
         assertEquals(1L, counter("emoji.aim_n")); assertTrue(counter("emoji.aim_down") > 0); assertEquals(0L, counter("emoji.aim_up"))
     }
 
-    @Test fun learnedSlipsUpAndALowAimTakeFromTheEmojiKeysTopAndNothingElseChanges() {
+    // ---- docs section 213: the emoji key competes as a key in its own cell, around the center its meant presses learned
+
+    /** the map with the function-key counters [c] loaded (nothing else: the detector's own presses, which map() makes, would change every key's share) */
+    private fun mapWith(c: Map<String, Long>): Map<Pair<Int, Int>, Key> { FnKeys.load(c.mapKeys { FnKeys.PREFIX + it.key }); return map() }
+
+    @Test fun aLowAimTakesFromTheEmojiKeysTopAndNothingElseChanges() {
         FnKeys.on = true
         val up = aboveEmoji()
         KeyPriors.publishForTest(snapshot(peaked('e'.code)))
-        val before = map()
-        // only these counters (the detector's own presses, which map() makes, would change every key's share)
-        val p = FnKeys.PREFIX
-        FnKeys.load(mapOf("${p}emoji.up" to 40L, "${p}emoji.expected_up" to 2000L, "${p}emoji.aim_n" to 60L, "${p}emoji.aim_down" to 60L * 250))
-        assertTrue(FnKeys.rates.biasUp(dev.vibeboard.engine.decode.FunctionKeys.Kind.EMOJI) > FnKeys.rates.bias(dev.vibeboard.engine.decode.FunctionKeys.Kind.EMOJI))
-        assertTrue(FnKeys.rates.aim(dev.vibeboard.engine.decode.FunctionKeys.Kind.EMOJI) > 0.15)
-        val after = map()
+        val before = mapWith(mapOf("emoji.aim_n" to 60L))
+        val after = mapWith(mapOf("emoji.aim_n" to 60L, "emoji.aim_down" to 60L * 250))
+        assertTrue(FnKeys.rates.centre(dev.vibeboard.engine.decode.FunctionKeys.Kind.EMOJI)[1] > 0.15)
         var gained = 0
         for ((q, k) in after) {
             val was = before[q]
             if (was === k) continue
             assertEquals(KeyCode.EMOJI, stock(q.first, q.second).code, "only the emoji key's cell changes, at $q: was ${was?.code} now ${k.code}")
-            assertTrue(k.code != KeyCode.EMOJI, "the emoji key only loses area, at $q (was ${was?.code})")
             if (k === up) gained++
         }
         assertTrue(gained > 0, "the key above took part of the emoji key's top")
     }
 
-    // ---- docs section 208: the edges move in where the slips land
-
-    @Test fun learnedEdgesGiveTheEmojiKeysTopAndSideToTheKeysThereAndThePictureFollows() {
+    @Test fun anAimToOneSideMovesTheEmojiKeysRegionThere() {
         FnKeys.on = true
-        val up = aboveEmoji()
+        KeyPriors.publishForTest(snapshot(peaked('e'.code)))
+        val e = key(KeyCode.EMOJI)
+        fun leftRight(m: Map<Pair<Int, Int>, Key>): IntArray { val r = IntArray(2)
+            for ((q, k) in m) if (k.code == KeyCode.EMOJI && stock(q.first, q.second).code == KeyCode.EMOJI) r[if (q.first < e.x + e.width / 2) 0 else 1]++
+            return r }
+        val mid = leftRight(mapWith(mapOf("emoji.aim_n" to 60L)))
+        val right = leftRight(mapWith(mapOf("emoji.aim_n" to 60L, "emoji.aim_right" to 60L * 250)))
+        val left = leftRight(mapWith(mapOf("emoji.aim_n" to 60L, "emoji.aim_left" to 60L * 250)))
+        assertTrue(right[0] < mid[0] && right[1] >= mid[1], "pressed right of its middle, it keeps its right and gives up its left: ${mid.toList()} -> ${right.toList()}")
+        assertTrue(left[1] < mid[1] && left[0] >= mid[0], "pressed left of its middle, the other way: ${mid.toList()} -> ${left.toList()}")
+    }
+
+    @Test fun learnedEdgesAndSlipsUpNoLongerMoveTheEmojiKeyAndThePictureIsTheDecision() {
+        FnKeys.on = true
         val s = snapshot(peaked('e'.code)); KeyPriors.publishForTest(s)
-        val before = map()
-        val p = FnKeys.PREFIX
-        FnKeys.load(mapOf("${p}emoji.edge.top0.slip" to 6L, "${p}emoji.edge.top1.slip" to 5L, "${p}emoji.edge.top1.meant" to 1L, "${p}emoji.edge.right0.slip" to 4L))
-        val ins = FnKeys.rates.inset(dev.vibeboard.engine.decode.FunctionKeys.Kind.EMOJI)!!
-        assertEquals(0.2, ins[dev.vibeboard.engine.decode.FunctionKeys.Side.TOP.ordinal], 1e-9); assertEquals(0.1, ins[dev.vibeboard.engine.decode.FunctionKeys.Side.RIGHT.ordinal], 1e-9)
-        val after = map()
-        var gained = 0
-        for ((q, k) in after) {
-            val was = before[q]
-            if (was === k) continue
-            assertEquals(KeyCode.EMOJI, stock(q.first, q.second).code, "only the emoji key's cell changes, at $q: was ${was?.code} now ${k.code}")
-            assertTrue(k.code != KeyCode.EMOJI, "the emoji key only loses area, at $q (was ${was?.code})")
-            if (k === up) gained++
-        }
-        assertTrue(gained > 0, "the letter above took the top band")
+        val before = mapWith(emptyMap())
+        val after = mapWith(mapOf("emoji.edge.top0.slip" to 6L, "emoji.edge.top1.slip" to 5L, "emoji.edge.top1.meant" to 1L, "emoji.edge.right0.slip" to 4L,
+            "emoji.up" to 40L, "emoji.expected_up" to 2000L))
+        assertTrue(FnKeys.rates.inset(dev.vibeboard.engine.decode.FunctionKeys.Kind.EMOJI) != null, "the insets are still learned (the other function keys use them)")
+        for ((q, k) in after) assertTrue(before[q] === k, "the emoji key follows only its share and its center, at $q: was ${before[q]?.code} now ${k.code}")
         // the middle stays the emoji key's
         val e = key(KeyCode.EMOJI); assertEquals(e, after[(e.x + e.width / 2) / 2 * 2 to (e.y + e.height / 2) / 2 * 2])
-        // the picture is the decision, and the cached picture is keyed by what was learned
+        // the picture is the decision
         val w = kb.mOccupiedWidth; val h = kb.mOccupiedHeight
         val d = KeyDetector().also { it.setKeyboard(kb, 0f, 0f) }
         val ov = KeyViz.labels(kb, 0, 0, HitEngine.keyHitFor(kb), s, w, h)
         var differ = 0
         for (y in 0 until h) for (x in 0 until w) { d.vbRefresh(); if (d.detectHitKey(x, y) !== ov.keyAt(x, y)) differ++ }
         assertEquals(0, differ, "overlay pixels different from the tap decision")
+    }
+
+    @Test fun aMeantPressSaysWhereItLandsAcross() {
+        FnKeys.on = true
+        val s = snapshot(peaked('e'.code)); KeyPriors.publishForTest(s)
+        val e = key(KeyCode.EMOJI)
+        FnKeys.noteDown(s, kb, e.x + e.width * 3 / 4, e.y + e.height / 2, e, e)
+        FnKeys.onCode(KeyCode.EMOJI, false) { 0 }
+        for (c in intArrayOf(0x1F600, 'e'.code)) FnKeys.onCode(c, false) { 0 }
+        assertEquals(1L, counter("emoji.aim_n")); assertTrue(counter("emoji.aim_right") > 0); assertEquals(0L, counter("emoji.aim_left"))
     }
 
     @Test fun aSlipOntoTheEmojiKeysTopIsCountedInItsBand() {

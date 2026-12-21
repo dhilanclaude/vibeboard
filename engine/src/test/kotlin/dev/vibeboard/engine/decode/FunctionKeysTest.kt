@@ -131,6 +131,111 @@ class FunctionKeysTest {
         assertTrue(spills > 100, "the priors make spills"); assertEquals(0, kept)
     }
 
+    // ---- docs section 213: the emoji key competes as a key, in its own cell
+
+    private fun asKey(p: TapFieldParams, pr: KeyPrior, s: Double, pE: Double, off: (Int) -> DoubleArray? = { null }, ox: Double = 0.0, oy: Double = 0.0) =
+        field(p, pr, s, off).withKey(emoji.code, pE, ox, oy)
+    private fun keptAsKey(f: TapField): Int { var n = 0; grid(emoji, 3.0) { x, y -> if (f.decide(x, y, emoji.code) == emoji.code) n++ }; return n }
+
+    @Test fun asAKeyTheEmojiKeyKeepsMoreTheLikelierItIsAndItsMiddleWithACore() {
+        for (p in listOf(TapFieldParams.balanced(1.0).withTail(true), TapFieldParams.protected(1.0), TapFieldParams.free(1.0))) for (pr in listOf(xUnlikely(), sharp(32), random(Random(2)))) {
+            val ks = listOf(1e-5, 1e-4, 1e-3, 1e-2, 0.1, 0.5).map { keptAsKey(asKey(p, pr, 0.25, it)) }
+            println("FNKEYS as a key, cap ${p.capNats}: kept by probability 1e-5..0.5: $ks")
+            for (i in 1 until ks.size) assertTrue(ks[i] >= ks[i - 1], "the likelier, the more it keeps: $ks")
+            if (p.capNats == TapFieldParams.BALANCED_CAP) grid(emoji, 3.0) { x, y ->
+                if (max(abs(x - emoji.cx) / emoji.w, abs(y - emoji.cy) / emoji.h) < 0.16) assertEquals(emoji.code, asKey(p, pr, 0.25, 1e-5).decide(x, y, emoji.code), "Balanced's core keeps the middle")
+            }
+        }
+    }
+
+    @Test fun asAKeyTheEmojiKeyChangesNoLettersCellAndNeverWinsOutsideItsOwn() {
+        val r = Random(4)
+        for (p in modes(1.0, true)) for (pr in listOf(xUnlikely(), sharp(32), sharp(','.code), random(r))) for (pE in listOf(1e-4, 0.01, 0.3)) {
+            val plain = field(p, pr, 0.25); val f = plain.withKey(emoji.code, pE, 0.0, 0.0)
+            var y = 450.0
+            while (y < 730.0) { var x = 2.0
+                while (x < geo.widthPx) { val k = geo.printedKey(x, y)
+                    if (k.code >= 0 && plain.isCandidate(k.code)) assertEquals(plain.decide(x, y, k.code), f.decide(x, y, k.code), "a letter's cell as before at ($x, $y)")
+                    x += 7.0 }
+                y += 7.0 }
+        }
+    }
+
+    @Test fun asAKeyTheEmojiKeysBorderGoesOnIntoTheKeysAroundIt() {
+        // where the emoji key does not keep a point of its edge, the key there is the one just across (decided as a touch on the key printed across): its region goes
+        // on with no step. Where it keeps a point whose outside is another key's than the printed one, its probability there is above that key's (the user's rule: then
+        // the prior is too high); those are counted, not failed
+        val r = Random(9); var lost = 0; var step = 0; var walls = 0; var kink = 0; var n = 0; val wallKinds = HashMap<String, Int>(); val stepKinds = HashMap<String, Int>()
+        val e = TapField.ACROSS * geo.pitch
+        val off = { c: Int -> doubleArrayOf(((c * 37) % 60 - 30).toDouble(), ((c * 53) % 60 - 30).toDouble()) }
+        for (p in modes(1.0, true) + modes(1.0, false)) for (s in listOf(0.2, 0.3)) for (o in listOf<(Int) -> DoubleArray?>({ null }, off))
+            for (pr in listOf(sharp(32), sharp('x'.code), sharp(','.code), xUnlikely(), random(r), random(r))) for (pE in listOf(1e-4, 3e-3)) {
+                val plain = field(p, pr, s, o); val f = plain.withKey(emoji.code, pE, 0.0, 0.0)
+                for (sd in FunctionKeys.Side.entries) {
+                    val along = if (sd == FunctionKeys.Side.TOP || sd == FunctionKeys.Side.BOTTOM) emoji.w else emoji.h
+                    var t = 2.0
+                    while (t < along - 2.0) {
+                        val q = when (sd) {
+                            FunctionKeys.Side.TOP -> doubleArrayOf(emoji.cx - emoji.w / 2 + t, emoji.cy - emoji.h / 2 + 0.5, emoji.cx - emoji.w / 2 + t, emoji.cy - emoji.h / 2 - e)
+                            FunctionKeys.Side.BOTTOM -> doubleArrayOf(emoji.cx - emoji.w / 2 + t, emoji.cy + emoji.h / 2 - 0.5, emoji.cx - emoji.w / 2 + t, emoji.cy + emoji.h / 2 + e)
+                            FunctionKeys.Side.LEFT -> doubleArrayOf(emoji.cx - emoji.w / 2 + 0.5, emoji.cy - emoji.h / 2 + t, emoji.cx - emoji.w / 2 - e, emoji.cy - emoji.h / 2 + t)
+                            FunctionKeys.Side.RIGHT -> doubleArrayOf(emoji.cx + emoji.w / 2 - 0.5, emoji.cy - emoji.h / 2 + t, emoji.cx + emoji.w / 2 + e, emoji.cy - emoji.h / 2 + t)
+                        }
+                        t += 3.0
+                        val across = geo.keyAt(q[2], q[3]) ?: continue
+                        if (!plain.isCandidate(across.code) || across.code in 48..57) continue
+                        n++
+                        val out = plain.decide(q[2], q[3], across.code)
+                        val inside = f.decide(q[0], q[1], emoji.code)
+                        if (inside != emoji.code) { lost++
+                            if (inside != out) {
+                                // the letters' walls: a key not beside the key printed across may not take a touch there (it is past the emoji key), so their border runs along the edge
+                                if (!TapField.adjacent(geo.byCode[inside]!!, across, geo.pitch)) { walls++; wallKinds.merge("$sd ${inside}/${out}", 1, Int::plus) }
+                                else { step++; stepKinds.merge("$sd ${inside}/${out}", 1, Int::plus); println("FNKEYS as a key: a step at ($sd %.1f, %.1f): $inside inside, $out across ${across.code}".format(q[0], q[1])) }
+                            } }
+                        else if (out != across.code) kink++
+                    }
+                }
+            }
+        println("FNKEYS as a key: $n edge points, $lost lost, $walls along a wall of the letters' rule, $step others to another key than across, $kink kept under another key's spill")
+        println("FNKEYS as a key: walls (side inside/outside) $wallKinds; others $stepKinds")
+        assertTrue(lost > 100); assertTrue(step <= lost / 100, "lost points go on from across: $step of $lost")
+    }
+
+    @Test fun asAKeyWhatTheEmojiKeyLosesIsInOnePieceWithTheKeysThatTakeIt() {
+        val r = Random(3); var bad = 0; var maps = 0
+        val w = geo.widthPx.toInt(); val step = 4
+        for (pE in listOf(1e-4, 3e-3)) for (p in modes(1.0, true) + modes(1.0, false)) for (s in listOf(0.2, 0.3)) for (pr in listOf(sharp(32), sharp('x'.code), sharp('m'.code), random(r), random(r))) {
+            val plain = field(p, pr, s); val f = plain.withKey(emoji.code, pE, 0.0, 0.0)
+            val gw = w / step; val gh = 730 / step
+            val g = IntArray(gw * gh); val g0 = IntArray(gw * gh)
+            for (j in 0 until gh) for (i in 0 until gw) {
+                val x = i * step + 2.0; val y = j * step + 2.0
+                val k = geo.printedKey(x, y)
+                val c = if (k.code == emoji.code) f.decide(x, y, k.code) else if (k.code < 0) k.code else plain.decide(x, y, k.code)
+                g[j * gw + i] = c + 100; g0[j * gw + i] = (if (k.code < 0) k.code else c) + 100
+            }
+            val res = RegionCheck.check(g, gw, gh, minWidth = 1, tipPx = 6, crumbsOk = true)
+            val old = RegionCheck.check(g0, gw, gh, minWidth = 1, tipPx = 6, crumbsOk = true).problems.size
+            bad += maxOf(0, res.problems.size - old); maps++
+            if (res.problems.size > old) println("FNKEYS as a key ${p.capNats} s $s pE $pE: ${res.problems}")
+        }
+        println("FNKEYS as a key: $maps maps, $bad more islands")
+        assertEquals(0, bad)
+    }
+
+    @Test fun asAKeyAKeyPressedLowGivesUpItsTop() {
+        val f0 = asKey(TapFieldParams.balanced(1.0).withTail(true), xUnlikely(), 0.25, 1e-3)
+        val f1 = asKey(TapFieldParams.balanced(1.0).withTail(true), xUnlikely(), 0.25, 1e-3, oy = 0.25 * emoji.h)
+        var top0 = 0; var top1 = 0; var bot0 = 0; var bot1 = 0
+        grid(emoji, 3.0) { x, y ->
+            val a = f0.decide(x, y, emoji.code) == emoji.code; val b = f1.decide(x, y, emoji.code) == emoji.code
+            if (y < emoji.cy - emoji.h / 4) { if (a) top0++; if (b) top1++ } else if (y > emoji.cy + emoji.h / 4) { if (a) bot0++; if (b) bot1++ }
+        }
+        println("FNKEYS as a key, pressed low: top $top0 -> $top1, bottom $bot0 -> $bot1")
+        assertTrue(top1 < top0, "its top goes"); assertTrue(bot1 >= bot0, "its bottom stays or grows")
+    }
+
     @Test fun theSharesAndTheCorrectionFollowTheCounts() {
         val k = FunctionKeys.Kind.EMOJI
         assertEquals(k.inside, FunctionKeys.share(k, false, 0, 0), 1e-9)

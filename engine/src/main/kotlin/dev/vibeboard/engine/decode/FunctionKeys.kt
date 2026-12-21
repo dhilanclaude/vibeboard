@@ -74,6 +74,11 @@ object FunctionKeys {
      * as the key level of the learned letter centers is. A key pressed high keeps its printed center: the aim only ever takes area from the key, from the top.
      */
     fun aimY(n: Long, sum: Double): Double = if (n <= 0) 0.0 else (sum / (n + AIM_PRIOR)).coerceIn(0.0, AIM_MAX)
+    /**
+     * The learned center of a key that competes as a key (docs section 213), along one axis: the mean of [n] meant presses whose offsets from the printed center sum to [sum]
+     * (fractions of the cell, right or down positive), shrunk toward the printed center as [aimY] is, at most [AIM_MAX] either way (as the learned letter centers are clamped).
+     */
+    fun aimCentre(n: Long, sum: Double): Double = if (n <= 0) 0.0 else (sum / (n + AIM_PRIOR)).coerceIn(-AIM_MAX, AIM_MAX)
     /** the pseudo-presses at the printed center of [aimY] (the key prior of the learned letter centers) */
     const val AIM_PRIOR = 8.0
     /** the farthest the learned aim goes below the printed center: half the cell, its bottom edge (as the learned letter centers and the marks' vertical part are clamped) */

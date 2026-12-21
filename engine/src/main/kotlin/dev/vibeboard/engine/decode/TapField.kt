@@ -267,7 +267,8 @@ class TapFieldParams(
  * closer than a quarter pitch below the letter's learned center.
  *
  * Keys that are not candidates (Shift, Backspace, Enter, 123, emoji, any key of a non-letter layout) are never chosen and, with [decide], never lose area: a
- * touch in their printed cell stays theirs (with the option "Key targets over function keys" such a touch is decided by [decideFunction]). Immutable; any thread.
+ * touch in their printed cell stays theirs (with the option "Key targets over function keys" such a touch is decided by [decideFunction], or for the emoji key
+ * by [decide] on the function [withKey] gives, in which it competes as a key in its own cell, docs section 213). Immutable; any thread.
  */
 class TapField(
     val geometry: KeyboardGeometry,
@@ -289,6 +290,13 @@ class TapField(
      */
     slip: Double = 0.0,
     slipDirections: DoubleArray = TouchModel.SLIP_DIRECTIONS,
+    /**
+     * function keys that compete as keys (docs section 213): code -> the probability that the next press is that key, in place of the prior's (which knows only
+     * characters). Such a key is one more candidate, scored as a letter (touch term around its learned center, [centreOffset]; context term from this
+     * probability, with the mode's cap; the core of a printed key), but it is never a key through which two others count as neighbors (the walls stay as
+     * without it). Null: none.
+     */
+    val extraProb: Map<Int, Double>? = null,
 ) {
     /** the slip share in use (at most [MAX_SLIP]) */
     val slip: Double = slip.coerceIn(0.0, MAX_SLIP)
@@ -297,7 +305,20 @@ class TapField(
     /** this function with another prior and everything else the same (a web-address field's function keys: the no-context function with a flat prior) */
     @Suppress("UNCHECKED_CAST")
     fun withPrior(p: KeyPrior?): TapField = TapField(geometry, codes, made[0] as (Int) -> DoubleArray?, made[1] as Double, p, params, made[2] as Double,
-        made[3] as ((Int) -> Double)?, slip, made[4] as DoubleArray)
+        made[3] as ((Int) -> Double)?, slip, made[4] as DoubleArray, extraProb)
+    /**
+     * this function with the function key [code] competing as a key (docs section 213): its probability [p] and its learned center offset ([ox], [oy] px); everything
+     * else the same. A touch printed on that key is then decided by [decide] with [code] as the printed key; [decide] returns [code] where it keeps the touch.
+     */
+    @Suppress("UNCHECKED_CAST")
+    fun withKey(code: Int, p: Double, ox: Double, oy: Double, cell: Key? = null): TapField {
+        val off = made[0] as (Int) -> DoubleArray?
+        val o = doubleArrayOf(ox, oy)
+        // a key the geometry lacks (the app's decision geometry has letters, marks, space and a few edge keys) is added with its printed [cell]
+        val g = if (geometry.byCode.containsKey(code) || cell == null) geometry else withCell(geometry, Key(code, cell.cx, cell.cy, cell.w, cell.h))
+        return TapField(g, if (code in codes) codes else codes + code, { c -> if (c == code) o else off(c) }, made[1] as Double, prior, params, made[2] as Double,
+            made[3] as ((Int) -> Double)?, slip, made[4] as DoubleArray, (extraProb ?: emptyMap()) + (code to p))
+    }
     private val slipTo: Array<IntArray>
     private val slipLn: Array<DoubleArray>
     /** the largest ln of a slip neighbour's weight, per candidate (negative infinity: none): the first stage of [below] */
@@ -322,6 +343,8 @@ class TapField(
     private val x0 = DoubleArray(n); private val x1 = DoubleArray(n); private val yc = DoubleArray(n)
     /** which candidates are digits, and whether the number row is decided by touch alone ([TapFieldParams.digitsByTouch], with digits among the candidates) */
     private val isDigit = BooleanArray(n) { keys[it].isDigit }
+    /** the function keys competing as keys ([extraProb]): candidates only where they are the printed key; elsewhere the touch goes to the best of the others (docs section 213) */
+    private val isExtra = BooleanArray(n) { extraProb?.containsKey(codes[it]) == true }
     /** comma and period (the candidates by code) */
     private val isPunct = BooleanArray(n) { codes[it] == ','.code || codes[it] == '.'.code }
     /** the keys decided by touch ([TapFieldParams.digitsByTouch]: the digits; [TapFieldParams.punctByTouch]: comma and period) and whether there are any */
@@ -425,7 +448,7 @@ class TapField(
             val lp = DoubleArray(n)
             var maxLp = Double.NEGATIVE_INFINITY
             for (i in 0 until n) {
-                var p = max(prior.prob(codes[i]), params.minProb)
+                var p = max(extraProb?.get(codes[i]) ?: prior.prob(codes[i]), params.minProb)
                 if (codes[i] == KeyPrior.SPACE && params.spaceFloor > 0) p = max(p, params.spaceFloor)
                 lp[i] = ln(p); maxLp = max(maxLp, lp[i])
             }
@@ -444,7 +467,7 @@ class TapField(
                     else -> 0.0 } }
         }
         // the neighbor lists depend only on the layout: computed once per geometry and candidate set (a snapshot per key press reuses them)
-        val t = topologyOf(geometry, codes, keys, index, params.reach + params.softReach * sqrt(2 * TapFieldParams.SOFT_MAX))
+        val t = topologyOf(geometry, codes, keys, index, params.reach + params.softReach * sqrt(2 * TapFieldParams.SOFT_MAX), extraProb?.keys ?: emptySet())
         nearList = t.near; pair = t.pair
     }
 
@@ -612,7 +635,7 @@ class TapField(
                 val ref = apartRef[bdI]; var apartWins = true
                 for (q in -1 until m) {
                     val i = if (q < 0) pi else if (list != null) list[q] else q
-                    if ((q >= 0 && i == pi) || apart[i]) continue
+                    if ((q >= 0 && i == pi) || apart[i] || (isExtra[i] && i != pi)) continue
                     val pen = if (i == pi) 0.0 else reachPenalty(i, x, y)
                     if (pen < 0) continue
                     val lo = leadOver(i, bdI, ref)
@@ -631,7 +654,7 @@ class TapField(
         var mask = (if (core) 1 shl 30 else 0) or (if (far) 1 shl 28 else 0) or (if (digitsApart) 1 shl 26 else 0)
         for (q in 0 until m) {
             val i = if (list != null) list[q] else q
-            if (i == pi || (digitsApart && apart[i])) continue
+            if (i == pi || (digitsApart && apart[i]) || isExtra[i]) continue   // a function key competing as a key wins only in its own cell (docs section 213)
             val pen = reachPenalty(i, x, y)
             if (pen < 0) continue
             mask = mask xor ((i + 1) * 0x9E3779B1.toInt() ushr 4)
@@ -930,7 +953,7 @@ class TapField(
         val wP = if (!pDigit && taperE > 0) taperWeight(keys[pi], x, y) else 1.0
         var best = if (pDigit) -1 else pi; var bs = if (pDigit) Double.NEGATIVE_INFINITY else logTouchIdx(pi, x, y) + term[pi]
         for (i in 0 until n) {
-            if (i == pi || (digitsApart && apart[i])) continue
+            if (i == pi || (digitsApart && apart[i]) || isExtra[i]) continue   // a function key competing as a key wins only in its own cell (docs section 213)
             val pen = reachPenalty(i, x, y)
             if (pen < 0) continue
             val t = if (core) min(term[i], term[pi]) else if (wP < 1.0 && term[i] > term[pi]) term[pi] + wP * (term[i] - term[pi]) else term[i]
@@ -976,7 +999,14 @@ class TapField(
             return (gapX <= tol && gapX >= -tol && gapY < -tol) || (gapY <= tol && gapY >= -tol && gapX < -tol)
         }
 
-        private class Topology(val geometry: KeyboardGeometry, val codes: IntArray, val reach: Double, val near: Array<IntArray>, val pair: Array<BooleanArray>)
+        private class Topology(val geometry: KeyboardGeometry, val codes: IntArray, val reach: Double, val near: Array<IntArray>, val pair: Array<BooleanArray>, val fn: Set<Int>)
+        private class WithCell(val base: KeyboardGeometry, val key: Key, val g: KeyboardGeometry)
+        @Volatile private var withCellLast: WithCell? = null
+        /** [base] with the key [k] added, the same object for the same base and cell (so the neighbor lists, cached by geometry, are made once per layout) */
+        private fun withCell(base: KeyboardGeometry, k: Key): KeyboardGeometry {
+            withCellLast?.let { if (it.base === base && it.key.code == k.code && it.key.cx == k.cx && it.key.cy == k.cy && it.key.w == k.w && it.key.h == k.h) return it.g }
+            return KeyboardGeometry(base.widthPx, base.pitch, base.keys + k).also { withCellLast = WithCell(base, k, it) }
+        }
         /** the last few topologies (one per reach in use: the modes' reaches differ, and the comparison of key-target modes builds them in turn) */
         private val topologies = java.util.concurrent.atomic.AtomicReferenceArray<Topology?>(TOPOLOGIES)
         @Volatile private var topologyNext = 0
@@ -987,17 +1017,17 @@ class TapField(
          * at a corner of four letters, a key across the corner of the row below or above); never past a function key (Backspace beside m and below l:
          * a region crossing there would join its key only at a point). With the reach, the touch decides which of them are near enough.
          */
-        private fun topologyOf(geometry: KeyboardGeometry, codes: IntArray, keys: Array<Key>, index: Map<Int, Int>, reach: Double): Topology {
-            for (i in 0 until TOPOLOGIES) topologies.get(i)?.let { if (it.geometry === geometry && it.reach == reach && it.codes.contentEquals(codes)) return it }
+        private fun topologyOf(geometry: KeyboardGeometry, codes: IntArray, keys: Array<Key>, index: Map<Int, Int>, reach: Double, fn: Set<Int> = emptySet()): Topology {
+            for (i in 0 until TOPOLOGIES) topologies.get(i)?.let { if (it.geometry === geometry && it.reach == reach && it.codes.contentEquals(codes) && it.fn == fn) return it }
             val n = codes.size; val pitch = geometry.pitch; val all = geometry.keys
             val pair = Array(n) { i -> BooleanArray(n) { j -> i == j || adjacent(keys[i], keys[j], pitch) || run {
                 val via = all.filter { g -> g.code != codes[i] && g.code != codes[j] && adjacent(keys[i], g, pitch) && adjacent(g, keys[j], pitch) }
-                via.isNotEmpty() && via.all { index.containsKey(it.code) }
+                via.isNotEmpty() && via.all { index.containsKey(it.code) && it.code !in fn }   // a function key competing as a key joins no two others (docs section 213)
             } } }
             // per key: the candidates whose cell lies within the reach (plus half a pitch of slack) of its cell: all that can be near a touch it is given
             val r = reach * pitch + 0.5 * pitch
             val near = Array(n) { i -> (listOf(i) + (0 until n).filter { j -> j != i && rectDist(keys[i], keys[j]) <= r }).toIntArray() }
-            return Topology(geometry, codes.copyOf(), reach, near, pair).also { topologies.set(topologyNext++ and (TOPOLOGIES - 1), it) }
+            return Topology(geometry, codes.copyOf(), reach, near, pair, fn).also { topologies.set(topologyNext++ and (TOPOLOGIES - 1), it) }
         }
 
         private class Slips(val geometry: KeyboardGeometry, val codes: IntArray, val directions: DoubleArray, val nb: Array<Pair<IntArray, DoubleArray>>)

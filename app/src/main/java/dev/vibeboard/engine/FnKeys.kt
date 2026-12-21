@@ -72,6 +72,8 @@ object FnKeys {
     class Rates(private val start: DoubleArray, private val inside: DoubleArray, private val bias: DoubleArray,
                 private val biasUp: DoubleArray = bias, private val aim: DoubleArray = DoubleArray(bias.size),
                 private val inset: Array<DoubleArray?> = arrayOfNulls(bias.size),
+                /** where the presses meant for each kind land, as fractions of its cell's width and height from its center (right and down positive; [FunctionKeys.aimCentre]): the learned center of a key that competes as a key (docs section 213) */
+                private val centre: Array<DoubleArray> = Array(bias.size) { DoubleArray(2) },
                 /** the mean of p^[FunctionKeys.EMOJI_POWER] of the model's chance of an emoji at this user's word starts ([FunctionKeys.emojiNorm]) */
                 val emojiNorm: Double = FunctionKeys.emojiNorm(0, 0)) {
         fun share(k: Kind, atStart: Boolean) = (if (atStart) start else inside)[k.ordinal]
@@ -82,6 +84,8 @@ object FnKeys {
         fun aim(k: Kind) = aim[k.ordinal]
         /** how far each edge has moved in (by [FunctionKeys.Side] ordinal), null while none has */
         fun inset(k: Kind): DoubleArray? = inset[k.ordinal]
+        /** the learned center of [k]: (right, down) as fractions of its cell (docs section 213) */
+        fun centre(k: Kind): DoubleArray = centre[k.ordinal]
 
         companion object {
             /** from the sums of the counters that start with [PREFIX] */
@@ -110,7 +114,9 @@ object FnKeys {
                     }
                     if (d.any { it > 0.0 }) d else null
                 }
-                return Rates(DoubleArray(ks.size) { share(ks[it], true) }, DoubleArray(ks.size) { share(ks[it], false) }, bias, up, aim, inset,
+                val centre = Array(ks.size) { i -> val k = ks[i]; val n = c("${k.id}.$AIM_N")
+                    doubleArrayOf(FunctionKeys.aimCentre(n, (c("${k.id}.$AIM_RIGHT") - c("${k.id}.$AIM_LEFT")) / 1000.0), FunctionKeys.aimCentre(n, (c("${k.id}.$AIM_DOWN") - c("${k.id}.$AIM_UP")) / 1000.0)) }
+                return Rates(DoubleArray(ks.size) { share(ks[it], true) }, DoubleArray(ks.size) { share(ks[it], false) }, bias, up, aim, inset, centre,
                     FunctionKeys.emojiNorm(c("${Kind.EMOJI.id}.$EMOJI_N"), c("${Kind.EMOJI.id}.$EMOJI_SUM")))
             }
         }
@@ -137,6 +143,9 @@ object FnKeys {
     const val AIM_N = "aim_n"
     const val AIM_DOWN = "aim_down"
     const val AIM_UP = "aim_up"
+    /** the same across, in thousandths of the cell's width: right and left of its center (docs section 213: the learned center of a key that competes as a key) */
+    const val AIM_RIGHT = "aim_right"
+    const val AIM_LEFT = "aim_left"
     /**
      * where the presses toward a neighbor on one side (slips, and touches that neighbor took and kept) and the meant presses landed, by band along that edge ([FunctionKeys.band]):
      * `KIND.edge.SIDEBAND.slip` and `KIND.edge.SIDEBAND.meant`, e.g. `emoji.edge.top0.slip` (counts only)
@@ -199,7 +208,30 @@ object FnKeys {
         val cell = cellOf(keyboard, stock) ?: return TapField.KEEP
         val k = kindOf(stock.code)!!
         val r = rates
-        return s.field(KeyPriors.mode, KeyPriors.touchTail, acro).decideFunction(x.toDouble(), y.toDouble(), cell, r.share(k, s.prior.touches == 0), r.bias(k), why, odds, r.biasUp(k), r.aim(k), r.inset(k), r.factor(k, s.prior.touches == 0, s.emojiP))
+        val f = s.field(KeyPriors.mode, KeyPriors.touchTail, acro)
+        val start = s.prior.touches == 0
+        if (k == Kind.EMOJI) {
+            // the emoji key competes as a key in its own cell (docs section 213); the old rule only for the learners' odds
+            if (odds != null) f.decideFunction(x.toDouble(), y.toDouble(), cell, r.share(k, start), r.bias(k), null, odds, r.biasUp(k), r.aim(k), r.inset(k), r.factor(k, start, s.emojiP))
+            return asKey(f, cell, r, k, r.share(k, start) * r.factor(k, start, s.emojiP), x, y, why)
+        }
+        return f.decideFunction(x.toDouble(), y.toDouble(), cell, r.share(k, start), r.bias(k), why, odds, r.biasUp(k), r.aim(k), r.inset(k), r.factor(k, start, s.emojiP))
+    }
+
+    private class AsKey(val base: TapField, val code: Int, val p: Double, val ox: Double, val oy: Double, val field: TapField)
+    @Volatile private var asKeyLast: AsKey? = null
+    /**
+     * A touch printed on the function key [cell] of kind [k] decided with that key as one more key (docs section 213): its probability [p], its learned center ([Rates.centre]),
+     * the function [base] otherwise; the code that takes the touch, [TapField.KEEP] when the key keeps it. The function with the key is kept for the last inputs (the
+     * key-target view asks for every pixel).
+     */
+    private fun asKey(base: TapField, cell: dev.vibeboard.engine.decode.Key, r: Rates, k: Kind, p: Double, x: Int, y: Int, why: IntArray?): Int {
+        val c = r.centre(k); val ox = c[0] * cell.w; val oy = c[1] * cell.h
+        val last = asKeyLast
+        val f = if (last != null && last.base === base && last.code == cell.code && last.p == p && last.ox == ox && last.oy == oy) last.field
+                else base.withKey(cell.code, p, ox, oy, cell).also { asKeyLast = AsKey(base, cell.code, p, ox, oy, it) }
+        val d = f.decide(x.toDouble(), y.toDouble(), cell.code, why)
+        return if (d == cell.code) TapField.KEEP else d
     }
 
     /**
@@ -211,6 +243,7 @@ object FnKeys {
         val cell = cellOf(keyboard, stock) ?: return TapField.KEEP
         val k = kindOf(stock.code)!!
         val r = rates
+        if (k == Kind.EMOJI) return asKey(f, cell, r, k, r.share(k, true), x, y, why)
         return f.decideFunction(x.toDouble(), y.toDouble(), cell, r.share(k, true), r.bias(k), why, null, r.biasUp(k), r.aim(k), r.inset(k))
     }
 
@@ -383,6 +416,7 @@ class FnWatch(private val count: (String, Long) -> Unit, private val now: () -> 
             count("${p.prefix}${p.kind.id}.${FnKeys.AIM_N}", 1)
             val milli = Math.round(p.dy * 1000)
             if (milli > 0) count("${p.prefix}${p.kind.id}.${FnKeys.AIM_DOWN}", milli) else if (milli < 0) count("${p.prefix}${p.kind.id}.${FnKeys.AIM_UP}", -milli)
+            if (!p.dx.isNaN()) { val mx = Math.round(p.dx * 1000); if (mx > 0) count("${p.prefix}${p.kind.id}.${FnKeys.AIM_RIGHT}", mx) else if (mx < 0) count("${p.prefix}${p.kind.id}.${FnKeys.AIM_LEFT}", -mx) }
         }
     }
 
