@@ -209,10 +209,10 @@ class FnKeysTest {
         touch(x, y, peaked(32))
         assertTrue(ShadowInputMethodService.text.startsWith("xy "), "'${ShadowInputMethodService.text}'")
         assertEquals(KeyboardElement.ALPHABET, kb.mId.element.let { if (it.isAlphabet) KeyboardElement.ALPHABET else it })
-        assertEquals(1L, counter("all.inside"))
+        assertEquals(1L, counter("all.inside")); assertEquals(1L, counter("emojikey.all.inside"), "the emoji key's own count of first decisions (section 214)")
         // the next key stays: the touch was a slip
         val a = key('a'.code); touch(a.x + a.width / 2, a.y + a.height / 2, peaked('a'.code))
-        assertEquals(1L, counter("emoji.inside.taken_kept"))
+        assertEquals(1L, counter("emojikey.inside.taken_kept"))
     }
 
     @Test fun aShiftUndoneAtOnceIsCountedAsASlipAndLearnedFrom() {
@@ -248,12 +248,12 @@ class FnKeysTest {
         val s = snapshot(peaked('e'.code)); KeyPriors.publishForTest(s)
         val e = key(KeyCode.EMOJI); val up = aboveEmoji()
         pressEmoji(s, e.y + 3, KeyCode.ALPHA, up.code, 'e'.code)   // the top edge, switched back at once, then the letter above
-        assertEquals(1L, counter("emoji.inside.slip")); assertEquals(1L, counter("emoji.up"), VbCollect.data()!!.stats.counterSums(FnKeys.PREFIX).toString())
-        assertTrue(counter("emoji.expected_up") > 0)
+        assertEquals(1L, counter("emojikey.inside.slip")); assertEquals(1L, counter("emojikey.up"), VbCollect.data()!!.stats.counterSums(FnKeys.PREFIX).toString())
+        assertTrue(counter("emojikey.expected_up") > 0)
         pressEmoji(s, e.y + 3, KeyCode.ALPHA, 32, 'e'.code)   // toward the space bar: a slip, not up
-        assertEquals(2L, counter("emoji.inside.slip")); assertEquals(1L, counter("emoji.up"))
+        assertEquals(2L, counter("emojikey.inside.slip")); assertEquals(1L, counter("emojikey.up"))
         pressEmoji(s, e.y + e.height * 3 / 4, 0x1F600, 'e'.code)   // used: meant, low on the key
-        assertEquals(1L, counter("emoji.aim_n")); assertTrue(counter("emoji.aim_down") > 0); assertEquals(0L, counter("emoji.aim_up"))
+        assertEquals(1L, counter("emojikey.aim_n")); assertTrue(counter("emojikey.aim_down") > 0); assertEquals(0L, counter("emojikey.aim_up"))
     }
 
     // ---- docs section 213: the emoji key competes as a key in its own cell, around the center its meant presses learned
@@ -265,8 +265,8 @@ class FnKeysTest {
         FnKeys.on = true
         val up = aboveEmoji()
         KeyPriors.publishForTest(snapshot(peaked('e'.code)))
-        val before = mapWith(mapOf("emoji.aim_n" to 60L))
-        val after = mapWith(mapOf("emoji.aim_n" to 60L, "emoji.aim_down" to 60L * 250))
+        val before = mapWith(mapOf("emojikey.aim_n" to 60L))
+        val after = mapWith(mapOf("emojikey.aim_n" to 60L, "emojikey.aim_down" to 60L * 250))
         assertTrue(FnKeys.rates.centre(dev.vibeboard.engine.decode.FunctionKeys.Kind.EMOJI)[1] > 0.15)
         var gained = 0
         for ((q, k) in after) {
@@ -285,9 +285,9 @@ class FnKeysTest {
         fun leftRight(m: Map<Pair<Int, Int>, Key>): IntArray { val r = IntArray(2)
             for ((q, k) in m) if (k.code == KeyCode.EMOJI && stock(q.first, q.second).code == KeyCode.EMOJI) r[if (q.first < e.x + e.width / 2) 0 else 1]++
             return r }
-        val mid = leftRight(mapWith(mapOf("emoji.aim_n" to 60L)))
-        val right = leftRight(mapWith(mapOf("emoji.aim_n" to 60L, "emoji.aim_right" to 60L * 250)))
-        val left = leftRight(mapWith(mapOf("emoji.aim_n" to 60L, "emoji.aim_left" to 60L * 250)))
+        val mid = leftRight(mapWith(mapOf("emojikey.aim_n" to 60L)))
+        val right = leftRight(mapWith(mapOf("emojikey.aim_n" to 60L, "emojikey.aim_right" to 60L * 250)))
+        val left = leftRight(mapWith(mapOf("emojikey.aim_n" to 60L, "emojikey.aim_left" to 60L * 250)))
         assertTrue(right[0] < mid[0] && right[1] >= mid[1], "pressed right of its middle, it keeps its right and gives up its left: ${mid.toList()} -> ${right.toList()}")
         assertTrue(left[1] < mid[1] && left[0] >= mid[0], "pressed left of its middle, the other way: ${mid.toList()} -> ${left.toList()}")
     }
@@ -296,8 +296,8 @@ class FnKeysTest {
         FnKeys.on = true
         val s = snapshot(peaked('e'.code)); KeyPriors.publishForTest(s)
         val before = mapWith(emptyMap())
-        val after = mapWith(mapOf("emoji.edge.top0.slip" to 6L, "emoji.edge.top1.slip" to 5L, "emoji.edge.top1.meant" to 1L, "emoji.edge.right0.slip" to 4L,
-            "emoji.up" to 40L, "emoji.expected_up" to 2000L))
+        val after = mapWith(mapOf("emojikey.edge.top0.slip" to 6L, "emojikey.edge.top1.slip" to 5L, "emojikey.edge.top1.meant" to 1L, "emojikey.edge.right0.slip" to 4L,
+            "emojikey.up" to 40L, "emojikey.expected_up" to 2000L))
         assertTrue(FnKeys.rates.inset(dev.vibeboard.engine.decode.FunctionKeys.Kind.EMOJI) != null, "the insets are still learned (the other function keys use them)")
         for ((q, k) in after) assertTrue(before[q] === k, "the emoji key follows only its share and its center, at $q: was ${before[q]?.code} now ${k.code}")
         // the middle stays the emoji key's
@@ -318,7 +318,7 @@ class FnKeysTest {
         FnKeys.noteDown(s, kb, e.x + e.width * 3 / 4, e.y + e.height / 2, e, e)
         FnKeys.onCode(KeyCode.EMOJI, false) { 0 }
         for (c in intArrayOf(0x1F600, 'e'.code)) FnKeys.onCode(c, false) { 0 }
-        assertEquals(1L, counter("emoji.aim_n")); assertTrue(counter("emoji.aim_right") > 0); assertEquals(0L, counter("emoji.aim_left"))
+        assertEquals(1L, counter("emojikey.aim_n")); assertTrue(counter("emojikey.aim_right") > 0); assertEquals(0L, counter("emojikey.aim_left"))
     }
 
     @Test fun aSlipOntoTheEmojiKeysTopIsCountedInItsBand() {
@@ -326,7 +326,7 @@ class FnKeysTest {
         val s = snapshot(peaked('e'.code)); KeyPriors.publishForTest(s)
         val e = key(KeyCode.EMOJI); val up = aboveEmoji()
         pressEmoji(s, e.y + 2, KeyCode.ALPHA, up.code, 'e'.code)   // the very top, switched back at once, then the letter above
-        assertEquals(1L, counter("emoji.edge.top0.slip"), VbCollect.data()!!.stats.counterSums(FnKeys.PREFIX).toString())
+        assertEquals(1L, counter("emojikey.edge.top0.slip"), VbCollect.data()!!.stats.counterSums(FnKeys.PREFIX).toString())
         pressEmoji(s, e.y + e.height / 2, 0x1F600, 'e'.code)   // used, in the middle: no band
         assertTrue(VbCollect.data()!!.stats.counterSums(FnKeys.PREFIX).keys.none { it.contains(".edge.") && it.endsWith(".meant") })
     }

@@ -94,18 +94,18 @@ object FnKeys {
                 val ks = Kind.entries
                 fun share(k: Kind, st: Boolean): Double {
                     val b = bin(st)
-                    return FunctionKeys.share(k, st, c("${k.id}.$b.$INTENDED") + c("${k.id}.$b.$TAKEN_BACK"), c("$ALL.$b"))
+                    return FunctionKeys.share(k, st, c("${counterId(k)}.$b.$INTENDED") + c("${counterId(k)}.$b.$TAKEN_BACK"), c(allName(k, st)))
                 }
                 val bias = DoubleArray(ks.size) { i ->
                     val k = ks[i]
-                    val slips = listOf(true, false).sumOf { c("${k.id}.${bin(it)}.$SLIP") + c("${k.id}.${bin(it)}.$TAKEN_KEPT") }
-                    FunctionKeys.bias(slips, c("${k.id}.$EXPECTED") / 1000.0)
+                    val slips = listOf(true, false).sumOf { c("${counterId(k)}.${bin(it)}.$SLIP") + c("${counterId(k)}.${bin(it)}.$TAKEN_KEPT") }
+                    FunctionKeys.bias(slips, c("${counterId(k)}.$EXPECTED") / 1000.0)
                 }
                 val up = DoubleArray(ks.size) { i ->
-                    val k = ks[i]; val n = c("${k.id}.$UP")
-                    if (n <= 0L) bias[i] else FunctionKeys.bias(n, c("${k.id}.$EXPECTED_UP") / 1000.0)
+                    val k = ks[i]; val n = c("${counterId(k)}.$UP")
+                    if (n <= 0L) bias[i] else FunctionKeys.bias(n, c("${counterId(k)}.$EXPECTED_UP") / 1000.0)
                 }
-                val aim = DoubleArray(ks.size) { i -> val k = ks[i]; FunctionKeys.aimY(c("${k.id}.$AIM_N"), (c("${k.id}.$AIM_DOWN") - c("${k.id}.$AIM_UP")) / 1000.0) }
+                val aim = DoubleArray(ks.size) { i -> val k = ks[i]; FunctionKeys.aimY(c("${counterId(k)}.$AIM_N"), (c("${counterId(k)}.$AIM_DOWN") - c("${counterId(k)}.$AIM_UP")) / 1000.0) }
                 val inset = Array(ks.size) { i ->
                     val k = ks[i]
                     val d = DoubleArray(FunctionKeys.Side.entries.size) { si ->
@@ -114,8 +114,8 @@ object FnKeys {
                     }
                     if (d.any { it > 0.0 }) d else null
                 }
-                val centre = Array(ks.size) { i -> val k = ks[i]; val n = c("${k.id}.$AIM_N")
-                    doubleArrayOf(FunctionKeys.aimCentre(n, (c("${k.id}.$AIM_RIGHT") - c("${k.id}.$AIM_LEFT")) / 1000.0), FunctionKeys.aimCentre(n, (c("${k.id}.$AIM_DOWN") - c("${k.id}.$AIM_UP")) / 1000.0)) }
+                val centre = Array(ks.size) { i -> val k = ks[i]; val n = c("${counterId(k)}.$AIM_N")
+                    doubleArrayOf(FunctionKeys.aimCentre(n, (c("${counterId(k)}.$AIM_RIGHT") - c("${counterId(k)}.$AIM_LEFT")) / 1000.0), FunctionKeys.aimCentre(n, (c("${counterId(k)}.$AIM_DOWN") - c("${counterId(k)}.$AIM_UP")) / 1000.0)) }
                 return Rates(DoubleArray(ks.size) { share(ks[it], true) }, DoubleArray(ks.size) { share(ks[it], false) }, bias, up, aim, inset, centre,
                     FunctionKeys.emojiNorm(c("${Kind.EMOJI.id}.$EMOJI_N"), c("${Kind.EMOJI.id}.$EMOJI_SUM")))
             }
@@ -127,6 +127,16 @@ object FnKeys {
 
     const val PREFIX = "fnkey."
     const val ALL = "all"
+    /**
+     * the name the emoji key's counters go by (`fnkey.emojikey.*`, docs section 214): they began when it began to compete as a key (section 213), so nothing counted
+     * under the old rule (`fnkey.emoji.*`, where its area was another) teaches the new one. Its own count of first decisions ([allName]) began with them, so its
+     * share is of the presses counted since. The model's normalizer ([EMOJI_N], [EMOJI_SUM]) does not depend on the key's rule and keeps its name.
+     */
+    const val EMOJI_KEY_ID = "emojikey"
+    /** the name of [k]'s counters: [Kind.id], [EMOJI_KEY_ID] for the emoji key */
+    @JvmStatic fun counterId(k: Kind): String = if (k == Kind.EMOJI) EMOJI_KEY_ID else k.id
+    /** the count of first decisions [k]'s share is of ([ALL].BIN; the emoji key's own, from section 214) */
+    @JvmStatic fun allName(k: Kind, start: Boolean): String = (if (k == Kind.EMOJI) "$EMOJI_KEY_ID.$ALL." else "$ALL.") + bin(start)
     const val INTENDED = "intended"
     const val SLIP = "slip"
     const val UNKNOWN = "unknown"
@@ -157,7 +167,7 @@ object FnKeys {
     const val EDGE_SLIP = "slip"
     const val EDGE_MEANT = "meant"
     /** the counter (without [PREFIX]) of band [band] along the edge [side] of [k] */
-    @JvmStatic fun edgeName(k: Kind, side: FunctionKeys.Side, band: Int, what: String) = "${k.id}.$EDGE.${side.id}$band.$what"
+    @JvmStatic fun edgeName(k: Kind, side: FunctionKeys.Side, band: Int, what: String) = "${counterId(k)}.$EDGE.${side.id}$band.$what"
     fun bin(atStart: Boolean) = if (atStart) "start" else "inside"
 
     /** the counters were read (off the main thread): the numbers in effect from here on */
@@ -258,6 +268,7 @@ object FnKeys {
         if ((shadow && !shadowWanted) || !VbCollect.collectingTaps()) return
         val start = s.prior.touches == 0
         VbCollect.countOnly((if (shadow) SHADOW_PREFIX else PREFIX) + ALL + "." + bin(start))
+        VbCollect.countOnly((if (shadow) SHADOW_PREFIX else PREFIX) + allName(Kind.EMOJI, start))   // the emoji key's own, begun with its counters (section 214)
         // the model's chance of an emoji where a press began a word: its mean is the emoji key's normalizer (the same presses as the share's)
         if (start && !s.emojiP.isNaN() && s.emojiP >= 0.0) {
             val pre = if (shadow) SHADOW_PREFIX else PREFIX
@@ -398,13 +409,13 @@ class FnWatch(private val count: (String, Long) -> Unit, private val now: () -> 
 
     private fun outcome(p: Press, what: String) {
         try { onOutcome?.invoke(p, what) } catch (_: Throwable) {}
-        count("${p.prefix}${p.kind.id}.${FnKeys.bin(p.start)}.$what", 1)
+        count("${p.prefix}${FnKeys.counterId(p.kind)}.${FnKeys.bin(p.start)}.$what", 1)
         if (what != UNKNOWN && what != TAKEN_LOST) {
-            Math.round(p.expected * 1000).let { if (it > 0) count("${p.prefix}${p.kind.id}.${FnKeys.EXPECTED}", it) }
-            Math.round(p.expectedUp * 1000).let { if (it > 0) count("${p.prefix}${p.kind.id}.${FnKeys.EXPECTED_UP}", it) }
+            Math.round(p.expected * 1000).let { if (it > 0) count("${p.prefix}${FnKeys.counterId(p.kind)}.${FnKeys.EXPECTED}", it) }
+            Math.round(p.expectedUp * 1000).let { if (it > 0) count("${p.prefix}${FnKeys.counterId(p.kind)}.${FnKeys.EXPECTED_UP}", it) }
         }
         // a slip toward the row above (or a touch taken by a key there that stayed): what lets that row take the key's top ([FnKeys.Rates.biasUp])
-        if ((what == SLIPPED && p.toward in p.above) || (what == KEPT && p.taken in p.above)) count("${p.prefix}${p.kind.id}.${FnKeys.UP}", 1)
+        if ((what == SLIPPED && p.toward in p.above) || (what == KEPT && p.taken in p.above)) count("${p.prefix}${FnKeys.counterId(p.kind)}.${FnKeys.UP}", 1)
         // where on the key the presses toward a neighbor and the meant ones land, by band along each edge ([FnKeys.Rates.inset])
         if (!p.dx.isNaN() && !p.dy.isNaN()) {
             val to = if (what == SLIPPED) p.toward else if (what == KEPT) p.taken else NONE
@@ -413,10 +424,10 @@ class FnWatch(private val count: (String, Long) -> Unit, private val now: () -> 
         }
         // where the presses meant for the key land ([FnKeys.Rates.aim])
         if ((what == MEANT || what == BACK) && !p.dy.isNaN()) {
-            count("${p.prefix}${p.kind.id}.${FnKeys.AIM_N}", 1)
+            count("${p.prefix}${FnKeys.counterId(p.kind)}.${FnKeys.AIM_N}", 1)
             val milli = Math.round(p.dy * 1000)
-            if (milli > 0) count("${p.prefix}${p.kind.id}.${FnKeys.AIM_DOWN}", milli) else if (milli < 0) count("${p.prefix}${p.kind.id}.${FnKeys.AIM_UP}", -milli)
-            if (!p.dx.isNaN()) { val mx = Math.round(p.dx * 1000); if (mx > 0) count("${p.prefix}${p.kind.id}.${FnKeys.AIM_RIGHT}", mx) else if (mx < 0) count("${p.prefix}${p.kind.id}.${FnKeys.AIM_LEFT}", -mx) }
+            if (milli > 0) count("${p.prefix}${FnKeys.counterId(p.kind)}.${FnKeys.AIM_DOWN}", milli) else if (milli < 0) count("${p.prefix}${FnKeys.counterId(p.kind)}.${FnKeys.AIM_UP}", -milli)
+            if (!p.dx.isNaN()) { val mx = Math.round(p.dx * 1000); if (mx > 0) count("${p.prefix}${FnKeys.counterId(p.kind)}.${FnKeys.AIM_RIGHT}", mx) else if (mx < 0) count("${p.prefix}${FnKeys.counterId(p.kind)}.${FnKeys.AIM_LEFT}", -mx) }
         }
     }
 
