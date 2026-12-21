@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Next draft (after 0.4.2-rc9, not yet released)
+
+- **"Searches in address bars": the keys now move with what you type once the text is a search.** In a browser's address bar, text with a space is treated as a search (autocorrection, automatic spaces and so on work as in any text field), but the keys stayed where they were, as for a web address. They now move with the words you type, as in an ordinary field, as soon as the text has a space, and stop again when the space is gone. Nothing changes while the text is a web address, with Key targets Off, or with "Searches in address bars" off. As with "Shift keys with what you type" for web address fields, the text is read in memory only, nothing is learned or kept, and the language model is not used there (the bundled word statistics give the context).
+
 ## 0.4.2-rc9 (2026-12-21, pre-release)
 
 Everything that changed since 0.4.1, the latest release. Development builds (`0.4.2-devN`) in between were not published.

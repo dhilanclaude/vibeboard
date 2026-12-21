@@ -30,4 +30,23 @@ class UrlMoveTest {
         }
         for (cls in viaRow) assertTrue(KeyPriors.urlMoveWanted(cls, true, false), "$cls")
     }
+
+    @Test fun aSearchMovesTheKeysOnlyInAnAddressFieldWithSearchesOnAndKeyTargetsOn() {
+        for (cls in FieldClass.values()) for (search in listOf(false, true)) for (off in listOf(false, true)) {
+            val want = cls == FieldClass.URI && search && !off
+            assertEquals(want, KeyPriors.urlSearchWanted(cls, search, off), "$cls search=$search keyTargetsOff=$off")
+            for (shift in listOf(false, true)) assertEquals(want, KeyPriors.fieldFlags(cls, false, shift, off, search).urlSearch, "$cls shift=$shift")
+        }
+        assertFalse(KeyPriors.fieldFlags(FieldClass.URI, true, true, false).urlSearch, "the search mode not given: none")
+        assertFalse(KeyPriors.urlSearch || KeyPriors.urlSearching) // nothing is in play outside a field
+    }
+
+    @Test fun theKeysMoveWhileTheTextIsASearchOrWhenTheFieldsSwitchIsOn() {
+        try {
+            for (sw in listOf(false, true)) for (search in listOf(false, true)) for (searching in listOf(false, true)) {
+                KeyPriors.urlMove = sw; KeyPriors.urlSearch = search; KeyPriors.urlSearching = searching
+                assertEquals(sw || (search && searching), KeyPriors.urlMoveNow(), "switch=$sw search=$search searching=$searching")
+            }
+        } finally { KeyPriors.urlMove = false; KeyPriors.urlSearch = false; KeyPriors.urlSearching = false }
+    }
 }

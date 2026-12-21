@@ -1109,7 +1109,7 @@ New dictionary:
     <string name="vb_hold_backspace_words">Hold Backspace to delete words</string>
     <string name="vb_hold_backspace_words_summary">When the key repeat starts, Backspace goes one word at a time, about seven words per second, until it is released.</string>
     <string name="vb_url_field_search_mode">Searches in address bars</string>
-    <string name="vb_url_field_search_mode_summary">In a URL field, text with a space is treated as a search: automatic spaces, autocorrection, automatic I and text replacements work as in any text field. Without a space it stays a URL.</string>
+    <string name="vb_url_field_search_mode_summary">In a URL field, text with a space is treated as a search: automatic spaces, autocorrection, automatic I and text replacements work as in any text field, and the keys move with what you type unless Key targets is Off. Without a space it stays a URL.</string>
     <string name="vb_space_after_pick">Real space after a tapped suggestion</string>
     <string name="vb_space_after_pick_summary">Tapping a suggestion adds a space right away, and Backspace deletes just that space. A punctuation mark typed next replaces the space.</string>
     <string name="vb_absorb_space_after_pick">Absorb a space typed after an automatic space</string>
