@@ -146,7 +146,9 @@ class FunctionKeysTest {
         assertTrue(TapField.adjacent(emoji, xKey, geo.pitch) && xKey.cy < emoji.cy - emoji.h / 2, "x is the emoji key's neighbor above in this geometry")
     }
 
-    @Test fun theCorrectionOfTheKeyAboveLetsItTakeTheTopAndOnlyThat() {
+    @Test fun theCorrectionOfTheKeyAboveLetsItTakeTheTopOrTheKeyThatHasItsEdgeThere() {
+        val xKey = geo.byCode['x'.code]!!
+        var corner = 0
         for (p in modes(1.0, false)) {
             val f = field(p, xUnlikely(), 0.25)
             var before = 0; var after = 0
@@ -155,7 +157,11 @@ class FunctionKeysTest {
                 val b = f.decideFunction(x, y, emoji, 0.004, 0.0, biasUp = 2.0)
                 if (a == 'x'.code) before++
                 if (b == 'x'.code) after++
-                if (a != b) assertEquals('x'.code, b, "with the key above's correction only x takes more ($x, $y): $p")
+                // x takes more; where the bottom of x's cell above the touch is another key's (the bar's, which the context expects), that key goes on into the
+                // function key instead (docs section 211: no corner kept that x's region is cut off from)
+                val e = 0.01 * geo.pitch
+                val edge = f.decide(x.coerceIn(xKey.cx - xKey.w / 2 + e, xKey.cx + xKey.w / 2 - e), xKey.cy + xKey.h / 2 - e, 'x'.code)
+                if (a != b) { assertEquals(if (edge == 'x'.code) 'x'.code else edge, b, "with the key above's correction x, or the key that has its edge, takes more ($x, $y): $p"); if (b != 'x'.code) corner++ }
                 if (b == 'x'.code) assertTrue(y < emoji.cy, "x takes from the top half only ($x, $y)")
                 // a correction of the key above below the plain one changes nothing: it gets the larger of the two
                 assertEquals(a, f.decideFunction(x, y, emoji, 0.004, 0.0, biasUp = -2.0))
@@ -163,6 +169,8 @@ class FunctionKeysTest {
             }
             assertTrue(after > before, "the slips that went up let x take part of the top: $before -> $after ($p)")
         }
+        println("FNKEYS touches the bar took through x's correction: $corner")
+        assertTrue(corner > 0, "the bar, which has the bottom of x's cell at the corner, takes the corner")
     }
 
     @Test fun aLowAimTakesTheTopAndNeverGivesTheKeyArea() {
