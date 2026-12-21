@@ -229,8 +229,8 @@ class TapFieldParams(
         const val BALANCED_CAP = 6.0
         /** Free's smooth reach (pitches): half a pitch past the one-pitch reach costs 2 nats, one pitch 8 */
         const val FREE_SOFT_REACH = 0.25
-        /** Free's sliver guard ([sliverMin], key pitches): a letter whose region would be narrower than this (0.45 of a key: 3 mm on a phone, the width below which no fingertip aims) has none; docs section "No slivers in Free" */
-        const val FREE_SLIVER_MIN = 0.45
+        /** Free's sliver guard ([sliverMin], key pitches): a letter whose region would be narrower than this has none (0.5 of a key, 3.2 mm on a phone: a region that holds no disk of a third of a key is always covered, one that holds a disk of this width never); docs section "No slivers in Free" */
+        const val FREE_SLIVER_MIN = 0.5
         /** the context term of a letter given no region ([sliverMin]): far below any other score */
         const val SLIVER_DEAD = -1e4
         /** a letter is looked at by the sliver guard only if an adjacent letter leads it through the context by at least this many nats: a neighbor's slip share (1 to 1.5 %, 4.2 to 4.6 nats) starts to cover a key's center there, and the borders slide about 6 px a nat */

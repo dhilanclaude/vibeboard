@@ -67,7 +67,7 @@ fun regionSlivers(args: List<String>) {
         }
     }
     println("priors ${priors.size} (${nReal} from ${sents.size} public sentences) in ${(System.currentTimeMillis() - t0) / 1000} s")
-    val jobs = if (a["maps"] == "0") emptyList() else priors.flatMap { (n, p) -> if (p == null) listOf(Job(n, null, gammas[0])) else gammas.map { Job(n, p, it) } }   // maps=0: only the replay
+    val jobs = if (a["maps"] == "0") emptyList() else priors.flatMap { (n, p) -> if (p == null) listOf(Job(n, null, gammas[0])) else gammas.map { Job(n, p, it) } }.filter { a["onlyctx"] == null || it.name.startsWith(a["onlyctx"]!!) }   // maps=0: only the replay; onlyctx=PREFIX: only the contexts whose name starts so
     val minExt = Math.round(minExtMm * ppmm / step).toInt()
     val minWidthCells = Math.round(1.0 * ppmm / step).toInt()   // a region must hold a 1 mm square somewhere
     class Res(val job: Job, val pieces: List<List<Thin.Piece>>, val problems: List<String>, val w: Int, val h: Int, val topY: Double, val radii: Map<Int, Double>)

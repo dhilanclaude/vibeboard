@@ -40,6 +40,9 @@ class FreeSliverTest {
 
     private val gammas = listOf(1.0, 1.233, 2.0)
 
+    /** a letter whose whole region is narrower than this many key pitches (about 1.9 mm on a phone) is a sliver; the guard covers every region without a disk of a third of a key, so none is left */
+    private val SLIM = 0.3
+
     private fun labelMap(f: TapField): Triple<IntArray, Int, Int> {
         val w = (geo.widthPx / step).toInt(); val h = (geo.keys.maxOf { it.cy + it.h / 2 } / step).toInt()
         val g = IntArray(w * h)
@@ -65,9 +68,9 @@ class FreeSliverTest {
             val off = field(p, TapFieldParams.free(g, restLimits = false).withSliverMin(0.0)); val on = field(p, TapFieldParams.free(g, restLimits = false))
             val (a, w, h) = labelMap(off); val (b, _, _) = labelMap(on)
             var d = 0; for (i in a.indices) if (a[i] != b[i]) d++
-            // the cause: the same state without the slip share and without the guard
+            // for the notes: the same state without the slip share and without the guard (the sliding borders alone leave strips between two sure keys; the slip share adds the crumbs)
             val (c, _, _) = labelMap(TapField(geo, codes, { offsets[it] }, 0.23, p, TapFieldParams.free(g, restLimits = false).withSliverMin(0.0), sigmaYP = 0.26, slip = 0.0))
-            Row(slimLetters(a, w, h, 0.2), slimLetters(b, w, h, 0.2), d, a.size, on.slivers, slimLetters(c, w, h, 0.2))
+            Row(slimLetters(a, w, h, SLIM), slimLetters(b, w, h, SLIM), d, a.size, on.slivers, slimLetters(c, w, h, SLIM))
         }
     }
 
@@ -76,11 +79,10 @@ class FreeSliverTest {
         val off = rows.count { it.slimOff.isNotEmpty() }; val on = rows.count { it.slimOn.isNotEmpty() }
         val changed = rows.sumOf { it.changed.toLong() }.toDouble() / rows.sumOf { it.cells.toLong() }
         val noSlip = rows.count { it.slimNoSlip.isNotEmpty() }
-        println("FREESLIVER maps ${rows.size}: with a letter narrower than a fifth of a key: without the guard $off, with it $on, without the guard and with no slip share $noSlip; cells whose decision changed ${"%.3f".format(100 * changed)} %; maps where a letter was given no region ${rows.count { it.dead > 0 }}")
-        assertTrue(noSlip * 4 <= off, "the slip share is the cause: with none the maps with a sliver are a quarter or fewer ($noSlip against $off)")
+        println("FREESLIVER maps ${rows.size}: with a letter narrower than 0.3 of a key: without the guard $off, with it $on, without the guard and with no slip share $noSlip; cells whose decision changed ${"%.3f".format(100 * changed)} %; maps where a letter was given no region ${rows.count { it.dead > 0 }}")
         println("FREESLIVER examples without the guard: " + rows.filter { it.slimOff.isNotEmpty() }.take(6).joinToString(" ") { it.slimOff.joinToString("") })
         assertTrue(off >= 20, "the state of the report must reproduce without the guard (maps with a sliver: $off of ${rows.size})")
-        assertEquals(0, on, "with the guard no letter's region is narrower than a fifth of a key: ${rows.filter { it.slimOn.isNotEmpty() }.take(5).map { it.slimOn }}")
+        assertEquals(0, on, "with the guard no letter's region is narrower than 0.3 of a key: ${rows.filter { it.slimOn.isNotEmpty() }.take(5).map { it.slimOn }}")
         // the guard takes the strips only: well under one cell in a hundred changes its decision (measured 2026-12-21: see the section in the docs)
         assertTrue(changed < 0.01, "cells changed ${100 * changed} %")
     }
@@ -101,7 +103,7 @@ class FreeSliverTest {
         val f = field(sharp('o'.code), TapFieldParams.free(2.0, restLimits = false))
         assertTrue(f.slivers >= 1, "slivers ${f.slivers}")
         val (g, w, h) = labelMap(f)
-        assertEquals(emptyList(), slimLetters(g, w, h, 0.2))
+        assertEquals(emptyList(), slimLetters(g, w, h, SLIM))
         for (c in listOf('a', 's', 'z', 'b')) assertTrue(g.any { it == c.code }, "$c keeps a region")
     }
 
