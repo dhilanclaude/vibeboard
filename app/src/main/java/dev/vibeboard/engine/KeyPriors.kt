@@ -301,9 +301,17 @@ object KeyPriors {
      * [fieldParams] for a word that is acronym-like ([acro], "Trust taps more in acronyms", [AcronymLike]): the same parameters with the context weight times [AcronymLike.CONTEXT_FACTOR]; every other limit (the
      * cap, the core, the number row rule, the learned centers) as before. One object per base parameters (the caches compare parameters by identity).
      */
-    fun fieldParams(m: TapMode, tail: Boolean, acro: Boolean): TapFieldParams = fieldParams(m, tail).let { if (acro) acroScaled(it) else it }
-    private val acroMemo = java.util.Collections.synchronizedMap(java.util.WeakHashMap<TapFieldParams, TapFieldParams>())
-    @JvmStatic fun acroScaled(p: TapFieldParams): TapFieldParams = acroMemo.getOrPut(p) { p.withGamma(p.gamma * dev.vibeboard.engine.decode.AcronymLike.CONTEXT_FACTOR) }
+    fun fieldParams(m: TapMode, tail: Boolean, acro: Boolean): TapFieldParams = fieldParams(m, tail).let { if (acro) scaledBy(it, contextFactor()) else it }
+    /**
+     * The factor of the reduced context weight now: a web address ([dev.vibeboard.typing.UrlWord], "Recognize web addresses while typing") has its own, [dev.vibeboard.engine.decode.UrlLike.CONTEXT_FACTOR]
+     * (the setting aside: the shadow counters decide with it too while the setting is off), an acronym-like word [dev.vibeboard.engine.decode.AcronymLike.CONTEXT_FACTOR]. Read when a function is built, and the
+     * caches keep one function per factor ([Snapshot.field], [scaledBy]).
+     */
+    @JvmStatic fun contextFactor(): Double =
+        if (dev.vibeboard.typing.UrlWord.inAddress()) dev.vibeboard.engine.decode.UrlLike.CONTEXT_FACTOR else dev.vibeboard.engine.decode.AcronymLike.CONTEXT_FACTOR
+    private val scaleMemo = java.util.WeakHashMap<TapFieldParams, HashMap<Double, TapFieldParams>>()
+    private fun scaledBy(p: TapFieldParams, f: Double): TapFieldParams = synchronized(scaleMemo) { scaleMemo.getOrPut(p) { HashMap() }.getOrPut(f) { p.withGamma(p.gamma * f) } }
+    @JvmStatic fun acroScaled(p: TapFieldParams): TapFieldParams = scaledBy(p, dev.vibeboard.engine.decode.AcronymLike.CONTEXT_FACTOR)
     private fun baseFieldParams(m: TapMode, tail: Boolean): TapFieldParams {
         // "Custom context weight" (off by default): the user's own gamma replaces the default and the learned one in Protected and Free (the learner keeps learning in shadow)
         ContextWeight.custom()?.let { c -> paramsOf(m, c, tail)?.let { return it } }
@@ -396,7 +404,7 @@ object KeyPriors {
         /** the same state with [p] in effect (the key-target view draws the other rule through it; the decision function is the same) */
         fun withPrior(p: KeyPrior): Snapshot = Snapshot(stateId, signature, p, touch, geometry, ngram, model, modelLive, cands, ahead, offsets)
         /** the built functions per mode and touch term (index (mode x 2 + tail) x 4 + the two comparison aids) */
-        private val fields = java.util.concurrent.atomic.AtomicReferenceArray<TapField?>(TapMode.values().size * 2 * 64 * 2)
+        private val fields = java.util.concurrent.atomic.AtomicReferenceArray<TapField?>(TapMode.values().size * 2 * 64 * 3)
         @Volatile private var postureField: PostureField? = null
         @Volatile private var postureFieldAcro: PostureField? = null
         /** the single decision function of [m] for this state with the touch term in effect (built once per mode, any thread; immutable) */
@@ -412,14 +420,14 @@ object KeyPriors {
                 cached?.let { if (it.table === pt && it.mode == m && it.field.params === fieldParams(m, tail, acro)) return it.field }
                 return buildField(geometry, touch, pt, prior, m, tail, acro).also { if (acro) postureFieldAcro = PostureField(pt, m, it) else postureField = PostureField(pt, m, it) }
             }
-            val i = ((m.ordinal * 2 + (if (tail) 1 else 0)) * 64 + switchBits()) * 2 + (if (acro) 1 else 0)
+            val i = ((m.ordinal * 2 + (if (tail) 1 else 0)) * 64 + switchBits()) * 3 + (if (!acro) 0 else if (dev.vibeboard.typing.UrlWord.inAddress()) 2 else 1)   // none, reduced as in an acronym, reduced as in a web address
             fields.get(i)?.let { return it }
             val built = buildField(geometry, touch, offsets, prior, m, tail, acro)
             fields.set(i, built)
             return built
         }
         /** the function of [m] and touch term [tail] built for this state without a posture's centers, if it was built (the comparison of key-target modes replays the decision with it) */
-        fun builtField(m: TapMode, tail: Boolean): TapField? = fields.get(((m.ordinal * 2 + (if (tail) 1 else 0)) * 64 + switchBits()) * 2)
+        fun builtField(m: TapMode, tail: Boolean): TapField? = fields.get(((m.ordinal * 2 + (if (tail) 1 else 0)) * 64 + switchBits()) * 3)
         /** the rule that is not in effect among the n-gram's and the model-mixed prior: null without a model prior */
         fun modelOther(): Snapshot? = if (model == null) null else withPrior(if (modelLive) ngram else model)
     }
@@ -1456,10 +1464,10 @@ object KeyPriors {
     /**
      * Whether a touch that went down now would be decided with the reduced context weight: "Trust taps more in acronyms" is on and the word typed so far is acronym-like at
      * [keyboard]'s shift state. The test [PriorTouch.begin] makes when the finger goes down ([AcroWord.kindAt]); the key-target view, the shapes and the moving labels draw with it, so that
-     * the picture is the decision inside an acronym too, from the moment the word becomes acronym-like (the second Shift capital, Caps Lock, a learned all-capitals prefix) to the moment it stops.
+     * the picture is the decision inside a web address too ("Recognize web addresses while typing", [dev.vibeboard.typing.UrlWord]: the same reduced weight), and inside an acronym, from the moment the word becomes acronym-like (the second Shift capital, Caps Lock, a learned all-capitals prefix) to the moment it stops.
      */
     @JvmStatic fun acroNow(keyboard: Keyboard?): Boolean =
-        keyboard != null && try { applicable(keyboard) && dev.vibeboard.typing.AcroWord.trust && dev.vibeboard.typing.AcroWord.kindAt(keyboard) != dev.vibeboard.engine.decode.AcronymLike.Kind.NONE } catch (_: Throwable) { false }
+        keyboard != null && try { applicable(keyboard) && ((dev.vibeboard.typing.AcroWord.trust && dev.vibeboard.typing.AcroWord.kindAt(keyboard) != dev.vibeboard.engine.decode.AcronymLike.Kind.NONE) || dev.vibeboard.typing.UrlWord.reduces()) } catch (_: Throwable) { false }
 
     /** [decide] in a word that is acronym-like ([acro]: the field with the context weight times [dev.vibeboard.engine.decode.AcronymLike.CONTEXT_FACTOR]); the old rule has no such weight */
     fun decide(s: Snapshot, keyboard: Keyboard, x: Int, y: Int, static: Key, stock: Key, why: IntArray?, acro: Boolean): Key {
@@ -1600,6 +1608,7 @@ object KeyPriors {
         noRequest = null; jobNow = null; failedId = Long.MIN_VALUE; missed = null; typedNow = null; legacy = false; slowFactor = 1.0; slowAddMs = 0L; knobDir = null
         knobsReadNs = 0L; slotStartNs = 0L
         touchOf.clear(); filledOf.clear(); filledOffs.clear(); zero = null; classLearned = true; classMove = true; urlField = false; urlMove = false
+        dev.vibeboard.typing.UrlWord.reset()
     }
     fun publishForTest(s: Snapshot) { snapshot = s }
     fun setTouchForTest(signature: String, tm: TouchModel?) { if (tm == null) touchOf.remove(signature) else touchOf[signature] = tm; zero = null }
@@ -1623,6 +1632,8 @@ class PriorTouch {
     private var first = true
     /** the kind of acronym-like word this touch is in (set when the finger goes down; [dev.vibeboard.typing.AcroWord]), NONE for an ordinary word */
     private var acro = dev.vibeboard.engine.decode.AcronymLike.Kind.NONE
+    /** the kind of web address this touch is in (set when the finger goes down; [dev.vibeboard.typing.UrlWord], "Recognize web addresses while typing"), NONE outside one */
+    private var url = dev.vibeboard.engine.decode.UrlLike.Kind.NONE
 
     val active get() = snap != null
 
@@ -1632,7 +1643,7 @@ class PriorTouch {
     fun begin(keyboard: Keyboard?) {
         kept = null; relaid = false; first = true; snap = null; logged = false; hookWhy = TestHook.NOT_IN_PLAY; hookInfo = 0; hookExtra = ""
         KeyPriors.firstFinger()
-        acro = acroKind(keyboard)
+        acro = acroKind(keyboard); url = urlKind(keyboard)
         if (keyboard == null || !KeyPriors.wanted() || KeyPriors.paused || !KeyPriors.applicable(keyboard)) { KeyPriors.noteDown(KeyPriors.NOT_IN_PLAY); return }   // paused: as in a field with no prior
         snap = KeyPriors.usable(keyboard)
         KeyPriors.noteBegin(keyboard, snap, second = false)
@@ -1641,7 +1652,7 @@ class PriorTouch {
 
     fun beginSecond(keyboard: Keyboard?) {
         kept = null; relaid = false; first = true; snap = null; logged = false; hookWhy = TestHook.NOT_IN_PLAY; hookInfo = 0; hookExtra = ""
-        acro = acroKind(keyboard)
+        acro = acroKind(keyboard); url = urlKind(keyboard)
         if (keyboard == null || !KeyPriors.wanted() || KeyPriors.paused || !KeyPriors.applicable(keyboard)) { KeyPriors.noteDown(KeyPriors.NOT_IN_PLAY); return }   // paused: as in a field with no prior
         snap = KeyPriors.usableSecond(keyboard)
         KeyPriors.noteBegin(keyboard, snap, second = true)
@@ -1650,6 +1661,16 @@ class PriorTouch {
 
     private fun acroKind(keyboard: Keyboard?): dev.vibeboard.engine.decode.AcronymLike.Kind =
         if (keyboard == null || !KeyPriors.applicable(keyboard)) dev.vibeboard.engine.decode.AcronymLike.Kind.NONE else try { dev.vibeboard.typing.AcroWord.kindAt(keyboard) } catch (_: Throwable) { dev.vibeboard.engine.decode.AcronymLike.Kind.NONE }
+
+    private fun urlKind(keyboard: Keyboard?): dev.vibeboard.engine.decode.UrlLike.Kind =
+        if (keyboard == null || !KeyPriors.applicable(keyboard)) dev.vibeboard.engine.decode.UrlLike.Kind.NONE else try { dev.vibeboard.typing.UrlWord.kindNow() } catch (_: Throwable) { dev.vibeboard.engine.decode.UrlLike.Kind.NONE }
+
+    /** the first decision of a touch in a web address: counted ([dev.vibeboard.typing.UrlWord.tapped]); [other]: the key the other weight decided (null: the same or none) */
+    private fun urlNote(out: Key?, other: Key?) {
+        if (url == dev.vibeboard.engine.decode.UrlLike.Kind.NONE) return
+        val differs = out != null && other != null && VbTouch.mapKey(out.code) != VbTouch.mapKey(other.code)
+        dev.vibeboard.typing.UrlWord.tapped(out != null && out.code > 0 && Character.isLetter(out.code), differs)
+    }
 
     /** the first decision of a touch in an acronym-like word: what it did, for the counters and the sampled row ([KeyPriors.noteAcro]); [other]: the key the other rule decided (null: the same or none) */
     private fun acroNote(out: Key?, other: Key?) {
@@ -1677,7 +1698,7 @@ class PriorTouch {
      */
     fun relayout(keyboard: Keyboard?) {
         if (kept != null) { kept = null; relaid = true }
-        acro = acroKind(keyboard)
+        acro = acroKind(keyboard); url = urlKind(keyboard)
     }
 
     /** the decision function this touch is decided with (the snapshot's, else the one without context), for the research recordings; null when none */
@@ -1697,33 +1718,35 @@ class PriorTouch {
                 // an address field on a layout with no data of its own: the learned centers of the ordinary layout with the same letters, no context (nothing is recorded)
                 val al = KeyPriors.aliasFor(keyboard)
                 val o = if (al == null) static else KeyPriors.decideAlias(al, keyboard, x, y, static, stock)
-                if (first) acroNote(null, null)
+                if (first) { acroNote(null, null); urlNote(o, null) }
                 if (al != null && (first || relaid)) { first = false; relaid = false; kept = o; keptX = x; keptY = y }
                 if (TestHook.on) hook(keyboard, o, false)
                 return o
             }
             val out = KeyPriors.decideZero(z, keyboard, x, y, static, stock, null)
-            if (first) acroNote(null, null)
+            if (first) { acroNote(null, null); urlNote(out, null) }
             if (first) { first = false; kept = out; keptX = x; keptY = y } else if (relaid) { relaid = false; kept = out; keptX = x; keptY = y }
             if (TestHook.on) hook(keyboard, out, false)
             return out
         }
         // "Trust taps more in acronyms": in an acronym-like word the key is decided with the reduced context weight while the setting is on, with the full one while it is off; the other rule is decided too, for the counters
-        val trust = dev.vibeboard.typing.AcroWord.trust
+        // "Recognize web addresses while typing" reduces the same weight, with its own setting
+        val acroOn = acro != dev.vibeboard.engine.decode.AcronymLike.Kind.NONE; val urlOn = url != dev.vibeboard.engine.decode.UrlLike.Kind.NONE
+        val trust = (acroOn && dev.vibeboard.typing.AcroWord.trust) || (urlOn && dev.vibeboard.typing.UrlWord.trust)
         var out: Key
         var other: Key? = null
-        if (acro != dev.vibeboard.engine.decode.AcronymLike.Kind.NONE) {
+        if (acroOn || urlOn) {
             val reduced = KeyPriors.decide(s, keyboard, x, y, static, stock, null, true)
             val full = KeyPriors.decide(s, keyboard, x, y, static, stock, null, false)
             out = if (trust) reduced else full; other = if (trust) full else reduced
         } else out = KeyPriors.decide(s, keyboard, x, y, static, stock)
         if (TestHook.on) hook(keyboard, out, true)
         if (first) {
-            acroNote(out, other)
+            acroNote(out, other); urlNote(out, other)
             first = false; kept = out; keptX = x; keptY = y
             if (out !== static) KeyPriors.noteDown(KeyPriors.READY_CHANGED, static.code, s) else KeyPriors.noteDown(KeyPriors.READY_SAME, snap = s)
             try { KeyPriors.noteEnd(s) } catch (_: Throwable) {}   // the shadow counters of the comma and period odds (docs section 135): the odds there now, with the switch off
-            if (FnKeys.on || FnKeys.shadowWanted) try { FnKeys.noteDown(s, keyboard, x, y, stock, out, trust && acro != dev.vibeboard.engine.decode.AcronymLike.Kind.NONE) } catch (_: Throwable) {}
+            if (FnKeys.on || FnKeys.shadowWanted) try { FnKeys.noteDown(s, keyboard, x, y, stock, out, trust && (acroOn || urlOn)) } catch (_: Throwable) {}
         } else if (relaid) { relaid = false; kept = out; keptX = x; keptY = y }
         return out
     }

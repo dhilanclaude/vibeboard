@@ -225,6 +225,13 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | AcronymLike.MIN_LEARNED_PREFIX | 2 | assumption | two letters of a learned all-capitals word before its start counts, so that a single first letter does not change every word that begins with it |
 | AcronymLike.FAR_NATS_PER_LETTER | -2.0 | geometry | the touch density per tap at the generic width 0.23 key pitches is about +1.1 nats at a key's middle and -2.0 nats at 0.57 pitch: on average a tap at the edge of its key |
 
+## UrlLike.kt (web addresses typed in an ordinary field: the context factor and the token limit)
+
+| constant | value | class | source |
+|---|---|---|---|
+| UrlLike.CONTEXT_FACTOR | 0.75 | simulation | the context weight inside a web address is three quarters of the mode's: replay of 2,900 real-looking addresses with simulated public typists (docs section 208): -0.73 wrong keys per 1,000 letters in the mode [-1.13, -0.34] against the full weight, +1.78 at 0.25 (the acronym's factor) and +6.16 with no context; the setting is off by default |
+| UrlLike.MAX_RUN | 300 | assumption | the longest token read before the cursor; a longer address loses its cue |
+
 ## FieldShapes.kt
 
 No numeric constants: its defaults are on/off choices (class design): the machinery classes (private, incognito) keep both parts on, the other classes keep both off, and the web-address row keeps the old defaults of `KeyPriors.URL_DEFAULT` and `KeyPriors.URL_MOVE_DEFAULT`, so a new switch changes nothing until it is flipped. The preference keys (`vb_shapes_*`, `vb_shift_*`) are string literals in the enum, not `const val`s, so there are no registry rows.
