@@ -573,6 +573,11 @@ public final class InputLogic {
             dev.vibeboard.typing.AcroWord.update(mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && !mWordComposer.isResumed()
                     && !mWordComposer.isCursorFrontOrMiddleOfComposingWord() ? mWordComposer.getTypedWord() : "", mWordComposer.getCapitalizedMode());
         } catch (final Throwable ignored) { }
+        try { // vibeboard: "Recognize web addresses while typing": the token before the cursor, from the connection's cache (a batch word or a cursor inside the composing word: none)
+            final boolean vbOwnWord = !mWordComposer.isComposingWord() || (!mWordComposer.isBatchMode() && !mWordComposer.isCursorFrontOrMiddleOfComposingWord());
+            dev.vibeboard.typing.UrlWord.update(vbOwnWord ? mConnection.vbTokenBeforeCursor() : "",
+                    dev.vibeboard.engine.KeyPriors.urlMove && vbUriOrEmailField(Settings.getValues()));
+        } catch (final Throwable ignored) { }
         vbMarkContext(); // the place a mark would be typed at (the mark guard, its counters)
         dev.vibeboard.engine.KeyPriors.noteCause(cause); // what produced the state (counters prior.ws.cause.*)
         final boolean prior = dev.vibeboard.engine.KeyPriors.computeWanted(); // vibeboard: also for the key-target view (KeyViz)
@@ -2906,7 +2911,8 @@ public final class InputLogic {
         // (VbPersonal.usable). Nothing corrects a word in such a field (no autocorrection while it holds an address), so a word kept there is no
         // evidence that the user meant it: a typo typed into address and e-mail fields became known after two or three such fields and was then
         // protected as typed everywhere ("teh" stayed "Teh" at the start of a message). The confidences of the languages still follow the word.
-        if (vbUriOrEmailField(settingsValues)) {
+        // vibeboard: "Recognize web addresses while typing": the pieces of a web address typed in an ordinary field are no words either (dev.vibeboard.typing.UrlWord)
+        if (vbUriOrEmailField(settingsValues) || dev.vibeboard.typing.UrlWord.skipsLearning(word)) {
             mDictionaryFacilitator.adjustConfidences(word, wasAutoCapitalized);
             return;
         }

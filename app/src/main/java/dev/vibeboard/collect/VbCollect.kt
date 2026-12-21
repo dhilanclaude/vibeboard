@@ -164,6 +164,7 @@ object VbCollect {
      */
     private fun forgetWordState() {
         dev.vibeboard.shadow.LiveDecoder.fieldChanged()
+        dev.vibeboard.typing.UrlWord.reset() // the token of a web address is not kept across a field
         dev.vibeboard.shadow.SpaceRepair.fieldEnded(); dev.vibeboard.shadow.StrayJoin.fieldEnded()
         dev.vibeboard.glue.LlmGlue.fieldChanged()
         dev.vibeboard.shadow.PrevCheck.reset()
@@ -221,6 +222,7 @@ object VbCollect {
         if (dev.vibeboard.engine.KeyPriors.markGuard) r.executor.execute { try { dev.vibeboard.engine.MarkContext.load(r.data.stats.counterSums(dev.vibeboard.engine.MarkContext.SLIP_PREFIX)) } catch (_: Throwable) {} }
         dev.vibeboard.engine.KeyPriors.punctModel = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_PUNCT_MODEL, dev.vibeboard.auto.AutoSettings.valueFor(p, dev.vibeboard.engine.KeyPriors.PREF_PUNCT_MODEL)?.let { it == 1 } ?: dev.vibeboard.engine.KeyPriors.DEFAULT_PUNCT_MODEL)   // "Comma and period odds from the language model" (off by default)
         dev.vibeboard.engine.KeyPriors.freeRestLimits = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_FREE_REST_LIMITS, dev.vibeboard.engine.KeyPriors.DEFAULT_FREE_REST_LIMITS)
+        dev.vibeboard.typing.UrlWord.trust = p.getBoolean(dev.vibeboard.typing.UrlWord.PREF, dev.vibeboard.typing.UrlWord.DEFAULT)   // "Recognize web addresses while typing"
         dev.vibeboard.typing.AcroWord.trust = p.getBoolean(dev.vibeboard.typing.AcroWord.PREF, dev.vibeboard.typing.AcroWord.DEFAULT)   // "Trust taps more in acronyms"
         ModesShadow.on = !quiet && p.getBoolean(ModesShadow.PREF, ModesShadow.DEFAULT)   // "Compare key-target modes" (a measurement, off by default)
         GammaFeedHook.apply(p)   // the hidden test hook of that learner (absent: nothing)
