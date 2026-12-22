@@ -49,6 +49,19 @@ class PersonalPredictParams(
     val mixBg: Int = 0,
     /** the mixture's share counts the context's different followers: lambda = [lambdaMax] c / (c + [k] t) (Witten-Bell), else c / (c + [k]) */
     val mixPerType: Boolean = false,
+    /**
+     * The mixture's two numbers for a next word that follows at most [shortBucket] ([LogBuckets.words]: 1 = one word) words of its sentence: there the model has no more to go on
+     * than the user's own pairs (the whole field is the picked word), so the user's share may be larger. Negative: as [lambdaMax] and [k].
+     */
+    val lambdaMaxShort: Double = -1.0,
+    val kShort: Double = -1.0,
+    val shortBucket: Int = 1,
+    /**
+     * The keyboard's own history dictionary is a second witness of what the user types after a word. A history candidate the store cannot vouch for (not known to it, no
+     * count in this context, or the store not usable or busy right now) takes this share of its probability from its history rank (1/2 for the keyboard's first history
+     * prediction, 1/4 for the next, ...) instead of the old rank-based boost (0: off, the boost applies as before).
+     */
+    val histShare: Double = 0.0,
 )
 
 /** ln f of each candidate, whether the store lifted it (it has a count for it and a share), and the context level of the store (see [PersonalModel.UserNext]). */

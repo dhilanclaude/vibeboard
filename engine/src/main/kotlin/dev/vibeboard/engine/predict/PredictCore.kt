@@ -85,6 +85,9 @@ class Cand(val key: String, val display: String) {
     /** the mixture ([PersonalPredictParams.mix]): the store's own P_user(word | context) and the store's share lambda for this context (0: no mixture) */
     var userP = 0.0
     var mixLambda = 0.0
+    /** faded count of the last word as a context in the store and the number of its different followers (0: none; the same for every candidate of one request) */
+    var mixC = 0.0
+    var mixT = 0.0
 }
 
 /**
@@ -223,7 +226,7 @@ class Predictor(private val index: PredictIndex, private val lm: LanguageModel?,
             }
             if (pp != null && pp.mix) pm.userNext(context, keys, pp.lambdaMax, pp.k, 0.0, -1.0, pp.mixPerType)?.let { u ->
                 val lam = u.lambda.coerceIn(0.0, 0.99)
-                for ((i, c) in all.withIndex()) { c.userP = u.p[i]; c.mixLambda = lam }
+                for ((i, c) in all.withIndex()) { c.userP = u.p[i]; c.mixLambda = lam; c.mixC = u.c; c.mixT = u.t }
             }
         }
         for ((i, c) in all.withIndex()) {
@@ -239,10 +242,11 @@ class Predictor(private val index: PredictIndex, private val lm: LanguageModel?,
     }
 
     /** [lp]: the model's whole-word log-probabilities of [cands] in order (-infinity: not scorable, dropped). Best first, at most [n]. */
-    fun rank(cands: List<Cand>, lp: DoubleArray, n: Int = 3, assetBeta: Double = 0.0): List<Ranked> {
+    fun rank(cands: List<Cand>, lp: DoubleArray, n: Int = 3, assetBeta: Double = 0.0, bucket: Int = -1): List<Ranked> {
         val out = ArrayList<Ranked>(cands.size)
         val lam = cands.firstOrNull()?.mixLambda ?: 0.0
-        if (lam > 0.0) return mixRank(cands, lp, n, assetBeta, lam)
+        val pp = personalPredict()?.takeIf { it.mix }
+        if (lam > 0.0 || (pp != null && pp.histShare > 0.0 && cands.any { it.historyRank >= 0 })) return mixRank(cands, lp, n, assetBeta, lam, pp, bucket)
         for ((i, c) in cands.withIndex()) {
             val l = lp.getOrNull(i) ?: continue
             if (!l.isFinite()) continue
@@ -258,13 +262,25 @@ class Predictor(private val index: PredictIndex, private val lm: LanguageModel?,
      * the model's own mass on them, P_bg(w) = M exp(s_w) / sum exp(s) with M = sum P_model(w); then P(w) = (1 - lambda) P_bg(w) + lambda P_user(w), ranked
      * by ln P. A word the store knows but the model cannot score keeps lambda P_user (the user's slang is not dropped). With lambda = 0 this is [rank].
      */
-    private fun mixRank(cands: List<Cand>, lp: DoubleArray, n: Int, assetBeta: Double, lam: Double): List<Ranked> {
+    private fun mixRank(cands: List<Cand>, lp: DoubleArray, n: Int, assetBeta: Double, lam0: Double, pp: PersonalPredictParams?, bucket: Int): List<Ranked> {
+        // the store's share: at the first words of a sentence the user's own pairs may count for more ([PersonalPredictParams.lambdaMaxShort])
+        var lam = lam0
+        val first = cands.firstOrNull()
+        if (pp != null && pp.lambdaMaxShort >= 0.0 && bucket in 0..pp.shortBucket && first != null && first.mixC > 0.0) {
+            val k = if (pp.kShort >= 0.0) pp.kShort else pp.k
+            lam = (pp.lambdaMaxShort * first.mixC / (first.mixC + k * (if (pp.mixPerType) maxOf(1.0, first.mixT) else 1.0))).coerceIn(0.0, 0.99)
+        }
+        // the keyboard's history is a second witness ([PersonalPredictParams.histShare]): a history candidate's user probability is at least what its history rank says
+        // (1/2, 1/4, ...) and its share at least histShare; the old rank-based boost does not apply to it any more
+        val hs = pp?.histShare ?: 0.0
+        fun witness(c: Cand) = hs > 0.0 && c.historyRank >= 0
+        fun boostOf(c: Cand) = if (!c.personalLn.isNaN()) c.personalLn else if (witness(c)) 0.0 else boostLn(c)
         val s = DoubleArray(cands.size) { Double.NEGATIVE_INFINITY }
         var mass = 0.0; var smax = Double.NEGATIVE_INFINITY
         for ((i, c) in cands.withIndex()) {
             val l = lp.getOrNull(i) ?: continue
             if (!l.isFinite()) continue
-            val boost = if (!c.personalLn.isNaN()) c.personalLn else boostLn(c)
+            val boost = boostOf(c)
             s[i] = l + boost + assetBeta * c.assetLp
             mass += exp(l); if (s[i] > smax) smax = s[i]
         }
@@ -275,10 +291,13 @@ class Predictor(private val index: PredictIndex, private val lm: LanguageModel?,
         for ((i, c) in cands.withIndex()) {
             val l = lp.getOrNull(i) ?: Double.NEGATIVE_INFINITY
             val bg = if (s[i].isFinite() && z > 0) m * exp(s[i] - smax) / z else 0.0
-            val p = (1 - lam) * bg + lam * c.userP
+            val wit = witness(c)
+            val lamI = if (wit) maxOf(lam, hs) else lam
+            val u = if (wit) maxOf(c.userP, Math.pow(0.5, c.historyRank + 1.0)) else c.userP
+            val p = (1 - lamI) * bg + lamI * u
             if (p <= 0.0) continue
-            val boost = if (!c.personalLn.isNaN()) c.personalLn else boostLn(c)
-            out.add(Ranked(c.display, Source.code(c.sources), l, boost, ln(p), c.historyRank, c.personalCode, bg, c.userP, lam, c.assetLp, c.sources))
+            val boost = boostOf(c)
+            out.add(Ranked(c.display, Source.code(c.sources), l, boost, ln(p), c.historyRank, c.personalCode, bg, u, lamI, c.assetLp, c.sources))
         }
         out.sortByDescending { it.score }
         return out.take(n)
@@ -286,7 +305,7 @@ class Predictor(private val index: PredictIndex, private val lm: LanguageModel?,
 
     /** [rank] with the n-gram weight of a word that follows words of [sentenceBucket] ([LogBuckets.words] of the words before it in its sentence) */
     fun rankByBucket(cands: List<Cand>, lp: DoubleArray, sentenceBucket: Int, n: Int = 3): List<Ranked> =
-        rank(cands, lp, n, cfg.assetBeta[sentenceBucket.coerceIn(0, cfg.assetBeta.size - 1)])
+        rank(cands, lp, n, cfg.assetBeta[sentenceBucket.coerceIn(0, cfg.assetBeta.size - 1)], sentenceBucket)
 
     /** ln of the factor on the probability of a history candidate: [boostCap] for the keyboard's first history prediction, half for each next one, never below [boostFloor]; 0 for others. */
     fun boostLn(c: Cand): Double {
