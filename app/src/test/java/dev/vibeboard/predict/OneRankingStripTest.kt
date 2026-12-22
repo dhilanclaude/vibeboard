@@ -147,7 +147,7 @@ class OneRankingStripTest {
     }
 
     /**
-     * The owner's report (a word picked in an empty field, then its personalized followers replaced by ordinary words): "hey" is the whole field, it has 31 different followers in the
+     * The reported case (a word picked in an empty field, then its personalized followers replaced by ordinary words): "hey" is the whole field, it has 31 different followers in the
      * history, "bee" is typed 20 times of 80. The keyboard's own strip is its three history words; the model's answer must keep the habitual word in its slot.
      */
     @Test fun aHabitAmongManyFollowersOfTheFirstWordKeepsItsSlotAfterTheModelsAnswer() {

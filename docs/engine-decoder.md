@@ -7111,5 +7111,10 @@ the odd ones. Not kept (same data, test writers, top-3 at 1,000 words against to
 k 1 to 4): 0.1 to 0.8 lower; the keyboard's own history as a second witness for the user's share (a history word gets a share from its history rank, 0.05 to 0.2): 0.3 to 1.0
 lower at every history size; the same larger share up to the third word (<= 3 words of the sentence) or up to seven: 0.2 to 0.8 lower.
 
-**Not measured:** the owner's phone and Telegram (the emulator uses its own field and invented words), the model's real time on a phone, writers other than the public chat writers,
+**The context word.** The pipeline read its context with `ContextWords.last`, which accepted only a-z words with one apostrophe, while the personal store keeps words with any letters, inner hyphens and up
+to two digits (`PersonalFilter.accept`). After a word such as "café", "co-op" or "mp3" the context was empty: the store's pairs were not read, and the n-gram's followers of an empty context are the sentence
+starts ("the", "I", "and"), which then ranked the strip next to the model's answer, while the keyboard's own first strip (its history dictionary) was personalized. `ContextWords.last` now accepts the words the store
+keeps (`NextWordMixTest.aContextWordWithAnAccentAHyphenOrADigitIsStillAContext`). Found by reading the code and checked by unit test only; the emulator histories above are typed with plain letters.
+
+**Not measured:** a phone and Telegram (the emulator uses its own field and invented words), the model's real time on a phone, writers other than the public chat writers,
 the effect on what the user takes (the logs carry no words).

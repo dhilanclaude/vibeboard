@@ -79,6 +79,17 @@ class NextWordMixTest {
         assertTrue(rank(pm, PersonalPredict.WITH_MODEL, listOf("bee"), 1).take(3).none { it.display == "bee" })
     }
 
+    @Test fun aContextWordWithAnAccentAHyphenOrADigitIsStillAContext() {
+        // the store keeps such words, so the pipeline must read them as the context (an empty context read the n-gram's sentence starts)
+        assertEquals(listOf("so", "café"), ContextWords.last("So Café "))
+        assertEquals(listOf("co-op"), ContextWords.last("the co-op ").takeLast(1))
+        assertEquals(listOf("mp3"), ContextWords.last("my mp3 ").takeLast(1))
+        assertEquals(listOf("zörp"), ContextWords.last("Zörp "))
+        assertEquals(emptyList(), ContextWords.last("write me@x.org "))
+        assertEquals(emptyList(), ContextWords.last("great 😀 "))
+        assertEquals(emptyList(), ContextWords.last("call 555 "))
+    }
+
     @Test fun theSharePerContextIsTheOneOfTheParameters() {
         val pm = store(fanout)
         val r = rank(pm, PersonalPredict.WITH_MODEL, listOf("bee"), 1).first()

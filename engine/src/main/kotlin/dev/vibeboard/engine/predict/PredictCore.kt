@@ -9,6 +9,7 @@ import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.min
 import dev.vibeboard.engine.personal.Boundary
+import dev.vibeboard.engine.personal.PersonalFilter
 import dev.vibeboard.engine.personal.PersonalModel
 import dev.vibeboard.engine.personal.PersonalWeigher
 
@@ -372,7 +373,6 @@ fun assetLm(asset: NgramAsset, lexicon: Lexicon, chars: dev.vibeboard.engine.dec
 
 /** What the text before the cursor says about the next word: whether a word is open, how the model's context ends, and the last words for the n-gram. */
 object ContextWords {
-    private val WORD = Regex("^[a-z]+('[a-z]+)?$")
     private fun isEnder(t: String) = t.isNotEmpty() && t.last().let { it == '.' || it == '!' || it == '?' || it == '…' }
 
     /** a word (letters, digits, apostrophe) ends the text: a word is being typed or was resumed, the text is not a place for a next-word prediction */
@@ -394,7 +394,7 @@ object ContextWords {
      */
     fun withBoundary(text: String, whole: Boolean, n: Int = 2): List<String> = Boundary.at(text, whole)?.context() ?: last(text, n)
 
-    /** The last [n] words before the end, lower case, oldest first, cut at a sentence end, a line start or anything that is not a plain word (as the decoder's context is). */
+    /** The last [n] words before the end, lower case, oldest first, cut at a sentence end, a line start or anything that is not a word the personal store keeps ([PersonalFilter.accept]). */
     fun last(text: String, n: Int = 2): List<String> {
         if (text.trimEnd(' ', '\t').endsWith('\n')) return emptyList()
         val toks = text.substringAfterLast('\n').trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
@@ -402,8 +402,9 @@ object ContextWords {
         for (i in toks.indices.reversed()) {
             val t = toks[i]
             if (isEnder(t)) break
-            val w = t.lowercase().replace('’', '\'').trimEnd(',', ';', ':')
-            if (!WORD.matches(w)) break
+            // a word as the personal store keeps it (letters of any script, apostrophes, inner hyphens, up to two digits): a context the store can read; "café" or "co-op" no longer
+            // ends the context (an empty context read the n-gram's sentence starts: "the", "I", "and")
+            val w = PersonalFilter.accept(t.lowercase().replace('’', '\'').trimEnd(',', ';', ':')) ?: break
             out.add(0, w)
             if (out.size == n) break
         }
