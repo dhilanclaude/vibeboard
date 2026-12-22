@@ -3052,6 +3052,21 @@ public final class InputLogic {
         } catch (final Throwable ignored) { }
     }
 
+    // vibeboard: after an input restart of the same field no word is resumed until a character is typed (mVbNoResumeAfterRestart), and the restart sets the neutral strip. Where the
+    // cursor then stands after a word and a separator (the text is not empty: the start suggestions are not for it), the strip must not stay neutral until the next key: a chat app
+    // restarts its input when its first character arrives (the send button replaces the voice button), which is right after the pick of the first word. The same pass as after a
+    // pick (the keyboard's own words, then the personal and model ranking) runs on the text the editor reports now; a cursor that touches a word is left alone (no resume).
+    public void vbNextWordAfterRestart(final SettingsValues settingsValues) {
+        try {
+            if (!settingsValues.needsToLookupSuggestions() || !settingsValues.mBigramPredictionEnabled || mWordComposer.isComposingWord() || mConnection.hasSelection()
+                    || mConnection.getExpectedSelectionStart() <= 0 || mConnection.getCodePointBeforeCursor() == Constants.NOT_A_CODE
+                    || mConnection.isCursorTouchingWord(settingsValues.mSpacingAndPunctuations, true)
+                    || mLatinIME.mHandler.hasPendingUpdateSuggestions()) return;
+            dev.vibeboard.typing.EditorTrace.tag("next-after-restart");
+            mLatinIME.mHandler.postUpdateSuggestionStrip(InputStyle.NONE);
+        } catch (final Throwable ignored) { }
+    }
+
     // vibeboard: the first field after the keyboard process started finds the n-gram tables still being made (they start with the first request), so its strip stayed empty (it showed the
     // hint of the start suggestions) until the next field. While the strip of an empty field is still neutral the request is repeated, with growing pauses (0.3, 0.6, 1.2, 2.4, then every 3 s, 25 tries: the first lexicon of a fresh install takes up to a minute on a slow phone), until
     // words come, a key is typed, or another field starts.
@@ -3154,7 +3169,7 @@ public final class InputLogic {
      * @param settingsValues the current values of the settings.
      */
     public void restartSuggestionsOnWordTouchedByCursor(SettingsValues settingsValues) {
-        if (mVbNoResumeAfterRestart && mVbRunLetters == 0) { dev.vibeboard.typing.EditorTrace.callback("noresume", "restart"); return; }
+        if (mVbNoResumeAfterRestart && mVbRunLetters == 0) { dev.vibeboard.typing.EditorTrace.callback("noresume", "restart"); vbNextWordAfterRestart(settingsValues); return; }
         // vibeboard: no resume of any kind while Backspace is held, and none inside a batch that holds edits of ours (an editor that applies
         // a batch at its end answers reads with the old text): it is posted again and runs after the batch
         if (mVbHeldBackspace.getActive()) { mLatinIME.mHandler.cancelResumeSuggestions(); return; }

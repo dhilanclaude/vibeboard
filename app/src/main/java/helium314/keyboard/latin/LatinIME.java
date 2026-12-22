@@ -865,7 +865,10 @@ public class LatinIME extends InputMethodService implements
         mInputLogic.vbFieldVerified(); // the field was read from the live connection (the view start does this after a read of its own)
         mKeyboardSwitcher.updateShiftState(getCurrentAutoCapsState(), getCurrentRecapitalizeState()); // the reload before this call restored the saved state, from before the read
         if (mInputLogic.mConnection.isCursorTouchingWord(settingsValues.mSpacingAndPunctuations, true)) mHandler.postResumeSuggestions(true /* shouldDelay */);
-        if (!mHandler.hasPendingResumeSuggestions()) mInputLogic.vbPredictAtFieldStart(settingsValues);
+        if (!mHandler.hasPendingResumeSuggestions()) {
+            mInputLogic.vbPredictAtFieldStart(settingsValues);
+            mInputLogic.vbNextWordAfterRestart(settingsValues); // vibeboard: a restart set the neutral strip: the words that follow the text the editor reports are asked for, not left to the next key
+        }
     }
     private boolean mVbStartTryResume = false;
 
