@@ -20,6 +20,7 @@ import kotlin.math.ln
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -94,5 +95,33 @@ class ModelKeyPriorsShareTest {
         ModelKeyPriors.requested(engine, "We have ")
         ModelKeyPriors.boundary("Something else ", tokens, pieces)
         assertTrue(" tbl=stale " in ModelKeyPriors.hookState(slot, 5) + " ")
+    }
+
+    // ---- docs section 210: the model's chance of an emoji, for the emoji key
+
+    @Test fun theModelsChanceOfAnEmojiIsKeptForTheSlotThatAskedAndReadOnlyForTheEmojiKey() {
+        dev.vibeboard.strip.EmojiWeights.modelWanted = false
+        // the option's state may be left by another test in the same run: start from the default (off)
+        FnKeys.resetForTest()
+        try {
+            KeyPriors.stateChanged("", arrayOf("we", "have"))
+            ModelKeyPriors.requested(engine, "We have ")
+            assertNull(engine.emojiTap, "neither the strip nor the emoji key wants it: not read")
+            FnKeys.on = true
+            ModelKeyPriors.requested(engine, "We have ")
+            assertNotNull(engine.emojiTap, "the emoji key takes part: read")
+            engine.emojiTap!!("We have ", 2e-5)
+            assertEquals(2e-5, ModelKeyPriors.emojiFor(KeyPriors.slot()))
+            // an answer for a text nobody asked, or for an earlier slot: not kept
+            engine.emojiTap!!("Something else ", 0.5)
+            assertEquals(2e-5, ModelKeyPriors.emojiFor(KeyPriors.slot()))
+            KeyPriors.stateChanged("", arrayOf("have", "they"))
+            assertTrue(ModelKeyPriors.emojiFor(KeyPriors.slot()).isNaN())
+            engine.emojiTap!!("We have ", 0.5)
+            assertTrue(ModelKeyPriors.emojiFor(KeyPriors.slot()).isNaN())
+            // the narrow choice keeps the emoji key; with the emoji key out of it nothing is read
+            FnKeys.narrow = true; assertTrue(ModelKeyPriors.emojiKeyWants())
+            FnKeys.on = false; assertFalse(ModelKeyPriors.emojiKeyWants())
+        } finally { FnKeys.resetForTest() }
     }
 }

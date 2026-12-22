@@ -397,12 +397,14 @@ object KeyPriors {
                    /** the personal hit regions' offsets of this layout when they are on (the learned centers of the decision function), else null */
                    val offsets: OffsetTable? = null,
                    /** with "Comma and period odds from the language model" ON: the model's word-end odds (comma, period, space) that were put into [prior] and the values of those three keys before ([endBare]); null: none were */
-                   val endOdds: DoubleArray? = null, val endBare: DoubleArray? = null) {
+                   val endOdds: DoubleArray? = null, val endBare: DoubleArray? = null,
+                   /** at a word start: the language model's chance that an emoji comes next (the emoji key's share, [FnKeys.decide], docs section 210); NaN: none (inside a word, no model, not yet) */
+                   val emojiP: Double = Double.NaN) {
         val cands: IntArray = cands ?: geometry.keys.filter { it.isLetter || it.isDigit || it.code == 32 }.map { it.code }.toIntArray()
         /** when it was published (System.nanoTime), for the lead of a touch over it */
         @Volatile var publishedNs = 0L
         /** the same state with [p] in effect (the key-target view draws the other rule through it; the decision function is the same) */
-        fun withPrior(p: KeyPrior): Snapshot = Snapshot(stateId, signature, p, touch, geometry, ngram, model, modelLive, cands, ahead, offsets)
+        fun withPrior(p: KeyPrior): Snapshot = Snapshot(stateId, signature, p, touch, geometry, ngram, model, modelLive, cands, ahead, offsets, emojiP = emojiP)
         /** the built functions per mode and touch term (index (mode x 2 + tail) x 4 + the two comparison aids) */
         private val fields = java.util.concurrent.atomic.AtomicReferenceArray<TapField?>(TapMode.values().size * 2 * 64 * 3)
         @Volatile private var postureField: PostureField? = null
@@ -1146,7 +1148,7 @@ object KeyPriors {
         val model = mixed?.let { withWordEnd(it, r) }
         val live = model != null && ModelKeyPriors.live
         val end = if (live) endOf(mixed!!, model!!, r) else endOf(s.ngram, ng, r)
-        return Snapshot(r.stateId, s.signature, if (live) model!! else ng, s.touch, s.geometry, ng, model, live, s.cands, ahead = true, offsets = offsetsFor(s.signature), endOdds = end?.first, endBare = end?.second)
+        return Snapshot(r.stateId, s.signature, if (live) model!! else ng, s.touch, s.geometry, ng, model, live, s.cands, ahead = true, offsets = offsetsFor(s.signature), endOdds = end?.first, endBare = end?.second, emojiP = emojiOf(r))
     }
 
     /** Main thread: [req] begins; publishes the prior kept for an equal state, or lets a computation ahead for an equal state stand for its job. */
@@ -1366,6 +1368,10 @@ object KeyPriors {
         return j.adoptId == id && !j.r.preview
     }
 
+    /** the model's chance of an emoji at [r]'s word start, for the emoji key (docs section 210): only at a word start, with the model in the key targets and the emoji key taking part; NaN otherwise */
+    private fun emojiOf(r: Request): Double =
+        if (r.typed.isEmpty() && !r.ahead && !r.noModel && ModelKeyPriors.live && ModelKeyPriors.emojiKeyWants()) ModelKeyPriors.emojiFor(r.slot) else Double.NaN
+
     private fun computeLive(r: Request): Snapshot? {
         val st = DecoderShadow.liveState(r.geometry) ?: return null
         val prior0 = LiveDecoder.priorFor(st, r.typed, r.taps, r.context, PARAMS)
@@ -1384,7 +1390,7 @@ object KeyPriors {
         touchOf[sig] = st.touch.model
         val offsets = offsetsFor(sig)   // after touchOf: an e-mail field needs the layout's own geometry to complete the offsets
         val tmF = filledTouch(sig, st.touch.model)   // an e-mail field: the keys its own model lacks take the ordinary layout's (AliasFill)
-        return Snapshot(r.stateId, sig, if (live) model!! else prior, tmF, tmF.geometry, prior, model, live, ahead = r.ahead, offsets = offsets, endOdds = end?.first, endBare = end?.second)
+        return Snapshot(r.stateId, sig, if (live) model!! else prior, tmF, tmF.geometry, prior, model, live, ahead = r.ahead, offsets = offsets, endOdds = end?.first, endBare = end?.second, emojiP = emojiOf(r))
             .also { if (!oldRule) { it.field(mode); zeroField(sig) } }   // the decision functions (with and without context) are built here, on the prior's thread, not at the touch
     }
 

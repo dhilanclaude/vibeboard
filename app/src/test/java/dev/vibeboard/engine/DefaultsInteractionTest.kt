@@ -277,6 +277,8 @@ class DefaultsInteractionTest {
             "TapFieldParams.SLIVER_DEFICIT" to "the sliver guard's prefilter (a letter is looked at when an adjacent letter leads it by this much); same reason as FREE_SLIVER_MIN",
             "TapFieldParams.SLIVER_DEAD" to "numerical: the context term of a covered letter",
             "TapField.SLIVER_STEP" to "the grid of the sliver guard's search for a disk in a region",
+            "TapField.ACROSS" to "the point across a function key's edge whose key takes a touch in a learned inset (Key targets over function keys, off by default; at rest nothing is learned, so there is no inset)",
+            "TapField.SPILL_DEPTH" to "how deep a key that spilled over the key across a function key's edge goes on into the function key (Key targets over function keys, off by default)",
             "KeyPriors.DEFAULT" to "the earlier on/off switch (aliased by the mode)",
             "KeyPriors.LABELS_PROTECTED_DEFAULT" to "drawing", "KeyPriors.LABELS_FREE_DEFAULT" to "drawing", "KeyPriors.PAUSE_KEY_DEFAULT" to "a button",
             "KeyPriors.DEFAULT_TOUCH_TAIL" to "a setting of the defaults generations (a factor there)",

@@ -1054,7 +1054,8 @@ object KeyViz {
         val a = l.prior
         if (a == null || snap == null) return a == null && snap == null
         return a.touch === snap.touch && a.signature == snap.signature && a.modelLive == snap.modelLive && a.prior.sameAs(snap.prior) && a.ngram.sameAs(snap.ngram) &&
-            (if (a.model == null) snap.model == null else snap.model != null && a.model.sameAs(snap.model))
+            (if (a.model == null) snap.model == null else snap.model != null && a.model.sameAs(snap.model)) &&
+            a.emojiP.compareTo(snap.emojiP) == 0   // the emoji key's share follows the model's chance of an emoji (docs section 210)
     }
 
     private val pending = AtomicReference<Req?>()
