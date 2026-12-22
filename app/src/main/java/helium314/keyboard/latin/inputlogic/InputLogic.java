@@ -579,6 +579,7 @@ public final class InputLogic {
                     dev.vibeboard.engine.KeyPriors.urlMove && vbUriOrEmailField(Settings.getValues()));
         } catch (final Throwable ignored) { }
         vbMarkContext(); // the place a mark would be typed at (the mark guard, its counters)
+        vbUpdateSearching(Settings.getValues()); // vibeboard: an address field's text became a search or stopped being one with this key: the prior follows it now
         dev.vibeboard.engine.KeyPriors.noteCause(cause); // what produced the state (counters prior.ws.cause.*)
         final boolean prior = dev.vibeboard.engine.KeyPriors.computeWanted(); // vibeboard: also for the key-target view (KeyViz)
         final boolean repair = dev.vibeboard.shadow.SpaceRepair.active();
@@ -593,7 +594,7 @@ public final class InputLogic {
                     mWordComposer.isComposingWord() ? 2 : 1).extractPrevWordsContextArray();
         } catch (final Throwable ignored) { }
         String vbTyped = mWordComposer.isComposingWord() ? mWordComposer.getTypedWord() : "";
-        if (prior && dev.vibeboard.engine.KeyPriors.urlMove && !mWordComposer.isComposingWord()) { // vibeboard: an address field composes nothing: the word being typed is the letters before the cursor (read in memory, nothing is kept)
+        if (prior && dev.vibeboard.engine.KeyPriors.urlMoveNow() && !mWordComposer.isComposingWord()) { // vibeboard: an address field composes nothing: the word being typed is the letters before the cursor (read in memory, nothing is kept)
             try {
                 final CharSequence before = mConnection.getTextBeforeCursor(48, 0);
                 if (before != null) {
@@ -714,6 +715,7 @@ public final class InputLogic {
         boolean space = false;
         if (before != null) for (int i = 0; i < before.length() && !space; i++) space = Character.isWhitespace(before.charAt(i));
         vb.setSearching(space);
+        dev.vibeboard.engine.KeyPriors.searchingSet(space); // "Searches in address bars": the keys move while it is a search (docs section 217)
     }
 
     // vibeboard: autocorrection as HeliBoard has it, and also in a URL field while it is a search

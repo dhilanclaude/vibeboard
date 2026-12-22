@@ -63,6 +63,7 @@ import helium314.keyboard.latin.utils.getActivity
 import helium314.keyboard.latin.utils.prefs
 import helium314.keyboard.settings.SearchSettingsScreen
 import helium314.keyboard.settings.SettingsActivity
+import helium314.keyboard.settings.preferences.SwitchPreference
 
 /**
  * "Key shapes by field type" (Settings > Typing accuracy) as ONE TABLE: a row per kind of text field, a column per switch (learned key shapes, shift with typing, learn key positions,
@@ -108,6 +109,10 @@ fun KeyShapesByFieldScreen(onClickBack: () -> Unit) {
                         }
                     }
                 }
+
+                // "Move keys in address-bar searches" (on by default): what the web-address row's "Shift with typing" box leaves to the searches typed in an address bar; "Reset to defaults" below covers it
+                SwitchPreference(stringResource(R.string.vb_url_search_moves_title), key = dev.vibeboard.engine.KeyPriors.URL_SEARCH_PREF, default = dev.vibeboard.engine.KeyPriors.URL_SEARCH_DEFAULT,
+                    description = stringResource(R.string.vb_url_search_moves_summary), enabled = keyOn) { changed(); dev.vibeboard.engine.KeyViz.changed() }
 
                 OutlinedButton(onClick = { askReset = true }, helium314.keyboard.settings.jumpModifier(stringResource(R.string.vb_ft_reset)).padding(16.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.vb_ft_reset)) }
 

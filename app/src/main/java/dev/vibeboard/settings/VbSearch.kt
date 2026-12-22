@@ -149,6 +149,8 @@ object VbSearch {
             "field types table row lock screen locked device pin shapes shift learn keys learn words", VbScreen.KEY_SHAPES),
         VbEntry("vb_ft_row_unknown", R.string.vb_ft_row_unknown, null,
             "field types table row unknown fields that do not say what they are no input type shapes shift learn keys learn words", VbScreen.KEY_SHAPES),
+        VbEntry(dev.vibeboard.engine.KeyPriors.URL_SEARCH_PREF, R.string.vb_url_search_moves_title, R.string.vb_url_search_moves_summary,
+            "address bar search searches move keys shift web address url browser field types table key targets", VbScreen.KEY_SHAPES),
         VbEntry("vb_ft_reset", R.string.vb_ft_reset, null,
             "field types table reset defaults restore default rows checkboxes", VbScreen.KEY_SHAPES),
         // Your changes: the group of automatic values (shown even while it is empty)
