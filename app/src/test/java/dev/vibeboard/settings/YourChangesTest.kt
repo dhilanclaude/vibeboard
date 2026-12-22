@@ -207,6 +207,7 @@ class YourChangesTest {
     private val NOT_LISTS: Set<String> = setOf(
         "theme_colors", "theme_colors_night", "space_bar_text", "custom_currency_key", "timestamp_format", "vb_swipe_start_ms",
         "custom_icon_names", "popup_keys_labels_order", "popup_keys_order", "toolbar_keys", "pinned_toolbar_keys", "clipboard_toolbar_keys", "toolbar_custom_key_codes",
+        "vb_clip_sensitive_apps",
     )
 
     @Test

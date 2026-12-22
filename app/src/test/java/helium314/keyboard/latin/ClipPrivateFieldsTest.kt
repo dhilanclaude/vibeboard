@@ -30,9 +30,14 @@ class ClipPrivateFieldsTest {
 
     @BeforeTest fun clean() { dao.clear() }
 
-    private fun field(keep: Boolean, inputType: Int = InputType.TYPE_CLASS_TEXT, imeOptions: Int = 0, incognitoSwitch: Boolean = false) {
-        latinIME.prefs().edit { putBoolean(Settings.PREF_VB_CLIP_PRIVATE_FIELDS, keep); putBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, incognitoSwitch) }
-        val ei = EditorInfo().apply { this.inputType = inputType; this.imeOptions = imeOptions }
+    private fun field(keep: Boolean, inputType: Int = InputType.TYPE_CLASS_TEXT, imeOptions: Int = 0, incognitoSwitch: Boolean = false, app: String? = null,
+                      ignoreSensitive: Boolean? = null, apps: String? = null) {
+        latinIME.prefs().edit {
+            putBoolean(Settings.PREF_VB_CLIP_PRIVATE_FIELDS, keep); putBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, incognitoSwitch)
+            if (ignoreSensitive == null) remove(Settings.PREF_VB_CLIP_IGNORE_SENSITIVE) else putBoolean(Settings.PREF_VB_CLIP_IGNORE_SENSITIVE, ignoreSensitive)
+            if (apps == null) remove(Settings.PREF_VB_CLIP_SENSITIVE_APPS) else putString(Settings.PREF_VB_CLIP_SENSITIVE_APPS, apps)
+        }
+        val ei = EditorInfo().apply { this.inputType = inputType; this.imeOptions = imeOptions; this.packageName = app }
         latinIME.mSettings.loadSettings(latinIME, java.util.Locale.ENGLISH, InputAttributes(ei, false, latinIME.packageName))
     }
 
@@ -82,5 +87,41 @@ class ClipPrivateFieldsTest {
         field(keep = true)
         copy("an ordinary clip") // control
         assertEquals(1, dao.count(), "stamp ${cm.primaryClipDescription?.timestamp} kept ${latinIME.prefs().getLong(dev.vibeboard.personal.PrivateClipMark.PREF, 0L)}")
+    }
+
+    private val firefox = "org.mozilla.firefox"
+
+    @Test fun `ignore the sensitive mark is off by default, with Password Store listed and unchecked`() {
+        field(keep = true, imeOptions = noLearning, app = firefox)
+        assertFalse(latinIME.mSettings.current.mVbClipIgnoreSensitive)
+        assertEquals(emptySet(), latinIME.mSettings.current.mVbClipKeptMarks)
+        copy("from a private tab", sensitive = true)
+        assertEquals(0, dao.count(), "off: a sensitive clip stays out, as before")
+    }
+
+    @Test fun `with it on, a sensitive clip is kept, except from a checked app, never from a password field`() {
+        // Firefox's private tab: an incognito field and a clip marked sensitive; needs both switches
+        field(keep = true, imeOptions = noLearning, app = firefox, ignoreSensitive = true)
+        copy("from a private tab", sensitive = true)
+        assertEquals(1, dao.count())
+        field(keep = false, imeOptions = noLearning, app = firefox, ignoreSensitive = true)
+        copy("from a private tab, incognito fields not kept", sensitive = true)
+        assertEquals(1, dao.count(), "the incognito field still needs its own switch")
+        // Password Store as listed by default, unchecked: kept
+        field(keep = false, app = "app.passwordstore.agrahn", ignoreSensitive = true)
+        copy("a password, box unchecked", sensitive = true)
+        assertEquals(2, dao.count())
+        // checked: its mark counts
+        field(keep = false, app = "app.passwordstore.agrahn", ignoreSensitive = true, apps = "app.passwordstore.agrahn=1,dev.msfjarvis.aps=0")
+        copy("a password, box checked", sensitive = true)
+        assertEquals(2, dao.count())
+        // no app known: the mark counts
+        field(keep = false, app = null, ignoreSensitive = true)
+        copy("from an unknown app", sensitive = true)
+        assertEquals(2, dao.count())
+        // a password field: never
+        field(keep = true, inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, app = firefox, ignoreSensitive = true)
+        copy("typed in a password field", sensitive = true)
+        assertEquals(2, dao.count())
     }
 }

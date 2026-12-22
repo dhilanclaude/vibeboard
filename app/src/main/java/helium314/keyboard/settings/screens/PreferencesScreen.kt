@@ -25,6 +25,7 @@ import helium314.keyboard.latin.utils.getActivity
 import helium314.keyboard.latin.utils.locale
 import helium314.keyboard.latin.utils.prefs
 import helium314.keyboard.settings.preferences.ClipRetentionPreference
+import helium314.keyboard.settings.preferences.SensitiveClipAppsPreference
 import helium314.keyboard.settings.preferences.ListPreference
 import helium314.keyboard.settings.Setting
 import helium314.keyboard.settings.preferences.ReorderSwitchPreference
@@ -104,6 +105,9 @@ fun preferencesItems(context: Context): List<Any> {
         rowIf(clipboardHistoryEnabled, Settings.PREF_CLIPBOARD_HISTORY_RETENTION_TIME, Settings.PREF_ENABLE_CLIPBOARD_HISTORY),
         rowIf(clipboardHistoryEnabled, Settings.PREF_CLIPBOARD_HISTORY_PINNED_FIRST, Settings.PREF_ENABLE_CLIPBOARD_HISTORY),
         rowIf(clipboardHistoryEnabled, Settings.PREF_VB_CLIP_PRIVATE_FIELDS, Settings.PREF_ENABLE_CLIPBOARD_HISTORY), // vibeboard
+        rowIf(clipboardHistoryEnabled, Settings.PREF_VB_CLIP_IGNORE_SENSITIVE, Settings.PREF_ENABLE_CLIPBOARD_HISTORY), // vibeboard
+        rowIf(clipboardHistoryEnabled && prefs.getBoolean(Settings.PREF_VB_CLIP_IGNORE_SENSITIVE, Defaults.PREF_VB_CLIP_IGNORE_SENSITIVE), Settings.PREF_VB_CLIP_SENSITIVE_APPS, // vibeboard
+            if (clipboardHistoryEnabled) Settings.PREF_VB_CLIP_IGNORE_SENSITIVE else Settings.PREF_ENABLE_CLIPBOARD_HISTORY),
         rowIf(clipboardHistoryEnabled, Settings.PREF_CLIPBOARD_USE_FILES, Settings.PREF_ENABLE_CLIPBOARD_HISTORY),
         rowIf(clipboardHistoryEnabled && prefs.getBoolean(Settings.PREF_CLIPBOARD_USE_FILES, Defaults.PREF_CLIPBOARD_USE_FILES), Settings.PREF_CLIPBOARD_FILES_SIZE_LIMIT,
             if (clipboardHistoryEnabled) Settings.PREF_CLIPBOARD_USE_FILES else Settings.PREF_ENABLE_CLIPBOARD_HISTORY),
@@ -302,6 +306,14 @@ fun createPreferencesSettings(context: Context) = listOf(
     },
     Setting(context, Settings.PREF_VB_CLIP_PRIVATE_FIELDS, R.string.vb_clip_private_fields, R.string.vb_clip_private_fields_summary) { // vibeboard
         SwitchPreference(it, Defaults.PREF_VB_CLIP_PRIVATE_FIELDS)
+    },
+    Setting(context, Settings.PREF_VB_CLIP_IGNORE_SENSITIVE, R.string.vb_clip_ignore_sensitive, R.string.vb_clip_ignore_sensitive_summary, // vibeboard
+        keywords = "clipboard history sensitive password manager firefox private tab incognito copied clips") {
+        SwitchPreference(it, Defaults.PREF_VB_CLIP_IGNORE_SENSITIVE)
+    },
+    Setting(context, Settings.PREF_VB_CLIP_SENSITIVE_APPS, R.string.vb_clip_sensitive_apps, // vibeboard
+        keywords = "clipboard history sensitive mark apps list password store password manager") {
+        SensitiveClipAppsPreference(it.title)
     },
     Setting(context, Settings.PREF_CLIPBOARD_USE_FILES, R.string.clipboard_history_files) {
         val ctx = LocalContext.current
