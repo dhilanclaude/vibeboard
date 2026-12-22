@@ -13,6 +13,7 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Next draft (after 0.4.2-rc9, not yet released)
 
+- **Fixed: after tapping a suggestion in an empty field the next-word suggestions could vanish a moment later.** Some apps (chat apps whose send button replaces the voice button as soon as there is text) restart the keyboard's connection to the text field right after the first word goes in. The keyboard cleared its suggestions for that restart and only filled them again with the next key. It now asks for the words that follow the word before the cursor, from the text the app reports after the restart, the same way it does after any pick.
 - **Fixed: with "Free" key targets a key could be left a thin strip or crumb that nobody can hit, drawn as two nearly parallel lines between keys.** In Free a key the context is sure of takes over the cells of the keys beside it, and where it did not take a neighbor whole, the neighbor was left a sliver a millimeter or two wide (most often after a very likely letter, with learned key centers). A letter whose region would be narrower than about 3 mm (less than 2 mm for certain) now has none: its neighbors take it, as they take a key the context is more sure of anyway. Only Free changes, only where such a strip was left (in a test state, under 0.2 % of the keyboard's area); Protected and Balanced are as before. Thin necks of a sure key between two other keys are not covered yet.
 
 ## 0.4.2-rc9 (2026-12-21, pre-release)
