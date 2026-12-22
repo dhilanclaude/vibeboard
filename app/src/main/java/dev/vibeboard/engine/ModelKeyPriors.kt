@@ -284,11 +284,33 @@ object ModelKeyPriors {
     /** (comma, period) masses of the model at the start of word slot [slot], null if none were read for it (any thread) */
     fun punctFor(slot: Long): DoubleArray? = marks?.takeIf { it.slot == slot }?.masses
 
-    private val EMOJI_TAP: (String, Double) -> Unit = { text, p -> dev.vibeboard.strip.EmojiWeights.afterText(text, p) }
+    private val EMOJI_TAP: (String, Double) -> Unit = { text, p ->
+        if (dev.vibeboard.strip.EmojiWeights.modelWanted) dev.vibeboard.strip.EmojiWeights.afterText(text, p)
+        emojiArrived(text, p)
+    }
+
+    // ---- how likely an emoji is at the start of the word slot (the emoji key's share, docs section 211)
+
+    private class EmojiAt(val slot: Long, val p: Double)
+    @Volatile private var emojiAt: EmojiAt? = null
+
+    /** whether the model's chance of an emoji is read for the emoji key: "Key targets over function keys" (or its comparison) with the emoji key in the choice */
+    @JvmStatic fun emojiKeyWants(): Boolean = (FnKeys.on || FnKeys.shadowWanted) && FnKeys.inSet(dev.vibeboard.engine.decode.FunctionKeys.Kind.EMOJI)
+
+    /** Model worker, before [marks] and [boundary] of the same text: the chance [p] that the next token begins with an emoji, kept for the word slot that asked */
+    fun emojiArrived(text: String, p: Double) {
+        if (p < 0.0 || p.isNaN()) return
+        val a = askFor(text) ?: return
+        if (a.slot != KeyPriors.slot()) return
+        emojiAt = EmojiAt(a.slot, p)
+    }
+
+    /** the model's chance of an emoji at the start of word slot [slot], NaN if none was read for it (any thread) */
+    @JvmStatic fun emojiFor(slot: Long): Double = emojiAt?.takeIf { it.slot == slot }?.p ?: Double.NaN
 
     /** Main thread: a next-word prediction is about to ask [engine] about [text] (the text before the next word). */
     @JvmStatic @JvmOverloads fun requested(engine: LlmEngine, text: String, kind: String = "strip"): Boolean {
-        engine.emojiTap = if (dev.vibeboard.strip.EmojiWeights.modelWanted) EMOJI_TAP else null
+        engine.emojiTap = if (dev.vibeboard.strip.EmojiWeights.modelWanted || emojiKeyWants()) EMOJI_TAP else null
         if (!wanted()) { engine.boundaryTap = null; clearAsks(); return false }
         // completions without key priors: nothing else starts a word slot, so each new text of a prediction does (the table of the slot before is never read for this word)
         if (!KeyPriors.computeWanted() && !alreadyAsked(text)) KeyPriors.slotForCompletions()
@@ -345,7 +367,7 @@ object ModelKeyPriors {
     }
 
     /** "Erase collected data", tests: nothing kept */
-    @JvmStatic fun forget() { held = null; marks = null; wordEnd = null; clearAsks(); ledger = null; spec = null; lastSpecText = ""; clockNs = System::nanoTime }
+    @JvmStatic fun forget() { held = null; marks = null; wordEnd = null; emojiAt = null; clearAsks(); ledger = null; spec = null; lastSpecText = ""; clockNs = System::nanoTime }
 
     /** tests */
     fun resetForTest() { forget(); live = DEFAULT; modelLoaded = { dev.vibeboard.glue.LlmGlue.modelLoaded() } }

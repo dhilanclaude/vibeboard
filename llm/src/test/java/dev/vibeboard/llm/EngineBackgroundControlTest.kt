@@ -29,6 +29,10 @@ class EngineBackgroundControlTest {
         val l = CountDownLatch(1)
         e.score(ScoreRequest("warm up ", listOf("a"))) { l.countDown() }
         assertTrue(l.await(5, TimeUnit.SECONDS), "the model loads")
+        // the callback runs inside the job: the worker still counts the warm-up as running ("shadow") for a moment after it, so wait until it has really finished
+        val end = System.currentTimeMillis() + 5000
+        while (e.workState() != "idle" && System.currentTimeMillis() < end) Thread.sleep(1)
+        assertEquals("idle", e.workState(), "the warm-up job has finished")
         return e
     }
 
