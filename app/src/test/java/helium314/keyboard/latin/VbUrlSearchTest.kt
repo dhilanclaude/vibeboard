@@ -3,6 +3,9 @@ package helium314.keyboard.latin
 
 import android.text.InputType
 import androidx.core.content.edit
+import dev.vibeboard.collect.VbCollect
+import dev.vibeboard.engine.KeyPriors
+import dev.vibeboard.engine.decode.TapMode
 import dev.vibeboard.typing.TextReplacements
 import dev.vibeboard.typing.VbTypingSettings
 import helium314.keyboard.ShadowBinaryDictionaryUtils
@@ -144,5 +147,60 @@ open class VbUrlSearchTest : VbInputHarness() {
             return VbShadowFacilitator.learnedWords.toList()
         }
         assertEquals(learned(false), learned(true))
+    }
+
+    @Test fun `the keys move with what is typed once it is a search, never with key targets off`() {
+        val prefs = latinIME.prefs()
+        fun mode(m: TapMode?) = prefs.edit { if (m == null) remove(KeyPriors.MODE_PREF) else putString(KeyPriors.MODE_PREF, m.pref) }
+        try {
+            prefs.edit { remove(KeyPriors.URL_MOVE_PREF) }
+            mode(TapMode.BALANCED)
+            field(uri)
+            assertTrue(KeyPriors.urlSearch, "an address field with searches on and key targets on")
+            assertFalse(KeyPriors.urlMove, "the field's own switch is off by default")
+            setText("")
+            type("cats.com")
+            assertFalse(KeyPriors.urlSearching)
+            assertFalse(KeyPriors.wanted() || KeyPriors.computeWanted(), "a web address: the keys stay still")
+            type(" go")
+            assertTrue(KeyPriors.urlSearching)
+            assertTrue(KeyPriors.wanted() && KeyPriors.computeWanted(), "a search: the keys move")
+            var n = 0
+            while (text.contains(' ') && n++ < 10) backspace()
+            assertEquals("cats.com", text)
+            assertFalse(KeyPriors.urlSearching)
+            assertFalse(KeyPriors.wanted(), "a web address again: still")
+            type(" go")
+            assertTrue(KeyPriors.wanted())
+            VbCollect.fieldEnded()
+            assertFalse(KeyPriors.urlSearch || KeyPriors.urlSearching || KeyPriors.wanted(), "nothing stays in play after the field")
+            assertFalse(KeyPriors.textHeld(), "the text read for the prior is dropped with the field")
+
+            // key targets off: never
+            mode(TapMode.OFF)
+            field(uri)
+            setText("")
+            type("go monday")
+            assertFalse(KeyPriors.urlSearch || KeyPriors.wanted(), "key targets off")
+
+            // searches in address bars off: the text with a space is no search, the keys stay still
+            mode(TapMode.BALANCED)
+            prefs.edit { putBoolean(VbTypingSettings.PREF_URL_FIELD_SEARCH_MODE, false) }
+            field(uri)
+            setText("")
+            type("go monday")
+            assertFalse(KeyPriors.urlSearch || KeyPriors.wanted(), "searches off")
+            prefs.edit { remove(VbTypingSettings.PREF_URL_FIELD_SEARCH_MODE) }
+
+            // an e-mail field is no address bar
+            field(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+            setText("")
+            type("go monday")
+            assertFalse(KeyPriors.urlSearch || KeyPriors.wanted(), "e-mail")
+        } finally {
+            mode(null); prefs.edit { remove(VbTypingSettings.PREF_URL_FIELD_SEARCH_MODE) }
+            VbCollect.fieldEnded()
+            KeyPriors.setMode(KeyPriors.modeFrom(prefs))
+        }
     }
 }

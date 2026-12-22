@@ -352,12 +352,14 @@ object VbCollect {
         dev.vibeboard.engine.KeyViz.fieldOpened() // the class is known now: pictures asked for before it was are dropped
         closeGate(r) // ... then the gate is set for this one
         r.collector.arm = armOf(context, sv)
-        if (dev.vibeboard.engine.KeyPriors.urlMove) dev.vibeboard.engine.KeyPriors.dropText()   // the previous field read typed text in memory (an app that restarts its input never calls fieldEnded)
+        if (dev.vibeboard.engine.KeyPriors.urlMove || dev.vibeboard.engine.KeyPriors.urlSearch) dev.vibeboard.engine.KeyPriors.dropText()   // the previous field read typed text in memory (an app that restarts its input never calls fieldEnded)
         run {
             val p = context.prefs()
-            val fl = dev.vibeboard.engine.KeyPriors.fieldFlags(cls, dev.vibeboard.engine.FieldShapes.shapesOn(cls, p), dev.vibeboard.engine.FieldShapes.shiftOn(cls, p), dev.vibeboard.engine.KeyPriors.modeFrom(p) == dev.vibeboard.engine.decode.TapMode.OFF)
+            val fl = dev.vibeboard.engine.KeyPriors.fieldFlags(cls, dev.vibeboard.engine.FieldShapes.shapesOn(cls, p), dev.vibeboard.engine.FieldShapes.shiftOn(cls, p), dev.vibeboard.engine.KeyPriors.modeFrom(p) == dev.vibeboard.engine.decode.TapMode.OFF, sv.mVbTyping.searchModeAvailable)
             dev.vibeboard.engine.KeyPriors.urlField = fl.urlField // a field class without the machinery: the learned key centers are read, nothing is kept
             dev.vibeboard.engine.KeyPriors.urlMove = fl.urlMove // key movement in such a field (nothing is kept)
+            dev.vibeboard.engine.KeyPriors.urlSearch = fl.urlSearch // an address field: key movement while its text is a search (nothing is kept)
+            dev.vibeboard.engine.KeyPriors.urlSearching = false // InputLogic sets it from the text after the next key
             dev.vibeboard.engine.KeyPriors.classLearned = fl.classLearned
             dev.vibeboard.engine.KeyPriors.classMove = fl.classMove
         }
@@ -392,9 +394,11 @@ object VbCollect {
 
     @JvmStatic fun fieldEnded() = safe { r ->
         try { dev.vibeboard.swipe.SwipeTyping.fieldEnded() } catch (_: Throwable) {}   // the swiped words still waiting are decided while the field's gate is open
-        val hadText = dev.vibeboard.engine.KeyPriors.urlMove
+        val hadText = dev.vibeboard.engine.KeyPriors.urlMove || dev.vibeboard.engine.KeyPriors.urlSearch
         dev.vibeboard.engine.KeyPriors.urlField = false
         dev.vibeboard.engine.KeyPriors.urlMove = false
+        dev.vibeboard.engine.KeyPriors.urlSearch = false
+        dev.vibeboard.engine.KeyPriors.urlSearching = false
         dev.vibeboard.engine.KeyPriors.classLearned = true
         dev.vibeboard.engine.KeyPriors.classMove = true
         if (hadText) dev.vibeboard.engine.KeyPriors.dropText()
