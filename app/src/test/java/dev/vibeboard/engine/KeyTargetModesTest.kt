@@ -225,9 +225,7 @@ class KeyTargetModesTest {
             assertFalse(a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3], "labels $i and $j overlap")
         }
         // the neighbors of the likely 'g' give way: f's region and label move left, h's right
-        // (a neighbor the sure key covers down to a strip is covered completely since the sliver guard of section 209: it has no region, so no entry; its label stays where it is printed)
-        val fo = c['f'.code]; val ho = c['h'.code]
-        assertTrue((fo == null || fo[0] < -1f) && (ho == null || ho[0] > 1f), "f ${fo?.get(0)} h ${ho?.get(0)}")
+        assertTrue(c['f'.code]!![0] < -1f && c['h'.code]!![0] > 1f, "f ${c['f'.code]!![0]} h ${c['h'.code]!![0]}")
         // without a context the labels stay (no offset beyond the staggered corners' rounding): a prior that is the SAME FOR EVERY KEY. (It used to be KeyPrior.flat, which is flat over the
         // letters and over the digits only and splits the end of a word between the bar, the period and the comma: for the comma and the period that is a context, and from a starting weight
         // of 0.9 their labels moved by more than 3 px in a full run, where earlier test classes leave the layout and the switches at their old defaults. The same prior is tested below.)
