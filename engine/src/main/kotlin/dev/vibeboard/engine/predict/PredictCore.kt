@@ -265,7 +265,7 @@ class Predictor(private val index: PredictIndex, private val lm: LanguageModel?,
         // the store's share: at the first words of a sentence the user's own pairs may count for more ([PersonalPredictParams.lambdaMaxShort])
         var lam = lam0
         val first = cands.firstOrNull()
-        if (pp != null && pp.lambdaMaxShort >= 0.0 && bucket in 0..pp.shortBucket && first != null && first.mixC > 0.0) {
+        if (pp != null && pp.lambdaMaxShort >= 0.0 && bucket in 1..pp.shortBucket && first != null && first.mixC > 0.0) {   // not at a sentence start (bucket 0: not measured)
             val k = if (pp.kShort >= 0.0) pp.kShort else pp.k
             lam = (pp.lambdaMaxShort * first.mixC / (first.mixC + k * (if (pp.mixPerType) maxOf(1.0, first.mixT) else 1.0))).coerceIn(0.0, 0.99)
         }

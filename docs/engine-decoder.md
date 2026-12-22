@@ -7066,3 +7066,50 @@ After a word P_E (0.0095) is as large as P(c) (0.0096) and 19 times P(x), and th
 **Not measured.** No phone or emulator check; how a search typed in an address bar differs from ordinary text was not replayed (the bundled statistics are the ones of ordinary fields).
 
 **Tests.** `UrlMoveTest` (only the URI class with the search mode on and the key targets on; the flag whatever the row's switches; `urlMoveNow` for every combination); `VbUrlSearchTest` (typing in an address bar: no prior while it is a web address, a prior once a space is typed, none again after Backspace over the space, nothing left after the field ends; never with the key targets Off, with the search mode off or in an e-mail field); with the new switch off: `UrlMoveTest` (the flags are exactly those of a field start without a search, `urlMoveNow()` follows the field's own switch only), `VbUrlSearchTest` (a search types and autocorrects as before, no prior is computed, no text is read; the web-address row's own box still moves the keys; on, and never set, it moves them), `FieldTableTest` (reset clears the switch).
+
+## 218. After the first word the user's own followers get a larger share (next-word ranking; no rule version change, no setting, no default changed)
+
+**The case.** In an empty field the user taps a start suggestion ("zorp" in the synthetic reproduction); the keyboard's own strip shows the words the user types after it
+(their history), and a moment later the model's answer replaces some of them with ordinary words ("is", "and"). Section 105 made the strip one ranking, the mixture
+P(w) = (1 - lambda) P_bg(w) + lambda P_user(w) with lambda = 0.7 c / (c + 4 t) (c: how often the user continued the last word, t: the number of different followers).
+That share is small where t is large, and after one word the model knows no more than the user's own pairs: the sentence so far is the picked word. A follower typed 20 times
+of 80 among 31 different followers ranked 4th, the user's second follower (8 of 55) 7th, behind generic words the user never typed after it (their only support is the
+store's smoothing over the user's own word frequencies and the model's own probability).
+
+**Reproduction.** Unit tests (`NextWordMixTest`, `OneRankingStripTest.aHabitAmongManyFollowersOfTheFirstWordKeepsItsSlotAfterTheModelsAnswer`): synthetic words, a store with the
+follower counts above, the keyboard's strip (history words) and the model's answer 60 ms later; before the change the habitual word is gone from the strip. Emulator (SmolLM2-135M,
+start suggestions Thanks / zorp / Yes, the history typed by real taps as separate messages "zorp blorb" and so on; invented words so that the model finds them unlikely;
+the late answer admitted by the hidden test preference `vb_predict_max_age_ms`): with one habitual follower (20 of 20) or one follower among 30 others (20 of 80) the top follower
+stayed in the middle in every run, both before and after; with three habitual followers (12, 8 and 5 of 55, plus 30 single ones) the strip went from [quibble | blorb | wumbo]
+to [quibble | blorb | is] in two of three runs (the third follower replaced by an ordinary word); with the model off it stayed. A word typed once is not forced onto the strip
+(control). After the change (same installs, same history): [quibble | blorb | wumbo] stays in all three runs of the empty-field path; with one follower among 30 others the last slot
+changes between two followers, as before; with one habitual follower the model's answer fills the two free slots with ordinary words ("is", "and") and the follower stays in the
+middle, as before. The path with a word before it ("so zorp", two words of the sentence) is not changed by this rule: there the second and third follower still give way to
+ordinary words.
+
+**The rule.** For a next word that follows at most one word of its sentence (`LogBuckets.words` of the sentence so far <= 1; in an empty field that is the first word picked or typed)
+the share is lambda = 0.95 c / (c + 0.5 t) instead; at a sentence start (nothing before the word in its sentence; not measured) and from the second word on the shares of section 105 apply unchanged (`PersonalPredictParams.lambdaMaxShort`, `kShort`, `shortBucket`,
+`PersonalPredict.WITH_MODEL`; `Predictor.rankByBucket` takes the bucket of the sentence so far from `ContextShape`, not the model's word count, which includes a previous message).
+The store's counts already fade with the word clock (half-life 30,000 words), so recent habits count more.
+
+**Public data** (`EvalMain ppred` with `mix=L:K:B:T:LS:KS:SB`, the 24 public chat writers of section 22, the first 1,000 positions after each history size with the model; odd writers
+chose, the 12 even writers held out; top-1 / top-3 / keystrokes saved in %, "0-1" = the first and second word of a sentence; standard errors, unpaired, 0.4 to 0.5 for all
+positions and 0.7 to 0.9 for "0-1"):
+
+| history | positions | today | this rule |
+|---:|---|---|---|
+| 100 | all | 13.56 / 22.97 / 12.70 | 13.61 / 22.97 / 12.70 |
+| 100 | 0-1 | 5.40 / 9.93 / 5.11 | 5.57 / 9.93 / 5.09 |
+| 1,000 | all | 14.73 / 24.73 / 13.52 | 14.86 / 24.62 / 13.48 |
+| 1,000 | 0-1 | 9.82 / 16.53 / 8.36 | 10.25 / 16.16 / 8.22 |
+| 10,000 | all | 15.00 / 25.65 / 14.21 | 15.29 / 25.84 / 14.34 |
+| 10,000 | 0-1 | 10.22 / 17.19 / 8.84 | 11.22 / 17.84 / 9.26 |
+
+All differences are within about one and a half standard errors; the direction follows the history size (larger histories gain: 0.2 top-3 overall and 0.7 at the first words at
+10,000 words, the odd writers show +0.2 and +0.6; the 24 writers together +0.19 and +0.63); at 1,000 words the first words lose 0.4 of top-3 on the held-out writers and 0.2 on
+the odd ones. Not kept (same data, test writers, top-3 at 1,000 words against today): the larger shares for every position (lambda 0.85 to 1.0,
+k 1 to 4): 0.1 to 0.8 lower; the keyboard's own history as a second witness for the user's share (a history word gets a share from its history rank, 0.05 to 0.2): 0.3 to 1.0
+lower at every history size; the same larger share up to the third word (<= 3 words of the sentence) or up to seven: 0.2 to 0.8 lower.
+
+**Not measured:** the owner's phone and Telegram (the emulator uses its own field and invented words), the model's real time on a phone, writers other than the public chat writers,
+the effect on what the user takes (the logs carry no words).

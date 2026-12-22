@@ -50,7 +50,7 @@ class PersonalPredictParams(
     /** the mixture's share counts the context's different followers: lambda = [lambdaMax] c / (c + [k] t) (Witten-Bell), else c / (c + [k]) */
     val mixPerType: Boolean = false,
     /**
-     * The mixture's two numbers for a next word that follows at most [shortBucket] ([LogBuckets.words]: 1 = one word) words of its sentence: there the model has no more to go on
+     * The mixture's two numbers for a next word that follows one to [shortBucket] ([LogBuckets.words]: 1 = one word; not 0, a sentence start) words of its sentence: there the model has no more to go on
      * than the user's own pairs (the whole field is the picked word), so the user's share may be larger. Negative: as [lambdaMax] and [k].
      */
     val lambdaMaxShort: Double = -1.0,

@@ -69,9 +69,9 @@ class NextWordMixTest {
         assertTrue(rank(pm, today, listOf("bee", others[0], others[1]), 1).take(3).none { it.display == others[0] })
     }
 
-    @Test fun midSentenceTheRankingIsUnchanged() {
+    @Test fun atASentenceStartAndFromTheSecondWordOnTheRankingIsUnchanged() {
         val pm = store(fanout); val hist = listOf("bee", others[0], others[1])
-        for (b in 2..5) assertEquals(rank(pm, today, hist, b).map { it.display }, rank(pm, PersonalPredict.WITH_MODEL, hist, b).map { it.display }, "bucket $b")
+        for (b in listOf(0, 2, 3, 4, 5)) assertEquals(rank(pm, today, hist, b).map { it.display }, rank(pm, PersonalPredict.WITH_MODEL, hist, b).map { it.display }, "bucket $b")
     }
 
     @Test fun aWordTheUserTypedOnceIsNotForcedOntoTheStrip() {
