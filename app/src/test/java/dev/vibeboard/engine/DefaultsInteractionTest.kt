@@ -296,7 +296,7 @@ class DefaultsInteractionTest {
             "KeyPriors.CORE" to "the rule before the decision function", "KeyPriors.REACH" to "the rule before the decision function",
             "KeyPriors.YIELD_REPAIR_MS" to "timing", "KeyPriors.KEEP" to "cache", "KeyPriors.AHEAD_QUEUE" to "queue", "KeyPriors.AHEAD_ID" to "sentinel",
             "KeyPriors.DOWN_MAX_MS" to "timing",
-            "KeyPriors.URL_DEFAULT" to "address fields only", "KeyPriors.URL_MOVE_DEFAULT" to "address fields only",
+            "KeyPriors.URL_DEFAULT" to "address fields only", "KeyPriors.URL_MOVE_DEFAULT" to "address fields only", "KeyPriors.URL_SEARCH_DEFAULT" to "address fields only (the text of an address bar after its first space; letter and digit decisions in ordinary fields are untouched)",
         )
 
         /** preference keys, names and counter codes of the registry (string values, WHY_ / CAUSE_ codes) are not numbers of the decision */

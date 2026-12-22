@@ -159,7 +159,6 @@ open class VbUrlSearchTest : VbInputHarness() {
             type("go monday ")
             assertFalse(KeyPriors.urlMoveNow(), "a search, but the keys stay still")
             assertFalse(KeyPriors.wanted() || KeyPriors.computeWanted(), "no prior is computed in the address field")
-            assertFalse(KeyPriors.textHeld(), "no typed text is read for the prior")
             // the search mode itself (autocorrection and the rest) does not depend on the switch
             dictionary()
             assertEquals("go monday ", typed("go monady "))
