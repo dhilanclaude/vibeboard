@@ -249,7 +249,7 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
                 // how the scoring was done: decodes, words answered from the native memo
                 sink.timing("predict_decodes", r.msScore.toFloat(), r.score.decodes)
                 if (r.score.memoHits > 0) sink.timing("predict_memo_hits", 0f, r.score.memoHits)
-                predictor.rankByBucket(cands, DoubleArray(cands.size) { i -> r.score.words.getOrNull(i)?.logProb?.toDouble() ?: Double.NEGATIVE_INFINITY }, LogBuckets.words(c.words), RANK_ALL)   // the n-gram weight depends on how much text the model really had (as in the offline table)
+                predictor.rankByBucket(cands, DoubleArray(cands.size) { i -> r.score.words.getOrNull(i)?.logProb?.toDouble() ?: Double.NEGATIVE_INFINITY }, LogBuckets.words(c.words), RANK_ALL, shape.sentence)   // the n-gram weight depends on how much text the model really had (as in the offline table); the user's share on how far the sentence has come
                     .let { rk -> if (flags == 0) rk else rk.map { x -> x.withDisplay(shownForm(x.display, flags)) } }
             } else null
             env.postMain { deliver(req, id, start, epoch, before, ranked, if (Boundary.endsAtBoundary(ctxWords)) ctxWords else null) }

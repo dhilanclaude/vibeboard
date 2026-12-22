@@ -56,12 +56,6 @@ class PersonalPredictParams(
     val lambdaMaxShort: Double = -1.0,
     val kShort: Double = -1.0,
     val shortBucket: Int = 1,
-    /**
-     * The keyboard's own history dictionary is a second witness of what the user types after a word. A history candidate the store cannot vouch for (not known to it, no
-     * count in this context, or the store not usable or busy right now) takes this share of its probability from its history rank (1/2 for the keyboard's first history
-     * prediction, 1/4 for the next, ...) instead of the old rank-based boost (0: off, the boost applies as before).
-     */
-    val histShare: Double = 0.0,
 )
 
 /** ln f of each candidate, whether the store lifted it (it has a count for it and a share), and the context level of the store (see [PersonalModel.UserNext]). */
@@ -80,7 +74,14 @@ class TableRanked(val key: String, val score: Double, val lnF: Double, val lifte
 object PersonalPredict {
     /** the settings of the strip without the model (chosen offline on development writers) and of the model's pipeline (the weight stays); docs/engine-decoder.md, section 22 */
     val WITHOUT_MODEL = PersonalPredictParams(lambdaMax = 0.7, k = 8.0, lambdaWords = 0.0, cands = 6, topWords = 0)
-    val WITH_MODEL = PersonalPredictParams(blend = false, lambdaMax = MIX_LAMBDA_MAX, k = MIX_K, mix = true, mixPerType = true)
+    val WITH_MODEL = PersonalPredictParams(blend = false, lambdaMax = MIX_LAMBDA_MAX, k = MIX_K, mix = true, mixPerType = true, lambdaMaxShort = SHORT_LAMBDA_MAX, kShort = SHORT_K, shortBucket = SHORT_BUCKET)
+    /**
+     * After the first word of a sentence (or of the field) the model has no more to go on than the user's own pairs, and the user's share is larger: lambda = 0.95 c / (c + 0.5 t)
+     * (chosen on the odd public writers, held out on the even ones: docs/engine-decoder.md, "the first word"); from the second word on the shares above apply.
+     */
+    const val SHORT_LAMBDA_MAX = 0.95
+    const val SHORT_K = 0.5
+    const val SHORT_BUCKET = 1
     /** the mixture with the model: lambda = MIX_LAMBDA_MAX c / (c + MIX_K t), c the count of the last word as a context, t its different followers (chosen on public chat writers, docs/engine-decoder.md) */
     const val MIX_LAMBDA_MAX = 0.7
     const val MIX_K = 4.0

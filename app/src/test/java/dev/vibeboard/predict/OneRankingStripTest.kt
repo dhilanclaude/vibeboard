@@ -146,6 +146,42 @@ class OneRankingStripTest {
         assertTrue(rows.filter { it.slot < 0 }.all { it.why != null && it.rank > 3 }, "every word not shown says why")
     }
 
+    /**
+     * The owner's report (a word picked in an empty field, then its personalized followers replaced by ordinary words): "hey" is the whole field, it has 31 different followers in the
+     * history, "bee" is typed 20 times of 80. The keyboard's own strip is its three history words; the model's answer must keep the habitual word in its slot.
+     */
+    @Test fun aHabitAmongManyFollowersOfTheFirstWordKeepsItsSlotAfterTheModelsAnswer() {
+        val generic = listOf("the", "and", "you", "so", "to", "it", "that", "is", "a", "of")
+        val others = (0 until 30).map { "o" + ('a' + it / 26) + ('a' + it % 26) }
+        val lx = Lexicon.of(*(generic.mapIndexed { i, w -> w to (5000L - i * 300) } + listOf("hey" to 100L, "bee" to 30L) + others.map { it to 30L }).toTypedArray())
+        val m = PersonalModel()
+        var seed = 12345L
+        fun rnd(n: Int): Int { seed = seed * 6364136223846793005L + 1442695040888963407L; return ((seed ushr 33) % n).toInt() }
+        fun sent(vararg w: String) { for (i in w.indices) m.observe(w[i], w.getOrNull(i - 1), w.getOrNull(i - 2), 480_000L) }
+        repeat(400) { sent(generic[rnd(10)], generic[rnd(10)], generic[rnd(10)], generic[rnd(10)], generic[rnd(10)]) }
+        val plan = ArrayList<String>(); repeat(20) { plan.add("bee") }; for (o in others) repeat(2) { plan.add(o) }
+        plan.shuffle(java.util.Random(7))
+        for (f in plan) { sent(generic[rnd(10)], "hey", f); repeat(8) { sent(generic[rnd(10)], generic[rnd(10)], generic[rnd(10)]) } }
+        val ngram = object : LanguageModel { override val name = "toy"; override fun score(context: List<String>, candidates: List<String>) =
+            DoubleArray(candidates.size) { if (candidates[it] in generic) -3.0 - 0.2 * generic.indexOf(candidates[it]) else -12.0 } }
+        fun strip(params: dev.vibeboard.engine.predict.PersonalPredictParams): List<String?> {
+            env = Env(); sink = Sink(); c = PredictController(env, sink); shownSet = null
+            env.predictor = Predictor(PredictIndex(lx, IntArray(lx.size) { it }), ngram, null, PredictConfig(), { m }, { params })
+            val kb = SuggestedWords(arrayListOf(info("bee", hist), info(others[0], hist), info(others[1], hist)), null, null, false, false, false, InputStyle.PREDICTION, 1)
+            assertTrue(c.onStripShown(StripRequest(kb, "hey ", false, null, { true }, { shownSet = it }, 1L)))
+            val job = env.jobs.removeAt(0)
+            val ws = job.gather(generic.take(8).mapIndexed { i, w -> TokenScore(lx.indexOf(w), -1f - i * 0.2f) })
+            val scores = ws.map { WordScore(it, -1f, (if (it in generic) -2.0 - 0.25 * generic.indexOf(it) else if (it == "bee") -12.0 else -10.5).toFloat(), 1) }
+            job.done(LlmOutcome.Done(PredictResult(ContextInfo(LlmStatus.OK, tokens = 20, tokensEvaluated = 3, prefixTokens = 0, words = 1), emptyList(), ws, ScoreInfo(LlmStatus.OK, words = scores), 5.0, 1.0, 20.0)))
+            env.now += 60; env.runPosted()
+            return PredictController.slotWords(shownSet ?: kb)
+        }
+        val before = strip(dev.vibeboard.engine.predict.PersonalPredictParams(lambdaMax = 0.7, k = 4.0, blend = false, mix = true, mixPerType = true))
+        assertFalse("bee" in before, "the mixture as it was: the generic words push the habitual word out: $before")
+        val after = strip(PersonalPredict.WITH_MODEL)
+        assertEquals("bee", after[1], "the habitual word keeps the middle slot: $after")
+    }
+
     @Test fun withoutOneRankingThePersonalWordWasReplacedAndTheCounterSaysSo() {
         val m = store(*Array(6) { "that was great lmao purple monkey" })
         env.predictor = Predictor(PredictIndex(lex, IntArray(lex.size) { it }), flat, null, PredictConfig(), { m }, { dev.vibeboard.engine.predict.PersonalPredictParams(blend = false) })

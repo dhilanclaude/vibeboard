@@ -245,8 +245,7 @@ class Predictor(private val index: PredictIndex, private val lm: LanguageModel?,
     fun rank(cands: List<Cand>, lp: DoubleArray, n: Int = 3, assetBeta: Double = 0.0, bucket: Int = -1): List<Ranked> {
         val out = ArrayList<Ranked>(cands.size)
         val lam = cands.firstOrNull()?.mixLambda ?: 0.0
-        val pp = personalPredict()?.takeIf { it.mix }
-        if (lam > 0.0 || (pp != null && pp.histShare > 0.0 && cands.any { it.historyRank >= 0 })) return mixRank(cands, lp, n, assetBeta, lam, pp, bucket)
+        if (lam > 0.0) return mixRank(cands, lp, n, assetBeta, lam, personalPredict()?.takeIf { it.mix }, bucket)
         for ((i, c) in cands.withIndex()) {
             val l = lp.getOrNull(i) ?: continue
             if (!l.isFinite()) continue
@@ -270,17 +269,12 @@ class Predictor(private val index: PredictIndex, private val lm: LanguageModel?,
             val k = if (pp.kShort >= 0.0) pp.kShort else pp.k
             lam = (pp.lambdaMaxShort * first.mixC / (first.mixC + k * (if (pp.mixPerType) maxOf(1.0, first.mixT) else 1.0))).coerceIn(0.0, 0.99)
         }
-        // the keyboard's history is a second witness ([PersonalPredictParams.histShare]): a history candidate's user probability is at least what its history rank says
-        // (1/2, 1/4, ...) and its share at least histShare; the old rank-based boost does not apply to it any more
-        val hs = pp?.histShare ?: 0.0
-        fun witness(c: Cand) = hs > 0.0 && c.historyRank >= 0
-        fun boostOf(c: Cand) = if (!c.personalLn.isNaN()) c.personalLn else if (witness(c)) 0.0 else boostLn(c)
         val s = DoubleArray(cands.size) { Double.NEGATIVE_INFINITY }
         var mass = 0.0; var smax = Double.NEGATIVE_INFINITY
         for ((i, c) in cands.withIndex()) {
             val l = lp.getOrNull(i) ?: continue
             if (!l.isFinite()) continue
-            val boost = boostOf(c)
+            val boost = if (!c.personalLn.isNaN()) c.personalLn else boostLn(c)
             s[i] = l + boost + assetBeta * c.assetLp
             mass += exp(l); if (s[i] > smax) smax = s[i]
         }
@@ -291,21 +285,18 @@ class Predictor(private val index: PredictIndex, private val lm: LanguageModel?,
         for ((i, c) in cands.withIndex()) {
             val l = lp.getOrNull(i) ?: Double.NEGATIVE_INFINITY
             val bg = if (s[i].isFinite() && z > 0) m * exp(s[i] - smax) / z else 0.0
-            val wit = witness(c)
-            val lamI = if (wit) maxOf(lam, hs) else lam
-            val u = if (wit) maxOf(c.userP, Math.pow(0.5, c.historyRank + 1.0)) else c.userP
-            val p = (1 - lamI) * bg + lamI * u
+            val p = (1 - lam) * bg + lam * c.userP
             if (p <= 0.0) continue
-            val boost = boostOf(c)
-            out.add(Ranked(c.display, Source.code(c.sources), l, boost, ln(p), c.historyRank, c.personalCode, bg, u, lamI, c.assetLp, c.sources))
+            val boost = if (!c.personalLn.isNaN()) c.personalLn else boostLn(c)
+            out.add(Ranked(c.display, Source.code(c.sources), l, boost, ln(p), c.historyRank, c.personalCode, bg, c.userP, lam, c.assetLp, c.sources))
         }
         out.sortByDescending { it.score }
         return out.take(n)
     }
 
     /** [rank] with the n-gram weight of a word that follows words of [sentenceBucket] ([LogBuckets.words] of the words before it in its sentence) */
-    fun rankByBucket(cands: List<Cand>, lp: DoubleArray, sentenceBucket: Int, n: Int = 3): List<Ranked> =
-        rank(cands, lp, n, cfg.assetBeta[sentenceBucket.coerceIn(0, cfg.assetBeta.size - 1)], sentenceBucket)
+    fun rankByBucket(cands: List<Cand>, lp: DoubleArray, sentenceBucket: Int, n: Int = 3, mixBucket: Int = sentenceBucket): List<Ranked> =
+        rank(cands, lp, n, cfg.assetBeta[sentenceBucket.coerceIn(0, cfg.assetBeta.size - 1)], mixBucket)
 
     /** ln of the factor on the probability of a history candidate: [boostCap] for the keyboard's first history prediction, half for each next one, never below [boostFloor]; 0 for others. */
     fun boostLn(c: Cand): Double {
