@@ -77,6 +77,17 @@ class FieldTableTest {
     }
 
     /** the defaults: words are learned in the e-mail and unlabeled rows only (0.4.0 elsewhere learned them too, but the address, own-app and lock-screen rows are OFF since 0.4.1), no taps teach the touch model */
+    @Test fun resetAlsoClearsTheAddressBarSearchSwitchBelowTheTable() {
+        val p = prefs()
+        assertTrue(p.getBoolean(FieldTable.SEARCH_KEY, dev.vibeboard.engine.KeyPriors.URL_SEARCH_DEFAULT), "on by default")
+        p.edit(commit = true) { putBoolean(FieldTable.SEARCH_KEY, false) }
+        assertFalse(FieldTable.isUntouched(p))
+        FieldTable.resetAll(p)
+        assertTrue(FieldTable.isUntouched(p))
+        assertFalse(p.contains(FieldTable.SEARCH_KEY), "removed, not rewritten: a later change of the default applies")
+        assertTrue(p.getBoolean(FieldTable.SEARCH_KEY, dev.vibeboard.engine.KeyPriors.URL_SEARCH_DEFAULT))
+    }
+
     @Test fun theResetStateEqualsTheDefaultsTable() {
         val p = prefs()
         for (r in FieldTable.rows) for (c in Col.values()) FieldTable.tap(p, r, c, confirmed = true)

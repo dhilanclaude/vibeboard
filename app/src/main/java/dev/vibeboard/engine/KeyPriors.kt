@@ -624,9 +624,31 @@ object KeyPriors {
     /** "Move keys in address fields" (default off): a field class without the machinery whose "shift keys with what you type" switch is on gets the key-target mode of ordinary fields, with context from the first letter ([urlMove]; [FieldShapes]; the stored key is the address row's old one) */
     const val URL_MOVE_PREF = "vb_move_keys_in_url_fields"
     const val URL_MOVE_DEFAULT = false
+    /** "Move keys in address-bar searches" (default on, docs section 217): in an address field whose text is a search the keys move with what is typed, also when the web-address row's "Shift with typing" box is off; off gives exactly the behavior before pull request 28 */
+    const val URL_SEARCH_PREF = "vb_url_search_moves"
+    const val URL_SEARCH_DEFAULT = true
+    @JvmStatic fun urlSearchMovesOn(p: android.content.SharedPreferences): Boolean = p.getBoolean(URL_SEARCH_PREF, URL_SEARCH_DEFAULT)
     /** the open field is a class without the machinery, its switch is on and the key targets are not off (VbCollect sets it at a field start and clears it at its end; the typed text is read in memory only) */
     @Volatile @JvmField var urlMove = false
     @JvmStatic fun urlMoveWanted(cls: dev.vibeboard.collect.FieldClass, switchOn: Boolean, modeOff: Boolean) = !cls.machinery && FieldShapes.rowOf(cls) != null && switchOn && !modeOff
+    /**
+     * "Searches in address bars" moves the keys (docs section 217): the open field is a web address field (the URI variation) in which a text with a space is a search
+     * ([dev.vibeboard.typing.VbTypingSettings.searchModeAvailable]), the key targets are not off and "Move keys in address-bar searches" ([URL_SEARCH_PREF]) is on (off: the flag is never set and nothing here runs). While its text is a search ([urlSearching]) the keys move with what is typed, as
+     * with [urlMove]; while it is a web address they do not, unless the field's own switch ([urlMove]) is on. VbCollect sets it at a field start and clears it at its end.
+     */
+    @Volatile @JvmField var urlSearch = false
+    /** the text of the open address field contains a space, so it is a search (InputLogic sets it from the cached text before the cursor, after every key) */
+    @Volatile @JvmField var urlSearching = false
+    @JvmStatic fun urlSearchWanted(cls: dev.vibeboard.collect.FieldClass, searchAvailable: Boolean, modeOff: Boolean, searchMoves: Boolean = URL_SEARCH_DEFAULT) =
+        cls == dev.vibeboard.collect.FieldClass.URI && searchAvailable && !modeOff && searchMoves
+    /** the keys move with what is typed in this field without the machinery: its switch ([urlMove]), or an address field whose text is a search ([urlSearch]) */
+    @JvmStatic fun urlMoveNow(): Boolean = urlMove || (urlSearch && urlSearching)
+    /** the address field's text became a search or stopped being one: the key picture changes with it (main thread) */
+    @JvmStatic fun searchingSet(on: Boolean) {
+        if (urlSearching == on) return
+        urlSearching = on
+        if (urlSearch && !urlMove) KeyViz.changed()
+    }
     /** the open field is a class without the machinery and its "use learned key shapes" switch is on (VbCollect sets it at a field start and clears it at its end; nothing else is read from the field) */
     @Volatile @JvmField var urlField = false
     /** the field is a class where the machinery runs and its "use learned key shapes" switch is off: no learned centers are drawn or decide there ([zeroFor], [KeyLabels.wanted]); true everywhere else */
@@ -634,15 +656,16 @@ object KeyPriors {
     /** the field is a class where the machinery runs and its "shift keys with what you type" switch is off: no prior with context there ([wanted]); true everywhere else */
     @Volatile @JvmField var classMove = true
 
-    /** the four flags of a field start ([urlField], [urlMove], [classLearned], [classMove]) */
-    data class FieldFlags(val urlField: Boolean, val urlMove: Boolean, val classLearned: Boolean, val classMove: Boolean)
+    /** the flags of a field start ([urlField], [urlMove], [classLearned], [classMove], [urlSearch]) */
+    data class FieldFlags(val urlField: Boolean, val urlMove: Boolean, val classLearned: Boolean, val classMove: Boolean, val urlSearch: Boolean = false)
 
-    /** the flags of a field of class [cls] whose two switches are [shapes] and [shift], with the key targets off ([modeOff]) or not */
-    @JvmStatic fun fieldFlags(cls: dev.vibeboard.collect.FieldClass, shapes: Boolean, shift: Boolean, modeOff: Boolean) = FieldFlags(
+    /** the flags of a field of class [cls] whose two switches are [shapes] and [shift], with the key targets off ([modeOff]) or not; [search]: a text with a space is a search there; [searchMoves]: "Move keys in address-bar searches" is on */
+    @JvmStatic fun fieldFlags(cls: dev.vibeboard.collect.FieldClass, shapes: Boolean, shift: Boolean, modeOff: Boolean, search: Boolean = false, searchMoves: Boolean = URL_SEARCH_DEFAULT) = FieldFlags(
         urlField = !cls.machinery && FieldShapes.rowOf(cls) != null && shapes,
         urlMove = urlMoveWanted(cls, shift, modeOff),
         classLearned = !cls.machinery || shapes,
-        classMove = !cls.machinery || shift)
+        classMove = !cls.machinery || shift,
+        urlSearch = urlSearchWanted(cls, search, modeOff, searchMoves))
 
     /** the setting is on and the open field is a class without the machinery with its shapes switch on: the zero-prior regions decide there (and are drawn) */
     @JvmStatic fun urlWanted(): Boolean = enabled && urlField && !oldRule
@@ -769,10 +792,10 @@ object KeyPriors {
     }
 
     /** whether priors are in play now: the setting, and a field where the machinery runs ([VbCollect.machinery]: also private fields, where nothing is kept; never password, e-mail, URI, the lock screen) */
-    @JvmStatic fun wanted(): Boolean = enabled && classMove && (VbCollect.machinery() || urlMove)
+    @JvmStatic fun wanted(): Boolean = enabled && classMove && (VbCollect.machinery() || urlMoveNow())
 
     /** whether the prior is computed for the next state: [wanted], or the key-target view wants to show it ([preview]); never in a field where the machinery is off */
-    @JvmStatic fun computeWanted(): Boolean = (enabled || preview) && classMove && (VbCollect.machinery() || urlMove)
+    @JvmStatic fun computeWanted(): Boolean = (enabled || preview) && classMove && (VbCollect.machinery() || urlMoveNow())
 
     /** The main keyboard view shows [keyboard] (main thread). */
     @JvmStatic fun keyboardSet(keyboard: Keyboard?) {
@@ -1050,7 +1073,7 @@ object KeyPriors {
                 geometry = if (taps.isEmpty()) (shownGeometry ?: return) else taps[0].geometry
             } else if (t.isEmpty()) { taps = emptyList(); geometry = shownGeometry ?: return }
             else {
-                taps = tapsOf(t) ?: (if (approx) null else givenFor(t)) ?: (if (approx || urlMove) centreTaps(t) else reopenedTaps(t)) ?: run { noTapsWhy = try { tapsWhyOf(t) } catch (_: Throwable) { -1 }; return }
+                taps = tapsOf(t) ?: (if (approx) null else givenFor(t)) ?: (if (approx || urlMoveNow()) centreTaps(t) else reopenedTaps(t)) ?: run { noTapsWhy = try { tapsWhyOf(t) } catch (_: Throwable) { -1 }; return }
                 if (taps.isEmpty()) return; geometry = taps[0].geometry
             }
             if (taps.any { it.geometry.profile != geometry.profile }) return
@@ -1613,7 +1636,7 @@ object KeyPriors {
         synchronized(publishLock) { kept.clear() }; synchronized(aheadQueue) { aheadQueue.clear() }; downAhead.clear(); rolloverAssumed = null
         noRequest = null; jobNow = null; failedId = Long.MIN_VALUE; missed = null; typedNow = null; legacy = false; slowFactor = 1.0; slowAddMs = 0L; knobDir = null
         knobsReadNs = 0L; slotStartNs = 0L
-        touchOf.clear(); filledOf.clear(); filledOffs.clear(); zero = null; classLearned = true; classMove = true; urlField = false; urlMove = false
+        touchOf.clear(); filledOf.clear(); filledOffs.clear(); zero = null; classLearned = true; classMove = true; urlField = false; urlMove = false; urlSearch = false; urlSearching = false
         dev.vibeboard.typing.UrlWord.reset()
     }
     fun publishForTest(s: Snapshot) { snapshot = s }
