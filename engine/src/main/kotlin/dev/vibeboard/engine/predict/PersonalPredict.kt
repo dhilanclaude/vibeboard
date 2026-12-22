@@ -49,6 +49,13 @@ class PersonalPredictParams(
     val mixBg: Int = 0,
     /** the mixture's share counts the context's different followers: lambda = [lambdaMax] c / (c + [k] t) (Witten-Bell), else c / (c + [k]) */
     val mixPerType: Boolean = false,
+    /**
+     * The mixture's two numbers for a next word that follows one to [shortBucket] ([LogBuckets.words]: 1 = one word; not 0, a sentence start) words of its sentence: there the model has no more to go on
+     * than the user's own pairs (the whole field is the picked word), so the user's share may be larger. Negative: as [lambdaMax] and [k].
+     */
+    val lambdaMaxShort: Double = -1.0,
+    val kShort: Double = -1.0,
+    val shortBucket: Int = 1,
 )
 
 /** ln f of each candidate, whether the store lifted it (it has a count for it and a share), and the context level of the store (see [PersonalModel.UserNext]). */
@@ -67,7 +74,14 @@ class TableRanked(val key: String, val score: Double, val lnF: Double, val lifte
 object PersonalPredict {
     /** the settings of the strip without the model (chosen offline on development writers) and of the model's pipeline (the weight stays); docs/engine-decoder.md, section 22 */
     val WITHOUT_MODEL = PersonalPredictParams(lambdaMax = 0.7, k = 8.0, lambdaWords = 0.0, cands = 6, topWords = 0)
-    val WITH_MODEL = PersonalPredictParams(blend = false, lambdaMax = MIX_LAMBDA_MAX, k = MIX_K, mix = true, mixPerType = true)
+    val WITH_MODEL = PersonalPredictParams(blend = false, lambdaMax = MIX_LAMBDA_MAX, k = MIX_K, mix = true, mixPerType = true, lambdaMaxShort = SHORT_LAMBDA_MAX, kShort = SHORT_K, shortBucket = SHORT_BUCKET)
+    /**
+     * After the first word of a sentence (or of the field) the model has no more to go on than the user's own pairs, and the user's share is larger: lambda = 0.95 c / (c + 0.5 t)
+     * (chosen on the odd public writers, held out on the even ones: docs/engine-decoder.md, "the first word"); from the second word on the shares above apply.
+     */
+    const val SHORT_LAMBDA_MAX = 0.95
+    const val SHORT_K = 0.5
+    const val SHORT_BUCKET = 1
     /** the mixture with the model: lambda = MIX_LAMBDA_MAX c / (c + MIX_K t), c the count of the last word as a context, t its different followers (chosen on public chat writers, docs/engine-decoder.md) */
     const val MIX_LAMBDA_MAX = 0.7
     const val MIX_K = 4.0

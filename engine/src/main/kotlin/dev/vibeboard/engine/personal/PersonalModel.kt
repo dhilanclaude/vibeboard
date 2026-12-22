@@ -336,7 +336,7 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
     }
 
     /** The store's own next-word estimate of a list of candidates ([userNext]). */
-    class UserNext(val lambda: Double, val p: DoubleArray, val level: Int)
+    class UserNext(val lambda: Double, val p: DoubleArray, val level: Int, /** faded count of the last word as a context and the number of its different followers (0: none) */ val c: Double = 0.0, val t: Double = 0.0)
 
     /**
      * For the next-word predictions (dev.vibeboard.engine.predict.PersonalPredict): P_user(w | context) of each candidate (folded) after [context]
@@ -362,7 +362,7 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
             p[i] = pr
         }
         val lambda = if (cv > 0) lambdaMax * cv / (cv + k * (if (kPerType) maxOf(1.0, tv) else 1.0)) else if (kWords >= 0) lambdaWords * n0 / (n0 + kWords) else 0.0
-        UserNext(lambda, p, if (cuv > 0) 2 else if (cv > 0) 1 else 0)
+        UserNext(lambda, p, if (cuv > 0) 2 else if (cv > 0) 1 else 0, cv, tv)
     }
 
     /** The [n] known words with the highest faded counts (most first). Scans the store: callers cache it by [changeCount]. Empty when busy. */

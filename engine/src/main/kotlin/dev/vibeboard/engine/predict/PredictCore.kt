@@ -9,6 +9,7 @@ import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.min
 import dev.vibeboard.engine.personal.Boundary
+import dev.vibeboard.engine.personal.PersonalFilter
 import dev.vibeboard.engine.personal.PersonalModel
 import dev.vibeboard.engine.personal.PersonalWeigher
 
@@ -85,6 +86,9 @@ class Cand(val key: String, val display: String) {
     /** the mixture ([PersonalPredictParams.mix]): the store's own P_user(word | context) and the store's share lambda for this context (0: no mixture) */
     var userP = 0.0
     var mixLambda = 0.0
+    /** faded count of the last word as a context in the store and the number of its different followers (0: none; the same for every candidate of one request) */
+    var mixC = 0.0
+    var mixT = 0.0
 }
 
 /**
@@ -223,7 +227,7 @@ class Predictor(private val index: PredictIndex, private val lm: LanguageModel?,
             }
             if (pp != null && pp.mix) pm.userNext(context, keys, pp.lambdaMax, pp.k, 0.0, -1.0, pp.mixPerType)?.let { u ->
                 val lam = u.lambda.coerceIn(0.0, 0.99)
-                for ((i, c) in all.withIndex()) { c.userP = u.p[i]; c.mixLambda = lam }
+                for ((i, c) in all.withIndex()) { c.userP = u.p[i]; c.mixLambda = lam; c.mixC = u.c; c.mixT = u.t }
             }
         }
         for ((i, c) in all.withIndex()) {
@@ -239,10 +243,10 @@ class Predictor(private val index: PredictIndex, private val lm: LanguageModel?,
     }
 
     /** [lp]: the model's whole-word log-probabilities of [cands] in order (-infinity: not scorable, dropped). Best first, at most [n]. */
-    fun rank(cands: List<Cand>, lp: DoubleArray, n: Int = 3, assetBeta: Double = 0.0): List<Ranked> {
+    fun rank(cands: List<Cand>, lp: DoubleArray, n: Int = 3, assetBeta: Double = 0.0, bucket: Int = -1): List<Ranked> {
         val out = ArrayList<Ranked>(cands.size)
         val lam = cands.firstOrNull()?.mixLambda ?: 0.0
-        if (lam > 0.0) return mixRank(cands, lp, n, assetBeta, lam)
+        if (lam > 0.0) return mixRank(cands, lp, n, assetBeta, lam, personalPredict()?.takeIf { it.mix }, bucket)
         for ((i, c) in cands.withIndex()) {
             val l = lp.getOrNull(i) ?: continue
             if (!l.isFinite()) continue
@@ -258,7 +262,14 @@ class Predictor(private val index: PredictIndex, private val lm: LanguageModel?,
      * the model's own mass on them, P_bg(w) = M exp(s_w) / sum exp(s) with M = sum P_model(w); then P(w) = (1 - lambda) P_bg(w) + lambda P_user(w), ranked
      * by ln P. A word the store knows but the model cannot score keeps lambda P_user (the user's slang is not dropped). With lambda = 0 this is [rank].
      */
-    private fun mixRank(cands: List<Cand>, lp: DoubleArray, n: Int, assetBeta: Double, lam: Double): List<Ranked> {
+    private fun mixRank(cands: List<Cand>, lp: DoubleArray, n: Int, assetBeta: Double, lam0: Double, pp: PersonalPredictParams?, bucket: Int): List<Ranked> {
+        // the store's share: at the first words of a sentence the user's own pairs may count for more ([PersonalPredictParams.lambdaMaxShort])
+        var lam = lam0
+        val first = cands.firstOrNull()
+        if (pp != null && pp.lambdaMaxShort >= 0.0 && bucket in 1..pp.shortBucket && first != null && first.mixC > 0.0) {   // not at a sentence start (bucket 0: not measured)
+            val k = if (pp.kShort >= 0.0) pp.kShort else pp.k
+            lam = (pp.lambdaMaxShort * first.mixC / (first.mixC + k * (if (pp.mixPerType) maxOf(1.0, first.mixT) else 1.0))).coerceIn(0.0, 0.99)
+        }
         val s = DoubleArray(cands.size) { Double.NEGATIVE_INFINITY }
         var mass = 0.0; var smax = Double.NEGATIVE_INFINITY
         for ((i, c) in cands.withIndex()) {
@@ -285,8 +296,8 @@ class Predictor(private val index: PredictIndex, private val lm: LanguageModel?,
     }
 
     /** [rank] with the n-gram weight of a word that follows words of [sentenceBucket] ([LogBuckets.words] of the words before it in its sentence) */
-    fun rankByBucket(cands: List<Cand>, lp: DoubleArray, sentenceBucket: Int, n: Int = 3): List<Ranked> =
-        rank(cands, lp, n, cfg.assetBeta[sentenceBucket.coerceIn(0, cfg.assetBeta.size - 1)])
+    fun rankByBucket(cands: List<Cand>, lp: DoubleArray, sentenceBucket: Int, n: Int = 3, mixBucket: Int = sentenceBucket): List<Ranked> =
+        rank(cands, lp, n, cfg.assetBeta[sentenceBucket.coerceIn(0, cfg.assetBeta.size - 1)], mixBucket)
 
     /** ln of the factor on the probability of a history candidate: [boostCap] for the keyboard's first history prediction, half for each next one, never below [boostFloor]; 0 for others. */
     fun boostLn(c: Cand): Double {
@@ -362,7 +373,6 @@ fun assetLm(asset: NgramAsset, lexicon: Lexicon, chars: dev.vibeboard.engine.dec
 
 /** What the text before the cursor says about the next word: whether a word is open, how the model's context ends, and the last words for the n-gram. */
 object ContextWords {
-    private val WORD = Regex("^[a-z]+('[a-z]+)?$")
     private fun isEnder(t: String) = t.isNotEmpty() && t.last().let { it == '.' || it == '!' || it == '?' || it == '…' }
 
     /** a word (letters, digits, apostrophe) ends the text: a word is being typed or was resumed, the text is not a place for a next-word prediction */
@@ -384,7 +394,7 @@ object ContextWords {
      */
     fun withBoundary(text: String, whole: Boolean, n: Int = 2): List<String> = Boundary.at(text, whole)?.context() ?: last(text, n)
 
-    /** The last [n] words before the end, lower case, oldest first, cut at a sentence end, a line start or anything that is not a plain word (as the decoder's context is). */
+    /** The last [n] words before the end, lower case, oldest first, cut at a sentence end, a line start or anything that is not a word the personal store keeps ([PersonalFilter.accept]). */
     fun last(text: String, n: Int = 2): List<String> {
         if (text.trimEnd(' ', '\t').endsWith('\n')) return emptyList()
         val toks = text.substringAfterLast('\n').trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
@@ -392,8 +402,9 @@ object ContextWords {
         for (i in toks.indices.reversed()) {
             val t = toks[i]
             if (isEnder(t)) break
-            val w = t.lowercase().replace('’', '\'').trimEnd(',', ';', ':')
-            if (!WORD.matches(w)) break
+            // a word as the personal store keeps it (letters of any script, apostrophes, inner hyphens, up to two digits): a context the store can read; "café" or "co-op" no longer
+            // ends the context (an empty context read the n-gram's sentence starts: "the", "I", "and")
+            val w = PersonalFilter.accept(t.lowercase().replace('’', '\'').trimEnd(',', ';', ':')) ?: break
             out.add(0, w)
             if (out.size == n) break
         }
