@@ -61,6 +61,8 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | PRUNE_EPS | 1e-6 | design | the margin (nats) a candidate's upper bound must lie below the best score before the candidate is skipped in `TapField.decide`: far above floating-point error in the sums (about 1e-12), far below any difference between scores that decides a key; it changes no decision (OneFieldTest compares with the definition) |
 | TapFieldParams.MAX_SLIP | 0.015 | geometry | the largest slip share that keeps every key's center against the widest gap of Free (section "Slips") |
 | TapField.KEEP | Int.MIN_VALUE | design | sentinel: a function key keeps the touch |
+| TapField.ACROSS | 0.01 | design | how far across a function key's edge (pitches) the point is whose key takes a touch in a learned inset: one pixel or so, so the inset joins that key's region (docs/engine-decoder.md section 210) |
+| TapField.SPILL_DEPTH | 0.3 | design | how deep (a fraction of the cell's height or width) a key that has spilled over the key across a function key's edge goes on into the function key at most, its margin there fading into its plain contest with the function key: the bands' depth (`FunctionKeys.INSET_MAX`), which leaves the middle 40 % (docs/engine-decoder.md section 214) |
 | TapField.TOPOLOGIES | 4 | assumption | cache size: the neighbor topologies and slip-neighbor lists kept (one per reach and layout in use; the comparison of key-target modes builds every mode in turn) |
 | PunctuationPrior.BASE | 0.01 | assumption | generic prior of a punctuation key |
 
@@ -71,11 +73,20 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | FunctionKeys.SHARE_WEIGHT | 300.0 | assumption | pseudo-presses of the starting share of a function key (round; a few days of typing outweigh it) |
 | FunctionKeys.BIAS_WEIGHT | 4.0 | assumption | pseudo-slips of the starting correction (round: a handful of slips moves it) |
 | FunctionKeys.BIAS_MIN | -2.0 | assumption | bound of the learned correction (nats, about 1 to 7) |
-| FunctionKeys.BIAS_MAX | 2.0 | assumption | bound of the learned correction (nats, about 7 to 1) |
-| FunctionKeys.MAX_LEAD | 2.0 | simulation | Gaussian taps with a tail at synthetic keys, leads 2, 3 and 4 compared (docs/engine-decoder.md section 128); as DIGIT_LEAD |
+| FunctionKeys.BIAS_MAX | 4.0 | assumption | bound of the learned correction (nats, about 55 to 1); it adds to the context's lead, which has no cap since docs/engine-decoder.md section 212 (`MAX_LEAD`, 2 nats, removed there) |
 | FunctionKeys.MIN_SHARE | 1e-4 | design | the floor of the probabilities inside the context term ([TapFieldParams.minProb]) |
 | FunctionKeys.AIM_PRIOR | 8.0 | assumption | pseudo-presses at the printed center of a function key's learned aim (docs/engine-decoder.md section 195); as OffsetBuilder.KEY_PRIOR, a letter's key level |
 | FunctionKeys.AIM_MAX | 0.5 | design | the learned aim goes at most to the key's bottom edge (half the cell), as the learned letter centers and the marks' vertical part are clamped |
+| FunctionKeys.EDGE_BANDS | 3 | design | bands along each edge of a function key whose slips and meant presses are counted (docs/engine-decoder.md section 210) |
+| FunctionKeys.EDGE_BAND | 0.1 | design | depth of one band, a fraction of the cell (a tenth of a key: coarse enough for a few dozen presses) |
+| FunctionKeys.INSET_MAX | 0.3 | design | the most an edge moves in (the bands' depth): the middle 40 % stays the key's, as Balanced's smooth core (BALANCED_CORE 0.4) |
+| FunctionKeys.EDGE_PRIOR | 2.0 | assumption | meant presses assumed in each band: three slips and no meant press are the least that moves an edge |
+| FunctionKeys.EMOJI_POWER | 0.6 | public | the emoji key's share at a word start grows with the model's chance p of an emoji to this power (docs/engine-decoder.md section 211): public tweets, the odds that an emoji follows grow with p to the power 0.64, 0.52 and 0.51 for the three models (section 146; as `EmojiWeights.POWER`) |
+| FunctionKeys.EMOJI_DOWN | 8.0 | assumption | the least the model's chance makes of the emoji key's share is an eighth (as the strip's `EmojiWeights.MODEL_RANGE_DOWN`): a model sure that no emoji comes is still wrong now and then |
+| FunctionKeys.EMOJI_UP | 100.0 | design | no bound in practice (the share's own, 0.5, is): with the strip's 4 the factor's mean fell to about 0.6 where p spreads over three orders of magnitude, and the key would have shrunk everywhere |
+| FunctionKeys.EMOJI_USUAL | 6e-5 | public | the starting neutral p: about the median p after a word where the emoji list has an emoji, public tweets (section 146; as `EmojiWeights.USUAL`) |
+| FunctionKeys.EMOJI_NORM_WEIGHT | 50.0 | assumption | word starts the starting neutral point weighs as (round: a few minutes of typing outweigh it) |
+| FunctionKeys.EMOJI_SCALE | 1e6 | design | p^0.6 is counted in millionths (counters are whole numbers; p^0.6 of 1e-8 is 1.6e-5, 16 millionths) |
 
 ## SpaceEdge.kt (the space bar's learned edge)
 
