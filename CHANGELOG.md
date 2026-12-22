@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Next draft (after 0.4.2-rc10, not yet released)
+
+- **Fixed: "Tap in a word goes to its end" missed two kinds of taps.** A tap in another word and then quickly back in the first one left the cursor where you tapped (the keyboard took the second tap for the text field's reaction to its own move), and the tap on a text field that brings the keyboard up never went to the end of the word. Both now go to the end of the word. One thing to know: a field that comes back with its cursor inside a word (an app that remembers where you were) also has it moved to the end of that word, since the keyboard cannot tell that from a tap. (Contributed by dmanam-claude, pull request #30.)
+
 ## 0.4.2-rc10 (2026-12-22, pre-release)
 
 Everything that changed since 0.4.1, the latest release. Development builds (`0.4.2-devN`) in between were not published.
