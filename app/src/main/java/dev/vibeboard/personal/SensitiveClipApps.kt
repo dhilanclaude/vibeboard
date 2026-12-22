@@ -8,9 +8,9 @@ package dev.vibeboard.personal
  * list: their sensitive clips stay out as before. Password Store is in the list from the start, unchecked (its three package names: the original and the two
  * continuations), so with the switch on its clips are kept until its box is checked.
  *
- * The app is the one whose field the keyboard served last (the package of the field's EditorInfo): Android does not tell a keyboard which app copied a clip. A copy
- * made in an app where no field was used since leaves the keyboard with the previous app's field; a clip with no app known keeps its mark. A password field never
- * records anything, and the incognito and no-learning fields still need "Keep clips copied in incognito fields" ([ClipRule]).
+ * The app is the one on screen when the clip was copied ([ForegroundApp]: Android does not tell a keyboard which app copied a clip, but with "Usage access" granted it
+ * tells which app was brought to the front last). Without that access the app is unknown, and a clip with no app known keeps its mark: the switch then changes nothing.
+ * A password field never records anything, and the incognito and no-learning fields still need "Keep clips copied in incognito fields" ([ClipRule]).
  *
  * The list is stored as `package=1` (checked) and `package=0` (unchecked) separated by commas, in the order shown; package names hold only letters, digits, `.` and `_`.
  */

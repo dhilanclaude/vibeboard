@@ -226,9 +226,13 @@
     <string name="vb_clip_private_fields">Keep clips copied in incognito fields</string>
     <string name="vb_clip_private_fields_summary">Text you copy while typing in an incognito or no-learning field also goes into the clipboard history. Never from a password field, and never a clip the app marked as sensitive unless "Ignore the sensitive mark" is on</string>
     <string name="vb_clip_ignore_sensitive">Ignore the sensitive mark</string>
-    <string name="vb_clip_ignore_sensitive_summary">Apps can mark a copied text as sensitive to keep it out of the clipboard history: password managers do it for passwords, and Firefox for everything copied in a private tab. On: those clips are kept too, except from the apps checked in the list below. Never from a password field. Off by default</string>
+    <string name="vb_clip_ignore_sensitive_summary">Apps can mark a copied text as sensitive to keep it out of the clipboard history: password managers do it for passwords, and Firefox for everything copied in a private tab. On: those clips are kept too, except from the apps checked in the list below. The keyboard needs Usage access to know which app copied a clip; without it every sensitive clip stays out. Never from a password field. Off by default</string>
     <string name="vb_clip_sensitive_apps">Apps whose sensitive mark counts</string>
-    <string name="vb_clip_sensitive_apps_note">Checked: text that app marks as sensitive stays out of the clipboard history. Android does not tell the keyboard which app copied a text, so the app is the one whose text field the keyboard served last.</string>
+    <string name="vb_clip_sensitive_apps_note">Checked: text that app marks as sensitive stays out of the clipboard history. The app is the one on screen when the text was copied, which the keyboard can only know with Usage access.</string>
+    <string name="vb_clip_usage_access_granted">Usage access is granted</string>
+    <string name="vb_clip_usage_access_missing">Usage access is not granted: every sensitive clip stays out</string>
+    <string name="vb_clip_usage_access_grant">Grant usage access</string>
+    <string name="vb_clip_usage_access_why">Usage access lets the keyboard see which apps you opened and when. It looks only at the app that was brought to the front last, only when a clip marked as sensitive is copied with this switch on, and keeps nothing.</string>
     <string name="vb_clip_sensitive_apps_add">Add app</string>
     <string name="vb_clip_sensitive_apps_not_installed">Not installed</string>
     <string name="vb_clip_sensitive_apps_none">None checked: every sensitive clip is kept</string>

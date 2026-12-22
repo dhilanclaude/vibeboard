@@ -104,7 +104,8 @@ class ClipboardHistoryManager(
         val timeStamp = ClipboardManagerCompat.getClipTimestamp(clipData)
         // vibeboard: nothing is kept from private fields (see ClipRule); the clip is still in the system clipboard and can be pasted
         val stamp = vbClipStamp(description)
-        if (!dev.vibeboard.personal.ClipRule.mayRecord(latinIME.mSettings.current, ClipboardManagerCompat.getClipSensitivity(description))) {
+        // vibeboard: "Ignore the sensitive mark": the app on screen when it was copied, asked only for a clip marked as sensitive with the switch on (ForegroundApp: needs "Usage access")
+        if (!dev.vibeboard.personal.ClipRule.mayRecord(latinIME.mSettings.current, ClipboardManagerCompat.getClipSensitivity(description)) { dev.vibeboard.personal.ForegroundApp.at(latinIME) }) {
             vbKeepPrivateStamp(dev.vibeboard.personal.PrivateClipMark.toKeep(false, stamp))
             return
         }

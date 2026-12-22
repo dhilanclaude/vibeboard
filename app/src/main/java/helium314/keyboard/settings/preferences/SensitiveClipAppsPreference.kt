@@ -15,7 +15,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +33,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
+import dev.vibeboard.personal.ForegroundApp
 import dev.vibeboard.personal.SensitiveClipApps
 import helium314.keyboard.latin.R
 import helium314.keyboard.latin.settings.Defaults
@@ -53,7 +56,8 @@ private fun stored(ctx: Context) = SensitiveClipApps.parse(ctx.prefs().getString
 /**
  * vibeboard: the list of "Ignore the sensitive mark" ([SensitiveClipApps]): the apps whose sensitive mark is kept, each with a box (checked: its sensitive clips stay
  * out of the history). A tap opens a dialog with the list, a remove button per app and "Add app" (the apps with a launcher icon that are not listed yet; an added
- * app starts checked). Nothing is stored before OK. The row's description says how many are checked.
+ * app starts checked). Nothing is stored before OK. The row's description says how many are checked, or that "Usage access" ([ForegroundApp]) is missing, without
+ * which every sensitive clip stays out; the dialog then explains it and opens the system screen where it is granted.
  */
 @Composable
 fun SensitiveClipAppsPreference(name: String, enabled: Boolean = true) {
@@ -65,11 +69,20 @@ fun SensitiveClipAppsPreference(name: String, enabled: Boolean = true) {
     val current = stored(ctx)
     var showDialog by rememberSaveable { mutableStateOf(false) }
     val checked = current.count { it.checked }
+    // read again whenever the screen comes back (from the system screen where the access is granted); no polling
+    var access by remember { mutableStateOf(ForegroundApp.hasAccess(ctx)) }
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) access = ForegroundApp.hasAccess(ctx) }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    val listText = if (checked == 0) stringResource(R.string.vb_clip_sensitive_apps_none) else ctx.resources.getQuantityString(R.plurals.vb_clip_sensitive_apps_checked, checked, checked)
     Preference(
         name = name,
         onClick = { showDialog = true },
         enabled = enabled,
-        description = if (checked == 0) stringResource(R.string.vb_clip_sensitive_apps_none) else ctx.resources.getQuantityString(R.plurals.vb_clip_sensitive_apps_checked, checked, checked),
+        description = if (access) listText else stringResource(R.string.vb_clip_usage_access_missing),
     )
     if (!showDialog) return
 
@@ -85,6 +98,12 @@ fun SensitiveClipAppsPreference(name: String, enabled: Boolean = true) {
         content = {
             Column {
                 Text(stringResource(R.string.vb_clip_sensitive_apps_note), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 8.dp))
+                Text(stringResource(if (access) R.string.vb_clip_usage_access_granted else R.string.vb_clip_usage_access_missing), style = MaterialTheme.typography.bodyMedium,
+                    color = if (access) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error, modifier = Modifier.testTag("vb_clip_usage_access_state"))
+                if (!access) {
+                    Text(stringResource(R.string.vb_clip_usage_access_why), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+                    TextButton({ ForegroundApp.openGrant(ctx) }, modifier = Modifier.testTag("vb_clip_usage_access_grant")) { Text(stringResource(R.string.vb_clip_usage_access_grant)) }
+                }
                 LazyColumn {
                     items(SensitiveClipApps.shown(entries, installed), key = { it.pkg }) { e ->
                         val label = appLabel(pm, e.pkg)

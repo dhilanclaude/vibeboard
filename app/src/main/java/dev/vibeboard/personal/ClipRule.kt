@@ -18,8 +18,11 @@ object ClipRule {
     @JvmStatic fun mayRecord(incognito: Boolean, noLearning: Boolean, password: Boolean, sensitiveClip: Boolean?, privateFields: Boolean = DEFAULT_PRIVATE_FIELDS): Boolean =
         !password && sensitiveClip != true && (privateFields || (!incognito && !noLearning))
 
-    /** [mayRecord] for the field of [sv]; with "Ignore the sensitive mark" on, a clip's mark counts only for the apps checked in its list ([SensitiveClipApps]) */
-    @JvmStatic fun mayRecord(sv: SettingsValues?, sensitiveClip: Boolean?): Boolean =
+    /**
+     * [mayRecord] for the field of [sv]; with "Ignore the sensitive mark" on, a clip's mark counts only for the apps checked in its list ([SensitiveClipApps]). [source] gives
+     * the app on screen when the clip was copied ([ForegroundApp.at]; null: unknown, the mark counts); it is asked only for a clip marked as sensitive with the switch on.
+     */
+    @JvmStatic @JvmOverloads fun mayRecord(sv: SettingsValues?, sensitiveClip: Boolean?, source: () -> String? = { null }): Boolean =
         sv == null || mayRecord(sv.mIncognitoModeEnabled, sv.mInputAttributes.mNoLearning, sv.mInputAttributes.mIsPasswordField,
-            SensitiveClipApps.effective(sensitiveClip, sv.mVbClipIgnoreSensitive, sv.mVbClipKeptMarks, sv.mInputAttributes.mTargetApplicationPackageName), sv.mVbClipPrivateFields)
+            if (sensitiveClip == true && sv.mVbClipIgnoreSensitive) SensitiveClipApps.effective(true, true, sv.mVbClipKeptMarks, source()) else sensitiveClip, sv.mVbClipPrivateFields)
 }

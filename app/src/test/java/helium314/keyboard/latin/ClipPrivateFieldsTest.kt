@@ -99,29 +99,53 @@ class ClipPrivateFieldsTest {
         assertEquals(0, dao.count(), "off: a sensitive clip stays out, as before")
     }
 
+    private fun usageAccess(on: Boolean) = org.robolectric.Shadows.shadowOf(latinIME.getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager)
+        .setMode(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), latinIME.packageName,
+            if (on) android.app.AppOpsManager.MODE_ALLOWED else android.app.AppOpsManager.MODE_IGNORED)
+
+    /** [pkg] is brought to the front now (the app on screen when the next clip is copied) */
+    private fun onScreen(pkg: String) = org.robolectric.Shadows.shadowOf(latinIME.getSystemService(Context.USAGE_STATS_SERVICE) as android.app.usage.UsageStatsManager)
+        .addEvent(pkg, System.currentTimeMillis() - 100, dev.vibeboard.personal.ForegroundApp.RESUMED)
+
     @Test fun `with it on, a sensitive clip is kept, except from a checked app, never from a password field`() {
+        // the test's clips are stamped with the time since boot and the retention is measured on the wall clock: with no limit, the steps of this test keep their clips
+        dev.vibeboard.personal.ClipRetention.write(latinIME.prefs(), 10, dev.vibeboard.personal.ClipRetention.FOREVER)
+        usageAccess(true)
         // Firefox's private tab: an incognito field and a clip marked sensitive; needs both switches
+        onScreen(firefox)
         field(keep = true, imeOptions = noLearning, app = firefox, ignoreSensitive = true)
         copy("from a private tab", sensitive = true)
         assertEquals(1, dao.count())
         field(keep = false, imeOptions = noLearning, app = firefox, ignoreSensitive = true)
         copy("from a private tab, incognito fields not kept", sensitive = true)
         assertEquals(1, dao.count(), "the incognito field still needs its own switch")
-        // Password Store as listed by default, unchecked: kept
-        field(keep = false, app = "app.passwordstore.agrahn", ignoreSensitive = true)
+        // Password Store on screen, as listed by default (unchecked): kept, whatever field the keyboard served last
+        onScreen("app.passwordstore.agrahn")
+        field(keep = false, app = firefox, ignoreSensitive = true)
         copy("a password, box unchecked", sensitive = true)
         assertEquals(2, dao.count())
-        // checked: its mark counts
-        field(keep = false, app = "app.passwordstore.agrahn", ignoreSensitive = true, apps = "app.passwordstore.agrahn=1,dev.msfjarvis.aps=0")
+        // checked: its mark counts, even though nothing was typed in it (the last field is Firefox's)
+        field(keep = false, app = firefox, ignoreSensitive = true, apps = "app.passwordstore.agrahn=1,dev.msfjarvis.aps=0")
         copy("a password, box checked", sensitive = true)
         assertEquals(2, dao.count())
-        // no app known: the mark counts
-        field(keep = false, app = null, ignoreSensitive = true)
-        copy("from an unknown app", sensitive = true)
-        assertEquals(2, dao.count())
+        // the field's app does not count: Firefox on screen, a field of Password Store (checked) last served
+        onScreen(firefox)
+        field(keep = false, app = "app.passwordstore.agrahn", ignoreSensitive = true, apps = "app.passwordstore.agrahn=1")
+        copy("copied in Firefox", sensitive = true)
+        assertEquals(3, dao.count())
         // a password field: never
         field(keep = true, inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, app = firefox, ignoreSensitive = true)
         copy("typed in a password field", sensitive = true)
-        assertEquals(2, dao.count())
+        assertEquals(3, dao.count())
+    }
+
+    @Test fun `with it on but without usage access, every sensitive clip stays out`() {
+        usageAccess(false)
+        onScreen(firefox)
+        field(keep = true, imeOptions = noLearning, app = firefox, ignoreSensitive = true)
+        copy("from a private tab", sensitive = true)
+        assertEquals(0, dao.count(), "no app known: the mark counts")
+        copy("an ordinary clip") // control
+        assertEquals(1, dao.count())
     }
 }

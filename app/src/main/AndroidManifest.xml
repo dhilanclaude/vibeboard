@@ -13,6 +13,9 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WRITE_USER_DICTIONARY" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- vibeboard: "Usage access", a special access the person grants in the system settings (never asked for by a dialog): only for "Ignore the sensitive mark", to know
+         which app was on screen when a clip marked as sensitive was copied (dev.vibeboard.personal.ForegroundApp); without it that switch keeps every mark -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
 
     <!-- vibeboard: backup rules keep the collected data out of backups -->
     <application android:label="@string/english_ime_name"
