@@ -202,6 +202,8 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | KeyPriors.URL_PREF | "vb_offsets_in_url_fields" | design | preference key of "Use my key centers in address fields" |
 | KeyPriors.URL_DEFAULT | true | design | switch default: the learned centers are used in web-address fields |
 | KeyPriors.URL_MOVE_PREF | "vb_move_keys_in_url_fields" | design | preference key of "Move keys in address fields" |
+| KeyPriors.URL_SEARCH_PREF | "vb_url_search_moves" | design | preference key of "Move keys in address-bar searches" (docs/engine-decoder.md section 217) |
+| KeyPriors.URL_SEARCH_DEFAULT | true | design | default of that switch: on (the owner's decision when pull request 28 was merged); off is exactly the behavior before that pull request |
 | KeyPriors.URL_MOVE_DEFAULT | false | design | switch default: off, an address field keeps static learned centers until the user turns movement on |
 | KeyPriors.WHY_NONE | 0 | design | counter code (prior.why.NAME): no reason, the prior was ready |
 | KeyPriors.WHY_RUNNING | 1 | design | counter code: the job for the state was computing |

@@ -1109,7 +1109,7 @@ New dictionary:
     <string name="vb_hold_backspace_words">Hold Backspace to delete words</string>
     <string name="vb_hold_backspace_words_summary">When the key repeat starts, Backspace goes one word at a time, about seven words per second, until it is released.</string>
     <string name="vb_url_field_search_mode">Searches in address bars</string>
-    <string name="vb_url_field_search_mode_summary">In a URL field, text with a space is treated as a search: automatic spaces, autocorrection, automatic I and text replacements work as in any text field, and the keys move with what you type unless Key targets is Off. Without a space it stays a URL.</string>
+    <string name="vb_url_field_search_mode_summary">In a URL field, text with a space is treated as a search: automatic spaces, autocorrection, automatic I and text replacements work as in any text field. The keys move with what you type there too (see Key shapes by field type). Without a space it stays a URL.</string>
     <string name="vb_space_after_pick">Real space after a tapped suggestion</string>
     <string name="vb_space_after_pick_summary">Tapping a suggestion adds a space right away, and Backspace deletes just that space. A punctuation mark typed next replaces the space.</string>
     <string name="vb_absorb_space_after_pick">Absorb a space typed after an automatic space</string>
@@ -1316,9 +1316,11 @@ New dictionary:
     <string name="vb_ft_legend_pos">Learn keys: your taps teach where you tap for each key (no words).</string>
     <string name="vb_ft_legend_words">Learn words: what you type is learned like ordinary text.</string>
     <string name="vb_ft_legend_warn">Learn words in the password, no-suggestions and incognito rows is shown in red and asks first: learned words can show up elsewhere. Learn words is off by default for web addresses, the keyboard\'s own fields and the lock screen.</string>
+    <string name="vb_url_search_moves_title">Move keys in address-bar searches</string>
+    <string name="vb_url_search_moves_summary">In a browser address bar, once the text holds a space (a search), the keys move with what you type, as in an ordinary field. This applies when the Web address row\'s \"Shift with typing\" box above is off; with that box on, the keys move from the first letter. It needs Key targets on and \"Searches in address bars\" on. Off: the keys stay still in an address bar unless that box is on. The text is read in memory only; nothing is learned or kept.</string>
     <string name="vb_ft_reset">Reset to defaults</string>
     <string name="vb_ft_reset_title">Reset this table?</string>
-    <string name="vb_ft_reset_text">Every box goes back to its default, and your own choices in this table are cleared, so later changes to the defaults apply to you.</string>
+    <string name="vb_ft_reset_text">Every box, and the address-bar search switch below the table, go back to their defaults, and your own choices on this page are cleared, so later changes to the defaults apply to you.</string>
     <string name="vb_ft_reset_confirm">Reset</string>
     <string name="vb_llm_wait">Wait for the model</string>
     <string name="vb_llm_wait_summary">How long Space waits for the model\'s answer when it has not arrived yet, up to this many milliseconds. Longer means more words get the model\'s judgment before they are committed, at the cost of a short pause at the space (a few milliseconds on average); no key you press during the pause is lost. The default is 80. 0 never waits.</string>

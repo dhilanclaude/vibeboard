@@ -715,7 +715,7 @@ public final class InputLogic {
         boolean space = false;
         if (before != null) for (int i = 0; i < before.length() && !space; i++) space = Character.isWhitespace(before.charAt(i));
         vb.setSearching(space);
-        dev.vibeboard.engine.KeyPriors.searchingSet(space); // "Searches in address bars": the keys move while it is a search (docs section 216)
+        dev.vibeboard.engine.KeyPriors.searchingSet(space); // "Searches in address bars": the keys move while it is a search (docs section 217)
     }
 
     // vibeboard: autocorrection as HeliBoard has it, and also in a URL field while it is a search

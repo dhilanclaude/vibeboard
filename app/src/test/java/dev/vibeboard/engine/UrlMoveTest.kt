@@ -41,6 +41,30 @@ class UrlMoveTest {
         assertFalse(KeyPriors.urlSearch || KeyPriors.urlSearching) // nothing is in play outside a field
     }
 
+    @Test fun theSearchSwitchIsOnByDefaultAndWithItOffTheFlagsAreThoseBeforeThePullRequest() {
+        assertTrue(KeyPriors.URL_SEARCH_DEFAULT)
+        assertEquals("vb_url_search_moves", KeyPriors.URL_SEARCH_PREF)
+        for (cls in FieldClass.values()) for (search in listOf(false, true)) for (off in listOf(false, true)) {
+            // on: the rule of the pull request
+            assertEquals(cls == FieldClass.URI && search && !off, KeyPriors.urlSearchWanted(cls, search, off, true), "on: $cls search=$search keyTargetsOff=$off")
+            // off: never a search flag, whatever else holds ...
+            assertFalse(KeyPriors.urlSearchWanted(cls, search, off, false), "off: $cls search=$search keyTargetsOff=$off")
+            for (shape in listOf(false, true)) for (shift in listOf(false, true)) {
+                // ... and the four other flags are exactly those of a field start without any search given (what main did before the pull request)
+                assertEquals(KeyPriors.fieldFlags(cls, shape, shift, off), KeyPriors.fieldFlags(cls, shape, shift, off, search, false), "off: $cls shape=$shape shift=$shift")
+            }
+        }
+    }
+
+    @Test fun withTheSearchFlagNotSetTheKeysMoveOnlyWithTheFieldsOwnSwitchWhateverTheTextIs() {
+        try {
+            for (sw in listOf(false, true)) {
+                KeyPriors.urlMove = sw; KeyPriors.urlSearch = false; KeyPriors.urlSearching = true   // the text is a search, the switch below the table is off
+                assertEquals(sw, KeyPriors.urlMoveNow(), "field switch=$sw")
+            }
+        } finally { KeyPriors.urlMove = false; KeyPriors.urlSearch = false; KeyPriors.urlSearching = false }
+    }
+
     @Test fun theKeysMoveWhileTheTextIsASearchOrWhenTheFieldsSwitchIsOn() {
         try {
             for (sw in listOf(false, true)) for (search in listOf(false, true)) for (searching in listOf(false, true)) {

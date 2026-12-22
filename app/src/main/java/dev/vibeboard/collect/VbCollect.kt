@@ -355,7 +355,7 @@ object VbCollect {
         if (dev.vibeboard.engine.KeyPriors.urlMove || dev.vibeboard.engine.KeyPriors.urlSearch) dev.vibeboard.engine.KeyPriors.dropText()   // the previous field read typed text in memory (an app that restarts its input never calls fieldEnded)
         run {
             val p = context.prefs()
-            val fl = dev.vibeboard.engine.KeyPriors.fieldFlags(cls, dev.vibeboard.engine.FieldShapes.shapesOn(cls, p), dev.vibeboard.engine.FieldShapes.shiftOn(cls, p), dev.vibeboard.engine.KeyPriors.modeFrom(p) == dev.vibeboard.engine.decode.TapMode.OFF, sv.mVbTyping.searchModeAvailable)
+            val fl = dev.vibeboard.engine.KeyPriors.fieldFlags(cls, dev.vibeboard.engine.FieldShapes.shapesOn(cls, p), dev.vibeboard.engine.FieldShapes.shiftOn(cls, p), dev.vibeboard.engine.KeyPriors.modeFrom(p) == dev.vibeboard.engine.decode.TapMode.OFF, sv.mVbTyping.searchModeAvailable, dev.vibeboard.engine.KeyPriors.urlSearchMovesOn(p))
             dev.vibeboard.engine.KeyPriors.urlField = fl.urlField // a field class without the machinery: the learned key centers are read, nothing is kept
             dev.vibeboard.engine.KeyPriors.urlMove = fl.urlMove // key movement in such a field (nothing is kept)
             dev.vibeboard.engine.KeyPriors.urlSearch = fl.urlSearch // an address field: key movement while its text is a search (nothing is kept)

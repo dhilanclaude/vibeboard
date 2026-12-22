@@ -149,6 +149,46 @@ open class VbUrlSearchTest : VbInputHarness() {
         assertEquals(learned(false), learned(true))
     }
 
+    @Test fun `with Move keys in address-bar searches off the keys stay still as before the pull request, with it on they move`() {
+        val prefs = latinIME.prefs()
+        try {
+            prefs.edit { putString(KeyPriors.MODE_PREF, TapMode.BALANCED.pref); remove(KeyPriors.URL_MOVE_PREF); putBoolean(KeyPriors.URL_SEARCH_PREF, false) }
+            field(uri)
+            assertFalse(KeyPriors.urlSearch, "switched off: no search flag")
+            setText("")
+            type("go monday ")
+            assertFalse(KeyPriors.urlMoveNow(), "a search, but the keys stay still")
+            assertFalse(KeyPriors.wanted() || KeyPriors.computeWanted(), "no prior is computed in the address field")
+            assertFalse(KeyPriors.textHeld(), "no typed text is read for the prior")
+            // the search mode itself (autocorrection and the rest) does not depend on the switch
+            dictionary()
+            assertEquals("go monday ", typed("go monady "))
+            VbCollect.fieldEnded()
+            // the field's own switch still moves the keys with the search switch off
+            prefs.edit { putBoolean(KeyPriors.URL_MOVE_PREF, true) }
+            field(uri)
+            setText("")
+            type("cats")
+            assertTrue(KeyPriors.urlMove && KeyPriors.wanted(), "the web-address row's Shift with typing")
+            VbCollect.fieldEnded()
+            // on: the rule of the pull request
+            prefs.edit { remove(KeyPriors.URL_MOVE_PREF); putBoolean(KeyPriors.URL_SEARCH_PREF, true) }
+            field(uri)
+            setText("")
+            type("go monday")
+            assertTrue(KeyPriors.urlSearch && KeyPriors.wanted(), "switched on: a search moves the keys")
+            // never set: on
+            VbCollect.fieldEnded()
+            prefs.edit { remove(KeyPriors.URL_SEARCH_PREF) }
+            field(uri)
+            assertTrue(KeyPriors.urlSearch, "the default is on")
+        } finally {
+            prefs.edit { remove(KeyPriors.MODE_PREF); remove(KeyPriors.URL_MOVE_PREF); remove(KeyPriors.URL_SEARCH_PREF) }
+            VbCollect.fieldEnded()
+            KeyPriors.setMode(KeyPriors.modeFrom(prefs))
+        }
+    }
+
     @Test fun `the keys move with what is typed once it is a search, never with key targets off`() {
         val prefs = latinIME.prefs()
         fun mode(m: TapMode?) = prefs.edit { if (m == null) remove(KeyPriors.MODE_PREF) else putString(KeyPriors.MODE_PREF, m.pref) }

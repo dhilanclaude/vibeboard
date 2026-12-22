@@ -624,18 +624,23 @@ object KeyPriors {
     /** "Move keys in address fields" (default off): a field class without the machinery whose "shift keys with what you type" switch is on gets the key-target mode of ordinary fields, with context from the first letter ([urlMove]; [FieldShapes]; the stored key is the address row's old one) */
     const val URL_MOVE_PREF = "vb_move_keys_in_url_fields"
     const val URL_MOVE_DEFAULT = false
+    /** "Move keys in address-bar searches" (default on, docs section 217): in an address field whose text is a search the keys move with what is typed, also when the web-address row's "Shift with typing" box is off; off gives exactly the behavior before pull request 28 */
+    const val URL_SEARCH_PREF = "vb_url_search_moves"
+    const val URL_SEARCH_DEFAULT = true
+    @JvmStatic fun urlSearchMovesOn(p: android.content.SharedPreferences): Boolean = p.getBoolean(URL_SEARCH_PREF, URL_SEARCH_DEFAULT)
     /** the open field is a class without the machinery, its switch is on and the key targets are not off (VbCollect sets it at a field start and clears it at its end; the typed text is read in memory only) */
     @Volatile @JvmField var urlMove = false
     @JvmStatic fun urlMoveWanted(cls: dev.vibeboard.collect.FieldClass, switchOn: Boolean, modeOff: Boolean) = !cls.machinery && FieldShapes.rowOf(cls) != null && switchOn && !modeOff
     /**
-     * "Searches in address bars" moves the keys (docs section 216): the open field is a web address field (the URI variation) in which a text with a space is a search
-     * ([dev.vibeboard.typing.VbTypingSettings.searchModeAvailable]) and the key targets are not off. While its text is a search ([urlSearching]) the keys move with what is typed, as
+     * "Searches in address bars" moves the keys (docs section 217): the open field is a web address field (the URI variation) in which a text with a space is a search
+     * ([dev.vibeboard.typing.VbTypingSettings.searchModeAvailable]), the key targets are not off and "Move keys in address-bar searches" ([URL_SEARCH_PREF]) is on (off: the flag is never set and nothing here runs). While its text is a search ([urlSearching]) the keys move with what is typed, as
      * with [urlMove]; while it is a web address they do not, unless the field's own switch ([urlMove]) is on. VbCollect sets it at a field start and clears it at its end.
      */
     @Volatile @JvmField var urlSearch = false
     /** the text of the open address field contains a space, so it is a search (InputLogic sets it from the cached text before the cursor, after every key) */
     @Volatile @JvmField var urlSearching = false
-    @JvmStatic fun urlSearchWanted(cls: dev.vibeboard.collect.FieldClass, searchAvailable: Boolean, modeOff: Boolean) = cls == dev.vibeboard.collect.FieldClass.URI && searchAvailable && !modeOff
+    @JvmStatic fun urlSearchWanted(cls: dev.vibeboard.collect.FieldClass, searchAvailable: Boolean, modeOff: Boolean, searchMoves: Boolean = URL_SEARCH_DEFAULT) =
+        cls == dev.vibeboard.collect.FieldClass.URI && searchAvailable && !modeOff && searchMoves
     /** the keys move with what is typed in this field without the machinery: its switch ([urlMove]), or an address field whose text is a search ([urlSearch]) */
     @JvmStatic fun urlMoveNow(): Boolean = urlMove || (urlSearch && urlSearching)
     /** the address field's text became a search or stopped being one: the key picture changes with it (main thread) */
@@ -654,13 +659,13 @@ object KeyPriors {
     /** the flags of a field start ([urlField], [urlMove], [classLearned], [classMove], [urlSearch]) */
     data class FieldFlags(val urlField: Boolean, val urlMove: Boolean, val classLearned: Boolean, val classMove: Boolean, val urlSearch: Boolean = false)
 
-    /** the flags of a field of class [cls] whose two switches are [shapes] and [shift], with the key targets off ([modeOff]) or not; [search]: a text with a space is a search there */
-    @JvmStatic fun fieldFlags(cls: dev.vibeboard.collect.FieldClass, shapes: Boolean, shift: Boolean, modeOff: Boolean, search: Boolean = false) = FieldFlags(
+    /** the flags of a field of class [cls] whose two switches are [shapes] and [shift], with the key targets off ([modeOff]) or not; [search]: a text with a space is a search there; [searchMoves]: "Move keys in address-bar searches" is on */
+    @JvmStatic fun fieldFlags(cls: dev.vibeboard.collect.FieldClass, shapes: Boolean, shift: Boolean, modeOff: Boolean, search: Boolean = false, searchMoves: Boolean = URL_SEARCH_DEFAULT) = FieldFlags(
         urlField = !cls.machinery && FieldShapes.rowOf(cls) != null && shapes,
         urlMove = urlMoveWanted(cls, shift, modeOff),
         classLearned = !cls.machinery || shapes,
         classMove = !cls.machinery || shift,
-        urlSearch = urlSearchWanted(cls, search, modeOff))
+        urlSearch = urlSearchWanted(cls, search, modeOff, searchMoves))
 
     /** the setting is on and the open field is a class without the machinery with its shapes switch on: the zero-prior regions decide there (and are drawn) */
     @JvmStatic fun urlWanted(): Boolean = enabled && urlField && !oldRule

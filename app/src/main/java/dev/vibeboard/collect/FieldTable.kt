@@ -45,15 +45,19 @@ object FieldTable {
     /** every key of the table */
     @JvmStatic fun allKeys(): List<String> = rows.flatMap { r -> Col.values().map { key(r, it) } }
 
+    /** the switch below the table ("Move keys in address-bar searches", docs section 217): not a cell, but "Reset to defaults" on the page covers it */
+    const val SEARCH_KEY = dev.vibeboard.engine.KeyPriors.URL_SEARCH_PREF
+
     /**
-     * Reset to defaults: every cell goes back to its default, by REMOVING the stored keys (not by writing the defaults), so that a later change of a default applies again.
+     * Reset to defaults: every cell, and the switch below the table, go back to their defaults, by REMOVING the stored keys (not by writing the defaults), so that a later change of a default applies again.
      */
     @JvmStatic fun resetAll(p: SharedPreferences) {
         val e = p.edit()
         for (k in allKeys()) e.remove(k)
+        e.remove(SEARCH_KEY)
         e.apply()
     }
 
-    /** whether no cell of the table is overridden (nothing stored) */
-    @JvmStatic fun isUntouched(p: SharedPreferences): Boolean = allKeys().none { p.contains(it) }
+    /** whether nothing of the page is overridden (no cell and not the switch below the table stored) */
+    @JvmStatic fun isUntouched(p: SharedPreferences): Boolean = allKeys().none { p.contains(it) } && !p.contains(SEARCH_KEY)
 }

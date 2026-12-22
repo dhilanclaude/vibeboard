@@ -63,6 +63,7 @@ object VbSettingDefaults {
         "vb_offsets_in_url_fields" to dev.vibeboard.engine.KeyPriors.URL_DEFAULT,
         "vb_acronym_trust" to dev.vibeboard.typing.AcroWord.DEFAULT,
         "vb_url_mode" to dev.vibeboard.typing.UrlWord.DEFAULT,
+        "vb_url_search_moves" to dev.vibeboard.engine.KeyPriors.URL_SEARCH_DEFAULT,
         "vb_move_keys_in_url_fields" to dev.vibeboard.engine.KeyPriors.URL_MOVE_DEFAULT,
         "vb_personal_hit_regions" to dev.vibeboard.engine.HitEngine.DEFAULT,
         "vb_personal_predictions" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_PERSONAL_PREDICTIONS,
