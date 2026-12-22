@@ -398,7 +398,7 @@ object KeyPriors {
                    val offsets: OffsetTable? = null,
                    /** with "Comma and period odds from the language model" ON: the model's word-end odds (comma, period, space) that were put into [prior] and the values of those three keys before ([endBare]); null: none were */
                    val endOdds: DoubleArray? = null, val endBare: DoubleArray? = null,
-                   /** at a word start: the language model's chance that an emoji comes next (the emoji key's share, [FnKeys.decide], docs section 210); NaN: none (inside a word, no model, not yet) */
+                   /** at a word start: the language model's chance that an emoji comes next (the emoji key's share, [FnKeys.decide], docs section 211); NaN: none (inside a word, no model, not yet) */
                    val emojiP: Double = Double.NaN) {
         val cands: IntArray = cands ?: geometry.keys.filter { it.isLetter || it.isDigit || it.code == 32 }.map { it.code }.toIntArray()
         /** when it was published (System.nanoTime), for the lead of a touch over it */
@@ -1368,7 +1368,7 @@ object KeyPriors {
         return j.adoptId == id && !j.r.preview
     }
 
-    /** the model's chance of an emoji at [r]'s word start, for the emoji key (docs section 210): only at a word start, with the model in the key targets and the emoji key taking part; NaN otherwise */
+    /** the model's chance of an emoji at [r]'s word start, for the emoji key (docs section 211): only at a word start, with the model in the key targets and the emoji key taking part; NaN otherwise */
     private fun emojiOf(r: Request): Double =
         if (r.typed.isEmpty() && !r.ahead && !r.noModel && ModelKeyPriors.live && ModelKeyPriors.emojiKeyWants()) ModelKeyPriors.emojiFor(r.slot) else Double.NaN
 

@@ -209,7 +209,7 @@ class FnKeysTest {
         touch(x, y, peaked(32))
         assertTrue(ShadowInputMethodService.text.startsWith("xy "), "'${ShadowInputMethodService.text}'")
         assertEquals(KeyboardElement.ALPHABET, kb.mId.element.let { if (it.isAlphabet) KeyboardElement.ALPHABET else it })
-        assertEquals(1L, counter("all.inside")); assertEquals(1L, counter("emojikey.all.inside"), "the emoji key's own count of first decisions (section 215)")
+        assertEquals(1L, counter("all.inside")); assertEquals(1L, counter("emojikey.all.inside"), "the emoji key's own count of first decisions (section 216)")
         // the next key stays: the touch was a slip
         val a = key('a'.code); touch(a.x + a.width / 2, a.y + a.height / 2, peaked('a'.code))
         assertEquals(1L, counter("emojikey.inside.taken_kept"))
@@ -256,7 +256,7 @@ class FnKeysTest {
         assertEquals(1L, counter("emojikey.aim_n")); assertTrue(counter("emojikey.aim_down") > 0); assertEquals(0L, counter("emojikey.aim_up"))
     }
 
-    // ---- docs section 214: the emoji key competes as a key in its own cell, around the center its meant presses learned
+    // ---- docs section 215: the emoji key competes as a key in its own cell, around the center its meant presses learned
 
     /** the map with the function-key counters [c] loaded (nothing else: the detector's own presses, which map() makes, would change every key's share) */
     private fun mapWith(c: Map<String, Long>): Map<Pair<Int, Int>, Key> { FnKeys.load(c.mapKeys { FnKeys.PREFIX + it.key }); return map() }
@@ -331,7 +331,7 @@ class FnKeysTest {
         assertTrue(VbCollect.data()!!.stats.counterSums(FnKeys.PREFIX).keys.none { it.contains(".edge.") && it.endsWith(".meant") })
     }
 
-    // ---- docs section 210: the model's chance of an emoji
+    // ---- docs section 211: the model's chance of an emoji
 
     private fun startSnapshot(emojiP: Double): KeyPriors.Snapshot {
         val kg = ShadowTouch.keyboardGeometry(VbTouch.geometryFor(kb)!!)

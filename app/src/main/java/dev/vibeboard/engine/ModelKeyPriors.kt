@@ -289,7 +289,7 @@ object ModelKeyPriors {
         emojiArrived(text, p)
     }
 
-    // ---- how likely an emoji is at the start of the word slot (the emoji key's share, docs section 210)
+    // ---- how likely an emoji is at the start of the word slot (the emoji key's share, docs section 211)
 
     private class EmojiAt(val slot: Long, val p: Double)
     @Volatile private var emojiAt: EmojiAt? = null

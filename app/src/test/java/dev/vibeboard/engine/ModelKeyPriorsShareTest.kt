@@ -97,7 +97,7 @@ class ModelKeyPriorsShareTest {
         assertTrue(" tbl=stale " in ModelKeyPriors.hookState(slot, 5) + " ")
     }
 
-    // ---- docs section 210: the model's chance of an emoji, for the emoji key
+    // ---- docs section 211: the model's chance of an emoji, for the emoji key
 
     @Test fun theModelsChanceOfAnEmojiIsKeptForTheSlotThatAskedAndReadOnlyForTheEmojiKey() {
         dev.vibeboard.strip.EmojiWeights.modelWanted = false

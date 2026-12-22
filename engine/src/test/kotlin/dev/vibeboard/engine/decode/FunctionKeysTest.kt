@@ -42,8 +42,8 @@ class FunctionKeysTest {
     }
 
     @Test fun theMiddleAndMostOfEveryFunctionKeyStaysItsOwn() {
-        // with no cap on the lead (docs section 211) the learned correction adds to the context's lead (section 209): the worst case is measured with none, with 2 nats and with the most it can learn;
-        // the model's word on the emoji key adds too (section 210): with an emoji as unlikely as it can count, alone and with the most correction
+        // with no cap on the lead (docs section 212) the learned correction adds to the context's lead (section 210): the worst case is measured with none, with 2 nats and with the most it can learn;
+        // the model's word on the emoji key adds too (section 211): with an emoji as unlikely as it can count, alone and with the most correction
         val low = 1 / FunctionKeys.EMOJI_DOWN
         for ((bias, minKept, fac) in listOf(Triple(0.0, MIN_KEPT_NO_BIAS, 1.0), Triple(2.0, MIN_KEPT, 1.0), Triple(FunctionKeys.BIAS_MAX, MIN_KEPT_MOST, 1.0),
                 Triple(0.0, MIN_KEPT_NO_EMOJI, low), Triple(FunctionKeys.BIAS_MAX, MIN_KEPT_NO_EMOJI_MOST, low))) {
@@ -73,7 +73,7 @@ class FunctionKeysTest {
     @Test fun whatAKeyTakesOfAFunctionKeyIsInOnePieceWithIt() {
         val r = Random(3); var tips = 0; var maps = 0; var bad = 0; var before = 0
         val w = geo.widthPx.toInt(); val step = 4
-        // with and without the model's word on the key (section 210: an emoji as unlikely as it counts)
+        // with and without the model's word on the key (section 211: an emoji as unlikely as it counts)
         for (fac in listOf(1.0, 1 / FunctionKeys.EMOJI_DOWN)) for (p in modes(1.0, true) + modes(1.0, false)) for (s in listOf(0.2, 0.3)) for (pr in listOf(sharp(32), sharp('x'.code), sharp('m'.code), random(r), random(r))) {
             val f = field(p, pr, s)
             val gw = w / step; val gh = 730 / step
@@ -96,7 +96,7 @@ class FunctionKeysTest {
     }
 
     @Test fun aKeyThatSpilledOverTheKeyAcrossAnEdgeGoesOnIntoTheFunctionKey() {
-        // docs section 213: where the point just across an edge is a key's that is not the key printed there (the bar over the bottom of c), the point just inside is
+        // docs section 214: where the point just across an edge is a key's that is not the key printed there (the bar over the bottom of c), the point just inside is
         // never the function key's: no sharp corner that the key goes around. Where the printed key has its edge, the function key may keep it.
         val r = Random(7); var spills = 0; var kept = 0
         val off = { c: Int -> doubleArrayOf(((c * 37) % 60 - 30).toDouble(), ((c * 53) % 60 - 30).toDouble()) }
@@ -131,7 +131,7 @@ class FunctionKeysTest {
         assertTrue(spills > 100, "the priors make spills"); assertEquals(0, kept)
     }
 
-    // ---- docs section 214: the emoji key competes as a key, in its own cell
+    // ---- docs section 215: the emoji key competes as a key, in its own cell
 
     private fun asKey(p: TapFieldParams, pr: KeyPrior, s: Double, pE: Double, off: (Int) -> DoubleArray? = { null }, ox: Double = 0.0, oy: Double = 0.0) =
         field(p, pr, s, off).withKey(emoji.code, pE, ox, oy)
@@ -299,7 +299,7 @@ class FunctionKeysTest {
                 if (a == 'x'.code) before++
                 if (b == 'x'.code) after++
                 // x takes more; where the bottom of x's cell above the touch is another key's (the bar's, which the context expects), that key goes on into the
-                // function key instead (docs section 212: no corner kept that x's region is cut off from)
+                // function key instead (docs section 213: no corner kept that x's region is cut off from)
                 val e = 0.01 * geo.pitch
                 val edge = f.decide(x.coerceIn(xKey.cx - xKey.w / 2 + e, xKey.cx + xKey.w / 2 - e), xKey.cy + xKey.h / 2 - e, 'x'.code)
                 if (a != b) assertEquals(if (edge == 'x'.code) 'x'.code else edge, b, "with the key above's correction x, or the key that has its edge, takes more ($x, $y): $p")
@@ -354,10 +354,10 @@ class FunctionKeysTest {
         assertEquals(FunctionKeys.AIM_MAX, FunctionKeys.aimY(1000, 900.0))
     }
 
-    // ---- docs section 209: the learned correction, and the edges that move in where the slips land; section 211: no cap on the lead
+    // ---- docs section 210: the learned correction, and the edges that move in where the slips land; section 212: no cap on the lead
 
     @Test fun theLeadOverAFunctionKeyHasNoCapAndALearnedCorrectionAddsToIt() {
-        // two contexts that both put the space bar far above the key: with the cap of 2 nats (before section 211) they took the same; now the surer one takes more
+        // two contexts that both put the space bar far above the key: with the cap of 2 nats (before section 212) they took the same; now the surer one takes more
         fun bar(pSpace: Double, bias: Double): Int {
             val pr = KeyPrior(DoubleArray(KeyPrior.CODES.size) { if (KeyPrior.CODES[it] == 32) pSpace else (1 - pSpace) / (KeyPrior.CODES.size - 1) }, 0.0, 1)
             val f = field(TapFieldParams.balanced(1.0).withTail(true), pr, 0.25)
@@ -373,7 +373,7 @@ class FunctionKeysTest {
         assertEquals(4.0, FunctionKeys.BIAS_MAX); assertEquals(FunctionKeys.BIAS_MAX, FunctionKeys.bias(100_000, 0.0))
     }
 
-    // ---- docs section 210: the model's chance of an emoji
+    // ---- docs section 211: the model's chance of an emoji
 
     @Test fun theModelsChanceOfAnEmojiScalesTheEmojiKeysShareAroundItsLearnedMean() {
         val k = FunctionKeys.Kind.EMOJI

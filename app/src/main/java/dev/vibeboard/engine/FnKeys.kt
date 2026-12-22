@@ -72,19 +72,19 @@ object FnKeys {
     class Rates(private val start: DoubleArray, private val inside: DoubleArray, private val bias: DoubleArray,
                 private val biasUp: DoubleArray = bias, private val aim: DoubleArray = DoubleArray(bias.size),
                 private val inset: Array<DoubleArray?> = arrayOfNulls(bias.size),
-                /** where the presses meant for each kind land, as fractions of its cell's width and height from its center (right and down positive; [FunctionKeys.aimCentre]): the learned center of a key that competes as a key (docs section 214) */
+                /** where the presses meant for each kind land, as fractions of its cell's width and height from its center (right and down positive; [FunctionKeys.aimCentre]): the learned center of a key that competes as a key (docs section 215) */
                 private val centre: Array<DoubleArray> = Array(bias.size) { DoubleArray(2) },
                 /** the mean of p^[FunctionKeys.EMOJI_POWER] of the model's chance of an emoji at this user's word starts ([FunctionKeys.emojiNorm]) */
                 val emojiNorm: Double = FunctionKeys.emojiNorm(0, 0)) {
         fun share(k: Kind, atStart: Boolean) = (if (atStart) start else inside)[k.ordinal]
-        /** what the language model's chance of an emoji next, [emojiP], does to the share of [k] ([FunctionKeys.emojiFactor]: the emoji key at a word start only, docs section 210; NaN: not known, 1) */
+        /** what the language model's chance of an emoji next, [emojiP], does to the share of [k] ([FunctionKeys.emojiFactor]: the emoji key at a word start only, docs section 211; NaN: not known, 1) */
         fun factor(k: Kind, atStart: Boolean, emojiP: Double): Double = if (k == Kind.EMOJI && atStart && !emojiP.isNaN()) FunctionKeys.emojiFactor(emojiP, emojiNorm) else 1.0
         fun bias(k: Kind) = bias[k.ordinal]
         fun biasUp(k: Kind) = biasUp[k.ordinal]
         fun aim(k: Kind) = aim[k.ordinal]
         /** how far each edge has moved in (by [FunctionKeys.Side] ordinal), null while none has */
         fun inset(k: Kind): DoubleArray? = inset[k.ordinal]
-        /** the learned center of [k]: (right, down) as fractions of its cell (docs section 214) */
+        /** the learned center of [k]: (right, down) as fractions of its cell (docs section 215) */
         fun centre(k: Kind): DoubleArray = centre[k.ordinal]
 
         companion object {
@@ -128,14 +128,14 @@ object FnKeys {
     const val PREFIX = "fnkey."
     const val ALL = "all"
     /**
-     * the name the emoji key's counters go by (`fnkey.emojikey.*`, docs section 215): they began when it began to compete as a key (section 214), so nothing counted
+     * the name the emoji key's counters go by (`fnkey.emojikey.*`, docs section 216): they began when it began to compete as a key (section 215), so nothing counted
      * under the old rule (`fnkey.emoji.*`, where its area was another) teaches the new one. Its own count of first decisions ([allName]) began with them, so its
      * share is of the presses counted since. The model's normalizer ([EMOJI_N], [EMOJI_SUM]) does not depend on the key's rule and keeps its name.
      */
     const val EMOJI_KEY_ID = "emojikey"
     /** the name of [k]'s counters: [Kind.id], [EMOJI_KEY_ID] for the emoji key */
     @JvmStatic fun counterId(k: Kind): String = if (k == Kind.EMOJI) EMOJI_KEY_ID else k.id
-    /** the count of first decisions [k]'s share is of ([ALL].BIN; the emoji key's own, from section 215) */
+    /** the count of first decisions [k]'s share is of ([ALL].BIN; the emoji key's own, from section 216) */
     @JvmStatic fun allName(k: Kind, start: Boolean): String = (if (k == Kind.EMOJI) "$EMOJI_KEY_ID.$ALL." else "$ALL.") + bin(start)
     const val INTENDED = "intended"
     const val SLIP = "slip"
@@ -153,7 +153,7 @@ object FnKeys {
     const val AIM_N = "aim_n"
     const val AIM_DOWN = "aim_down"
     const val AIM_UP = "aim_up"
-    /** the same across, in thousandths of the cell's width: right and left of its center (docs section 214: the learned center of a key that competes as a key) */
+    /** the same across, in thousandths of the cell's width: right and left of its center (docs section 215: the learned center of a key that competes as a key) */
     const val AIM_RIGHT = "aim_right"
     const val AIM_LEFT = "aim_left"
     /**
@@ -161,7 +161,7 @@ object FnKeys {
      * `KIND.edge.SIDEBAND.slip` and `KIND.edge.SIDEBAND.meant`, e.g. `emoji.edge.top0.slip` (counts only)
      */
     const val EDGE = "edge"
-    /** the word starts pressed at with the model's chance p of an emoji known (`emoji.model_n`), and the sum of p^[FunctionKeys.EMOJI_POWER] times [FunctionKeys.EMOJI_SCALE] there (`emoji.model_sum`): the emoji key's normalizer (docs section 210; counts only) */
+    /** the word starts pressed at with the model's chance p of an emoji known (`emoji.model_n`), and the sum of p^[FunctionKeys.EMOJI_POWER] times [FunctionKeys.EMOJI_SCALE] there (`emoji.model_sum`): the emoji key's normalizer (docs section 211; counts only) */
     const val EMOJI_N = "model_n"
     const val EMOJI_SUM = "model_sum"
     const val EDGE_SLIP = "slip"
@@ -221,7 +221,7 @@ object FnKeys {
         val f = s.field(KeyPriors.mode, KeyPriors.touchTail, acro)
         val start = s.prior.touches == 0
         if (k == Kind.EMOJI) {
-            // the emoji key competes as a key in its own cell (docs section 214); the old rule only for the learners' odds
+            // the emoji key competes as a key in its own cell (docs section 215); the old rule only for the learners' odds
             if (odds != null) f.decideFunction(x.toDouble(), y.toDouble(), cell, r.share(k, start), r.bias(k), null, odds, r.biasUp(k), r.aim(k), r.inset(k), r.factor(k, start, s.emojiP))
             return asKey(f, cell, r, k, r.share(k, start) * r.factor(k, start, s.emojiP), x, y, why)
         }
@@ -231,7 +231,7 @@ object FnKeys {
     private class AsKey(val base: TapField, val code: Int, val p: Double, val ox: Double, val oy: Double, val field: TapField)
     @Volatile private var asKeyLast: AsKey? = null
     /**
-     * A touch printed on the function key [cell] of kind [k] decided with that key as one more key (docs section 214): its probability [p], its learned center ([Rates.centre]),
+     * A touch printed on the function key [cell] of kind [k] decided with that key as one more key (docs section 215): its probability [p], its learned center ([Rates.centre]),
      * the function [base] otherwise; the code that takes the touch, [TapField.KEEP] when the key keeps it. The function with the key is kept for the last inputs (the
      * key-target view asks for every pixel).
      */
@@ -268,7 +268,7 @@ object FnKeys {
         if ((shadow && !shadowWanted) || !VbCollect.collectingTaps()) return
         val start = s.prior.touches == 0
         VbCollect.countOnly((if (shadow) SHADOW_PREFIX else PREFIX) + ALL + "." + bin(start))
-        VbCollect.countOnly((if (shadow) SHADOW_PREFIX else PREFIX) + allName(Kind.EMOJI, start))   // the emoji key's own, begun with its counters (section 215)
+        VbCollect.countOnly((if (shadow) SHADOW_PREFIX else PREFIX) + allName(Kind.EMOJI, start))   // the emoji key's own, begun with its counters (section 216)
         // the model's chance of an emoji where a press began a word: its mean is the emoji key's normalizer (the same presses as the share's)
         if (start && !s.emojiP.isNaN() && s.emojiP >= 0.0) {
             val pre = if (shadow) SHADOW_PREFIX else PREFIX

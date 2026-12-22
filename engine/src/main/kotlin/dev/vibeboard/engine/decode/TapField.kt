@@ -285,7 +285,7 @@ class TapFieldParams(
  *
  * Keys that are not candidates (Shift, Backspace, Enter, 123, emoji, any key of a non-letter layout) are never chosen and, with [decide], never lose area: a
  * touch in their printed cell stays theirs (with the option "Key targets over function keys" such a touch is decided by [decideFunction], or for the emoji key
- * by [decide] on the function [withKey] gives, in which it competes as a key in its own cell, docs section 214). Immutable; any thread.
+ * by [decide] on the function [withKey] gives, in which it competes as a key in its own cell, docs section 215). Immutable; any thread.
  */
 class TapField(
     val geometry: KeyboardGeometry,
@@ -308,7 +308,7 @@ class TapField(
     slip: Double = 0.0,
     slipDirections: DoubleArray = TouchModel.SLIP_DIRECTIONS,
     /**
-     * function keys that compete as keys (docs section 214): code -> the probability that the next press is that key, in place of the prior's (which knows only
+     * function keys that compete as keys (docs section 215): code -> the probability that the next press is that key, in place of the prior's (which knows only
      * characters). Such a key is one more candidate, scored as a letter (touch term around its learned center, [centreOffset]; context term from this
      * probability, with the mode's cap; the core of a printed key), but it is never a key through which two others count as neighbors (the walls stay as
      * without it). Null: none.
@@ -324,7 +324,7 @@ class TapField(
     fun withPrior(p: KeyPrior?): TapField = TapField(geometry, codes, made[0] as (Int) -> DoubleArray?, made[1] as Double, p, params, made[2] as Double,
         made[3] as ((Int) -> Double)?, slip, made[4] as DoubleArray, extraProb)
     /**
-     * this function with the function key [code] competing as a key (docs section 214): its probability [p] and its learned center offset ([ox], [oy] px); everything
+     * this function with the function key [code] competing as a key (docs section 215): its probability [p] and its learned center offset ([ox], [oy] px); everything
      * else the same. A touch printed on that key is then decided by [decide] with [code] as the printed key; [decide] returns [code] where it keeps the touch.
      */
     @Suppress("UNCHECKED_CAST")
@@ -360,7 +360,7 @@ class TapField(
     private val x0 = DoubleArray(n); private val x1 = DoubleArray(n); private val yc = DoubleArray(n)
     /** which candidates are digits, and whether the number row is decided by touch alone ([TapFieldParams.digitsByTouch], with digits among the candidates) */
     private val isDigit = BooleanArray(n) { keys[it].isDigit }
-    /** the function keys competing as keys ([extraProb]): candidates only where they are the printed key; elsewhere the touch goes to the best of the others (docs section 214) */
+    /** the function keys competing as keys ([extraProb]): candidates only where they are the printed key; elsewhere the touch goes to the best of the others (docs section 215) */
     private val isExtra = BooleanArray(n) { extraProb?.containsKey(codes[it]) == true }
     /** comma and period (the candidates by code) */
     private val isPunct = BooleanArray(n) { codes[it] == ','.code || codes[it] == '.'.code }
@@ -728,7 +728,7 @@ class TapField(
         var mask = (if (core) 1 shl 30 else 0) or (if (far) 1 shl 28 else 0) or (if (digitsApart) 1 shl 26 else 0)
         for (q in 0 until m) {
             val i = if (list != null) list[q] else q
-            if (i == pi || (digitsApart && apart[i]) || isExtra[i]) continue   // a function key competing as a key wins only in its own cell (docs section 214)
+            if (i == pi || (digitsApart && apart[i]) || isExtra[i]) continue   // a function key competing as a key wins only in its own cell (docs section 215)
             val pen = reachPenalty(i, x, y)
             if (pen < 0) continue
             mask = mask xor ((i + 1) * 0x9E3779B1.toInt() ushr 4)
@@ -749,7 +749,7 @@ class TapField(
      * The key for a touch at ([x], [y]) printed on the function key with the cell [cell] (not a candidate): the code of the candidate that takes it, or
      * [KEEP]. The function key scores with the same touch term as a candidate (its center stretched to a segment when it is wide) and no context; a
      * candidate that shares a border with it (digits left out) with its touch term and its lead: gamma (ln P(k) - ln [share] - ln [shareFactor]) plus the learned correction [bias],
-     * with no cap (docs section 211; it was 2 nats until then), times the weight of the smooth core around the function key's middle ([TapFieldParams.BALANCED_CORE], in every
+     * with no cap (docs section 212; it was 2 nats until then), times the weight of the smooth core around the function key's middle ([TapFieldParams.BALANCED_CORE], in every
      * mode), in which the key keeps the touch whatever the candidates' learned centers say. A candidate takes only in the half of the key that faces it. A leader that does
      * not have the nearest point of its own cell would take a piece cut off from its region: the key that has that point takes the touch instead, its region going on into the
      * function key as into a letter beside it (no islands, no corner kept). A candidate the context does not expect leads by a negative amount, and a candidate's own cell is never
@@ -779,7 +779,7 @@ class TapField(
         var sf = ownTouch(-dx * dx * inv - dy * dy * invY)
         if (aimY > 0.0) { val dyA = y - (cell.cy + aimY * cell.h); sf = min(sf, ownTouch(-dx * dx * inv - dyA * dyA * invY)) }
         val lnShare = ln(max(share, FunctionKeys.MIN_SHARE))
-        // the model's word on the key itself (the emoji key's [FunctionKeys.emojiFactor], docs section 210), weighed as the share is: like a correction, with no cap
+        // the model's word on the key itself (the emoji key's [FunctionKeys.emojiFactor], docs section 211), weighed as the share is: like a correction, with no cap
         val own = if (shareFactor > 0.0 && shareFactor != 1.0) -params.gamma * ln(shareFactor) else 0.0
         val top = cell.cy - cell.h / 2
         // inside a learned inset the touch goes to the key across that edge ([decideInset])
@@ -801,14 +801,14 @@ class TapField(
         for (i in 0 until n) {
             if (isDigit[i] || !adjacent(cell, keys[i], pitch)) continue
             // only in the half of the function key that faces it: the nearest point of its cell within half the cell's width and height of the touch (with no cap on the lead a
-            // neighbor would otherwise win across the whole key, past the keys between, and what it took there was cut off from its region, docs section 211)
+            // neighbor would otherwise win across the whole key, past the keys between, and what it took there was cut off from its region, docs section 212)
             if (!faces(keys[i], cell, x, y)) continue
             val pen = reachPenalty(i, x, y)
             if (pen < 0) continue
             mask = mask xor ((i + 1) * 0x9E3779B1.toInt() ushr 4)
             val raw = params.gamma * (lnP[i] - lnShare)
             val t = logTouchIdx(i, x, y) - pen
-            // the context, the learned correction and the model's word on the key itself, with no cap (docs section 211); faded out toward the middle by the core
+            // the context, the learned correction and the model's word on the key itself, with no cap (docs section 212); faded out toward the middle by the core
             fun lead(b: Double) = (raw + b + own).let { if (it > 0) w * it else it }
             val above = keys[i].cy < top
             val s = t + lead(if (above) max(bias, biasUp) else bias)
@@ -825,14 +825,14 @@ class TapField(
         fun ownsNearest(i: Int): Boolean = ownerOfNearest(i) == codes[i]
         if (best >= 0 && !ownsNearest(best)) {
             // the leader is no piece of its region here (another key took the nearest part of its cell): that key goes on into this one, as it would into a letter beside it, so the
-            // function key keeps no corner the leader's region is cut off from (docs section 212; until then the key kept it when no other key beat it)
+            // function key keeps no corner the leader's region is cut off from (docs section 213; until then the key kept it when no other key beat it)
             val o = ownerOfNearest(best); val oi = index[o]
             best = if (oi != null && !isDigit[oi] && o != codes[best]) oi else -1
             mask = if (best >= 0) mask xor (1 shl 24) xor (oi!! shl 4) else mask or (1 shl 29)
         }
         var c = if (best < 0) KEEP else codes[best]
         if (c == KEEP) {
-            // a key that has spilled over the key across an edge goes on into this one (docs section 213)
+            // a key that has spilled over the key across an edge goes on into this one (docs section 214)
             val sp = spillAt(x, y, cell, w, bias, biasUp, own, lnShare, sf)
             mask = mask xor sp[1].toInt()
             if (sp[0] >= 0) { c = sp[0].toInt(); mask = mask xor (1 shl 21) }
@@ -1027,7 +1027,7 @@ class TapField(
         val wP = if (!pDigit && taperE > 0) taperWeight(keys[pi], x, y) else 1.0
         var best = if (pDigit) -1 else pi; var bs = if (pDigit) Double.NEGATIVE_INFINITY else logTouchIdx(pi, x, y) + tdec[pi]
         for (i in 0 until n) {
-            if (i == pi || (digitsApart && apart[i]) || isExtra[i]) continue   // a function key competing as a key wins only in its own cell (docs section 214)
+            if (i == pi || (digitsApart && apart[i]) || isExtra[i]) continue   // a function key competing as a key wins only in its own cell (docs section 215)
             val pen = reachPenalty(i, x, y)
             if (pen < 0) continue
             val t = if (core) min(tdec[i], tdec[pi]) else if (wP < 1.0 && tdec[i] > tdec[pi]) tdec[pi] + wP * (tdec[i] - tdec[pi]) else tdec[i]
@@ -1096,7 +1096,7 @@ class TapField(
             val n = codes.size; val pitch = geometry.pitch; val all = geometry.keys
             val pair = Array(n) { i -> BooleanArray(n) { j -> i == j || adjacent(keys[i], keys[j], pitch) || run {
                 val via = all.filter { g -> g.code != codes[i] && g.code != codes[j] && adjacent(keys[i], g, pitch) && adjacent(g, keys[j], pitch) }
-                via.isNotEmpty() && via.all { index.containsKey(it.code) && it.code !in fn }   // a function key competing as a key joins no two others (docs section 214)
+                via.isNotEmpty() && via.all { index.containsKey(it.code) && it.code !in fn }   // a function key competing as a key joins no two others (docs section 215)
             } } }
             // per key: the candidates whose cell lies within the reach (plus half a pitch of slack) of its cell: all that can be near a touch it is given
             val r = reach * pitch + 0.5 * pitch
