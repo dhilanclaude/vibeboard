@@ -1073,7 +1073,7 @@ public final class InputLogic {
         final int vbWordEnd = vbTapWordEnd(oldSelStart, oldSelEnd, newSelStart, newSelEnd, vbSincePreviousMoveMs, settingsValues);
         if (vbWordEnd >= 0) {
             dev.vibeboard.typing.EditorTrace.tag("tap-word-end");
-            mConnection.setSelection(vbWordEnd, vbWordEnd);
+            mConnection.vbSetSelectionOwnMove(vbWordEnd, vbWordEnd); // not a write that makes the next tap the editor's news: a quick tap back in another word still goes to its end
             resetEntireInputState(vbWordEnd, vbWordEnd, false /* clearSuggestionStrip */);
         }
         if (!mConnection.isCursorPositionKnown()) mLatinIME.mHandler.postResetCachesSlow(true, 1); // vibeboard: the editor did not answer the read after the move: read again later, suggestions come back with it
@@ -1104,6 +1104,28 @@ public final class InputLogic {
         if (word.getHasUrlSpans()) return -1;
         return dev.vibeboard.typing.TapWordEnd.target(oldSelStart, oldSelEnd, newSelStart, newSelEnd,
                 word.getNumberOfCharsBeforeCursor(), word.getNumberOfCharsAfterCursor(), sinceKeyboardMs, sincePreviousMoveMs);
+    }
+
+    /**
+     * vibeboard: "Tap in a word goes to its end" for the tap that brings the keyboard up (TapWordEnd.atStart): the cursor arrives with the start of the view, not as a move,
+     * so onUpdateSelection never sees it. Called once the field was read at a view start that follows a tap ([tapped]: the field gained focus, or the editor reported a
+     * cursor move while the keyboard was hidden); a cursor inside a word goes to its end. Returns whether it moved.
+     */
+    public boolean vbTapWordEndAtStart(final SettingsValues settingsValues, final boolean tapped) {
+        if (!tapped || !settingsValues.mVbTyping.getTapWordEnd() || !settingsValues.mSpacingAndPunctuations.mCurrentLanguageHasSpacesOrWordIterator) return false;
+        if (!mConnection.isCursorPositionKnown() || mConnection.hasSelection()) return false;
+        final int cursor = mConnection.getExpectedSelectionStart();
+        final TextAtCursor text = mConnection.getTextAtCursor();
+        if (text == null) return false;
+        final TextAtCursor.WordAtCursor word = text.getWordAtCursor(settingsValues.mSpacingAndPunctuations);
+        if (word.getHasUrlSpans()) return false;
+        final int end = dev.vibeboard.typing.TapWordEnd.atStart(cursor, word.getNumberOfCharsBeforeCursor(), word.getNumberOfCharsAfterCursor());
+        if (end < 0) return false;
+        dev.vibeboard.typing.EditorTrace.tag("tap-word-end-start");
+        mConnection.vbSetSelectionOwnMove(end, end);
+        resetEntireInputState(end, end, false /* clearSuggestionStrip */);
+        mVbLastUserMoveMs = SystemClock.uptimeMillis(); // the tap that brought the keyboard up was the person's move
+        return true;
     }
 
     public boolean moveCursorByAndReturnIfInsideComposingWord(int distance) {

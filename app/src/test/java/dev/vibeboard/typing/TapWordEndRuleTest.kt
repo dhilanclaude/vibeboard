@@ -45,4 +45,12 @@ class TapWordEndRuleTest {
     @Test fun anUnknownCursorIsLeftAlone() {
         assertEquals(-1, TapWordEnd.target(-1, -1, 2, 2, 2, 3, long, long))
     }
+
+    @Test fun theTapThatBringsTheKeyboardUpGoesToTheEndOfItsWord() {
+        assertEquals(5, TapWordEnd.atStart(2, 2, 3), "he|llo")
+        assertEquals(-1, TapWordEnd.atStart(0, 0, 5), "the start of a word")
+        assertEquals(-1, TapWordEnd.atStart(5, 5, 0), "the end of a word")
+        assertEquals(-1, TapWordEnd.atStart(5, 0, 0), "outside a word")
+        assertEquals(-1, TapWordEnd.atStart(-1, 2, 3), "no cursor known")
+    }
 }

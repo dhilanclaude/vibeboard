@@ -169,11 +169,27 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     // vibeboard: the last key of a hardware keyboard (it goes to the editor, which may move the cursor: TapWordEnd)
     private long mVbLastHardwareKeyMs = -1_000_000L;
     public void vbNoteHardwareKey() { mVbLastHardwareKeyMs = SystemClock.uptimeMillis(); }
-    /** vibeboard: ms since the keyboard last wrote to the editor or sent it a key (its own keys, a hardware keyboard's): a cursor move right after is the editor's news, not a tap (TapWordEnd) */
-    public long vbMsSinceKeyboardActed() { return SystemClock.uptimeMillis() - Math.max(mVbLastWriteMs, mVbLastHardwareKeyMs); }
+    /** vibeboard: ms since the keyboard last wrote to the editor or sent it a key (its own keys, a hardware keyboard's): a cursor move right after is the editor's news, not a tap (TapWordEnd).
+     *  Writes that change neither the text nor the cursor (finishComposingText, setComposingRegion: a word resumed after a tap) and the keyboard's own move of the cursor
+     *  to a word's end ([vbSetSelectionOwnMove]) do not count: a tap in another word right after them is still a tap. */
+    public long vbMsSinceKeyboardActed() { return SystemClock.uptimeMillis() - Math.max(mVbLastActMs, mVbLastHardwareKeyMs); }
+    // vibeboard: the last write that counts for vbMsSinceKeyboardActed (every write but the keyboard's own cursor move of TapWordEnd)
+    private long mVbLastActMs = -1_000_000L;
+    private boolean mVbOwnMove = false;
+    /** vibeboard: setSelection for the keyboard's own move of the cursor to a word's end (TapWordEnd): an expected update like any other, but no "keyboard acted" for the next tap */
+    public boolean vbSetSelectionOwnMove(final int start, final int end) {
+        mVbOwnMove = true;
+        try { return setSelection(start, end); } finally { mVbOwnMove = false; }
+    }
+    private void vbWroteQuiet() {
+        final boolean was = mVbOwnMove;
+        mVbOwnMove = true;
+        try { vbWrote(); } finally { mVbOwnMove = was; }
+    }
     private void vbWrote() {
         final long now = SystemClock.uptimeMillis();
         mVbLastWriteMs = now;
+        if (!mVbOwnMove) mVbLastActMs = now;
         vbCloseEcho();
         // the position this write starts from: the editor reports the write as an update from it (a selection is not tracked)
         final int from = (mExpectedSelStart == mExpectedSelEnd && mExpectedSelStart >= 0) ? mExpectedSelStart : -1;
@@ -230,6 +246,8 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     // holds from the focus time. The newest selection the editor reported is kept until the view is shown again (or the input restarts).
     private int mVbHiddenSelStart = INVALID_CURSOR_POSITION;
     private int mVbHiddenSelEnd = INVALID_CURSOR_POSITION;
+    /** vibeboard: the editor reported a selection while the keyboard was hidden (the person tapped the field, or moved the cursor, before the keyboard came up) */
+    public boolean vbHasHiddenSelection() { return mVbHiddenSelStart != INVALID_CURSOR_POSITION && mVbHiddenSelEnd != INVALID_CURSOR_POSITION; }
     public void vbForgetHiddenSelection() { mVbHiddenSelStart = INVALID_CURSOR_POSITION; mVbHiddenSelEnd = INVALID_CURSOR_POSITION; }
     public void vbNoteHiddenSelection(final int start, final int end) {
         if (start < 0 || end < 0) return;
@@ -447,7 +465,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     }
 
     public void finishComposingText() {
-        vbWrote(); // vibeboard
+        vbWroteQuiet(); // vibeboard: changes neither the text nor the cursor: no "keyboard acted" for TapWordEnd
         vbRefreshIc(); // vibeboard
         if (mNestLevel > 0) mVbEditedInBatch = true; // vibeboard
         if (DEBUG_BATCH_NESTING) checkBatchEdit();
@@ -894,7 +912,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     }
 
     public void setComposingRegion(final int start, final int end) {
-        vbWrote(); // vibeboard
+        vbWroteQuiet(); // vibeboard: changes neither the text nor the cursor (a word resumed after a tap): no "keyboard acted" for TapWordEnd
         if (mNestLevel > 0) mVbEditedInBatch = true; // vibeboard
         if (DEBUG_BATCH_NESTING) checkBatchEdit();
         if (DEBUG_PREVIOUS_TEXT) checkConsistencyForDebug();

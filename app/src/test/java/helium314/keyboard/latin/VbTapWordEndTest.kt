@@ -102,4 +102,55 @@ class VbTapWordEndTest : VbInputHarness() {
         tap(9); assertEquals(11, cursor)
         tap(10); assertEquals(10, cursor, "one character from 11: stays")
     }
+
+    @Test fun `a quick tap in another word and back again goes to each word's end`() {
+        setText("hello world"); on()
+        tap(2)
+        assertEquals(5, cursor)
+        // past the drag limit, but less than AFTER_KEYBOARD_MS after the keyboard's own move to the end of hello: that move is no write the next tap is the news of
+        ShadowSystemClock.advanceBy(Duration.ofMillis(TapWordEnd.DRAG_MS + 20)); setCursorPosition(8)
+        assertEquals(11, cursor, "wo|rld right after: the end of world")
+        ShadowSystemClock.advanceBy(Duration.ofMillis(TapWordEnd.DRAG_MS + 20)); setCursorPosition(2)
+        assertEquals(5, cursor, "and back to he|llo: the end of hello")
+    }
+
+    /** the field gains focus with the cursor at [pos] (the tap on the field that brings the keyboard up); [restarting]: the same field's input restarts instead */
+    private fun focus(value: String, pos: Int, restarting: Boolean = false) {
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+        ShadowInputMethodService.text = value
+        selectionStart = pos; selectionEnd = pos
+        val ei = android.view.inputmethod.EditorInfo().apply {
+            inputType = ShadowInputMethodService.currentInputType; imeOptions = ShadowInputMethodService.currentImeOptions; initialSelStart = pos; initialSelEnd = pos
+        }
+        latinIME.mHandler.onStartInput(ei, restarting)
+        latinIME.mHandler.onStartInputView(ei, restarting)
+        handleMessages()
+    }
+
+    @Test fun `the tap that brings the keyboard up inside a word goes to its end`() {
+        on()
+        focus("hello world", 2)
+        assertEquals(5, cursor, "he|llo when the field gains focus: the end of hello")
+        focus("hello world", 8)
+        assertEquals(11, cursor)
+        focus("hello world", 6)
+        assertEquals(6, cursor, "the start of world: stays")
+        focus("hello world", 5)
+        assertEquals(5, cursor, "the end of hello: stays")
+        assertEquals("hello world", text, "the text is untouched")
+        focus("hello world", 2)
+        type("s")
+        assertEquals("hellos world", text, "typing continues the word at its end")
+    }
+
+    @Test fun `a restart of the same field or the setting off leaves the cursor where it is`() {
+        on()
+        focus("hello world", 8)
+        assertEquals(11, cursor)
+        focus("hello world", 2, restarting = true)
+        assertEquals(2, cursor, "the same field restarts its input (no tap): stays")
+        latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_TAP_WORD_END, false) }
+        focus("hello world", 2)
+        assertEquals(2, cursor, "off: stays")
+    }
 }
