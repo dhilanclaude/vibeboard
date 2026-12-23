@@ -294,7 +294,7 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
 
     override fun onMoveDeletePointer(steps: Int) {
         if (helium314.keyboard.keyboard.emoji.KeyboardEmojiSearch.isActive()) return // vibeboard: the delete swipe would select in the field
-        inputLogic.finishInput()
+        inputLogic.vbFinishInputForDeleteSwipe()
         val end = connection.expectedSelectionEnd
         val actualSteps = actualSteps(steps)
         val start = connection.expectedSelectionStart + actualSteps
@@ -318,7 +318,7 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
     override fun onUpWithDeletePointerActive() {
         if (helium314.keyboard.keyboard.emoji.KeyboardEmojiSearch.isActive()) return // vibeboard
         if (!connection.hasSelection()) return
-        inputLogic.finishInput()
+        inputLogic.vbFinishInputForDeleteSwipe()
         onCodeInput(KeyCode.DELETE, Constants.NOT_A_COORDINATE, Constants.NOT_A_COORDINATE, false)
     }
 

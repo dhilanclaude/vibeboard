@@ -236,24 +236,24 @@ class VbPersonalStoreTest : VbInputHarness() {
         assertTrue(suggestedWords.willAutoCorrect)
         pick("cst")                                              // the typed string tapped: the correction is rejected (vb_learn_on_restore)
         assertEquals("cst ", text)
-        assertTrue(m.userF("cst") >= 100, "known at once")
-        type("now ")
+        type("n")
+        assertTrue(m.userF("cst") >= 100, "known as soon as something is typed after it")
+        type("ow ")
         endField()
         assertEquals(1.0, m.countOf("cst"), 1e-3)
     }
 
-    @Test fun aRestoredWordDeletedRightAwayIsTakenBack() {
+    @Test fun aRestoredWordDeletedRightAwayIsNotKept() {
         decoderOn()
         type("so ")
         slippedCat()
-        pick("cst")                                              // restored: kept and known at once
+        pick("cst")                                              // restored: held until something is typed after it
         assertEquals("so cst ", text)
-        assertTrue(m.userF("cst") >= 100)
+        assertEquals(-1, m.userF("cst"), "not kept yet")
         backspace()                                              // the space after the pick
-        assertTrue(m.userF("cst") >= 100, "still kept: only the space went")
-        backspace()                                              // into the word: the restore is taken back
+        backspace()                                              // into the word: dropped
         assertEquals("so cs", text)
-        assertEquals(-1, m.userF("cst"), "no longer known")
+        assertEquals(-1, m.userF("cst"), "not known")
         assertEquals(0.0, m.countOf("cst"), 1e-9)
         assertEquals(0.0, m.countOf("cst", "so"), 1e-9)
         endField()

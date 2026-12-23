@@ -82,13 +82,14 @@ class VbLearnOnRestoreTest : VbInputHarness() {
         assertEquals(corrected, text, "Backspace only removes the space")
         pick(typed)
         assertEquals("$typed ", text)
+        type("a")                                                   // something typed after it: the restored word stays
     }
 
     @Test fun oneRestoreProtectsTheWordWithTheSwitchOn() {
         slippedCat(); type(" ")
         assertEquals("cat ", text, "the decoder corrects the slip")
         restore("cst", "cat")
-        assertEquals(listOf("cst"), VbShadowFacilitator.restoredWords, "learned at the restore, as a restored word")
+        assertEquals(listOf("cst"), VbShadowFacilitator.restoredWords, "learned with the next key, as a restored word")
         assertEquals(111, FakeDictionary.user["cst"])
         setText("")
         slippedCat(); type(" ")
@@ -124,6 +125,7 @@ class VbLearnOnRestoreTest : VbInputHarness() {
         assertTrue(suggestedWords.willAutoCorrect)
         pick("cst")
         assertEquals("cst ", text)
+        type("a")
         assertEquals(listOf("cst"), VbShadowFacilitator.restoredWords)
     }
 
@@ -179,6 +181,8 @@ class VbLearnOnRestoreTest : VbInputHarness() {
         assertEquals("cat ", text)
         backspace()
         assertEquals("cst", text, "the stock revert puts the typed string back")
+        type(" ")
+        assertEquals("cst ", text)
         assertEquals(listOf("cst"), VbShadowFacilitator.restoredWords)
     }
 }
