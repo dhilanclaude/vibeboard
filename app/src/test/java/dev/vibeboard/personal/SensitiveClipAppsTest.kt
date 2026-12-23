@@ -58,7 +58,7 @@ class SensitiveClipAppsTest {
         assertEquals(listOf("app.passwordstore.pando85", "com.x8bit.bitwarden"), SensitiveClipApps.shown(l, installed).map { it.pkg })
         l = SensitiveClipApps.toggled(l, "dev.msfjarvis.aps", false)
         assertEquals(listOf("app.passwordstore.pando85", "com.x8bit.bitwarden"), SensitiveClipApps.shown(l, installed).map { it.pkg }, "not installed: not shown, checked or not")
-        assertEquals(listOf("app.passwordstore.pando85", "dev.msfjarvis.aps", "com.x8bit.bitwarden"), SensitiveClipApps.shown(l) { true }.map { it.pkg })
+        assertEquals(listOf("app.passwordstore.agrahn", "app.passwordstore.pando85", "dev.msfjarvis.aps", "com.x8bit.bitwarden"), SensitiveClipApps.shown(l) { true }.map { it.pkg })
         l = SensitiveClipApps.removed(l, "com.x8bit.bitwarden")
         assertTrue(l.none { it.pkg == "com.x8bit.bitwarden" })
     }
