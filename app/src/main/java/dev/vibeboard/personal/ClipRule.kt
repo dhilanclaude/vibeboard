@@ -10,6 +10,7 @@ import helium314.keyboard.latin.settings.SettingsValues
  *
  * "Keep clips copied in incognito fields" (`vb_clip_private_fields`, off by default, [privateFields]) lets the incognito and no-learning fields record like ordinary
  * ones. A password field and a clip marked as sensitive stay out whatever it says. Only the clipboard history follows it: nothing else is learned in those fields.
+ * "Ignore the sensitive mark" ([SensitiveClipApps], off by default) lets a clip marked as sensitive record like any other, except from the apps checked in its list.
  */
 object ClipRule {
     const val DEFAULT_PRIVATE_FIELDS = false
@@ -17,6 +18,11 @@ object ClipRule {
     @JvmStatic fun mayRecord(incognito: Boolean, noLearning: Boolean, password: Boolean, sensitiveClip: Boolean?, privateFields: Boolean = DEFAULT_PRIVATE_FIELDS): Boolean =
         !password && sensitiveClip != true && (privateFields || (!incognito && !noLearning))
 
-    @JvmStatic fun mayRecord(sv: SettingsValues?, sensitiveClip: Boolean?): Boolean =
-        sv == null || mayRecord(sv.mIncognitoModeEnabled, sv.mInputAttributes.mNoLearning, sv.mInputAttributes.mIsPasswordField, sensitiveClip, sv.mVbClipPrivateFields)
+    /**
+     * [mayRecord] for the field of [sv]; with "Ignore the sensitive mark" on, a clip's mark counts only for the apps checked in its list ([SensitiveClipApps]). [source] gives
+     * the app on screen when the clip was copied ([ForegroundApp.at]; null: unknown, the mark counts); it is asked only for a clip marked as sensitive with the switch on.
+     */
+    @JvmStatic @JvmOverloads fun mayRecord(sv: SettingsValues?, sensitiveClip: Boolean?, source: () -> String? = { null }): Boolean =
+        sv == null || mayRecord(sv.mIncognitoModeEnabled, sv.mInputAttributes.mNoLearning, sv.mInputAttributes.mIsPasswordField,
+            if (sensitiveClip == true && sv.mVbClipIgnoreSensitive) SensitiveClipApps.effective(true, true, sv.mVbClipKeptMarks, source()) else sensitiveClip, sv.mVbClipPrivateFields)
 }
