@@ -145,9 +145,10 @@ public final class InputLogic {
     private LastComposedWord mVbRevertBehindSpace = null;
     private LastComposedWord mVbRevertNext = null;
     // vibeboard: the word the user just restored (Backspace undo of a correction, or a tap on the typed string) and what followed it then ("" or the mark kept
-    // by the undo), while nothing else was typed: Backspace into the word takes back what the restore learned (vbTakeBackRestore)
+    // by the undo), while nothing else was typed. What the restore teaches is held in [mVbRestoredLearn] until then: the next key keeps it, a deletion into the word drops it (vbRestoreAtBackspace)
     private String mVbRestoredWord = null;
     private String mVbRestoredTail = "";
+    private Runnable mVbRestoredLearn = null;
     // This has package visibility so it can be accessed from InputLogicHandler.
     /* package */ final WordComposer mWordComposer;
     public final RichInputConnection mConnection;
@@ -209,6 +210,7 @@ public final class InputLogic {
 
     /** vibeboard: readEditor false leaves the read of the cursor position to the later read of the view start (it blocks while the editor is busy) */
     public void startInput(String combiningSpec, SettingsValues settingsValues, final boolean readEditor) {
+        if (!mVbNoResumeAfterRestart) vbSettleRestore(true); // vibeboard: another field: a word restored in the last one stays there. An app that restarts the same field (some do at every change) decides nothing
         vbEmailFieldEnded(); // vibeboard: an app that restarts its input ends no field
         vbMessageStart(settingsValues); // vibeboard: before the connection forgets the previous text (an app that restarts its field at a send)
         mConnection.onStartInput();
@@ -224,7 +226,6 @@ public final class InputLogic {
         resetComposingState(true /* alsoResetLastComposedWord */);
         mVbWordMemory.clear(); // vibeboard: new field
         mVbSwipeWord = null; // vibeboard: the last swipe was decided with its field (SwipeTyping.fieldEnded)
-        mVbRestoredWord = null; // vibeboard: a restore is taken back only in its field
         dev.vibeboard.personal.VbPersonal.startField(); // vibeboard: the personal store keeps the previous field's last word
         dev.vibeboard.typing.LearnedCorrections.startField(); // vibeboard
         mVbHeldBackspace.end(); // vibeboard
@@ -273,6 +274,16 @@ public final class InputLogic {
      * Clean up the input logic after input is finished.
      */
     public void finishInput() {
+        vbFinishInput(false);
+    }
+
+    /** vibeboard: finishInput for a slide on Backspace that selects text to delete: the field goes on, so a restored word is still undecided and the learned corrections still follow their words */
+    public void vbFinishInputForDeleteSwipe() {
+        vbFinishInput(true);
+    }
+
+    private void vbFinishInput(final boolean deleteSwipe) {
+        if (!deleteSwipe) vbSettleRestore(true); // vibeboard: a restored word is left standing: learned
         vbEmailFieldEnded(); // vibeboard
         mVbUnverified = true; // vibeboard: until a start (or the check on the next key) has read the field from the live connection
         mVbCarryAtFinish = vbWordAtFinish(); // review 4: for the restart that may follow (vbRestartNote)
@@ -286,7 +297,7 @@ public final class InputLogic {
         mVbWordMemory.clear(); // vibeboard: keyboard hides
         mVbSwipeWord = null; // vibeboard
         dev.vibeboard.personal.VbPersonal.endField(); // vibeboard
-        dev.vibeboard.typing.LearnedCorrections.endField(); // vibeboard
+        if (!deleteSwipe) dev.vibeboard.typing.LearnedCorrections.endField(); // vibeboard
         mVbHeldBackspace.end(); // vibeboard
         mSpaceState = SpaceState.NONE;
     }
@@ -306,7 +317,7 @@ public final class InputLogic {
         vbEmailTyped(settingsValues); // vibeboard
         mVbEmails.typedText(rawText); // vibeboard
         mVbPw.reset(); // vibeboard: a key that puts in several characters is no run of letters
-        mVbRestoredWord = null; // vibeboard: see mVbRestoredWord
+        vbSettleRestore(!vbSelectionTouchesRestored()); // vibeboard: see mVbRestoredWord
         InputTransaction inputTransaction = new InputTransaction(settingsValues, event,
                 SystemClock.uptimeMillis(), mSpaceState,
                 getActualCapsMode(settingsValues, keyboardCapsMode));
@@ -357,7 +368,8 @@ public final class InputLogic {
     public InputTransaction onPickSuggestionManually(SettingsValues settingsValues, SuggestedWordInfo suggestionInfo,
             CapsMode keyboardCapsMode, LatinIME.UIHandler handler) {
         if (dev.vibeboard.research.ResearchHook.getRecording()) dev.vibeboard.research.ResearchHook.onSuggestionPicked(suggestionInfo); // vibeboard: research build only
-        mVbRestoredWord = null; // vibeboard: a pick ends the take-back of a restore (armed again below when this pick is a restore)
+        // vibeboard: a pick decides a held restore (held again below when this pick is a restore itself): another word picked over the restored one replaces it
+        vbSettleRestore(!(mWordComposer.isComposingWord() && mWordComposer.getTypedWord().equals(mVbRestoredWord) && !suggestionInfo.getWord().equals(mVbRestoredWord)));
         if (isInlineEmojiSearchAction()) {
             deleteTextReplacedByEmoji();
         }
@@ -466,7 +478,6 @@ public final class InputLogic {
         } finally { mVbRestoring = false; mVbAddrPick = false; }
         if (vbAddrPick && dev.vibeboard.typing.AddressRule.isEmailEntry(suggestion)) { vbEmailTyped(settingsValues); mVbEmails.picked(suggestion); } // vibeboard: kept once more (no Space need follow)
         if (vbPickSign != dev.vibeboard.typing.Handles.NONE) dev.vibeboard.personal.VbPersonal.onHandle(settingsValues, vbPickSign, suggestion, false);
-        if (vbRestore) dev.vibeboard.shadow.DecoderShadow.userWordLearned(); // vibeboard: the decoder's small trie of user words is read again soon
         mConnection.endBatchEdit();
         // Don't allow cancellation of manual pick
         mLastComposedWord.deactivate();
@@ -483,9 +494,9 @@ public final class InputLogic {
             else
                 mSpaceState = SpaceState.PHANTOM;
         }
-        if (vbRestore && vbSplitBefore <= 0 && !vbAddrPick) { // vibeboard: Backspace into the restored word right away takes the restore back (after the space that followed the pick)
+        if (vbRestore) { // vibeboard: the restored word is learned when something is typed after it, not when it is deleted right away (after the space that followed the pick)
             final CharSequence vbAfter = mConnection.getTextBeforeCursor(suggestion.length() + 1, 0);
-            vbArmTakeBack(suggestion, vbAfter != null && vbAfter.toString().equals(suggestion + " ") ? " " : "");
+            vbHoldRestore(suggestion, vbAfter != null && vbAfter.toString().equals(suggestion + " ") ? " " : "");
         }
         inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
         setInlineEmojiSearchAction(false);
@@ -1163,7 +1174,7 @@ public final class InputLogic {
         mVbAutoSpaceKind = vbOnlySwitchesLayout(event.getKeyCode()) ? dev.vibeboard.typing.AutoSpace.NONE : mVbAutoSpace.consume(mSpaceState == SpaceState.WEAK); // vibeboard
         mVbAutoSpaceActive = mVbAutoSpaceKind != dev.vibeboard.typing.AutoSpace.NONE;
         if ((event.getKeyCode() != KeyCode.DELETE || event.isKeyRepeat()) && !vbOnlySwitchesLayout(event.getKeyCode())) { mVbRevertBehindSpace = null; mVbRevertNext = null; } // vibeboard: see mVbRevertBehindSpace
-        if (event.getKeyCode() != KeyCode.DELETE && !vbOnlySwitchesLayout(event.getKeyCode())) mVbRestoredWord = null; // vibeboard: see mVbRestoredWord (a held Backspace keeps it)
+        if (event.getKeyCode() != KeyCode.DELETE && !vbOnlySwitchesLayout(event.getKeyCode())) vbSettleRestore(!vbSelectionTouchesRestored() && !vbChangesRestored(event, settingsValues)); // vibeboard: see mVbRestoredWord (a held Backspace leaves it undecided)
         if (event.getKeyCode() != KeyCode.DELETE) mVbMarkSpacePos = -1; // vibeboard: see mVbMarkSpacePos
         mVbAbsorbedPrev = mVbAbsorbedNow; // vibeboard: the previous key was a typed space that was swallowed (the automatic space stays armed for a mark)
         mVbAbsorbedNow = false;
@@ -2176,35 +2187,56 @@ public final class InputLogic {
         inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
     }
 
+    /** vibeboard: the user restored [word], [tail] follows it: what it teaches (held by vbLearnWord) waits until it is known whether the word stays */
+    private void vbHoldRestore(final String word, final String tail) {
+        if (TextUtils.isEmpty(word) || mVbRestoredLearn == null) { vbSettleRestore(true); return; }
+        mVbRestoredWord = word;
+        mVbRestoredTail = tail;
+    }
+
+    /** vibeboard: a held restore is decided: the word stays and is learned now ([keep]), or it was deleted or replaced and nothing of it is learned */
+    private void vbSettleRestore(final boolean keep) {
+        final Runnable learn = mVbRestoredLearn;
+        mVbRestoredWord = null; mVbRestoredTail = ""; mVbRestoredLearn = null;
+        if (keep && learn != null) try { learn.run(); } catch (final Throwable ignored) { }
+    }
+
+    /** vibeboard: a letter typed right at the end of the restored word while it is composed makes another word of it */
+    private boolean vbChangesRestored(final Event event, final SettingsValues settingsValues) {
+        return mVbRestoredWord != null && mWordComposer.isComposingWord() && mWordComposer.getTypedWord().equals(mVbRestoredWord)
+                && event.getCodePoint() > 0 && settingsValues.isWordCodePoint(event.getCodePoint());
+    }
+
+    /** vibeboard: the selected text, about to be deleted or typed over, holds the restored word or its end */
+    private boolean vbSelectionTouchesRestored() {
+        final String word = mVbRestoredWord;
+        if (word == null || !mConnection.hasSelection()) return false;
+        final CharSequence selected = mConnection.getSelectedText(0), before = mConnection.getTextBeforeCursor(word.length(), 0);
+        if (TextUtils.isEmpty(selected)) return false;
+        final String s = selected.toString();
+        if (s.contains(word)) return true;
+        if (before != null) for (int i = 1; i < word.length(); i++) if (before.toString().endsWith(word.substring(0, i)) && s.startsWith(word.substring(i))) return true;
+        return false;
+    }
+
+    // vibeboard: a Backspace while a restore is held (see mVbRestoredWord). The text before the cursor must still be the word and what is left of what followed it;
+    // a Backspace that deletes only from what followed it (the mark, the space) decides nothing, one that deletes into the word (or the word at once, or a selection
+    // that touches it) drops what the restore would have taught: the user rejected the correction and then the word too, the keyboard learns neither. The correction stays unlearned.
+    private void vbRestoreAtBackspace(final boolean deleteWord) {
+        final String word = mVbRestoredWord, tail = mVbRestoredTail;
+        if (word == null) return;
+        if (mConnection.hasSelection()) { vbSettleRestore(!vbSelectionTouchesRestored()); return; }
+        final CharSequence before = mConnection.getTextBeforeCursor(word.length() + tail.length(), 0);
+        if (before == null) { vbSettleRestore(false); return; } // the text is not known: rather nothing learned than a word that is being deleted
+        int left = -1; // how much of what followed the word is still there
+        for (int k = tail.length(); k >= 0; k--) if (before.toString().endsWith(word + tail.substring(0, k))) { left = k; break; }
+        if (left > 0 && !deleteWord) return;
+        vbSettleRestore(left < 0); // elsewhere in the text: the word stays
+    }
+
     // vibeboard: the undo of an autocorrection behind the automatic space after its mark (see mVbRevertBehindSpace). The Backspace that removes that space (the
     // automatic space is still the last thing typed) moves the word to mVbRevertNext; the next Backspace makes it revertable again if the text before the cursor
     // is still the correction and its mark, and the revert below then undoes it. A word deletion, a held Backspace or anything else typed in between: nothing.
-    private void vbArmTakeBack(final String word, final String tail) {
-        mVbRestoredWord = TextUtils.isEmpty(word) ? null : word;
-        mVbRestoredTail = tail == null ? "" : tail;
-    }
-
-    // vibeboard: a Backspace while the word just restored is armed (see mVbRestoredWord). The text before the cursor must still be the word and what is left of what
-    // followed it; a Backspace that deletes only from what followed it (the mark) keeps it armed, one that deletes into the word (or the word at once) takes back
-    // what the restore learned: the history entry it made (DictionaryFacilitator.takeBackRestoredWord) and the personal store's use (VbPersonal.takeBackRestore).
-    // The user rejected the correction and then the word too: the keyboard learns neither. The correction stays unlearned.
-    private void vbTakeBackRestore(final boolean deleteWord) {
-        final String word = mVbRestoredWord, tail = mVbRestoredTail;
-        if (word == null) return;
-        if (mConnection.hasSelection()) { mVbRestoredWord = null; return; }
-        final CharSequence before = mConnection.getTextBeforeCursor(word.length() + tail.length(), 0);
-        int left = -1; // how much of what followed the word is still there
-        if (before != null) for (int k = tail.length(); k >= 0; k--) if (before.toString().endsWith(word + tail.substring(0, k))) { left = k; break; }
-        if (left < 0) { mVbRestoredWord = null; return; }
-        if (left > 0 && !deleteWord) return;
-        mVbRestoredWord = null;
-        try {
-            mDictionaryFacilitator.takeBackRestoredWord(word);
-            dev.vibeboard.personal.VbPersonal.takeBackRestore(word);
-            dev.vibeboard.shadow.DecoderShadow.userWordLearned();
-        } catch (final Throwable ignored) { }
-    }
-
     private void vbRevertBehindSpace(final boolean deleteWord) {
         final LastComposedWord behind = mVbRevertBehindSpace, next = mVbRevertNext;
         mVbRevertBehindSpace = null; mVbRevertNext = null;
@@ -2252,7 +2284,7 @@ public final class InputLogic {
         VbCollect.backspaceKey(event.isKeyRepeat()); // vibeboard: the scorecard counts what this Backspace does
         if (dev.vibeboard.research.ResearchHook.getRecording()) dev.vibeboard.research.ResearchHook.onBackspace(event.isKeyRepeat(), deleteWord); // vibeboard: research build only
         if (mVbAutoSpaceKind == dev.vibeboard.typing.AutoSpace.SWIPE && mVbSwipeWord != null && vbUndoSwipe(inputTransaction)) return; // vibeboard
-        vbTakeBackRestore(deleteWord); // vibeboard: before anything is deleted
+        vbRestoreAtBackspace(deleteWord); // vibeboard: before anything is deleted
         SettingsValues sv = inputTransaction.getSettingsValues();
 
         // In many cases after backspace, we need to update the shift state. Normally we need
@@ -2803,16 +2835,17 @@ public final class InputLogic {
         mConnection.setSelection(replacement.startPosition, replacement.endPosition());
     }
 
-    // vibeboard: Backspace reverting an autocorrection (Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, off by default in Vibeboard) restores the typed word too: learned at once, same gating
+    // vibeboard: Backspace reverting an autocorrection (Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, off by default in Vibeboard) restores the typed word too: learned as soon as it stays (held until then, vbHoldRestore), same gating
     private boolean vbRestoreLearning(final SettingsValues settingsValues, final String typedWord) {
         if (!settingsValues.mVbTyping.getLearnOnRestore() || (settingsValues.mSuggestionsOverridden && !dev.vibeboard.collect.Keep.wordsFor(settingsValues)) || TextUtils.isEmpty(typedWord)) return false; // overridden field (its words are learned only with its "learn words here" switch on): nothing is learned
         mVbRestoring = true;
         try {
+            // the correction is already deleted and the typed word not back yet: the word before the cursor is the previous word (2 took the one before that, so the
+            // word was learned after the wrong word, and counted a second time when it was committed)
             performAdditionToUserHistoryDictionary(settingsValues, typedWord,
-                    mConnection.getNgramContextFromNthPreviousWord(settingsValues.mSpacingAndPunctuations, 2));
+                    mConnection.getNgramContextFromNthPreviousWord(settingsValues.mSpacingAndPunctuations, 1));
         } finally { mVbRestoring = false; }
-        dev.vibeboard.shadow.DecoderShadow.userWordLearned();
-        return true;
+        return mVbRestoredLearn != null;
     }
 
     private void performAdditionToUserHistoryDictionary(final SettingsValues settingsValues,
@@ -2940,11 +2973,20 @@ public final class InputLogic {
             mDictionaryFacilitator.adjustConfidences(word, wasAutoCapitalized);
             return;
         }
-        dev.vibeboard.personal.VbPersonal.onLearn(settingsValues, word, ngramContext, restored, vbJoined ? null : before); // vibeboard: the personal store, same gating (a restored word is known at once); the text tells the boundary before a sentence's first word
-        if (restored) // vibeboard: the same gating as above, but the word is valid at once (see DictionaryFacilitator.learnRestoredWord)
-            mDictionaryFacilitator.learnRestoredWord(word, wasAutoCapitalized, ngramContext, timeStampInSeconds, settingsValues.mBlockPotentiallyOffensive);
-        else
-            mDictionaryFacilitator.addToUserHistory(word, wasAutoCapitalized, ngramContext,
+        if (restored) { // vibeboard: a restored word is valid and known at its first use (DictionaryFacilitator.learnRestoredWord), but only once it stays: held until the next key (vbSettleRestore), with the text as it is now
+            final CharSequence vbRead = vbJoined ? null : before.textBeforeCursor(200); // what the personal store reads to find the boundary before the word (VbPersonal.START_READ)
+            final String vbNow = vbRead == null ? null : vbRead.toString().endsWith(word) ? vbRead.toString() : vbRead + word; // the undo teaches before the word is back in the text
+            final int vbTicket = dev.vibeboard.collect.Keep.ticketWords();
+            mVbRestoredLearn = () -> {
+                if (!dev.vibeboard.collect.Keep.allowedWords(vbTicket)) return;
+                dev.vibeboard.personal.VbPersonal.onLearn(settingsValues, word, ngramContext, true, vbNow == null ? null : n -> vbNow.substring(Math.max(0, vbNow.length() - n)));
+                mDictionaryFacilitator.learnRestoredWord(word, wasAutoCapitalized, ngramContext, timeStampInSeconds, settingsValues.mBlockPotentiallyOffensive);
+                dev.vibeboard.shadow.DecoderShadow.userWordLearned(); // the decoder's small trie of user words is read again soon
+            };
+            return;
+        }
+        dev.vibeboard.personal.VbPersonal.onLearn(settingsValues, word, ngramContext, false, vbJoined ? null : before); // vibeboard: the personal store, same gating; the text tells the boundary before a sentence's first word
+        mDictionaryFacilitator.addToUserHistory(word, wasAutoCapitalized, ngramContext,
                 timeStampInSeconds, settingsValues.mBlockPotentiallyOffensive);
     }
 
@@ -3426,7 +3468,7 @@ public final class InputLogic {
         }
         // Don't restart suggestion yet. We'll restart if the user deletes the separator.
         mLastComposedWord = LastComposedWord.NOT_A_COMPOSED_WORD;
-        if (vbLearned) vbArmTakeBack(originallyTypedWord.toString(), usePhantomSpace ? "" : separatorString); // vibeboard
+        if (vbLearned) vbHoldRestore(originallyTypedWord.toString(), usePhantomSpace ? "" : separatorString); // vibeboard
 
         // We have a separator between the word and the cursor: we should show predictions.
         inputTransaction.setRequiresUpdateSuggestions();
