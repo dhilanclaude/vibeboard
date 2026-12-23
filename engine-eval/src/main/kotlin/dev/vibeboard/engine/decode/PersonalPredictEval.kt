@@ -54,7 +54,9 @@ fun ppredEval(args: List<String>) {
     }
     // mix=L:K:B,...: the one ranking with the model (PersonalPredictParams.mix): lambda = L c / (c + K), background B (0 with the personal weight, 1 without), T 1: lambda = L c / (c + K t), t the different followers
     val mixes = (a["mix"] ?: "").split(",").filter { it.isNotEmpty() }.map { s -> val f = s.split(":").map { it.toDouble() }
-        s to PersonalPredictParams(lambdaMax = f[0], k = f[1], blend = false, mix = true, mixBg = f.getOrElse(2) { 0.0 }.toInt(), mixPerType = f.getOrElse(3) { 0.0 } > 0) }
+        // optional fields 5 to 7: LS:KS the lambda and k for a word after at most SB (default 1) words of its sentence (LogBuckets.words; negative: as L, K)
+        s to PersonalPredictParams(lambdaMax = f[0], k = f[1], blend = false, mix = true, mixBg = f.getOrElse(2) { 0.0 }.toInt(), mixPerType = f.getOrElse(3) { 0.0 } > 0,
+            lambdaMaxShort = f.getOrElse(4) { -1.0 }, kShort = f.getOrElse(5) { -1.0 }, shortBucket = f.getOrElse(6) { 1.0 }.toInt()) }
     val out = a["out"]?.let { java.io.PrintWriter(File(it)) } ?: java.io.PrintWriter(System.out)
     val status = a["status"]?.let { File(it) }
 

@@ -129,61 +129,50 @@ class TapFieldParams(
      * every other pair (a letter, a digit, a function key against a mark; the marks among themselves) is decided as before. 0: off.
      */
     val groupLead: Double = 0.0,
-    /**
-     * No slivers (docs section "No slivers in Free"). Where the context is sure of the keys beside a key, the borders slide into its cell (about 6 px a nat) and a neighbor's slip share covers its center
-     * from about 4 nats on; the key is left a strip a few millimeters wide, or a crumb (two nearly parallel lines on the screen), that nobody can hit; Free has neither a cap nor a core, so nothing stopped it.
-     * With this above 0 (key pitches) a letter that does not win at its own center or whose region is narrower than this along the row or across it is covered by its neighbors completely, as a key the
-     * context is more sure of is anyway: the strip goes to them and nothing else moves. Only without a core and without a smooth core (Free, not at rest). 0: off (the decision before 0.4.2-dev240).
-     */
-    val sliverMin: Double = 0.0,
 ) {
     /** whether the touch term has the tail */
     val tail: Boolean get() = tailWeight > 0.0
 
     /** these parameters with the touch term's tail ([TOUCH_TAIL_WEIGHT] x [TOUCH_TAIL_SCALE]) on or off, everything else the same */
     fun withTail(on: Boolean): TapFieldParams = if (on == tail) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, if (on) TOUCH_TAIL_WEIGHT else 0.0, TOUCH_TAIL_SCALE, digitsByTouch, digitLead, restLimits, punctByTouch, barOffMarks, markLead, markAllowance, groupLead, sliverMin)
+        maxAxisRatio, softReach, taper, taperEnd, if (on) TOUCH_TAIL_WEIGHT else 0.0, TOUCH_TAIL_SCALE, digitsByTouch, digitLead, restLimits, punctByTouch, barOffMarks, markLead, markAllowance, groupLead)
     /** these parameters with the context lead capped at [c] nats, everything else the same (the comparison of key-target modes compares Balanced's cap at 5 and at 6 on the same taps) */
     fun withCap(c: Double): TapFieldParams = if (c == capNats) this else TapFieldParams(gamma, c, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch, barOffMarks, markLead, markAllowance, groupLead, sliverMin)
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch, barOffMarks, markLead, markAllowance, groupLead)
     /** these parameters with [TapFieldParams.digitsByTouch] [on] or off, everything else the same (the comparison with the rule before) */
     fun withDigitsByTouch(on: Boolean): TapFieldParams = if (on == digitsByTouch) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, on, digitLead, restLimits, punctByTouch, barOffMarks, markLead, markAllowance, groupLead, sliverMin)
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, on, digitLead, restLimits, punctByTouch, barOffMarks, markLead, markAllowance, groupLead)
     /** these parameters with [TapFieldParams.restLimits] [on] or off, everything else the same (the comparison with the rule before) */
     fun withRestLimits(on: Boolean): TapFieldParams = if (on == restLimits) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, on, punctByTouch, barOffMarks, markLead, markAllowance, groupLead, sliverMin)
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, on, punctByTouch, barOffMarks, markLead, markAllowance, groupLead)
     /** these parameters with the context weight [g], everything else the same ("Trust taps more in acronyms" multiplies it, [AcronymLike.CONTEXT_FACTOR]) */
     fun withGamma(g: Double): TapFieldParams = if (g == gamma) this else TapFieldParams(g, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch, barOffMarks, markLead, markAllowance, groupLead, sliverMin)
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch, barOffMarks, markLead, markAllowance, groupLead)
     /** these parameters with the mark lead [l] of [markLead], everything else the same */
     fun withMarkLead(l: Double): TapFieldParams = if (l == markLead) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch, barOffMarks, l, markAllowance, groupLead, sliverMin)
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch, barOffMarks, l, markAllowance, groupLead)
     /** these parameters with the group lead [l] of [groupLead], everything else the same */
     fun withGroupLead(l: Double): TapFieldParams = if (l == groupLead) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch, barOffMarks, markLead, markAllowance, l, sliverMin)
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch, barOffMarks, markLead, markAllowance, l)
     /** these parameters with the mark allowance [a] of [markAllowance], everything else the same */
     fun withMarkAllowance(a: Double): TapFieldParams = if (a == markAllowance) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch, barOffMarks, markLead, a, groupLead, sliverMin)
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch, barOffMarks, markLead, a, groupLead)
     /** these parameters with the lead [l] of [digitLead], everything else the same */
     fun withDigitLead(l: Double): TapFieldParams = if (l == digitLead) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, l, restLimits, punctByTouch, barOffMarks, markLead, markAllowance, groupLead, sliverMin)
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, l, restLimits, punctByTouch, barOffMarks, markLead, markAllowance, groupLead)
     /** these parameters with [TapFieldParams.punctByTouch] [on] or off, everything else the same (the comparison with the rule before) */
     fun withPunctByTouch(on: Boolean): TapFieldParams = if (on == punctByTouch) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, on, on, markLead, markAllowance, groupLead, sliverMin)
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, on, on, markLead, markAllowance, groupLead)
 
     /** these parameters with [TapFieldParams.barOffMarks] [on] or off, everything else the same (the comparison with the decision before) */
     fun withBarOffMarks(on: Boolean): TapFieldParams = if (on == barOffMarks) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch, on, markLead, markAllowance, groupLead, sliverMin)
-
-    /** these parameters with the sliver width [w] of [sliverMin], everything else the same (the comparison with the decision before, tests) */
-    fun withSliverMin(w: Double): TapFieldParams = if (w == sliverMin) this else TapFieldParams(gamma, capNats, core, reach, minProb, spaceFloor, minSigma, maxSigma, walls,
-        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch, barOffMarks, markLead, markAllowance, groupLead, w)
+        maxAxisRatio, softReach, taper, taperEnd, tailWeight, tailScale, digitsByTouch, digitLead, restLimits, punctByTouch, on, markLead, markAllowance, groupLead)
 
     companion object {
         /** the operating point of "Protected": today's limits (gamma 0.5, cap 3 nats, core 0.5, reach 1) */
         fun protected(gamma: Double = 0.5, digitsByTouch: Boolean = DIGITS_BY_TOUCH, punctByTouch: Boolean = PUNCT_BY_TOUCH) = TapFieldParams(gamma = gamma, capNats = 3.0, core = 0.5, reach = 1.0, digitsByTouch = digitsByTouch, digitLead = DIGIT_LEAD, punctByTouch = punctByTouch, barOffMarks = punctByTouch && BAR_OFF_MARKS, markAllowance = if (punctByTouch && MARK_CONTEXT_LEAD) MARK_ALLOWANCE else 0.0)
         /** the operating point of "Free": no core, no cap, the space bar floored at 2 %, the reach smooth beyond one pitch ([FREE_SOFT_REACH]) */
-        fun free(gamma: Double = 0.5, digitsByTouch: Boolean = DIGITS_BY_TOUCH, restLimits: Boolean = FREE_REST_LIMITS, punctByTouch: Boolean = PUNCT_BY_TOUCH) = TapFieldParams(gamma = gamma, reach = 1.0, spaceFloor = 0.02, softReach = FREE_SOFT_REACH, sliverMin = FREE_SLIVER_MIN, digitsByTouch = digitsByTouch, digitLead = DIGIT_LEAD, restLimits = restLimits, punctByTouch = punctByTouch, barOffMarks = punctByTouch && BAR_OFF_MARKS, markAllowance = if (punctByTouch && MARK_CONTEXT_LEAD) MARK_ALLOWANCE else 0.0)
+        fun free(gamma: Double = 0.5, digitsByTouch: Boolean = DIGITS_BY_TOUCH, restLimits: Boolean = FREE_REST_LIMITS, punctByTouch: Boolean = PUNCT_BY_TOUCH) = TapFieldParams(gamma = gamma, reach = 1.0, spaceFloor = 0.02, softReach = FREE_SOFT_REACH, digitsByTouch = digitsByTouch, digitLead = DIGIT_LEAD, restLimits = restLimits, punctByTouch = punctByTouch, barOffMarks = punctByTouch && BAR_OFF_MARKS, markAllowance = if (punctByTouch && MARK_CONTEXT_LEAD) MARK_ALLOWANCE else 0.0)
         /**
          * The operating point of "Balanced": reach 1; the space bar's probability floored at 2 %; the context term's lead capped at [BALANCED_CAP] nats; and a
          * small core, [BALANCED_CORE]: a tap within the central 40 % of a printed key's width and height (0.2 key widths from its center) never leaves that
@@ -230,12 +219,6 @@ class TapFieldParams(
         const val BALANCED_CAP = 6.0
         /** Free's smooth reach (pitches): half a pitch past the one-pitch reach costs 2 nats, one pitch 8 */
         const val FREE_SOFT_REACH = 0.25
-        /** Free's sliver guard ([sliverMin], key pitches): a letter whose region would be narrower than this has none (0.5 of a key, 3.2 mm on a phone: a region that holds no disk of a third of a key is always covered, one that holds a disk of this width never); docs section "No slivers in Free" */
-        const val FREE_SLIVER_MIN = 0.5
-        /** the context term of a letter given no region ([sliverMin]): far below any other score */
-        const val SLIVER_DEAD = -1e4
-        /** a letter is looked at by the sliver guard only if an adjacent letter leads it through the context by at least this many nats: a neighbor's slip share (1 to 1.5 %, 4.2 to 4.6 nats) starts to cover a key's center there, and the borders slide about 6 px a nat */
-        const val SLIVER_DEFICIT = 2.5
         /** beyond this reach penalty (nats) a key is not looked at */
         const val SOFT_MAX = 40.0
         /**
@@ -381,7 +364,7 @@ class TapField(
     private fun groupDiff(bar: Int, m: Int): Double = params.gamma * ((lnP[bar] - gLnB[bar]) - (lnP[m] - gLnB[m]))
     /** the context lead of the key [i] over the touch-best key [b] decided by touch (a mark or a digit); [ref] its context term */
     private fun leadOver(i: Int, b: Int, ref: Double): Double =
-        if (gOn && i == spaceIdx && isPunct[b]) min(gCap, max(-gCap, groupDiff(i, b))) else min(params.digitLead, max(-markAllow[b], tdec[i] - ref))
+        if (gOn && i == spaceIdx && isPunct[b]) min(gCap, max(-gCap, groupDiff(i, b))) else min(params.digitLead, max(-markAllow[b], term[i] - ref))
     /**
      * At rest (a word start: the prior was computed from no tap of the word) with [TapFieldParams.restLimits], the mode borrows Balanced's limits: the
      * context lead capped at [TapFieldParams.BALANCED_CAP] and, when the mode has no core of its own, Balanced's smooth core. A word-start prior is broad
@@ -396,11 +379,6 @@ class TapField(
     val capInEffect: Double get() = capE
     /** the prior term of each candidate (cap applied, core not: that depends on the touch) */
     private val term = DoubleArray(n)
-    /** the context term the decision uses: [term], except for a letter that has no region at all ([TapFieldParams.sliverMin]; [TapFieldParams.SLIVER_DEAD]) */
-    private val tdec = DoubleArray(n)
-    /** how many letters this field gave no region because it would have been a sliver ([TapFieldParams.sliverMin]; diagnostics, tests) */
-    var slivers: Int = 0
-        private set
     /** the floored log prior of each candidate the context term is made of (NaN without a prior) and the largest of them (the learner of gamma reads them) */
     private val lnP = DoubleArray(n) { Double.NaN }
     var maxLnPrior: Double = Double.NaN
@@ -491,58 +469,6 @@ class TapField(
         // the neighbor lists depend only on the layout: computed once per geometry and candidate set (a snapshot per key press reuses them)
         val t = topologyOf(geometry, codes, keys, index, params.reach + params.softReach * sqrt(2 * TapFieldParams.SOFT_MAX), extraProb?.keys ?: emptySet())
         nearList = t.near; pair = t.pair
-        System.arraycopy(term, 0, tdec, 0, n)
-        if (params.sliverMin > 0.0 && prior != null && params.core == 0.0 && taperE == 0.0) markSlivers()
-    }
-
-    /**
-     * [TapFieldParams.sliverMin]: the letters whose region would be a sliver get no region. A letter is looked at only if some adjacent letter leads it through the context by at least
-     * [TapFieldParams.SLIVER_DEFICIT] nats (a key is squeezed between neighbors the context is sure of; with less the borders cannot slide far enough). It is healthy if its region holds a disk about as wide as the
-     * least width (a point where it wins and so does it on a circle around; found with the decision itself, so the slip share, the reach and the space bar's edge are all in it: [holdsADisk]); a letter
-     * that does not has no region: it is covered by its neighbors completely, as a key the context is more sure of is anyway. Covering a letter widens its neighbors' regions, so the letters are looked at
-     * again, the weakest first, until none changes (three rounds at most). The check of region maps over many contexts is [dev.vibeboard.engine.decode.Thin].
-     */
-    private fun markSlivers() {
-        val wMin = params.sliverMin * pitch
-        val letters = (0 until n).filter { keys[it].isLetter }
-        val order = letters.sortedBy { term[it] }
-        for (round in 0 until 3) {
-            var changed = false
-            for (i in order) {
-                if (tdec[i] == TapFieldParams.SLIVER_DEAD) continue
-                var deficit = 0.0
-                for (j in nearList[i]) if (j != i && keys[j].isLetter && tdec[j] != TapFieldParams.SLIVER_DEAD) deficit = max(deficit, term[j] - term[i])
-                if (deficit < TapFieldParams.SLIVER_DEFICIT) continue
-                if (!holdsADisk(i, wMin / 2 - 0.7 * SLIVER_STEP * pitch)) { tdec[i] = TapFieldParams.SLIVER_DEAD; slivers++; changed = true }
-            }
-            if (!changed) break
-        }
-    }
-
-    /** the decision at ([x], [y]) printed on the key under it (the nearest one outside every cell) */
-    private fun decideAt(x: Double, y: Double): Int = decide(x, y, geometry.printedKey(x, y).code)
-
-    /**
-     * whether the region of letter [i] holds a disk of radius [r] px: a point (its learned center first, then the points of a grid of [SLIVER_STEP] pitches over its cell and a quarter pitch around it,
-     * nearest to the center first) where it wins and so does it at eight points on the circle of radius [r] around. A region that has a disk of radius [r] + [SLIVER_STEP] x 0.7 pitch always has such a point;
-     * one without a disk of radius [r] never does. The common, healthy case ends at the first point.
-     */
-    private fun holdsADisk(i: Int, r: Double): Boolean {
-        val cx = (x0[i] + x1[i]) / 2; val cy = yc[i]; val code = codes[i]; val k = keys[i]
-        val step = SLIVER_STEP * pitch
-        fun disk(x: Double, y: Double): Boolean {
-            if (decideAt(x, y) != code) return false
-            for (a in 0 until 8) if (decideAt(x + r * RING_X[a], y + r * RING_Y[a]) != code) return false
-            return true
-        }
-        if (disk(cx, cy)) return true
-        val halfW = k.w / 2 + 0.25 * pitch; val halfH = k.h / 2 + 0.25 * pitch
-        val nx = (halfW / step).toInt(); val ny = (halfH / step).toInt()
-        val pts = ArrayList<DoubleArray>((2 * nx + 1) * (2 * ny + 1))
-        for (gx in -nx..nx) for (gy in -ny..ny) { val x = k.cx + gx * step; val y = k.cy + gy * step; pts += doubleArrayOf((x - cx) * (x - cx) + (y - cy) * (y - cy), x, y) }
-        pts.sortBy { it[0] }
-        for (p in pts) if (disk(p[1], p[2])) return true
-        return false
     }
 
     fun isCandidate(code: Int): Boolean = index.containsKey(code)
@@ -723,7 +649,7 @@ class TapField(
         val pDigit = digitsApart && apart[pi]
         val core = !pDigit && params.core > 0 && PriorRule.inCore(x, y, pk, pitch, params.core)
         val wP = if (!pDigit && taperE > 0) taperWeight(pk, x, y) else 1.0
-        val tP = tdec[pi]
+        val tP = term[pi]
         var best = if (pDigit) -1 else pi; var bs = if (pDigit) Double.NEGATIVE_INFINITY else logTouchIdx(pi, x, y) + tP
         var mask = (if (core) 1 shl 30 else 0) or (if (far) 1 shl 28 else 0) or (if (digitsApart) 1 shl 26 else 0)
         for (q in 0 until m) {
@@ -732,7 +658,7 @@ class TapField(
             val pen = reachPenalty(i, x, y)
             if (pen < 0) continue
             mask = mask xor ((i + 1) * 0x9E3779B1.toInt() ushr 4)
-            var t = tdec[i]
+            var t = term[i]
             if (core && t > tP) t = tP else if (wP < 1.0 && t > tP) t = tP + wP * (t - tP)
             if (below(i, x, y, t - pen, bs)) continue   // cannot beat the best so far (the mask above is already updated): same decision, no exponentials
             val s = logTouchIdx(i, x, y) + t - pen
@@ -928,11 +854,11 @@ class TapField(
     /** the score [decide] gives [code] for a touch at ([x], [y]) printed on [printed] (touch term, context term with the mode's limits, reach penalty); NEGATIVE_INFINITY when [code] is not looked at (tests: continuity) */
     fun score(code: Int, x: Double, y: Double, printed: Int): Double {
         val pi = index[printed] ?: return Double.NEGATIVE_INFINITY; val i = index[code] ?: return Double.NEGATIVE_INFINITY
-        if (i == pi) return logTouchIdx(pi, x, y) + tdec[pi]
+        if (i == pi) return logTouchIdx(pi, x, y) + term[pi]
         val pen = reachPenalty(i, x, y); if (pen < 0) return Double.NEGATIVE_INFINITY
         val core = params.core > 0 && PriorRule.inCore(x, y, keys[pi], pitch, params.core)
         val wP = if (taperE > 0) taperWeight(keys[pi], x, y) else 1.0
-        val t = if (core) min(tdec[i], tdec[pi]) else if (wP < 1.0 && tdec[i] > tdec[pi]) tdec[pi] + wP * (tdec[i] - tdec[pi]) else tdec[i]
+        val t = if (core) min(term[i], term[pi]) else if (wP < 1.0 && term[i] > term[pi]) term[pi] + wP * (term[i] - term[pi]) else term[i]
         return logTouchIdx(i, x, y) + t - pen
     }
 
@@ -1025,12 +951,12 @@ class TapField(
         val pDigit = digitsApart && apart[pi]
         val core = !pDigit && params.core > 0 && PriorRule.inCore(x, y, keys[pi], pitch, params.core)
         val wP = if (!pDigit && taperE > 0) taperWeight(keys[pi], x, y) else 1.0
-        var best = if (pDigit) -1 else pi; var bs = if (pDigit) Double.NEGATIVE_INFINITY else logTouchIdx(pi, x, y) + tdec[pi]
+        var best = if (pDigit) -1 else pi; var bs = if (pDigit) Double.NEGATIVE_INFINITY else logTouchIdx(pi, x, y) + term[pi]
         for (i in 0 until n) {
             if (i == pi || (digitsApart && apart[i]) || isExtra[i]) continue   // a function key competing as a key wins only in its own cell (docs section 215)
             val pen = reachPenalty(i, x, y)
             if (pen < 0) continue
-            val t = if (core) min(tdec[i], tdec[pi]) else if (wP < 1.0 && tdec[i] > tdec[pi]) tdec[pi] + wP * (tdec[i] - tdec[pi]) else tdec[i]
+            val t = if (core) min(term[i], term[pi]) else if (wP < 1.0 && term[i] > term[pi]) term[pi] + wP * (term[i] - term[pi]) else term[i]
             val s = logTouchIdx(i, x, y) + t - pen
             if (s > bs) { bs = s; best = i }
         }
@@ -1114,12 +1040,6 @@ class TapField(
             slipsCache.set(slipsNext++ and (TOPOLOGIES - 1), Slips(geometry, codes.copyOf(), directions.copyOf(), nb))
             return nb
         }
-
-        /** the grid step of the sliver guard's search for a disk inside a key's region (key pitches) */
-        private const val SLIVER_STEP = 0.12
-        /** the eight points of a circle (unit radius) the sliver guard tests around a point */
-        private val RING_X = DoubleArray(8) { Math.cos(it * Math.PI / 4) }
-        private val RING_Y = DoubleArray(8) { Math.sin(it * Math.PI / 4) }
 
         /** distance between two cells (0 when they touch or overlap) */
         fun rectDist(a: Key, b: Key): Double {

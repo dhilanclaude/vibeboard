@@ -838,6 +838,7 @@ public class LatinIME extends InputMethodService implements
 
     private void onStartInputInternal(EditorInfo editorInfo, boolean restarting) {
         super.onStartInput(editorInfo, restarting);
+        if (!restarting) mVbInputStartedFresh = true; // vibeboard: the field gained focus (TapWordEnd at the view start)
 
         RichInputMethodSubtype subtypeForApp = editorInfo == null
             ? null
@@ -863,6 +864,8 @@ public class LatinIME extends InputMethodService implements
         mVbDeferredStartPending = false;
         if (mVbRestartedForTrace) { mVbRestartedForTrace = false; dev.vibeboard.typing.EditorTrace.channels(getCurrentInputConnection()); } // vibeboard: numbers only
         mInputLogic.vbFieldVerified(); // the field was read from the live connection (the view start does this after a read of its own)
+        mInputLogic.vbTapWordEndAtStart(settingsValues, mVbStartTapped); // the tap that brought the keyboard up, inside a word: to its end (before the word is resumed)
+        mVbStartTapped = false;
         mKeyboardSwitcher.updateShiftState(getCurrentAutoCapsState(), getCurrentRecapitalizeState()); // the reload before this call restored the saved state, from before the read
         if (mInputLogic.mConnection.isCursorTouchingWord(settingsValues.mSpacingAndPunctuations, true)) mHandler.postResumeSuggestions(true /* shouldDelay */);
         if (!mHandler.hasPendingResumeSuggestions()) {
@@ -871,6 +874,9 @@ public class LatinIME extends InputMethodService implements
         }
     }
     private boolean mVbStartTryResume = false;
+    // vibeboard: "Tap in a word goes to its end" at a view start: an input start (not a restart) came since the last view start, and the view start follows a tap
+    private boolean mVbInputStartedFresh = false;
+    private boolean mVbStartTapped = false;
 
     void onStartInputViewInternal(EditorInfo editorInfo, boolean restarting) {
         if (editorInfo == null) editorInfo = dev.vibeboard.collect.UnknownField.make(); // vibeboard: see onStartInput: an unknown field is a private one
@@ -961,6 +967,10 @@ public class LatinIME extends InputMethodService implements
             // TODO[IL]: Can the following be moved to InputLogic#startInput?
             // vibeboard: a view start without an input start (the keyboard was hidden by an action, the field kept its focus) works from the newest
             // selection the editor reported meanwhile, not from the selection the EditorInfo had at the time the field gained focus
+            // vibeboard: "Tap in a word goes to its end" for the tap that brings the keyboard up: the field gained focus (an input start, not a restart of the same field), or the
+            // editor reported a cursor move while the keyboard was hidden (InputLogic.vbTapWordEndAtStart, after the read)
+            mVbStartTapped = mVbInputStartedFresh || mInputLogic.mConnection.vbHasHiddenSelection();
+            mVbInputStartedFresh = false;
             final int[] vbSel = mInputLogic.mConnection.vbStartSelection(editorInfo.initialSelStart, editorInfo.initialSelEnd);
             // vibeboard: the read of the editor does not happen inside this start (VB_DEFER_START_READ): a slow editor (a browser address bar
             // that has just moved its focus answers after about 250 ms) kept the keyboard from showing its window while the system's hide
@@ -990,6 +1000,8 @@ public class LatinIME extends InputMethodService implements
                 // work around this bug.
                 mInputLogic.mConnection.tryFixIncorrectCursorPosition();
                 mInputLogic.vbFieldVerified(); // vibeboard: the field was read from the live connection
+                mInputLogic.vbTapWordEndAtStart(currentSettingsValues, mVbStartTapped); // vibeboard: the tap that brought the keyboard up, inside a word: to its end
+                mVbStartTapped = false;
                 if (mInputLogic.mConnection.isCursorTouchingWord(currentSettingsValues.mSpacingAndPunctuations, true)) {
                     mHandler.postResumeSuggestions(true /* shouldDelay */);
                 }

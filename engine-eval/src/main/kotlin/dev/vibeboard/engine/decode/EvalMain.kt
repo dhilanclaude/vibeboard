@@ -37,7 +37,6 @@ fun main(args: Array<String>) {
         "regions" -> regionAreas(args.drop(1))
         "regioncost" -> regionCost(args.drop(1))
         "regionlearned" -> regionLearned(args.drop(1))
-        "regionslivers" -> regionSlivers(args.drop(1))
         "regioncost2" -> regionCost2(args.drop(1))
         "regionmin" -> regionMin(args.drop(1))
         "predict" -> predictEval(args.drop(1))
