@@ -13,6 +13,8 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Next draft (after 0.4.2, not yet released)
 
+- **New switch, off: "Ignore the sensitive mark" (Settings > Preferences > Clipboard history).** Apps can mark a copied text as sensitive to keep it out of the clipboard history: Firefox does it for everything copied in a private tab, and password managers for passwords. The keyboard never kept such a clip, even with "Keep clips copied in incognito fields" on, so text copied in a Firefox private tab never showed up. With the new switch on, those clips are kept too, except from the apps you check in the list below it ("Apps whose sensitive mark counts"; add any app; Password Store is listed from the start, and checked, so its passwords stay out unless you uncheck it). Android does not tell a keyboard which app copied a text, so the switch needs "Usage access", which you grant in the system settings (the list says whether it is granted and has a button to the screen); with it the keyboard looks at which app was on screen when the clip was copied, and keeps nothing of it. Without it every sensitive clip stays out. A password field still never adds anything. Off by default: nothing changes until you switch it on. The manifest has one new permission for this, Usage access (`PACKAGE_USAGE_STATS`), which Android never grants by itself. (Contributed by dmanam-claude, pull request #29.)
+
 ## 0.4.2 (2026-12-23)
 
 Everything that changed since 0.4.1. This release is the code of 0.4.2-rc11 (release candidates 1 to 11 were drafts for testing and are not separate releases). Development builds (`0.4.2-devN`) in between were not published.

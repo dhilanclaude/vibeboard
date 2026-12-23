@@ -196,6 +196,7 @@ object YourChanges {
     private val STRUCTURED: Set<String> = setOf(
         Settings.PREF_CUSTOM_ICON_NAMES, Settings.PREF_POPUP_KEYS_HINT_ORDER, Settings.PREF_POPUP_KEYS_ORDER, Settings.PREF_TOOLBAR_KEYS, Settings.PREF_PINNED_TOOLBAR_KEYS,
         Settings.PREF_CLIPBOARD_TOOLBAR_KEYS, Settings.PREF_TOOLBAR_CUSTOM_KEY_CODES,
+        Settings.PREF_VB_CLIP_SENSITIVE_APPS, // the apps whose sensitive mark counts, with their boxes (dev.vibeboard.personal.SensitiveClipApps)
     )
 
     /**

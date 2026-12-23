@@ -108,6 +108,8 @@ public class SettingsValues {
     public final long mClipboardHistoryRetentionTime;
     public final boolean mClipboardHistoryPinnedFirst;
     public final boolean mVbClipPrivateFields; // vibeboard: "Keep clips copied in incognito fields" (dev.vibeboard.personal.ClipRule)
+    public final boolean mVbClipIgnoreSensitive; // vibeboard: "Ignore the sensitive mark" (dev.vibeboard.personal.SensitiveClipApps)
+    public final java.util.Set<String> mVbClipKeptMarks; // vibeboard: the apps checked in its list: their sensitive mark is kept
     public final boolean mOneHandedModeEnabled;
     public final int mOneHandedModeGravity;
     public final float mOneHandedModeScale;
@@ -350,6 +352,8 @@ public class SettingsValues {
         mClipboardHistoryRetentionTime = dev.vibeboard.personal.ClipRetention.minutes(prefs); // vibeboard: a number and a unit, -1 for no limit (the old key, minutes with 121 for no limit, is its fallback)
         mClipboardHistoryPinnedFirst = prefs.getBoolean(Settings.PREF_CLIPBOARD_HISTORY_PINNED_FIRST, Defaults.PREF_CLIPBOARD_HISTORY_PINNED_FIRST);
         mVbClipPrivateFields = prefs.getBoolean(Settings.PREF_VB_CLIP_PRIVATE_FIELDS, Defaults.PREF_VB_CLIP_PRIVATE_FIELDS); // vibeboard
+        mVbClipIgnoreSensitive = prefs.getBoolean(Settings.PREF_VB_CLIP_IGNORE_SENSITIVE, Defaults.PREF_VB_CLIP_IGNORE_SENSITIVE); // vibeboard
+        mVbClipKeptMarks = dev.vibeboard.personal.SensitiveClipApps.keptMarks(prefs.getString(Settings.PREF_VB_CLIP_SENSITIVE_APPS, Defaults.PREF_VB_CLIP_SENSITIVE_APPS)); // vibeboard
 
         mIsFloatingKeyboard = !mIsLocked && SettingsKt.isFloatingKeyboardEnabled(context);
         mFloatingWidth = SettingsKt.readFloatingWidth(context);
