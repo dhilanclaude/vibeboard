@@ -5,8 +5,9 @@ package dev.vibeboard.personal
  * "Ignore the sensitive mark" (`vb_clip_ignore_sensitive`, off by default) and its list of apps (`vb_clip_sensitive_apps`). An app marks a copied text as sensitive
  * (the Android extra `android.content.extra.IS_SENSITIVE`) to keep it out of the clipboard history: a password manager does it for a password, and Firefox does it
  * for everything copied in a private tab. [ClipRule] never records such a clip. With the switch on the mark is ignored, except for the apps that are checked in the
- * list: their sensitive clips stay out as before. Password Store is in the list from the start, unchecked (its three package names: the original and the two
- * continuations), so with the switch on its clips are kept until its box is checked.
+ * list: their sensitive clips stay out as before. Password Store is in the list from the start, checked (its three package names: the original and the two
+ * continuations), so with the switch on its passwords still stay out of the history until its box is unchecked: a password manager's sensitive mark should
+ * count unless the person decides otherwise.
  *
  * The app is the one on screen when the clip was copied ([ForegroundApp]: Android does not tell a keyboard which app copied a clip, but with "Usage access" granted it
  * tells which app was brought to the front last). Without that access the app is unknown, and a clip with no app known keeps its mark: the switch then changes nothing.
@@ -25,7 +26,7 @@ object SensitiveClipApps {
 
     data class Entry(val pkg: String, val checked: Boolean)
 
-    @JvmField val DEFAULT_ENTRIES: List<Entry> = PASSWORD_STORE.map { Entry(it, false) }
+    @JvmField val DEFAULT_ENTRIES: List<Entry> = PASSWORD_STORE.map { Entry(it, true) }
     @JvmField val DEFAULT_APPS: String = format(DEFAULT_ENTRIES)
 
     @JvmStatic fun validPackage(pkg: String) = PACKAGE.matches(pkg)
@@ -63,6 +64,9 @@ object SensitiveClipApps {
 
     @JvmStatic fun removed(entries: List<Entry>, pkg: String): List<Entry> = entries.filter { it.pkg != pkg }
 
-    /** the entries the list shows: every entry, except a Password Store name that is not installed and not checked (it changes nothing; [installed] tells) */
-    @JvmStatic fun shown(entries: List<Entry>, installed: (String) -> Boolean): List<Entry> = entries.filter { it.checked || it.pkg !in PASSWORD_STORE || installed(it.pkg) }
+    /**
+     * the entries the list shows: every entry, except a Password Store name that is not installed, whatever its box says (it changes nothing, and all three names are
+     * checked from the start; [installed] tells; the box keeps its value for when the app is installed)
+     */
+    @JvmStatic fun shown(entries: List<Entry>, installed: (String) -> Boolean): List<Entry> = entries.filter { it.pkg !in PASSWORD_STORE || installed(it.pkg) }
 }

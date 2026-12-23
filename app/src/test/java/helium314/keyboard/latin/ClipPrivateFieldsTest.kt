@@ -91,10 +91,10 @@ class ClipPrivateFieldsTest {
 
     private val firefox = "org.mozilla.firefox"
 
-    @Test fun `ignore the sensitive mark is off by default, with Password Store listed and unchecked`() {
+    @Test fun `ignore the sensitive mark is off by default, with Password Store listed and checked`() {
         field(keep = true, imeOptions = noLearning, app = firefox)
         assertFalse(latinIME.mSettings.current.mVbClipIgnoreSensitive)
-        assertEquals(emptySet(), latinIME.mSettings.current.mVbClipKeptMarks)
+        assertEquals(dev.vibeboard.personal.SensitiveClipApps.PASSWORD_STORE.toSet(), latinIME.mSettings.current.mVbClipKeptMarks)
         copy("from a private tab", sensitive = true)
         assertEquals(0, dao.count(), "off: a sensitive clip stays out, as before")
     }
@@ -119,14 +119,17 @@ class ClipPrivateFieldsTest {
         field(keep = false, imeOptions = noLearning, app = firefox, ignoreSensitive = true)
         copy("from a private tab, incognito fields not kept", sensitive = true)
         assertEquals(1, dao.count(), "the incognito field still needs its own switch")
-        // Password Store on screen, as listed by default (unchecked): kept, whatever field the keyboard served last
+        // Password Store on screen, as listed by default (checked): its mark counts, even though nothing was typed in it (the last field is Firefox's)
+        for (p in dev.vibeboard.personal.SensitiveClipApps.PASSWORD_STORE) {
+            onScreen(p)
+            field(keep = false, app = firefox, ignoreSensitive = true)
+            copy("a password from $p, box checked by default", sensitive = true)
+            assertEquals(1, dao.count(), p)
+        }
+        // unchecked by the person: kept, whatever field the keyboard served last
         onScreen("app.passwordstore.agrahn")
-        field(keep = false, app = firefox, ignoreSensitive = true)
+        field(keep = false, app = firefox, ignoreSensitive = true, apps = "app.passwordstore.agrahn=0,dev.msfjarvis.aps=1")
         copy("a password, box unchecked", sensitive = true)
-        assertEquals(2, dao.count())
-        // checked: its mark counts, even though nothing was typed in it (the last field is Firefox's)
-        field(keep = false, app = firefox, ignoreSensitive = true, apps = "app.passwordstore.agrahn=1,dev.msfjarvis.aps=0")
-        copy("a password, box checked", sensitive = true)
         assertEquals(2, dao.count())
         // the field's app does not count: Firefox on screen, a field of Password Store (checked) last served
         onScreen(firefox)

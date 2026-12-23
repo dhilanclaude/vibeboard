@@ -169,7 +169,7 @@ object Defaults {
     const val PREF_CLIPBOARD_USE_FILES = true
     const val PREF_VB_CLIP_PRIVATE_FIELDS = dev.vibeboard.personal.ClipRule.DEFAULT_PRIVATE_FIELDS // vibeboard
     const val PREF_VB_CLIP_IGNORE_SENSITIVE = dev.vibeboard.personal.SensitiveClipApps.DEFAULT_IGNORE // vibeboard
-    @JvmField val PREF_VB_CLIP_SENSITIVE_APPS = dev.vibeboard.personal.SensitiveClipApps.DEFAULT_APPS // vibeboard: Password Store, unchecked
+    @JvmField val PREF_VB_CLIP_SENSITIVE_APPS = dev.vibeboard.personal.SensitiveClipApps.DEFAULT_APPS // vibeboard: Password Store, checked
     const val PREF_CLIPBOARD_FILES_SIZE_LIMIT = 20 // megabytes
     const val PREF_ADD_TO_PERSONAL_DICTIONARY = false
     @JvmField
