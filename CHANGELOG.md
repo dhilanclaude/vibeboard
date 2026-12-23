@@ -11,10 +11,13 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
-## 0.4.2-rc11 (2026-12-22, pre-release)
+## Next draft (after 0.4.2, not yet released)
 
-Everything that changed since 0.4.1, the latest release. Development builds (`0.4.2-devN`) in between were not published.
-Updating keeps your settings and everything the keyboard learned. Everything that is new is off, or fixes a fault.
+## 0.4.2 (2026-12-23)
+
+Everything that changed since 0.4.1. This release is the code of 0.4.2-rc11 (release candidates 1 to 11 were drafts for testing and are not separate releases). Development builds (`0.4.2-devN`) in between were not published.
+Updating keeps your settings and everything the keyboard learned; the one exception is that, with "Key targets over function keys" on, what the emoji key had learned starts again under the new rule.
+Defaults that change: "Move keys in address-bar searches" is on; words typed with no spaces between them are split up to eight words ("Split run-together words", on as before); next-word suggestions rank your own words differently; "Forgiving space bar" is chosen by the keyboard; a swipe in the first seconds after the keyboard starts waits for the word list. Everything else that is new is off, or fixes a fault.
 
 - **Fixed: "Tap in a word goes to its end" missed two kinds of taps.** A tap in another word and then quickly back in the first one left the cursor where you tapped (the keyboard took the second tap for the text field's reaction to its own move), and the tap on a text field that brings the keyboard up never went to the end of the word. Both now go to the end of the word. One thing to know: a field that comes back with its cursor inside a word (an app that remembers where you were) also has it moved to the end of that word, since the keyboard cannot tell that from a tap. (Contributed by dmanam-claude, pull request #30.)
 - **Next-word suggestions keep your own usual next words.** After the first word of a field, or the second word of a sentence, the words you often write next now keep their place on the strip when the language model's answer arrives, instead of being pushed out by common words (the model's answer used to replace a personal word with an ordinary one in some cases). A word with an accent, a hyphen or a digit ("café", "co-op", "mp3") now also counts as the previous word. In a test on public chat text this helps most with a long history (about one more right first suggestion in a hundred at the first two words of a sentence after 10,000 words) and changes little with a short one.

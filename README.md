@@ -66,7 +66,7 @@ Everything below has a switch in Settings; the screen names are given in quotes.
 - **An optional on-device language model** (`llm/`, llama.cpp). It is not part of the app. If you import a model file it scores
   suggestions and, with the decoder switch on, acts as a second opinion where the decoder is unsure (Settings > "Language model"). Without
   a model nothing changes. See [Language model](#language-model).
-- **Swipe typing** (Settings > "Swipe typing", off, English only, experimental). Vibeboard's own decoder, measured offline on a public
+- **Swipe typing** (Settings > "Swipe typing"; on for a new install, and as you left it on an install made before; English only, experimental). Vibeboard's own decoder, measured offline on a public
   data set ([docs/engine-swipe.md](docs/engine-swipe.md)); it does not use HeliBoard's closed-source library.
 - **Long-press menus** (Settings > "Preferences" > "Long-press menus"). Pick any key of your letter layout from a picture of it, see what its
   long-press menu holds, add entries (any text, also several characters), remove them, move them, and reset a key or the whole layout to the
@@ -76,7 +76,7 @@ Everything below has a switch in Settings; the screen names are given in quotes.
   the statistics or the file you can share. A key you do not change is exactly as it was. "Add each key's own letter to its long-press menu"
   (Typing accuracy) only adds the letter to keys you have not changed.
 - **Typing details**: word-wise Backspace when held, the details modeled on SwiftKey (see the paragraph near the top), haptic effects ported from
-  [Lokey](https://github.com/Ninnix/lokey), repair of missing and stray spaces, one setting for special keys in address fields, a
+  [Lokey](https://github.com/Ninnix/lokey), repair of missing and stray spaces (also words typed with no spaces at all, up to eight; an optional "Forgiving space bar" that the keyboard can switch on for you when your space taps often land just under the keyboard, and an optional "Learn how often you miss a space"), an optional recognition of web addresses while typing, one setting for special keys in address fields, a
   decision inspector for debugging, a new launcher icon, and other small switches.
 - **Statistics on the device** (see [Privacy](#privacy)). Numbers about your typing are collected on the device by default, stay on
   it, and leave it only if you export a file by hand, tap Share on the optional share screen, make the backup file, or leave Android backup on.
@@ -89,7 +89,7 @@ How well each part is known to work:
 - The word decoder was designed and measured **offline on simulated typing and public typing data**
   ([docs/engine-decoder.md](docs/engine-decoder.md)). Its live correction path and the language-model cascade have little real-world use,
   which is why they are off or in shadow mode by default.
-- The swipe decoder was evaluated offline, not on a device.
+- The swipe decoder was evaluated offline and on emulators, with little use on real phones.
 - Permissions (all inherited from HeliBoard; there is no INTERNET permission): `READ_CONTACTS` (contact names in suggestions, only if you switch that on), `READ_USER_DICTIONARY` and `WRITE_USER_DICTIONARY` (your Android user dictionary in suggestions), `VIBRATE` (the key-press vibration, Settings > Preferences) and `RECEIVE_BOOT_COMPLETED` (after a restart or an update the keyboard checks whether the launcher icon should show, which matters on Android 9 and older, and ends its process if it is not the keyboard in use). The manifest also asks Android (`<queries>`) to let the keyboard see (1) other keyboard apps, for the keyboard-switching key and the picker (HeliBoard had asked for every app that has any intent filter; Vibeboard asks only for apps that offer a keyboard), and (2) the apps that have a launcher icon, used only for the "Use apps" suggestion source, which is off by default and, when on, adds app names to the suggestions on the phone.
 
 ## Privacy
@@ -135,10 +135,10 @@ Vibeboard is not in an app store and does not look for updates itself (it has no
 
 - **By hand.** Open the [Releases page](https://github.com/dhilanclaude/vibeboard/releases) of this repository, download the newest APK
   and open it. Android installs it over the old build as an ordinary update and keeps your settings and everything the keyboard learned.
-  (The first time, Android asks you to allow installs from the app you opened the file with.) Every build so far is marked "pre-release"
-  there; what the names mean is in [CHANGELOG.md](CHANGELOG.md).
+  (The first time, Android asks you to allow installs from the app you opened the file with.) A build marked "pre-release"
+  there is a test build; the one marked "Latest" is the newest published version. What the names mean is in [CHANGELOG.md](CHANGELOG.md).
 - **With Obtainium** (an app that installs and updates apps from their GitHub releases): add this repository's address as the source and
-  switch on pre-releases, because every build so far is one. The maintainer has not tried this; it is how Obtainium follows any GitHub project.
+  switch on pre-releases only if you want the test builds as well; the published versions are normal releases. The maintainer has not tried this; it is how Obtainium follows any GitHub project.
 - **Why an update installs over the old build:** every build from 0.3.0-rc2 on is signed with the one Vibeboard release key (certificate
   SHA-256 `26:A7:EB:62:DD:63:0E:60:1F:C3:56:3D:0A:0B:76:78:C2:43:D7:C8:59:07:66:6A:26:5D:93:5A:71:A1:91:6B`), and Android accepts an
   update only from the same key. A build signed with another key (a debug build you made yourself, an earlier private test build) cannot be
