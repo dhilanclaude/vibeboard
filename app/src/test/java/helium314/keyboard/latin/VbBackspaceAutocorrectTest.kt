@@ -114,9 +114,9 @@ class VbBackspaceAutocorrectTest : VbInputHarness() {
         assertEquals("monday,", text, "the automatic space goes first")
         backspace()
         assertEquals("monady,", text, "then the correction is undone with the mark kept: as after a space, and as without the automatic space")
-        assertEquals(listOf("monady"), VbShadowFacilitator.restoredWords, "learned at the undo, as after a space")
         type(" ")
         assertEquals("monady, ", text)
+        assertEquals(listOf("monady"), VbShadowFacilitator.restoredWords, "learned once something is typed after the undo, as after a space")
         // the same word typed again is not corrected: the undo protects it
         setText("")
         typeAt("monady,")

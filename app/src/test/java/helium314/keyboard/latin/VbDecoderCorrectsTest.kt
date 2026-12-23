@@ -171,7 +171,8 @@ class VbDecoderCorrectsTest : VbInputHarness() {
         slippedCat()
         pick("cst")                                                      // before Space: the token on the left
         assertEquals("cst ", text)
-        // that was a restore: the word is learned at once and protected (VbLearnOnRestoreTest); forget it to test the undo after Space
+        // that was a restore: the word is learned and protected once something is typed after it (VbLearnOnRestoreTest); forget it to test the undo after Space
+        type("a ")
         FakeDictionary.user.clear(); FakeDictionary.valid.remove("cst"); FakeDictionary.typing.remove("cst")
         setText("")
         slippedCat(); type(" ")

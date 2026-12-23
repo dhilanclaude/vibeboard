@@ -13,6 +13,9 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Next draft (after 0.4.2, not yet released)
 
+- **Fixed: a word you brought back by undoing an autocorrection could be learned even though you then deleted it.** The word is now learned only once you type on after it. If you delete it, delete into it, or pick another word over it, nothing of it is learned. Before, it was learned at the undo and that was taken back afterwards, which did not work when you deleted it by sliding on Backspace, picked another suggestion, or had ever typed the word before.
+- **Undoing an autocorrection and then fixing the word yourself now teaches the correction.** If what you type in place of the brought-back word is a small change of it, it counts as your own correction ("Learned corrections"), also when it is the very word the keyboard had corrected to, and also when you press Backspace quickly.
+
 ## 0.4.2 (2026-12-23)
 
 Everything that changed since 0.4.1. This release is the code of 0.4.2-rc11 (release candidates 1 to 11 were drafts for testing and are not separate releases). Development builds (`0.4.2-devN`) in between were not published.

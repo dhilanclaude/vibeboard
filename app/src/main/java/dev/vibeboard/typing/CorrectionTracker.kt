@@ -36,6 +36,9 @@ class CorrectionTracker(private val sink: (Outcome) -> Unit, private val now: ()
     ) {
         /** the word at this place after a re-opening ("" deleted), null if never re-opened */
         var final: String? = null
+            set(v) { field = v; if (origin == Origin.AUTO && v != null && CorrectionRules.norm(v) == CorrectionRules.norm(typed)) undone = true }
+        /** the user put the typed string back over the automatic correction: whatever the word becomes after that is the user's own choice, the same correction too */
+        var undone = false
         /** the re-opened word was finished in place (cursor moved away) */
         var closed = false
         var via = ""
@@ -108,6 +111,8 @@ class CorrectionTracker(private val sink: (Outcome) -> Unit, private val now: ()
         val before = textBeforeWord?.toString()
         val e = if (before == null) null else entries.lastOrNull { it.current == word && contextMatches(it, before) }
         if (e != null && e === open) { note("resume_again"); return } // the same word re-opened again (the keyboard can resume a word twice): it stays open
+        // Backspace right after an undo ([onRevert]) went into the word before it was re-opened: what is left of it is still our word
+        open?.let { if (e == null && before != null && !it.closed && word.isNotEmpty() && it.current.startsWith(word) && contextMatches(it, before)) { note("resume_part"); return } }
         // another word is re-opened while ours was open and not finished in place: Backspace went on through it, so it was deleted
         open?.let { if (!it.closed) it.final = "" }
         open = null
@@ -126,7 +131,8 @@ class CorrectionTracker(private val sink: (Outcome) -> Unit, private val now: ()
     fun onRevert(typed: String, committed: String) {
         open = null; openUntracked = false
         val e = entries.lastOrNull() ?: return
-        if (e.current.isNotEmpty() && committed.startsWith(e.current)) { e.final = typed; e.via = "revert"; note("revert") }
+        // the typed string stands at the cursor again and stays open: a Backspace into it is a change of this word
+        if (e.current.isNotEmpty() && committed.startsWith(e.current)) { e.final = typed; e.via = "revert"; open = e; note("revert") }
     }
 
     /** the field ends: every occurrence is finished */
@@ -156,7 +162,7 @@ class CorrectionTracker(private val sink: (Outcome) -> Unit, private val now: ()
         if (f.isEmpty() || e.origin == Origin.COMPLETION) return // deleted, or a completion: says nothing
         val norm = CorrectionRules::norm
         val x = e.typed
-        val changedByUser = e.origin == Origin.PICK || (e.final != null && norm(e.final!!) != norm(e.committed))
+        val changedByUser = e.origin == Origin.PICK || e.undone || (e.final != null && norm(e.final!!) != norm(e.committed))
         when {
             norm(f) == norm(x) -> {
                 // what was typed stays: against every pair of x, strongly against a correction the user undid
