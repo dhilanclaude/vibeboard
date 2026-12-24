@@ -85,6 +85,13 @@ object VbPredict {
         override fun display(word: String, capitalize: Boolean) = PredictIndexStore.display(word, capitalize)
         override fun runPersonal(job: Runnable) { personalWorker.execute(job) }
         override fun released() { StripHold.release() }
+        override fun whenPersonalMayBeBack(state: dev.vibeboard.engine.predict.PersonalState, tries: Int, r: Runnable): Boolean = when (state) {
+            // a write to the store is a few milliseconds, a compaction more: ask again soon
+            dev.vibeboard.engine.predict.PersonalState.BUSY -> { main.postDelayed(r, 50L * (tries + 1)); true }
+            // not read yet: when the read ends (or after a while, the read may take longer than the strip is worth waiting); a read that already ended without a store: a retry is started, nothing to wait for
+            dev.vibeboard.engine.predict.PersonalState.LOADING -> dev.vibeboard.personal.VbPersonal.waitForLoad(r).also { if (it) main.postDelayed(r, 400L * (tries + 1)) }
+            else -> false
+        }
         /** the shadow comparison of the previous message: one request in vb_shadow_sample_every, by a coin that knows nothing of the text */
         override fun shadowSampled(): Boolean = try { shadowDraw(prefs) } catch (_: Throwable) { false }
         override fun dualRequest(text: String) { try { if (DualModel.on()) DualPredict.onRequest(text, engine(), shadowDraw(prefs)) } catch (_: Throwable) {} }

@@ -81,6 +81,8 @@ object VbPersonal {
     @Volatile @JvmField var nowHourForTest: Long? = null
     /** tests: run the store's work on the calling thread */
     @Volatile @JvmField var inlineForTest = false
+    /** tests: no retry of a load that failed (the real one is asynchronous: the state "loading" lasts until it ends) */
+    @Volatile @JvmField var loadRetryOffForTest = false
 
     private fun run(job: () -> Unit) { val r = Runnable { try { job() } catch (_: Throwable) {} }; if (inlineForTest) r.run() else executor.execute(r) }
     private fun nowHour(): Long = nowHourForTest ?: (System.currentTimeMillis() / 3_600_000L)
@@ -101,8 +103,11 @@ object VbPersonal {
 
     private fun load(r: Rt) {
         val st = r.store()
-        if (st.load() != SecureStore.State.READY) return
+        val t0 = System.nanoTime()
+        if (st.load() != SecureStore.State.READY) { loadSettled = true; return }   // a locked phone, a file that cannot be read yet: [startField] tries again
+        dev.vibeboard.collect.Timing.record("personal_load", (System.nanoTime() - t0) / 1e6f, 1)   // how long the store was "loading" for the passes that came meanwhile
         loaded = true
+        loadSettled = true
         if (model.renameAddresses { dev.vibeboard.typing.AddressRule.storedEntry(it) }) scheduleSave(r) // vibeboard: addresses kept in an older, longer form are cut to the stored form
         try { LearnedBackup.of(r.app).afterLoad(BackupTransport.Part.PERSONAL, st) } catch (_: Throwable) {}
         if (waiting.isNotEmpty()) {
@@ -110,6 +115,58 @@ object VbPersonal {
             waiting.clear()
             scheduleSave(r)
         }
+        for (w in loadWaiters) try { w.run() } catch (_: Throwable) {}
+        loadWaiters.clear()
+    }
+
+    /** the first read of the store file has ended, well or not (store thread writes it) */
+    @Volatile private var loadSettled = false
+    /** what waits for the store to be loaded ([whenLoaded]) */
+    private val loadWaiters = java.util.concurrent.CopyOnWriteArrayList<Runnable>()
+    @Volatile private var loadRetryQueued = false
+    @Volatile private var lastLoadRetry = Long.MIN_VALUE
+
+    /**
+     * What a ranking can read of the store for words typed with [sv]: READY (loaded and usable), LOADING (switched on for this field, but not read from its file yet:
+     * the keyboard has just started, or the first read found the phone locked), OFF (not used here). BUSY, a write in progress, is known only to the reader
+     * ([dev.vibeboard.engine.personal.PersonalModel.readsMissed]). Any thread.
+     */
+    @JvmStatic fun state(sv: SettingsValues?): dev.vibeboard.engine.predict.PersonalState = when {
+        !usable(sv) -> dev.vibeboard.engine.predict.PersonalState.OFF
+        loaded -> dev.vibeboard.engine.predict.PersonalState.READY
+        else -> dev.vibeboard.engine.predict.PersonalState.LOADING
+    }
+
+    /** the first read of the store file is still under way (so that it may end with a store any moment) */
+    @JvmStatic fun loadPending(): Boolean = rt != null && !loaded && !loadSettled
+
+    /** Runs [r] on the store's thread when the store has been loaded (at once if it is). At most 8 wait; any thread. */
+    @JvmStatic fun whenLoaded(r: Runnable) {
+        if (loaded) { r.run(); return }
+        if (loadWaiters.size < 8) loadWaiters.add(r)
+        if (loaded && loadWaiters.remove(r)) r.run()   // loaded between the two lines: nobody else will run it
+    }
+
+    /**
+     * The store is not loaded although its first read has ended (a locked phone, a file that could not be read): one more try on the store's thread, at most one in
+     * 10 s. Until now such a store stayed unread until the first save round, which comes minutes after typing; every pass of the model meanwhile ranked without it.
+     */
+    private fun retryLoad() {
+        val r = rt ?: return
+        if (loaded || !loadSettled || loadRetryQueued || loadRetryOffForTest) return
+        val now = SystemClock.uptimeMillis()
+        if (lastLoadRetry != Long.MIN_VALUE && now - lastLoadRetry < 10_000L) return
+        lastLoadRetry = now
+        loadRetryQueued = true
+        run { try { if (!loaded) load(r) } finally { loadRetryQueued = false } }
+    }
+
+    /** [whenPersonalMayBeBack][dev.vibeboard.predict.PredictEnv.whenPersonalMayBeBack] for a store that is not loaded: true if a read is under way (and [r] runs when it ends), else a retry is started and false */
+    @JvmStatic fun waitForLoad(r: Runnable): Boolean {
+        if (loaded) { r.run(); return true }
+        if (loadPending()) { whenLoaded(r); return true }
+        retryLoad()
+        return false
     }
 
     /** The switch (default on). */
@@ -218,6 +275,8 @@ object VbPersonal {
             recorder.endOfField()
             lockedField = rt?.let { keyguardLocked(it.app) } ?: false
             if (lockedField) recorder.reset()
+            // a field that starts before the store is read (numbers only): the keyboard has just started, or the first read ended without a store (retried here)
+            if (rt != null && !loaded && enabled()) { VbCollect.countOnly("personal.field_unloaded"); retryLoad() }
         } catch (_: Throwable) {}
     }
 
@@ -456,7 +515,10 @@ object VbPersonal {
     /** store thread: compaction, then the encrypted snapshot (only while unlocked: SecureStore checks), then the backup copy if it is switched on */
     private fun save(r: Rt, force: Boolean, minIntervalMs: Long) {
         if (!loaded) { load(r); if (!loaded) return }
+        // the compaction holds the store's write lock: readers that come meanwhile find it busy (the time is the number to see, how long a model pass could be without the store)
+        val t0 = System.nanoTime()
         model.compact(nowHour())
+        dev.vibeboard.collect.Timing.record("personal_compact", (System.nanoTime() - t0) / 1e6f, 1)
         val st = r.store()
         if (st.save(force, minIntervalMs)) try { LearnedBackup.of(r.app).afterSave(BackupTransport.Part.PERSONAL, st) } catch (_: Throwable) {}
     }
@@ -650,7 +712,7 @@ object VbPersonal {
     } catch (_: Throwable) { SecureStore.ImportResult.NOT_READY }
 
     /** tests: forget the runtime (the model is cleared too) */
-    @JvmStatic fun resetForTest() { rt = null; loaded = false; waiting.clear(); recorder.reset(); model.clear(); enabledCache = null; lockedField = false }
+    @JvmStatic fun resetForTest() { rt = null; loaded = false; loadRetryOffForTest = false; loadSettled = false; loadRetryQueued = false; lastLoadRetry = Long.MIN_VALUE; loadWaiters.clear(); waiting.clear(); recorder.reset(); model.clear(); enabledCache = null; lockedField = false }
 
     /** tests: the pending word of the recorder */
     @JvmStatic fun pendingForTest(): String? = recorder.pendingWord

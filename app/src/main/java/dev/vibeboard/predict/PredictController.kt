@@ -13,6 +13,7 @@ import dev.vibeboard.engine.predict.AssetFollowers
 import dev.vibeboard.engine.predict.Cand
 import dev.vibeboard.engine.predict.PersonalPredict
 import dev.vibeboard.engine.predict.PersonalPredictParams
+import dev.vibeboard.engine.predict.PersonalState
 import dev.vibeboard.engine.predict.ContextShape
 import dev.vibeboard.engine.predict.ContextWords
 import dev.vibeboard.engine.predict.HbCand
@@ -65,6 +66,12 @@ interface PredictEnv {
     fun released() {}
     /** the starters shipped with the app (the n-gram's best sentence starts, best first) when the real tables are not ready; null: none (switched off, not English, no asset). Main thread, quick. */
     fun shippedStarters(): List<String>? = null
+    /**
+     * A model pass ran without (all of) the user's personal store ([state] BUSY: a write held it, LOADING: it is not read from its file yet) and the strip it
+     * would have replaced shows the user's words, which stay. True: [r] will be run (any thread, at least once, within about a second) when asking again is
+     * worth it; false: nothing is to be waited for (the store is not coming), and the pass is drawn as it is. The default asks again at once.
+     */
+    fun whenPersonalMayBeBack(state: PersonalState, tries: Int, r: Runnable): Boolean { r.run(); return true }
 }
 
 /** The personal store, its settings and the bundled n-gram, for [PersonalPredict.rankTable]. */
@@ -227,17 +234,19 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
     private fun shownForm(display: String, flags: Int): String = if (flags and START_LOWER != 0) env.display(display.lowercase(), false) else display
 
     /** The model's request for the predictions of [req] (main thread; [id] = its sequence number): one job on the model's worker, then [deliver] on the main thread. */
-    private fun askModel(req: StripRequest, id: Long, predictor: Predictor, shape: ContextShape, ctxWords: List<String>, text: String, flags: Int) {
+    private fun askModel(req: StripRequest, id: Long, predictor: Predictor, shape: ContextShape, ctxWords: List<String>, text: String, flags: Int, tries: Int = 0, epoch0: Int = -1) {
         val shown = req.shown
-        val start = env.nowMs(); val epoch = touchEpoch.get()
+        val start = env.nowMs(); val epoch = if (epoch0 >= 0) epoch0 else touchEpoch.get()   // a repeated request keeps the touch count of the first: a touch since then still voids it
         val hb = ArrayList<HbCand>(MAX_HB)
         for (i in 0 until minOf(shown.size, MAX_HB)) { val w = shown.getInfo(i); hb.add(HbCand(w.word, w.sourceDict.mDictType == Dictionary.TYPE_USER_HISTORY)) }
         val before = slotWords(shown)
         // a provisional record: the event is kept (and says "no result") even if the user types on before the model answers
         sink.attachPred(req.eventId, PredEvent(5, 0f, hbSlots(shown), -1))
         var cands: List<Cand> = emptyList()
-        if (ctxWords.isNotEmpty() && Boundary.endsAtBoundary(ctxWords)) sink.timing(if (req.prefix.isNotEmpty()) STAGE_PREV_MESSAGE else STAGE_START, 0f, 1)
-        env.submit(text, { top -> predictor.gather(ctxWords, hb, top.map { TokenLp(it.id, it.logProb) }, req.blocked ?: NOT_BLOCKED).also { cands = it }.map { it.display } }) { outcome ->
+        var evidence = PersonalState.READY   // what the personal store could give this request (set by the gather on the worker, read by its callback after it)
+        var waited = false
+        if (tries == 0 && ctxWords.isNotEmpty() && Boundary.endsAtBoundary(ctxWords)) sink.timing(if (req.prefix.isNotEmpty()) STAGE_PREV_MESSAGE else STAGE_START, 0f, 1)
+        env.submit(text, { top -> predictor.gatherStated(ctxWords, hb, top.map { TokenLp(it.id, it.logProb) }, req.blocked ?: NOT_BLOCKED).also { cands = it.cands; evidence = it.personal; waited = it.waited }.cands.map { it.display } }) { outcome ->
             val ranked: List<Ranked>? = if (outcome is LlmOutcome.Done) {
                 val r = outcome.value
                 val c = r.context
@@ -252,8 +261,33 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
                 predictor.rankByBucket(cands, DoubleArray(cands.size) { i -> r.score.words.getOrNull(i)?.logProb?.toDouble() ?: Double.NEGATIVE_INFINITY }, LogBuckets.words(c.words), RANK_ALL, shape.sentence)   // the n-gram weight depends on how much text the model really had (as in the offline table); the user's share on how far the sentence has come
                     .let { rk -> if (flags == 0) rk else rk.map { x -> x.withDisplay(shownForm(x.display, flags)) } }
             } else null
-            env.postMain { deliver(req, id, start, epoch, before, ranked, if (Boundary.endsAtBoundary(ctxWords)) ctxWords else null) }
+            val ev = evidence; val w = waited
+            env.postMain { deliver(req, id, start, epoch, before, ranked, if (Boundary.endsAtBoundary(ctxWords)) ctxWords else null, ev, w, tries) {
+                // asked again: the same request (the strip is the same one), a new number, the touch count of the first
+                askModel(req, seq.incrementAndGet().also { latest = it }, predictor, shape, ctxWords, text, flags, tries + 1, epoch)
+            } }
         }
+    }
+
+    /** numbers only: what the personal store could give a model pass that has an answer ([PersonalState]), once per pass; repeated passes count as passes */
+    private fun countEvidence(state: PersonalState, waited: Boolean, tries: Int) {
+        sink.count("pred.evidence_" + state.name.lowercase())
+        if (waited && state == PersonalState.READY) sink.count("pred.evidence_waited")
+        if (tries > 0 && state == PersonalState.READY) sink.count("pred.hold_retry_informed")
+    }
+
+    /**
+     * The words of the strip that carry the user's evidence, by slot (left, middle, right; false = empty or a word the keyboard's dictionaries or the model put
+     * there): a word from HeliBoard's user history, or in a strip made by the model or the store stage a word of the history or the store.
+     */
+    private fun personalSlots(shown: SuggestedWords): BooleanArray {
+        val p = BooleanArray(3)
+        for (i in 0 until minOf(3, shown.size)) {
+            val own = shown.getInfo(i).sourceDict.mDictType == Dictionary.TYPE_USER_HISTORY ||
+                (shown is PredictedWords && shown.sourceCodes.getOrElse(i) { -1 }.let { it == 0 || it == 3 })
+            p[LIST_TO_SLOT[i]] = own
+        }
+        return p
     }
 
     /**
@@ -261,12 +295,13 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
      * nothing or is late and nothing happened since, the table's starts fill the strip instead ([personalWithoutModel]), since the keyboard's own strip
      * has little or nothing there.
      */
-    private fun deliver(req: StripRequest, id: Long, start: Long, epoch: Int, before: List<String?>, ranked: List<Ranked>?, startCtx: List<String>? = null) {
+    private fun deliver(req: StripRequest, id: Long, start: Long, epoch: Int, before: List<String?>, ranked: List<Ranked>?, startCtx: List<String>? = null,
+                        evidence: PersonalState = PersonalState.READY, waited: Boolean = false, tries: Int = 0, again: () -> Unit = {}) {
         try {
             val ms = (env.nowMs() - start).toFloat()
             val rounded = Math.round(ms / 5f) * 5f
             val quiet = id == latest && epoch == touchEpoch.get() && (pointersDown == 0 || req.held) && req.stillCurrent()
-            if (ranked != null && ranked.isNotEmpty()) noteAnswer(ms)
+            if (ranked != null && ranked.isNotEmpty()) { noteAnswer(ms); countEvidence(evidence, waited, tries) }
             val ins = sink.inspectOn()
             if (ranked == null || ranked.isEmpty()) {
                 record(req, 5, 0f, hbSlots(req.shown))
@@ -286,7 +321,31 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
                 if (ins) sink.inspect("model", if (!req.stillCurrent()) "not shown: typed or changed since" else "not shown: a touch since the request", ms, ranked, null, null)
                 return
             }
-            val arranged = StripArranger.arrange(before, ranked.map { it.display })
+            var order = ranked.map { it.display }
+            if (evidence.transient) {
+                // This pass ranked without (all of) the user's store: a write held it, or it is not read from its file yet. The words that the user's evidence put on the
+                // strip (HeliBoard's history, the store's own words of an earlier pass) stay in their slots; the pass is repeated when the store may be back, and only if
+                // it still is not, its words fill what is left free. A less informed pass never takes a personalized slot.
+                val own = personalSlots(req.shown)
+                val pinned = before.filterIndexed { i, w -> w != null && own[i] }.filterNotNull()
+                if (pinned.isNotEmpty()) {
+                    val plain = StripArranger.arrange(before, order)
+                    if (pinned.any { p -> plain.none { it.equals(p, ignoreCase = true) } }) sink.count("pred.hold_kept")
+                    if (tries < MAX_RETRIES) {
+                        val done = java.util.concurrent.atomic.AtomicBoolean()
+                        val retry = Runnable { if (done.compareAndSet(false, true)) env.postMain { if (id == latest && epoch == touchEpoch.get() && req.stillCurrent()) again() } }
+                        if (env.whenPersonalMayBeBack(evidence, tries, retry)) {
+                            sink.count("pred.hold_retry")
+                            record(req, 2, rounded, hbSlots(req.shown))
+                            if (ins) sink.inspect("model", "held: the personal store is ${evidence.name.lowercase()} (try ${tries + 1}), the strip stays", ms, ranked, null, before)
+                            return
+                        }
+                    }
+                    sink.count("pred.hold_final")
+                    order = pinned + order.filter { w -> pinned.none { it.equals(w, ignoreCase = true) } }
+                }
+            }
+            val arranged = StripArranger.arrange(before, order)
             val same = arranged.map { it?.lowercase() } == before.map { it?.lowercase() }
             val slots = arranged.map { w -> if (w == null) null else ranked.firstOrNull { it.display == w } }
             val best = slots.filterNotNull().maxOfOrNull { it.modelLp }
@@ -465,6 +524,8 @@ class PredictController(private val env: PredictEnv, private val sink: PredictSi
 
     companion object {
         const val MAX_AGE_MS = 250L
+        /** how often a pass that ranked without the personal store is repeated before its words may fill free slots ([PredictEnv.whenPersonalMayBeBack]) */
+        const val MAX_RETRIES = 2
         /** how many of the shipped starters are offered to the strip (it takes three; the others stand in when a history word keeps a slot) */
         const val SHIPPED_TAKE = 6
         /** the hold of the keyboard's own strip while a warm model answers ([holdMs]) */
