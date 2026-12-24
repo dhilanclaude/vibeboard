@@ -11,7 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
-## Next draft (after 0.4.2, not yet released)
+## 0.4.3-rc1 (2026-12-24, pre-release)
+
+Everything that changed since 0.4.2, the latest release. Development builds (`0.4.3-devN`) in between were not published.
+Updating keeps your settings and everything the keyboard learned. Everything that is new is off, or fixes a fault.
 
 - **Fixed: short horizontal lines at the top of the 123 and Enter keys in the key shapes.** The border of Shift against 123 and of Backspace against Enter was the only one not drawn, so the outline of the comma and period regions showed a stub of it that ended at a corner. Every border between two different keys is drawn now (drawing only: no key decision changes).
 - **Fixed: key-shape lines that stopped a few pixels short of the line they belong to.** Where a border meets one that is not drawn (Shift against 123, Backspace against Enter) or at the tip of a very thin piece of a region, a line could end in mid-air; the ends are now joined to the nearest line (drawing only: no key decision changes).
