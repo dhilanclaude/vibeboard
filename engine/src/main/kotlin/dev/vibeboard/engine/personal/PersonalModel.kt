@@ -48,7 +48,8 @@ class PersonalParams(
  * Counts fade on a word clock: every kept word adds 2^((clock - base) / H) to the entries it touches, so the effective count of an entry is
  * stored / 2^((clock - base) / H) and no entry is ever rewritten for fading; [compact] rebases. Contexts carry the sum and the number of their followers
  * (Witten-Bell). One thread writes (the store's); readers ([lnWeights], [continuations], [userF]) never wait: they take the read lock with tryLock and
- * return null / nothing when a write is in progress.
+ * return null / nothing when a write is in progress. Only the model's worker waits, a few milliseconds at most ([patiently]); a pass that still found the
+ * store busy knows it ([readsMissed]) and does not take its ranking for one made with the user's evidence.
  *
  * Starts ([Boundary]): for the first word after a boundary the store also counts (boundary type, word) and (word before the boundary, boundary type, word),
  * under the same rules as pairs and triples (fading, one-offs dropped, hourly buckets, removed with their words). A context that ends in a boundary marker
@@ -86,10 +87,29 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
 
     private inline fun <T> read(block: () -> T): T? {
         val l = lock.readLock()
-        if (!l.tryLock()) { busyReads++; return null }
+        if (!l.tryLock() && !waitForRead(l)) { busyReads++; missedRead(); return null }
         try { return block() } finally { l.unlock() }
     }
+
+    /**
+     * The one place a reader waits: only a thread that asked for patience ([patiently]: the model's worker, never the main thread) and only for what is left of
+     * its budget. True: the read lock is held now.
+     */
+    private fun waitForRead(l: java.util.concurrent.locks.Lock): Boolean {
+        val left = patience.get() ?: return false
+        if (left[0] <= 0L) return false
+        val t0 = System.nanoTime()
+        val got = try { l.tryLock(left[0], java.util.concurrent.TimeUnit.NANOSECONDS) } catch (_: InterruptedException) { Thread.currentThread().interrupt(); false }
+        left[0] -= System.nanoTime() - t0
+        if (got) missed.get()[1] = true
+        return got
+    }
+
+    /** a read of this thread found the store busy (see [readsMissed]); a read that merely found nothing is not a miss */
+    private fun missedRead() { missed.get()[0] = true }
     private inline fun <T> write(block: () -> T): T { val l = lock.writeLock(); l.lock(); try { return block() } finally { l.unlock() } }
+    /** tests: hold the write lock for as long as [block] runs, as a compaction or a rebase does */
+    fun <T> writeForTest(block: () -> T): T = write(block)
     private inline fun <T> readBlocking(block: () -> T): T { val l = lock.readLock(); l.lock(); try { return block() } finally { l.unlock() } }
 
     private fun idOf(w: String, create: Boolean): Int? {
@@ -719,6 +739,29 @@ class PersonalModel(@Volatile var params: PersonalParams = PersonalParams()) {
     }
 
     companion object {
+        /** nanoseconds the readers of this thread may still wait for a writer (see [patiently]); absent: they never wait */
+        private val patience = ThreadLocal<LongArray>()
+        /** whether a reader of this thread found the store busy since [clearMissed] */
+        private val missed = ThreadLocal.withInitial { BooleanArray(2) }
+
+        /**
+         * Runs [block] with readers that may wait for a writer, up to [ms] in all (the readers of the model's worker: a write is short, and a pass that
+         * reads half a store ranks differently from one that reads it all). The main thread must never call this. A reader that still finds the store
+         * busy after the budget returns nothing, as ever, and [readsMissed] says so.
+         */
+        fun <T> patiently(ms: Long, block: () -> T): T {
+            val before = patience.get()
+            patience.set(longArrayOf(maxOf(0L, ms) * 1_000_000L))
+            try { return block() } finally { if (before == null) patience.remove() else patience.set(before) }
+        }
+
+        /** forgets the busy reads of this thread */
+        fun clearMissed() { val m = missed.get(); m[0] = false; m[1] = false }
+        /** whether a read of THIS thread found the store busy (and returned nothing) since [clearMissed]: its evidence is partial */
+        fun readsMissed(): Boolean = missed.get()[0]
+        /** whether a read of THIS thread had to wait for a writer, and got the store after it, since [clearMissed] */
+        fun readsWaited(): Boolean = missed.get()[1]
+
         /** kept uses after which a word is known to the decoder (protected as typed, in the user-word trie) */
         const val KNOWN_USES = 2
         private const val USES_MASK = (1 shl 20) - 1

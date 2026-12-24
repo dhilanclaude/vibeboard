@@ -7183,3 +7183,30 @@ targets over function keys". Now `KeyViz.DRAWN` (the trace and its self-check al
 Shift against 123 to the left edge of the view and as that of Backspace against Enter to the right one, two lines more in a picture, each a straight piece of the printed row boundary. The decision
 function, the regions and the lit shapes are untouched (the lit shapes read the lines of the keys they outline). `DanglingEndsTest` checks that both borders are drawn to the edge, in Free and
 Balanced, with the function-key targets on and off.
+
+## 224. A next-word pass without the personal store never replaces a strip that shows the user's words (branch pickswitch2; no rule change, no setting, no default change, no export change; new counters `pred.evidence_*`, `pred.hold_*`, `personal.field_unloaded` and two timing stages, numbers only)
+
+Reported: the suggestions sometimes switch from the appropriate ones to generic ones right after the central suggestion is picked, "only the first time every so often". The model's pass reads the personal store once, on
+the model's worker, when it gathers its candidates (`Predictor.gather`). The store's readers never wait (`tryLock`) and return nothing while a write holds the lock, and `VbPersonal.modelForUse()` is null until the store file
+has been read. A pass in either state has no personal evidence: the only thing left that favors the user's words is the history boost of the keyboard's own list (64 times, 4.2 nats), which loses against a model that
+puts generic words 9 nats ahead (section 105), so the strip is re-ranked to generic words even though the first picture, made from the keyboard's own history, was personal. Whether the store is "empty" or "not
+available" could not be told apart by the pass, and a store whose first read ended without a store (the phone locked when the keyboard started, a file that could not be read) stayed unread until the first save round,
+minutes after typing.
+
+What changed, in the order of the pass:
+- `PersonalState` (READY, BUSY, LOADING, OFF) says what a pass could read: READY is all of it, also for an empty store or a context it does not know; BUSY a store that a write held (some reads returned nothing: the
+  readers of the pass note it per thread, `PersonalModel.readsMissed`); LOADING the store is switched on here and not read yet (`VbPersonal.state`); OFF not used here (switched off, a private field, the phone locked).
+  `Predictor.gatherStated` returns it with the candidates; `gather` is unchanged.
+- The model's worker waits for a write, at most `PredictConfig.personalWaitMs` (40 ms) in all for the pass (`PersonalModel.patiently`; the main thread and every other reader still never wait). A write is microseconds, a
+  compaction is tens of milliseconds and more on a big store; the wait turns the first into evidence and the second into BUSY.
+- BUSY and LOADING are the transient states. A model pass in one of them does not replace the slots that carry the user's evidence (a word of the keyboard's history, or a history or store word of the strip an earlier pass
+  drew): the strip is kept, and the pass is asked again (`PredictEnv.whenPersonalMayBeBack`: after 50 ms and 100 ms for BUSY, when the store has been read for LOADING, with a time limit), at most twice, for the same
+  strip and under the same rule (nothing typed, touched or newer). The last try, or a store that is not coming (the first read ended without a store: a retry is started instead), draws with the user's words kept in
+  their slots and the pass's words in the free ones. OFF is unchanged (the history boost alone, as before).
+- A store whose first read ended without a store is read again when the next field starts (at most one try in 10 s, on the store's thread), not at the first save round.
+- Counters (numbers only, per pass that has an answer): `pred.evidence_ready|busy|loading|off`, `pred.evidence_waited` (the wait gave the pass the store), `pred.hold_kept` (the pass would have removed a personal word and
+  did not), `pred.hold_retry` (asked again), `pred.hold_retry_informed` (the repeat had the store), `pred.hold_final` (the last pass drew with the words kept); `personal.field_unloaded` (a field started before the store
+  was read); timing stages `personal_load` and `personal_compact` (how long the store was loading, and how long a compaction held the write lock).
+
+Tests: `PersonalAvailabilityTest` (engine: the five states, the bounded wait, a busy read on another thread does not count), `PersonalAvailabilityStripTest` (app: the first pick before the store is loaded, a write in progress,
+the bounds of the repeats, a late pass that loses the race with a write, OFF unchanged, a repeat dropped when something was typed) and `VbPersonalLoadRetryTest` (a store not read at the start is LOADING and is read at the next field).

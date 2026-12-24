@@ -65,7 +65,23 @@ class PredictConfig(
     val assetBeta: DoubleArray = doubleArrayOf(2.0, 2.0, 1.0, 0.5, 0.25, 0.25),
     /** continuations taken from the personal store (protected from the cheap cut like the history candidates) */
     val personalCands: Int = 4,
+    /** milliseconds in all that the model's worker waits for a write to the personal store to end before it ranks without it ([Predictor.gatherStated]) */
+    val personalWaitMs: Long = 40L,
 )
+
+/**
+ * What a ranking could read of the user's personal store ([Predictor.gatherStated]). READY: all of it (a context the store does not know is READY
+ * and empty: that is evidence too); BUSY: the store is there but a write held it and some reads returned nothing (partial evidence); LOADING: the store
+ * is switched on for this field and has not been read from its file yet; OFF: not used here (switched off, a field where it is not used, device locked).
+ * BUSY and LOADING are the states that pass: the user's words are missing, not absent.
+ */
+enum class PersonalState { READY, BUSY, LOADING, OFF;
+    /** the evidence is missing for a reason that goes away by itself: a ranking made in it must not replace a personalized strip */
+    val transient: Boolean get() = this == BUSY || this == LOADING
+}
+
+/** the candidates of one request and what the personal store could give them */
+class Gathered(val cands: List<Cand>, val personal: PersonalState, /** a read had to wait for a write and then got the store */ val waited: Boolean = false)
 
 /** A suggestion of the keyboard's own predictions: [history] = it came from a dictionary that learns from the user. */
 class HbCand(val word: String, val history: Boolean)
@@ -176,12 +192,27 @@ class Predictor(private val index: PredictIndex, private val lm: LanguageModel?,
                 /** the personal store to use now (null: switched off, locked or not loaded; then the history boost applies as before) */
                 private val personal: () -> PersonalModel? = { null },
                 /** the personal next-word predictions (null: off; then the store's personal weight applies as before, see [PersonalPredict]) */
-                private val personalPredict: () -> PersonalPredictParams? = { null }, private val display: (String) -> String = { it }) {
+                private val personalPredict: () -> PersonalPredictParams? = { null },
+                /** why [personal] gave nothing (null: the store is simply not in use): [PersonalState.LOADING] while it is switched on here but not read yet */
+                private val personalState: () -> PersonalState? = { null },
+                private val display: (String) -> String = { it }) {
     /** candidates found by the last [gather] call before the cheap score cut them to [PredictConfig.keep] (for the timing tables) */
     @Volatile var lastGathered = 0; private set
 
     /** [context]: the previous words, lower case (see LiveDecoder.contextFrom); [hb]: the keyboard's own predictions in its order; [blocked]: offensive words if that is to be filtered. */
-    fun gather(context: List<String>, hb: List<HbCand>, top: List<TokenLp>, blocked: (String) -> Boolean = { false }): List<Cand> {
+    fun gather(context: List<String>, hb: List<HbCand>, top: List<TokenLp>, blocked: (String) -> Boolean = { false }): List<Cand> =
+        gatherCore(context, hb, top, blocked).cands
+
+    /**
+     * [gather] for the strip's request (the model's worker, never the main thread): a write to the store that is in progress is waited for, up to
+     * [PredictConfig.personalWaitMs] in all, and the result says what the store could give ([Gathered.personal]): a pass that did not have it must not replace a
+     * strip that was drawn with the user's words.
+     */
+    fun gatherStated(context: List<String>, hb: List<HbCand>, top: List<TokenLp>, blocked: (String) -> Boolean = { false }): Gathered =
+        PersonalModel.patiently(cfg.personalWaitMs) { gatherCore(context, hb, top, blocked) }
+
+    private fun gatherCore(context: List<String>, hb: List<HbCand>, top: List<TokenLp>, blocked: (String) -> Boolean): Gathered {
+        PersonalModel.clearMissed()
         val map = LinkedHashMap<String, Cand>()
         fun add(key: String, shown: String?, source: Int): Cand? {
             if (key.isEmpty()) return null
@@ -198,6 +229,8 @@ class Predictor(private val index: PredictIndex, private val lm: LanguageModel?,
             if (h.history && c.historyRank < 0) c.historyRank = histRank++
         }
         val pm = personal()
+        // no store: unavailable for a reason that passes (not read yet) or not in use here; read AFTER personal(), so that a load that ended in between does not count as "not in use"
+        val noStore = if (pm != null) PersonalState.READY else (personalState() ?: PersonalState.OFF).let { if (it == PersonalState.READY) PersonalState.LOADING else it }
         val pp = if (pm != null) personalPredict() else null
         val blend = pp != null && pp.blend
         if (pm != null) {
@@ -209,7 +242,7 @@ class Predictor(private val index: PredictIndex, private val lm: LanguageModel?,
         for (t in top) for (w in index.wordsFor(t.id)) if (!blocked(w)) add(w, null, Source.MODEL)
         val all = map.values.toList()
         lastGathered = all.size
-        if (all.isEmpty()) return all
+        if (all.isEmpty()) return Gathered(all, noStore, PersonalModel.readsWaited())
         val tokLp = HashMap<Int, Double>(top.size * 2)
         for (t in top) tokLp[t.id] = t.lp.toDouble()
         val floor = (top.lastOrNull()?.lp?.toDouble() ?: -12.0) - 1.0
@@ -239,7 +272,8 @@ class Predictor(private val index: PredictIndex, private val lm: LanguageModel?,
         }
         val protectedHist = all.filter { it.historyRank in 0 until cfg.protectHistory || it.sources and Source.PERSONAL != 0 }
         val rest = all.filter { it !in protectedHist }.sortedByDescending { it.cheap }
-        return (protectedHist + rest.take(maxOf(0, cfg.keep - protectedHist.size))).sortedByDescending { it.cheap }
+        val kept = (protectedHist + rest.take(maxOf(0, cfg.keep - protectedHist.size))).sortedByDescending { it.cheap }
+        return Gathered(kept, if (pm != null && PersonalModel.readsMissed()) PersonalState.BUSY else noStore, PersonalModel.readsWaited())
     }
 
     /** [lp]: the model's whole-word log-probabilities of [cands] in order (-infinity: not scorable, dropped). Best first, at most [n]. */

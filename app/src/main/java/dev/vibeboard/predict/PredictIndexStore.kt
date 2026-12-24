@@ -89,7 +89,8 @@ object PredictIndexStore {
                         val index = PredictIndex(lex, first.copyOfRange(0, lex.size), extras?.words ?: emptyArray(),
                             extras?.let { e -> DoubleArray(e.size) { e.lp[it] } } ?: DoubleArray(0), extras?.let { first.copyOfRange(lex.size, first.size) } ?: IntArray(0))
                         s.ready[key] = Predictor(index, s.lm, s.followers, PredictConfig(), { dev.vibeboard.personal.VbPersonal.modelForUse() },
-                            { VbPredict.personalParams(withModel = true) }) { w -> display(w, capitalize) }
+                            { VbPredict.personalParams(withModel = true) },
+                            personalState = { dev.vibeboard.personal.VbPersonal.state(helium314.keyboard.latin.settings.Settings.getValues()) }) { w -> display(w, capitalize) }
                         s.building.remove(key)   // (a rebuild: the next idle rebuild may start again)
                         builds++
                         Timing.record("predict_index_build", (System.nanoTime() - t0) / 1e6f, shown.size)
