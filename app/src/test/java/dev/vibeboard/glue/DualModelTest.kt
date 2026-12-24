@@ -37,11 +37,15 @@ class DualModelTest {
     // so it is generous: a loaded machine (a test run next to others) must not time the live answer out and skip the comparison (otherwise the first assertion saw the comparison skipped)
     private val settings = CascadeLive.Settings(2.5, 5000)
 
-    private fun waitFor(cond: () -> Boolean) {
+    private fun waitFor(why: () -> String = { "" }, cond: () -> Boolean) {
         val end = System.currentTimeMillis() + 30_000   // the deadline only decides how long a real failure takes to show
         while (!cond() && System.currentTimeMillis() < end) Thread.sleep(3)
-        assertTrue(cond())
+        assertTrue(cond(), "gave up waiting: " + why())
     }
+
+    /** what a stuck comparison looked like (a failure of this test is rare and only shows under load, so the message has to explain it) */
+    private fun diag(t: CascadeLive.Ticket) = "cmpStatus=${t.cmpStatus} liveScores=${t.lm != null} finished=${t.finished} live=${live.state} cmp=${cmp.state} liveIdle=${live.idleNow()} cmpIdle=${cmp.idleNow()} " +
+        "liveCalls=${liveBackend.calls.joinToString(",")} cmpCalls=${cmpBackend.calls.joinToString(",")} cancels live=${liveBackend.cancelCount.get()} cmp=${cmpBackend.cancelCount.get()}"
 
     private fun core() = LlmGlueCore({ true }, { 0L }, { l -> ShadowScorer(live, l) }, object : GlueSink {
         override fun attachLm(eventId: Long, candidateIndex: Int, firstTokenLogprob: Float?, wholeWordLogprob: Float?, tokenCount: Int?) = false
@@ -123,10 +127,19 @@ class DualModelTest {
         // return from its job, so the first comparison was skipped as busy, and the busy phase below depended on a second thread (enqueueing every 10 ms) keeping the engine busy: both are
         // timing. The idle phase gets a gate wide enough to outlast any delay (the live engine does become idle), the busy phase holds a live call open on a latch (busy for exactly as long as the
         // test says) with a short gate.
+        // 2026-12-24 (gateflake): the idle phase asks the comparison ITSELF, not through the decision's own request. LlmEngine.enqueue ends with peer.abortLow() on the thread that enqueued the live
+        // request (here this thread); when that thread is starved between releasing the queue lock and that call, the live worker has already answered, the answer has started the comparison, and
+        // the late abort cancels it ("preempted": no answer, the status stays NO_ANSWER): measured about 1 in 400-600 cold JVMs with 16 busy loops, cmpCalls ended at setContext and the cancel count of the
+        // comparison engine was 1. The decision below therefore runs with the comparison off; once it has returned (the abort has run) and the live engine is idle, nothing can cancel the comparison.
+        DualModel.onForTest = false
         val (_, t) = decide("tehx", "thex")
-        val ticket = assertNotNull(t)
-        waitFor { ticket.cmpStatus != DualLog.NO_ANSWER && ticket.cmpStatus != 0 }
-        assertEquals(DualLog.COMPARED, ticket.cmpStatus, "idle live engine: the comparison runs")
+        assertNotNull(t)
+        waitFor({ diag(t!!) }) { t!!.finished && live.idleNow() }
+        DualModel.onForTest = true
+        val ticket = CascadeLive.Ticket("k1", "tehx", listOf("thex", "tehx"), 40, true)
+        DualModel.afterLive(ticket, "I wrote ")
+        waitFor({ diag(ticket) }) { ticket.cmpStatus != DualLog.NO_ANSWER && ticket.cmpStatus != 0 }
+        assertEquals(DualLog.COMPARED, ticket.cmpStatus, "idle live engine: the comparison runs: " + diag(ticket))
         // a live engine that has work: one request is held inside the backend until the test opens the latch
         DualModel.gateMs = DualModel.GATE_MS
         val hold = java.util.concurrent.CountDownLatch(1)
@@ -135,8 +148,8 @@ class DualModelTest {
         live.score(ScoreRequest("busy ", listOf("w"), 0L)) {}
         waitFor { !live.idleNow() }
         DualModel.afterLive(t2, "I wrote ")
-        waitFor { t2.cmpStatus != DualLog.NO_ANSWER && t2.cmpStatus != 0 }
-        assertEquals(DualLog.SKIPPED_BUSY, t2.cmpStatus)
+        waitFor({ diag(t2) }) { t2.cmpStatus != DualLog.NO_ANSWER && t2.cmpStatus != 0 }
+        assertEquals(DualLog.SKIPPED_BUSY, t2.cmpStatus, "busy live engine: " + diag(t2))
         assertEquals(null, t2.cmpScores)
         liveBackend.stepHold = null
         hold.countDown()
