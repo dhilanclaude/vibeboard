@@ -7153,3 +7153,23 @@ If the text before the cursor cannot be read at a Backspace, the word is dropped
 **(2) Corrections** (`CorrectionTracker`). A pair needed the final word to differ from what the keyboard had committed, so "monady", corrected to "monday", undone, and "monday" typed by hand taught nothing. An entry whose automatic correction was undone is now marked (`undone`): a final word that is a small edit of the typed string creates or strengthens the pair, the keyboard's own correction included. The undone word stays open in the tracker, and a Backspace into it before it is re-opened still belongs to it (it was taken for another word, and the replacement taught nothing). The slide on Backspace no longer ends the tracker's field. The other rules are unchanged: a small edit only, one use offers the correction in the strip, repeated use makes it automatic, and a typed string that is kept after the undo counts twice against its pairs.
 
 **Tests.** `VbRevertThenReplaceTest` (undo, then the whole word or its end deleted and typed again; another small edit; an unlike word; fast Backspaces; the typed string tapped back; the word kept: one use after the right word, no pair). `VbRestoreTakeBackTest` (Backspace, held Backspace, slide, another suggestion, the mark, the field's end). `VbLearnOnRestoreTest`, `VbPersonalStoreTest` and `VbBackspaceAutocorrectTest` now expect the learning with the next key. No phone check.
+
+## 222. The key-shape lines have no loose ends (drawing only; no rule change, no setting, no default change, no export change, nothing stored)
+
+The key shapes are lines traced from the decision function: the border of every pair of regions that touches a rule key (a letter, the space bar, comma or period). A border between two other keys
+(Shift against 123, Backspace against Enter) is not drawn, and a trace follows a border until it loses it, which can be a few pixels before the line it belongs to. So at a junction where a drawn
+border meets one that is not drawn, and at the tip of a very thin piece of a region, the end of a drawn line could stop 3 to 10 px short of its neighbor: a line that ends in mid-air. (A border
+between two pieces of one key is never drawn: a label is a key. The lit-key shapes and "Key borders" are made elsewhere and are not involved.)
+
+`RegionTidy.tidy` (engine) closes the lines as they are drawn, in `KeyViz.tidied`, after the trace and its self-check and before the path is made: an end that touches no other line (within 3 px, or
+a far part of its own line: a needle folded back on itself), that is not at the edge of the view and not beside "no key" (the margin of the keyboard, whose borders are never drawn), is joined to
+the nearest other line within 0.12 of a key (a vertex is added at the nearest point); an end that cannot be joined makes a stub, and a stub of up to half a key is dropped (a longer line stays and is
+counted, `KeyViz.tidyKept`). Only the lines of the picture change: the decision function, the regions, the self-check, the lit shapes and every decision are untouched.
+
+What it does not change: a real thin piece of a region (a needle, a few px wide) stays, its two borders drawn and meeting at its tip (a closed outline; whether such pieces should be trimmed is a
+decision of the key targets, not of the drawing), and so does a step in the outline of a comma or period region where "Key targets over function keys" lets it take part of the cell of 123 or Enter
+below Shift or Backspace: its top edge is a border between two different keys, drawn as the border of that region, and the border of Shift against 123 that would continue it is one that is not drawn.
+
+`DanglingEndsTest` (app) counts the line ends that touch nothing over 240 synthetic contexts (sure letters, mixes, word ends; no one's typing) on a 1080 px wide keyboard, in Free with "Key targets over
+function keys" on and off, and must find none as drawn, while the trace alone leaves some (2 and 6 in these contexts); in Balanced it must never be worse than the trace (4 to 2 and 3 to 1 here: the
+left over are long wedges at the edge of the view, whose other border, against "no key", is not drawn). `RegionTidyTest` (engine) tests the closing on synthetic lines.

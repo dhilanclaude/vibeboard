@@ -757,6 +757,36 @@ object KeyViz {
         return intArrayOf(maxR, maxS)
     }
 
+    /** lines closed by [dev.vibeboard.engine.decode.RegionTidy] in the pictures made (tests and the debug line): ends joined to the line they belong to, stubs dropped, long ends left */
+    @JvmField val tidySnapped = java.util.concurrent.atomic.AtomicInteger()
+    @JvmField val tidyDropped = java.util.concurrent.atomic.AtomicInteger()
+    @JvmField val tidyKept = java.util.concurrent.atomic.AtomicInteger()
+
+    /**
+     * The lines of [b] as they are DRAWN (docs section 222): every end of a drawn line touches another drawn line or lies at the margin of the keyboard (beside "no key"), so that no line stops in
+     * mid-air. A border that the trace draws against a hidden one (Shift against 123, Backspace against Enter: only borders that touch a rule key are drawn) or a very thin piece of a region left
+     * a few px of gap or a short stub; this joins the end to the line it belongs to (up to about 0.12 of a key away) or drops a stub of up to half a key. Only the picture's lines change, never the
+     * decision function, the regions, the lit shapes or the self-check (made on the trace as it is, before this).
+     */
+    internal fun tidied(b: RegionBorders, keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, prior: KeyPriors.Snapshot?, ki: KeyIndex, printed: Boolean): RegionBorders {
+        return try {
+            val dec = decider(keyboard, cx, cy, hit, prior, ki, printed)
+            val kw = maxOf(1, keyboard.mMostCommonKeyWidth)
+            val res = dev.vibeboard.engine.decode.RegionTidy.tidy(b, (kw * 0.12).coerceIn(5.0, 14.0), kw * 0.5) { x, y -> noKeyNear(dec, b.w, b.h, x, y) }
+            tidySnapped.addAndGet(res.snapped); tidyDropped.addAndGet(res.dropped); tidyKept.addAndGet(res.keptLong)
+            res.borders
+        } catch (_: Throwable) { b }
+    }
+
+    /** whether "no key" (the margin of the keyboard, or beyond the view) lies within about 10 px of (x, y) */
+    private fun noKeyNear(dec: Decision, w: Int, h: Int, x: Double, y: Double): Boolean {
+        for (rad in doubleArrayOf(5.0, 10.0)) for (k in 0 until 8) {
+            val a = Math.PI * k / 4; val xx = (x + rad * Math.cos(a)).toInt(); val yy = (y + rad * Math.sin(a)).toInt()
+            if (xx < 0 || yy < 0 || xx >= w || yy >= h || dec.at(xx, yy) == 0) return true
+        }
+        return false
+    }
+
     private fun pathOf(b: RegionBorders): Path {
         val p = Path()
         for (l in b.lines) addCurve(p, l.xs, l.ys, l.size)
@@ -823,7 +853,8 @@ object KeyViz {
         if (!eff.sameField) { mixedField("lines", w, h, keyboard, prior, in0); picFailed(); return null }
         if (!eff.complete || selfCheck(eff, keyboard, cx, cy, hit, effPrior, printed) > 0 || eff.lines.isEmpty()) { picFailed(); return null }
         val empty = Labels(0, 0, ki.keys, IntArray(0))
-        if (shapesOnly) { picMade(); return Picture(keyboard, w, h, null, Summary(0, 0, 0, 0, 0, 0), empty, "", pathOf(eff), null, null, true, eventAt).also { it.lines = eff } }
+        val drawnEff = tidied(eff, keyboard, cx, cy, hit, effPrior, ki, printed)     // the lines as drawn: every end on another line or at the margin (the decision is not touched)
+        if (shapesOnly) { picMade(); return Picture(keyboard, w, h, null, Summary(0, 0, 0, 0, 0, 0), empty, "", pathOf(drawnEff), null, null, true, eventAt).also { it.lines = drawnEff } }
         // the other rule: static vs context-aware, or (selected, a model prior there) the model-mixed vs the n-gram rule, through the same decision function
         val modelAlt = if (compareModel && priorInEffect) prior?.modelOther() else null
         val altPrior = modelAlt ?: if (priorInEffect) null else prior
@@ -864,7 +895,7 @@ object KeyViz {
             for ((i, line) in lay.lines.withIndex()) c.drawText(line, 6f, lay.size * (i + 1) + 1f, tp)
         } catch (_: Throwable) {}
         picMade()
-        return Picture(keyboard, w, h, null, Summary(r[0], ra[0], r[1], ra[1], 0, 0), empty, text, pathOf(eff), alt?.let { pathOf(it) }, tb, false, eventAt)
+        return Picture(keyboard, w, h, null, Summary(r[0], ra[0], r[1], ra[1], 0, 0), empty, text, pathOf(drawnEff), alt?.let { pathOf(tidied(it, keyboard, cx, cy, hit, altPrior, ki, false)) }, tb, false, eventAt)
     }
 
     /** the theme's colors for the overlay (the fast path): its text in the key text color on the key color, the bold lines in the key text color, the dashed ones in the action key's color (not the pixel reference) */
