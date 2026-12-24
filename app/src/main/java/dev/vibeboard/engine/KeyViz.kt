@@ -639,6 +639,13 @@ object KeyViz {
      */
     @JvmField internal var evalCount = 0L
 
+    /**
+     * The borders that the key-shape lines draw: every border between two different keys (no border against "no key", the margins of the keyboard). Until docs section 223 only the borders that touched a
+     * rule key were drawn; the border of Shift against 123 and of Backspace against Enter was left out, so the comma's or the period's region, which lies under Shift's or Backspace's cell along the
+     * printed row boundary, showed a short horizontal piece (a ledge) that began at a corner and ended where the border it continues was not drawn.
+     */
+    internal val DRAWN: (Int, Int) -> Boolean = { a, b -> a != 0 && b != 0 }
+
     /** The borders of the regions of [KeyDetector.vbDecideAt] with [prior] as line work (view px), traced from the decision function itself. Borders against "no key" (the margins of the keyboard) are not drawn. */
     fun borders(keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, prior: KeyPriors.Snapshot?, w: Int, h: Int, printed: Boolean = false): RegionBorders {
         val ki = keyIndex(keyboard)
@@ -647,7 +654,7 @@ object KeyViz {
         val sy = IntArray(n) { (ki.keys[it].hitBox.centerY() - cy).coerceIn(0, maxOf(0, h - 1)) }
         val dec = decider(keyboard, cx, cy, hit, prior, ki, printed)
         val tap = traceTap
-        return RegionBorders.trace(w, h, sx, sy, { a, b -> a != 0 && b != 0 && (ki.rule[a] || ki.rule[b]) }, (keyboard.mMostCommonKeyWidth * 9 / 20).coerceIn(6, 48),
+        return RegionBorders.trace(w, h, sx, sy, DRAWN, (keyboard.mMostCommonKeyWidth * 9 / 20).coerceIn(6, 48),
             if (tap == null) dec else Decision { x, y -> tap.run(); dec.at(x, y) })
     }
 
@@ -726,7 +733,7 @@ object KeyViz {
     /** the self-check of a fast result: random short segments whose ends are decided differently must cross a drawn line; the number that do not */
     private fun selfCheck(b: RegionBorders, keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, prior: KeyPriors.Snapshot?, printed: Boolean = false): Int {
         val ki = keyIndex(keyboard)
-        return RegionBorders.verify(b, SELF_CHECKS, System.nanoTime(), { a, c -> a != 0 && c != 0 && (ki.rule[a] || ki.rule[c]) }, decider(keyboard, cx, cy, hit, prior, ki, printed))
+        return RegionBorders.verify(b, SELF_CHECKS, System.nanoTime(), DRAWN, decider(keyboard, cx, cy, hit, prior, ki, printed))
     }
     private const val SELF_CHECKS = 60
 

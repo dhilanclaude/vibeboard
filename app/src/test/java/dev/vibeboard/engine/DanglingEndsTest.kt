@@ -153,6 +153,27 @@ class DanglingEndsTest {
         assertTrue(rawTotal > 0, "the trace itself does leave such ends in these contexts (else this test shows nothing): $rawTotal")
     }
 
+    @Test fun theBorderOfShiftAgainst123AndOfBackspaceAgainstEnterIsDrawnToTheEdge() {
+        // the comma's and the period's regions lie under the cells of Shift and Backspace along the printed row boundary and show a ledge there; the border it continues (Shift against 123, Backspace
+        // against Enter) used to be left out, so the ledge ended at a corner with nothing beyond it. Every border between two different keys is drawn now: here that border, to the edge of the view.
+        val w = kb.mOccupiedWidth; val h = kb.mOccupiedHeight
+        fun label(kind: dev.vibeboard.engine.decode.FunctionKeys.Kind) = KeyViz.keyIndex(kb).keys.indexOfFirst { FnKeys.kindOf(it.code) == kind } + 1
+        val shift = label(dev.vibeboard.engine.decode.FunctionKeys.Kind.SHIFT); val sym = label(dev.vibeboard.engine.decode.FunctionKeys.Kind.SYMBOLS)
+        val back = label(dev.vibeboard.engine.decode.FunctionKeys.Kind.BACKSPACE); val enter = label(dev.vibeboard.engine.decode.FunctionKeys.Kind.ENTER)
+        assertTrue(shift > 0 && sym > 0 && back > 0 && enter > 0, "the layout has Shift, 123, Backspace and Enter")
+        for (fn in listOf(false, true)) for (mode in listOf(TapMode.FREE, TapMode.BALANCED)) {
+            KeyPriors.setMode(mode); FnKeys.on = fn
+            for (pr in contexts(40).filterIndexed { i, _ -> i % 4 == 0 }) {
+                val snap = snapshot(pr); KeyPriors.publishForTest(snap)
+                val pic = assertNotNull(KeyViz.renderFast(kb, 0, 0, HitEngine.keyHitFor(kb), snap, true, true, w, h, shapesOnly = true), "the picture is made")
+                val lines = assertNotNull(pic.lines).lines
+                fun reachesEdge(a: Int, b: Int, left: Boolean) = lines.any { l -> l.size >= 2 && setOf(l.a, l.b) == setOf(a, b) && (if (left) minOf(l.xs[0], l.xs[l.size - 1]) < 8f else maxOf(l.xs[0], l.xs[l.size - 1]) > w - 9f) }
+                assertTrue(reachesEdge(shift, sym, true), "$mode fn=$fn: Shift against 123 is drawn to the left edge")
+                assertTrue(reachesEdge(back, enter, false), "$mode fn=$fn: Backspace against Enter is drawn to the right edge")
+            }
+        }
+    }
+
     @Test fun balancedNeverEndsMoreLinesInMidAirThanTheTraceDoes() {
         for (fn in listOf(false, true)) {
             val t = measure(TapMode.BALANCED, fn, 120)

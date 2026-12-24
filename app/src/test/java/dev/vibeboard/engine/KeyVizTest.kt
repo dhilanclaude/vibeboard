@@ -276,14 +276,14 @@ class KeyVizTest {
 
     // ---- the borders as line work (KeyViz.borders / renderFast) against the pixel-exact map
 
-    /** (borders within 3 px of the view edge are left out: one-pixel strips of "no key" there) worst distances (px) exact border -> fast lines and fast lines -> exact border, and the labels of at least 25 px that have no line */
+    /** every border between two different keys is drawn (KeyViz.DRAWN, docs section 223: it used to be those that touch a rule key) (borders within 3 px of the view edge are left out: one-pixel strips of "no key" there) worst distances (px) exact border -> fast lines and fast lines -> exact border, and the labels of at least 25 px that have no line */
     private fun compare(map: KeyViz.Labels, b: dev.vibeboard.engine.decode.RegionBorders, rule: BooleanArray): Triple<Double, Double, List<Int>> {
         val w = map.w; val h = map.h; val g = map.grid
         val ex = ArrayList<DoubleArray>(); val area = HashMap<Int, Int>()
         for (y in 0 until h) for (x in 0 until w) {
             val p = y * w + x; val a = g[p]; area.merge(a, 1, Int::plus)
-            if (x + 1 < w && g[p + 1] != a && a != 0 && g[p + 1] != 0 && (rule[a] || rule[g[p + 1]])) ex.add(doubleArrayOf(x + 0.5, y.toDouble()))
-            if (y + 1 < h && g[p + w] != a && a != 0 && g[p + w] != 0 && (rule[a] || rule[g[p + w]])) ex.add(doubleArrayOf(x.toDouble(), y + 0.5))
+            if (x + 1 < w && g[p + 1] != a && a != 0 && g[p + 1] != 0) ex.add(doubleArrayOf(x + 0.5, y.toDouble()))
+            if (y + 1 < h && g[p + w] != a && a != 0 && g[p + w] != 0) ex.add(doubleArrayOf(x.toDouble(), y + 0.5))
         }
         val fs = ArrayList<DoubleArray>()
         for (l in b.lines) for (i in 0 until l.size - 1) {
