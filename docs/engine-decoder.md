@@ -7173,3 +7173,13 @@ below Shift or Backspace: its top edge is a border between two different keys, d
 `DanglingEndsTest` (app) counts the line ends that touch nothing over 240 synthetic contexts (sure letters, mixes, word ends; no one's typing) on a 1080 px wide keyboard, in Free with "Key targets over
 function keys" on and off, and must find none as drawn, while the trace alone leaves some (2 and 6 in these contexts); in Balanced it must never be worse than the trace (4 to 2 and 3 to 1 here: the
 left over are long wedges at the edge of the view, whose other border, against "no key", is not drawn). `RegionTidyTest` (engine) tests the closing on synthetic lines.
+
+## 223. The key-shape lines draw every border between two different keys (drawing only; no rule change, no setting, no default change, no export change, nothing stored)
+
+Until now the key-shape lines drew only the borders that touch a rule key (section 222), so the border of Shift against 123 and of Backspace against Enter was left out. But the comma's region
+(and the period's) lies under the cell of Shift (of Backspace) along the printed row boundary, so its outline has a short horizontal piece there, a ledge of about a quarter of a key at the top of
+the cell of 123 (of Enter), that ends at a corner: the border it continues was not drawn, and the ledge looked like a line that stops in mid-air. It is there in most pictures, with or without "Key
+targets over function keys". Now `KeyViz.DRAWN` (the trace and its self-check alike) is every border between two different keys, never one against "no key": the ledge continues as the border of
+Shift against 123 to the left edge of the view and as that of Backspace against Enter to the right one, two lines more in a picture, each a straight piece of the printed row boundary. The decision
+function, the regions and the lit shapes are untouched (the lit shapes read the lines of the keys they outline). `DanglingEndsTest` checks that both borders are drawn to the edge, in Free and
+Balanced, with the function-key targets on and off.
