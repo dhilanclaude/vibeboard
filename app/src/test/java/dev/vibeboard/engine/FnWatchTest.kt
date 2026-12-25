@@ -48,7 +48,7 @@ class FnWatchTest {
     }
 
     @Test fun usedForWhatItIsIsMeant() {
-        assertEquals("intended", run(Kind.EMOJI, 0x1F600))
+        assertEquals("intended", run(Kind.EMOJI, 0x1F600, 'p'.code))
         assertEquals("intended", run(Kind.SYMBOLS, '5'.code))
         assertEquals("intended", run(Kind.LANGUAGE, 'x'.code))
         assertEquals("intended", run(Kind.SHIFT, 'p'.code))
@@ -56,10 +56,58 @@ class FnWatchTest {
         assertEquals("intended", run(Kind.BACKSPACE, KeyCode.DELETE))
         assertEquals("intended", run(Kind.BACKSPACE, 'r'.code))
         assertEquals("intended", run(Kind.ENTER, 'x'.code))
-        counts.clear(); press(Kind.EMOJI); code(KeyCode.EMOJI); w.text()
+        counts.clear(); press(Kind.EMOJI); code(KeyCode.EMOJI); w.text(); code('p'.code)
         assertEquals(1L, counts["emojikey.inside.intended"])
         counts.clear(); press(Kind.SHIFT); code(KeyCode.SHIFT); clock -= 400; code(KeyCode.SHIFT)   // a double tap: caps lock
         assertEquals(1L, counts["shift.inside.intended"])
+    }
+
+    /** an emoji of the panel ([len] characters, as a code or as a text) or a Backspace there, with the cursor that follows from it */
+    private var cursor = 10
+    private fun emoji(asText: Boolean = false, len: Int = 2) { clock += 200; if (asText) w.text() else w.code(0x1F600, false) { 0 }; cursor += len; w.after(if (asText) FnWatch.NONE else 0x1F600, len) { cursor } }
+    private fun back(len: Int = 2, repeat: Boolean = false) { code(KeyCode.DELETE, repeat); cursor -= len; w.after(KeyCode.DELETE, 0) { cursor } }
+    private fun open() { counts.clear(); cursor = 10; press(Kind.EMOJI); code(KeyCode.EMOJI); w.after(KeyCode.EMOJI, 0) { cursor } }
+    private fun outcome() = counts.keys.filter { it.startsWith("emojikey.inside.") }.joinToString { it.substringAfterLast('.') }
+
+    @Test fun emojiThatAreAllDeletedAgainMakeThePressASlip() {
+        open(); emoji(); assertEquals("", outcome(), "not known yet"); back(); assertEquals("", outcome()); code(KeyCode.ALPHA); code('x'.code); assertEquals("slip", outcome())
+        open(); emoji(); back(); code(KeyCode.ALPHA); code('p'.code); assertEquals("slip", outcome(), "whatever the next key is")
+        open(); emoji(); emoji(asText = true, len = 11); back(11); back(); code(KeyCode.ALPHA); code('x'.code); assertEquals("slip", outcome(), "several, one of many code points")
+        open(); emoji(); emoji(); code(KeyCode.ALPHA); back(); back(); code('x'.code); assertEquals("slip", outcome(), "deleted after the panel was left")
+        open(); emoji(); emoji(); emoji(); back(6); w.clear(); assertEquals("slip", outcome(), "one Backspace over a selection, then the field ends")
+        open(); emoji(); emoji(); back(); back(repeat = true); back(1, repeat = true); code(KeyCode.ALPHA); code('x'.code); assertEquals("slip", outcome(), "held, past the first one")
+        open(); emoji(); clock -= 300; code(' '.code); cursor++; w.after(' '.code, 1) { cursor }; emoji(); back(); back(1); back(); code(KeyCode.ALPHA); code('x'.code); assertEquals("slip", outcome(), "the panel's space bar among them")
+        open(); emoji(); back(); clock += FnWatch.MAX_MS + 1; code('x'.code); assertEquals("slip", outcome(), "half a minute later")
+        assertEquals(null, counts["emojikey.${FnKeys.AIM_N}"])
+        // toward the row above only if the next key is there
+        counts.clear(); cursor = 10; w.down(FnWatch.Press(Kind.EMOJI, false, 0.25, near, FnWatch.NONE, above = setOf('x'.code))); code(KeyCode.EMOJI); emoji(); back(); code(KeyCode.ALPHA); code('x'.code)
+        assertEquals(1L, counts["emojikey.${FnKeys.UP}"])
+    }
+
+    @Test fun emojiThatStayMakeThePressMeant() {
+        open(); emoji(); w.clear(); assertEquals("intended", outcome(), "the field ends")
+        open(); emoji(); code(KeyCode.ALPHA); code('x'.code); assertEquals("intended", outcome())
+        open(); emoji(); emoji(); back(); code(KeyCode.ALPHA); code('x'.code); assertEquals("intended", outcome(), "one of two deleted")
+        open(); emoji(); back(); emoji(); code(KeyCode.ALPHA); code('x'.code); assertEquals("intended", outcome(), "another emoji instead")
+        open(); emoji(); code('\n'.code); assertEquals("intended", outcome(), "sent")
+        open(); emoji(); w.drop(); assertEquals("", outcome(), "erased: not counted")
+        // the cursor not known: as before, a typed emoji is a use of the key
+        open(); cursor = -1; clock += 200; w.code(0x1F600, false) { 0 }; w.after(0x1F600, 2) { -1 }; code(KeyCode.DELETE); w.after(KeyCode.DELETE, 0) { -1 }; code('x'.code); assertEquals("intended", outcome())
+    }
+
+    @Test fun onlyEmojiTypedAtThePaceOfTypingMayBeAnAccident() {
+        val just = FnWatch.QUICK_MS - 200   // emoji() itself takes 200
+        open(); clock += just; emoji(); clock += just; emoji(); assertEquals("", outcome(), "just in time"); clock += 5_000; back(4); w.clear(); assertEquals("slip", outcome(), "the deletion may take its time")
+        open(); clock += just + 1; emoji(); assertEquals("intended", outcome(), "looked for"); back(); code(KeyCode.ALPHA); code('x'.code); assertEquals("intended", outcome())
+        open(); clock += just + 1; emoji(asText = true); assertEquals("intended", outcome())
+        open(); emoji(); clock += just + 1; emoji(); assertEquals("intended", outcome(), "the second one looked for"); back(4); w.clear(); assertEquals("intended", outcome())
+    }
+
+    @Test fun goingBackForAnotherEmojiDecidesNothingAboutTheFirstPress() {
+        open(); emoji(); back(); code(KeyCode.ALPHA); press(Kind.EMOJI); code(KeyCode.EMOJI)
+        assertEquals("unknown", outcome())
+        emoji(); code(KeyCode.ALPHA); code('x'.code)
+        assertEquals(1L, counts["emojikey.inside.intended"], "the second press is followed itself")
     }
 
     @Test fun whatSaysNothingIsUnknown() {
@@ -145,15 +193,15 @@ class FnWatchTest {
     }
 
     @Test fun meantPressesSayWhereTheKeyIsAimedAtAndSlipsDoNot() {
-        counts.clear(); pressAt(Kind.EMOJI, 0.2); code(KeyCode.EMOJI); code(0x1F600)
+        counts.clear(); pressAt(Kind.EMOJI, 0.2); code(KeyCode.EMOJI); code(0x1F600); code('p'.code)
         assertEquals(1L, counts["emojikey.${FnKeys.AIM_N}"]); assertEquals(200L, counts["emojikey.${FnKeys.AIM_DOWN}"]); assertEquals(null, counts["emojikey.${FnKeys.AIM_UP}"])
-        counts.clear(); pressAt(Kind.EMOJI, -0.1); code(KeyCode.EMOJI); code(0x1F600)
+        counts.clear(); pressAt(Kind.EMOJI, -0.1); code(KeyCode.EMOJI); code(0x1F600); code('p'.code)
         assertEquals(100L, counts["emojikey.${FnKeys.AIM_UP}"]); assertEquals(null, counts["emojikey.${FnKeys.AIM_DOWN}"])
         counts.clear(); pressAt(Kind.EMOJI, -0.45); code(KeyCode.EMOJI); code(KeyCode.ALPHA); code('x'.code)
         assertEquals(null, counts["emojikey.${FnKeys.AIM_N}"], "a slip is not where the key is aimed at")
         counts.clear(); pressAt(Kind.EMOJI, 0.3, taken = 'x'.code); code('x'.code); code(KeyCode.DELETE); code(KeyCode.EMOJI)
         assertEquals(1L, counts["emojikey.inside.${FnKeys.TAKEN_BACK}"]); assertEquals(1L, counts["emojikey.${FnKeys.AIM_N}"], "a touch taken away and given back was meant for the key")
-        counts.clear(); press(Kind.EMOJI); code(KeyCode.EMOJI); code(0x1F600)
+        counts.clear(); press(Kind.EMOJI); code(KeyCode.EMOJI); code(0x1F600); code('p'.code)
         assertEquals(null, counts["emojikey.${FnKeys.AIM_N}"], "no place known: nothing")
     }
 
@@ -193,9 +241,9 @@ class FnWatchTest {
     }
 
     @Test fun aMeantPressIsCountedInTheBandOfEveryEdgeItIsNear() {
-        counts.clear(); pressOn(Kind.EMOJI, 0.42, -0.35); code(KeyCode.EMOJI); code(0x1F600)   // 0.15 from the top, 0.08 from the right
+        counts.clear(); pressOn(Kind.EMOJI, 0.42, -0.35); code(KeyCode.EMOJI); code(0x1F600); code('p'.code)   // 0.15 from the top, 0.08 from the right
         assertEquals(mapOf("emojikey.edge.top1.meant" to 1L, "emojikey.edge.right0.meant" to 1L), edges())
-        counts.clear(); pressOn(Kind.EMOJI, 0.0, 0.0); code(KeyCode.EMOJI); code(0x1F600)   // the middle: no band
+        counts.clear(); pressOn(Kind.EMOJI, 0.0, 0.0); code(KeyCode.EMOJI); code(0x1F600); code('p'.code)   // the middle: no band
         assertEquals(emptyMap(), edges())
         counts.clear(); pressOn(Kind.EMOJI, 0.0, -0.45, taken = 'x'.code); code('x'.code); code(KeyCode.DELETE); code(KeyCode.EMOJI)   // taken away and given back: meant
         assertEquals(mapOf("emojikey.edge.top0.meant" to 1L), edges())

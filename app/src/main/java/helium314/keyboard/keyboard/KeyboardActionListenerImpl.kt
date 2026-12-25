@@ -164,6 +164,7 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
                 mkv?.getKeyX(x) ?: Constants.NOT_A_COORDINATE, mkv?.getKeyY(y) ?: Constants.NOT_A_COORDINATE, isKeyRepeat)
         }
         latinIME.onEvent(event)
+        dev.vibeboard.engine.FnKeys.handled(primaryCode, if (primaryCode > 0) Character.charCount(primaryCode) else 0) { connection.expectedSelectionStart } // vibeboard: whether emoji typed after the emoji key are deleted again
         metaAfterCodeInput(primaryCode)
     }
 
@@ -172,6 +173,7 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
         dev.vibeboard.collect.TapLedger.output(0, true) // vibeboard: the tap ledger
         if (helium314.keyboard.keyboard.emoji.KeyboardEmojiSearch.isActive()) dev.vibeboard.engine.FnKeys.forget() else dev.vibeboard.engine.FnKeys.onText() // vibeboard
         latinIME.onTextInput(text)
+        dev.vibeboard.engine.FnKeys.handled(dev.vibeboard.engine.FnWatch.NONE, text?.length ?: 0) { connection.expectedSelectionStart } // vibeboard
     }
 
     override fun onContent(content: InputContentInfoCompat) {

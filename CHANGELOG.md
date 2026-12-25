@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Next draft (after 0.4.3-rc2, not yet released)
+
+- **"Key targets over function keys": a press of the emoji key counts as accidental when emoji are typed as fast as letters right after it (no gap over 0.4 seconds) and you then delete them all.** That is what happens when the key is hit while typing. Before, the first emoji you typed made the press count as meant, even if you then deleted it, so the emoji key kept more room than it should. (Contributed by dmanam-claude, pull request #32.)
+
 ## 0.4.3-rc2 (2026-12-24, pre-release)
 
 Everything that changed since 0.4.2, the latest release. Development builds (`0.4.3-devN`) in between were not published.
