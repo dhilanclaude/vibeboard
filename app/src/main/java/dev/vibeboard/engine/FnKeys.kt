@@ -299,6 +299,8 @@ object FnKeys {
     @JvmStatic fun onCode(code: Int, repeat: Boolean, before: () -> Int) { if (on || shadowWanted) try { if (VbCollect.collectingTaps()) watch.code(code, repeat, before) else watch.drop() } catch (_: Throwable) { watch.drop() } }
     /** a text was put in (an emoji, a paste, a key with a text) */
     @JvmStatic fun onText() { if (on || shadowWanted) try { if (VbCollect.collectingTaps()) watch.text() else watch.drop() } catch (_: Throwable) { watch.drop() } }
+    /** the code (or, with [FnWatch.NONE], the text) of [onCode] or [onText] was handled: [length] characters were put in, [cursor] reads where the cursor is now (negative: not known) */
+    @JvmStatic fun handled(code: Int, length: Int, cursor: () -> Int) { if (on || shadowWanted) try { watch.after(code, length, cursor) } catch (_: Throwable) { watch.drop() } }
     /** a swipe, a pick, a moved cursor, the end of a field: what follows says nothing about the press */
     @JvmStatic fun forget() { try { watch.clear() } catch (_: Throwable) { watch.drop() } }
     /** everything collected was erased: nothing waiting is counted any more (main thread) */
@@ -315,7 +317,8 @@ object FnKeys {
  *  - Shift: pressed again (not the double tap of caps lock), then such a key;
  *  - Backspace: the deleted character typed again, then such a key;
  *  - Enter: Backspace, then such a key.
- * Used as it is made for (a symbol, an emoji, a capital, another deletion), it was meant. Anything else (a cursor move, a swipe, half a minute, the end of
+ * Used as it is made for (a symbol, an emoji, a capital, another deletion), it was meant; but emoji typed at the pace of typing
+ * (each within [QUICK_MS]) that are all deleted again before anything else is typed make the press of the emoji key a slip, whatever the next key is ([after]). Anything else (a cursor move, a swipe, half a minute, the end of
  * the field) is unknown and counted as that. A touch that went to another key ([Press.taken]) was a slip if its character stays, and meant if it is deleted
  * at once and the function key pressed.
  */
@@ -334,6 +337,11 @@ class FnWatch(private val count: (String, Long) -> Unit, private val now: () -> 
         internal var at = 0L
         /** 0: its own code is still to come; 1: it came; 2: it was undone, the next key decides */
         internal var step = 0
+        /** the emoji key: an emoji was typed; the panel was left since; where the first emoji began (-1: not known); a Backspace deleted back to there */
+        internal var used = false
+        internal var shut = false
+        internal var from = -1
+        internal var gone = false
     }
 
     /** the press whose code is still to come, and the one that is waiting for its outcome */
@@ -343,14 +351,32 @@ class FnWatch(private val count: (String, Long) -> Unit, private val now: () -> 
     fun down(p: Press) { p.at = now(); fresh = p }
 
     /** what is waiting is unknown */
-    fun clear() { fresh = null; settle(UNKNOWN) }
+    fun clear() { fresh = null; settle(open?.takeIf { it.used }?.let { usedAs(it) } ?: UNKNOWN) }
     /** what is waiting is not counted at all */
     fun drop() { fresh = null; open = null }
 
     fun text() {
         fresh = null
         val o = open ?: return
+        if (o.kind == Kind.EMOJI && o.taken == NONE && o.step == 1 && !o.shut) { entered(o); return }
+        if (o.used) { settle(usedAs(o)); return }
         settle(if (o.taken != NONE) KEPT else if (o.kind == Kind.SHIFT || o.kind == Kind.BACKSPACE || o.kind == Kind.ENTER || o.step == 1) MEANT else UNKNOWN)
+    }
+
+    /**
+     * an emoji of the panel the press opened (or its space bar, among them). At the pace of typing (each within [QUICK_MS] of what came before it, the first of the emoji
+     * key) it may be a letter's tap that landed there: the press is decided when it is known whether the emoji stay. Slower, the emoji was looked for: meant.
+     */
+    private fun entered(o: Press) { if (now() - o.at > QUICK_MS) { settle(MEANT); return }; o.used = true; o.gone = false; o.at = now() }
+
+    /** what a press of the emoji key was whose emoji were typed: a slip if they are all deleted, else meant */
+    private fun usedAs(o: Press) = if (o.gone) SLIPPED else MEANT
+
+    /** the code (or, with [NONE], the text) was handled: it put in [length] characters, and the cursor is at [cursor] now (negative: not known) */
+    fun after(code: Int, length: Int, cursor: () -> Int) {
+        val o = open?.takeIf { it.used } ?: return
+        if (FnKeys.kindOf(code) == Kind.BACKSPACE) { if (o.from >= 0) { val c = cursor(); if (c in 0..o.from) o.gone = true } }
+        else if (o.from < 0 && length > 0) { val c = cursor(); if (c >= length) o.from = c - length }
     }
 
     fun code(code: Int, repeat: Boolean, before: () -> Int) {
@@ -359,7 +385,8 @@ class FnWatch(private val count: (String, Long) -> Unit, private val now: () -> 
         val own = f != null && (if (f.taken != NONE) mapped(code) == f.taken else FnKeys.kindOf(code) == f.kind)
         val o = open
         if (o != null) {
-            if (now() - o.at > MAX_MS) settle(UNKNOWN) else next(o, code, repeat)
+            if (own && f!!.kind == Kind.EMOJI) o.shut = true   // a press on the letters' emoji key: the panel was left
+            if (now() - o.at > MAX_MS) settle(if (o.used) usedAs(o) else UNKNOWN) else next(o, code, repeat)
             // the press is part of undoing the one before: it was meant, whatever follows it
             if (open != null && own && f!!.taken == NONE) { outcome(f, MEANT); return }
         }
@@ -384,8 +411,19 @@ class FnWatch(private val count: (String, Long) -> Unit, private val now: () -> 
             return
         }
         val back = code == KeyCode.ALPHA || k == Kind.SYMBOLS
+        if (o.used) {
+            when {
+                k == Kind.BACKSPACE -> o.at = now()
+                !o.shut && (back || k == Kind.EMOJI) -> { o.shut = true; o.at = now() }
+                !o.shut && code >= 0x80 -> entered(o)
+                !o.shut && !o.gone && code == Constants.CODE_SPACE -> entered(o)   // the panel's space bar, among the emoji
+                o.gone && k == Kind.EMOJI -> settle(UNKNOWN)   // back for another emoji
+                else -> { o.toward = mapped(code); settle(usedAs(o)) }
+            }
+            return
+        }
         when (o.kind) {
-            Kind.EMOJI -> if (back || k == Kind.EMOJI) o.step = 2 else settle(if (code > 0 && code != Constants.CODE_SPACE && code != Constants.CODE_ENTER) MEANT else UNKNOWN)
+            Kind.EMOJI -> if (back || k == Kind.EMOJI) o.step = 2 else if (code >= 0x80) entered(o) else settle(if (code > 0 && code != Constants.CODE_SPACE && code != Constants.CODE_ENTER) MEANT else UNKNOWN)
             Kind.SYMBOLS -> if (back) o.step = 2 else settle(if (code > 0) MEANT else UNKNOWN)
             Kind.LANGUAGE -> if (k == Kind.LANGUAGE) o.step = 2 else settle(if (code > 0) MEANT else UNKNOWN)
             Kind.SHIFT -> when {
@@ -435,6 +473,8 @@ class FnWatch(private val count: (String, Long) -> Unit, private val now: () -> 
         const val NONE = Int.MIN_VALUE
         /** a press whose outcome is not known after this time is unknown */
         const val MAX_MS = 30_000L
+        /** the longest gap between the emoji key and the first emoji, and between one emoji and the next, of an accident (a chosen limit, not a measured one) */
+        const val QUICK_MS = 400L
         private const val MEANT = FnKeys.INTENDED
         private const val SLIPPED = FnKeys.SLIP
         private const val UNKNOWN = FnKeys.UNKNOWN
