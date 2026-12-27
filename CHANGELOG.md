@@ -14,6 +14,7 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 ## Next draft (after 0.4.3-rc2, not yet released)
 
 - **"Key targets over function keys": a press of the emoji key counts as accidental when emoji are typed as fast as letters right after it (no gap over 0.4 seconds) and you then delete them all.** That is what happens when the key is hit while typing. Before, the first emoji you typed made the press count as meant, even if you then deleted it, so the emoji key kept more room than it should. (Contributed by dmanam-claude, pull request #32.)
+- **Fixed: gaps in the key-shape lines at sharp corners, for example at the top right of the comma key next to the emoji key.** Where a border turned back sharply between two rows, the piece after the corner could be missing, so two lines ended side by side in mid-air. Lines that meet at a corner now also meet exactly instead of missing each other by a pixel or two (drawing only: no key decision changes). (Contributed by dmanam-claude, pull request #33.)
 
 ## 0.4.3-rc2 (2026-12-24, pre-release)
 

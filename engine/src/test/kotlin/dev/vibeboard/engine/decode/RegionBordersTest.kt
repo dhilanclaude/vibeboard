@@ -328,4 +328,29 @@ class RegionBordersTest {
         // counterpart within the tolerance. Cap 5: none. Accepted with this many maps; the bound exists so that a later change cannot make it worse unnoticed. Cover, missed lines and areas stay hard (above).
         assertTrue(strayBorders.size <= 6, "${strayBorders.size} Balanced maps with a stray drawn border, bound 6:\n" + strayBorders.take(8).joinToString("\n"))
     }
+
+    /** the length (px) of the border between 1 and 2 of [d] that no line passes within 2 px of */
+    private fun missing(d: Decision, w: Int, h: Int, b: RegionBorders): Int {
+        var n = 0
+        for (y in 0 until h - 1) for (x in 0 until w - 1) if ((d.at(x, y) != d.at(x + 1, y) || d.at(x, y) != d.at(x, y + 1)) && b.lines.none { it.dist2(x + 0.5, y + 0.5) <= 4.0 }) n++
+        return n
+    }
+
+    @Test fun aBorderThatTurnsBackSharplyIsFollowedRoundTheCorner() {
+        // the comma's region above and below a printed row boundary (y = 160): two slanted legs of ONE border, the lower one some px to the left, joined by a piece of the row boundary (docs section 226)
+        for (step in listOf(5, 9, 14, 25)) {
+            val d = Decision { x, y -> val e = if (y < 160) 100 + (y - 100) * 1.45 else 100 + 87.0 - step + (y - 160) * 1.25; if (x < e) 1 else 2 }
+            for (seed in listOf(intArrayOf(40, 60), intArrayOf(40, 260), intArrayOf(300, 60))) {
+                val b = RegionBorders.trace(400, 300, intArrayOf(seed[0]), intArrayOf(seed[1]), decide = d)
+                assertTrue(b.complete); val n = missing(d, 400, 300, b); assertTrue(n <= if (step == 5) 4 else 0, "$n px missing, step $step px, seed ${seed.toList()}: ${b.lines.map { l -> l.xs.indices.map { l.xs[it].toInt() to l.ys[it].toInt() } }}")
+            }
+        }
+    }
+
+    @Test fun aSharpCornerNearTheEdgeOfTheViewIsFollowedToTheEdge() {
+        // a region that begins at a cell boundary (y = 100): its left side goes up to the corner, its top falls gently to the right edge, 25 px away
+        val d = Decision { x, y -> if (y >= 100 && x >= 375 && y >= 100 + (x - 375) * 0.4) 1 else 2 }
+        val b = RegionBorders.trace(400, 300, intArrayOf(390, 100), intArrayOf(200, 200), decide = d)
+        assertEquals(0, missing(d, 395, 290, b), "${b.lines.map { l -> l.xs.indices.map { l.xs[it].toInt() to l.ys[it].toInt() } }}")
+    }
 }
