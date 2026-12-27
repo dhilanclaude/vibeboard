@@ -7227,3 +7227,25 @@ Whether all are deleted is read from the keyboard's own cursor position after ea
 **What it changes.** Such a press no longer adds to the emoji key's share or to its learned center. Presses counted before keep their counts.
 
 **Tests.** `FnWatchTest` (deleted one by one, held, by selection, after leaving the panel, at the field's end; the time limit of each gap; one that stays, another instead, the cursor not known, the emoji key again) and `VbEmojiUndoneTest` (through the key listener and InputLogic: a skin-tone emoji, the held key, the slide). No phone check.
+
+## 226. The key-shape lines turn sharp corners and meet in a point (drawing only; no rule change, no setting, no default change, no export change, nothing stored)
+
+**Reported** (0.4.2, with the emoji key beside the comma): at the top right corner of the comma key the line above the row boundary and the line below it ended about 9 px apart, each in mid-air.
+
+**Why.** It is one border, the comma's against the letter above it. Above the row boundary a touch is decided as printed on the letter, below it as printed on the emoji key, so the border can jump sideways there: it
+turns back along the row boundary for a few px and then goes on. `RegionBorders` looks round the end of a line for the border's next leg, and dropped every leg within 3.5 px of a line of the same pair, to
+avoid following one it already had. At a sharp corner the next leg runs that close beside the line that ends, so it was taken for that line. The other leg was often found from elsewhere, the piece between
+them was not. Section 222 (after 0.4.2) joined such ends by the shortest way when they were near enough; a leg that nothing else led to was still not drawn, e.g. the last 23 px of a border up to the edge
+of the view.
+
+**Now.** An end where only the border's own two labels are is a corner, not an end. `Tracer.cornerOf` looks round it with a finer ring (24 points, 5 px), leaves out the leg the line came in by (behind the end and on the line) and follows the others; only
+the last 12 px of the line that ends do not count as "already drawn". Corners are turned after the lines from the keys and junctions are traced, so that those come out as before. A leg that runs into the middle of a line
+of the same pair repeats a border that is there already (two labels cannot branch) and is dropped. The traces of the lit keys and
+of "Key borders" use the same code and get the missing legs too.
+
+**Misses of 1 to 3 px.** Each border's end at a junction is found by itself, so the lines of one junction could miss each other by up to 3 px, which section 222 took for touching. `RegionTidy.tidy` now leads such an end
+(0.5 to 3 px off) onto the nearest line, and closes a loop whose two ends are that far apart. Over 2500 synthetic contexts per mode, ends more than 1 px off went from
+about 2000 to 0 (Free) and from about 2300 to 1 (Balanced); Protected has 0 now.
+
+**Tests.** `RegionBordersTest` (the reported shape with steps of 5 to 25 px, a sharp corner beside the edge of the view), `RegionTidyTest` (three ends of a junction, a loop), `KeyLinesMeetTest` (app: with the emoji key and random
+learned numbers of the function keys, the ends meet and every border of the pixel map has a line). No phone check.

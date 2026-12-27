@@ -164,7 +164,11 @@ class RegionBorders(val w: Int, val h: Int, val lines: List<Line>, val junctions
     }
 
     private class Junction(val x: Double, val y: Double, val labels: IntArray)
-    private class Seed(val a: Int, val b: Int, val ex: Double, val ey: Double, val qx: Double, val qy: Double, val tx: Double, val ty: Double, val sx: Double, val sy: Double)
+    private class Seed(val a: Int, val b: Int, val ex: Double, val ey: Double, val qx: Double, val qy: Double, val tx: Double, val ty: Double, val sx: Double, val sy: Double,
+                       /** the line of the same pair that ended at (ex, ey) in a sharp corner this border continues ([Tracer.cornerOf]); null at a junction */
+                       val after: Builder? = null)
+
+    private class Corner(val line: Builder, val x: Double, val y: Double, val tx: Double, val ty: Double)
 
     private class Tracer(val w: Int, val h: Int, val draw: (Int, Int) -> Boolean, val decide: Decision, val cell: Int) {
         var evals = 0; var cat = 0; val byCat = IntArray(8)
@@ -172,6 +176,8 @@ class RegionBorders(val w: Int, val h: Int, val lines: List<Line>, val junctions
         val lines = ArrayList<Builder>()
         val junctions = ArrayList<Junction>()
         val queue = ArrayDeque<Seed>()
+        /** ends without a third label: looked at after everything else ([turnCorners]), so that the lines and junctions found otherwise do not depend on them */
+        val corners = ArrayDeque<Corner>()
 
         // a small open-addressing cache of the labels already asked for (rings, bisections and probes meet the same pixels again and again)
         private val ck = IntArray(CACHE) { -1 }; private val cv = IntArray(CACHE); private var cn = 0
@@ -266,6 +272,7 @@ class RegionBorders(val w: Int, val h: Int, val lines: List<Line>, val junctions
                 if (!wanted(la, lb) || near(la, lb, r[0], r[1], 2.0)) continue
                 trace(la, lb, r[0], r[1], -(py[k2] - py[k]) / g, (px[k2] - px[k]) / g)
                 drain()
+                turnCorners()
             }
         }
 
@@ -275,7 +282,12 @@ class RegionBorders(val w: Int, val h: Int, val lines: List<Line>, val junctions
                 seedRay(sx[i].toDouble(), sy[i].toDouble())
                 drain()
             }
+            turnCorners()
             sweep()
+        }
+
+        fun turnCorners() {
+            while (corners.isNotEmpty() && complete) { val c = corners.removeFirst(); cornerOf(c.line, c.x, c.y, c.tx, c.ty); drain() }
         }
 
         private val dirs = arrayOf(doubleArrayOf(1.0, 0.0), doubleArrayOf(-1.0, 0.0), doubleArrayOf(0.0, 1.0), doubleArrayOf(0.0, -1.0))
@@ -320,10 +332,11 @@ class RegionBorders(val w: Int, val h: Int, val lines: List<Line>, val junctions
             while (queue.isNotEmpty()) {
                 if (evals > MAX_EVALS || lines.size > MAX_LINES) { complete = false; queue.clear(); return }
                 val s = queue.removeFirst()
-                if (near(s.a, s.b, s.qx, s.qy, 2.0)) continue
+                if (if (s.after != null) nearBeyond(s.after, s.ex, s.ey, s.qx, s.qy, 2.0) else near(s.a, s.b, s.qx, s.qy, 2.0)) continue
                 val bd = newBuilder(s.a, s.b)
                 bd.add(s.ex, s.ey); bd.add(s.qx, s.qy); bd.tanFrom = 1
                 if (!s.sx.isNaN()) { bd.add(s.sx, s.sy); follow(bd, s.sx, s.sy, s.tx, s.ty) } else follow(bd, s.qx, s.qy, s.tx, s.ty)
+                if (s.after != null && endsInside(bd)) lines.remove(bd)
             }
         }
 
@@ -427,6 +440,7 @@ class RegionBorders(val w: Int, val h: Int, val lines: List<Line>, val junctions
             val set = HashSet<Int>(); for (l in labs) if (l != OUT) set.add(l)
             set.add(bd.a); set.add(bd.b)
             if (set.size >= 3) junctions.add(Junction(x, y, set.toIntArray()))
+            else corners.add(Corner(bd, x, y, tx, ty))
             for (i in 0 until k) {
                 val i2 = (i + 1) % k
                 val l = labs[i]; val m = labs[i2]
@@ -450,6 +464,60 @@ class RegionBorders(val w: Int, val h: Int, val lines: List<Line>, val junctions
                 if (sx.isNaN()) queue.add(Seed(la, lb, x, y, q[0], q[1], dx / dl, dy / dl, Double.NaN, 0.0))
                 else { val ddx = sx - q[0]; val ddy = sy - q[1]; val dd = hypot(ddx, ddy); queue.add(Seed(la, lb, x, y, q[0], q[1], ddx / dd, ddy / dd, sx, sy)) }
             }
+        }
+
+        /** whether the last point of [l] lies on another line of its pair away from that line's ends: a border of two labels does not branch, so [l] repeats a border that is there already */
+        fun endsInside(l: Builder): Boolean {
+            val x = l.xs[l.n - 1]; val y = l.ys[l.n - 1]
+            for (m in lines) {
+                if (m === l || m.a != l.a || m.b != l.b || m.n < 2) continue
+                if (hypot(m.xs[0] - x, m.ys[0] - y) < 5.0 || hypot(m.xs[m.n - 1] - x, m.ys[m.n - 1] - y) < 5.0) continue
+                for (i in 0 until m.n - 1) if (segDist2(x, y, m.xs[i], m.ys[i], m.xs[i + 1], m.ys[i + 1]) <= 4.0) return true
+            }
+            return false
+        }
+
+        /** [near] for the pair of [own], without the stretch of [own] that ends at ([ex], [ey]): its segments with an end within 12 px of it */
+        fun nearBeyond(own: Builder, ex: Double, ey: Double, x: Double, y: Double, tol: Double): Boolean {
+            val t2 = tol * tol
+            for (l in lines) {
+                if (l.a != own.a || l.b != own.b) continue
+                for (i in 0 until l.n - 1) {
+                    if (l === own && (hypot(l.xs[i] - ex, l.ys[i] - ey) < 12.0 || hypot(l.xs[i + 1] - ex, l.ys[i + 1] - ey) < 12.0)) continue
+                    if (segDist2(x, y, l.xs[i], l.ys[i], l.xs[i + 1], l.ys[i + 1]) <= t2) return true
+                }
+            }
+            return false
+        }
+
+        /**
+         * A line that ends where only its own two labels are is not at its end but at a sharp corner: the border turns back (where the rule changes from one printed cell to the next it
+         * can jump sideways by some px). The ring of [endOf] took the border's other leg, which runs close beside the line that ends, for that line and dropped it: the border then stopped
+         * in mid-air. Here a finer ring looks for the crossings of the pair, the one the line came in by (behind the end and on the line) is left out (where the next corner is close the ring may miss it), and the border is followed from the others.
+         */
+        fun cornerOf(bd: Builder, x: Double, y: Double, tx: Double, ty: Double) {
+            if (!wanted(bd.a, bd.b)) return
+            cat = 4; val k = 24; val r = 5.0
+            val labs = IntArray(k) { lab(x + r * Math.cos(2 * Math.PI * it / k), y + r * Math.sin(2 * Math.PI * it / k)) }
+            for (l in labs) if (l != bd.a && l != bd.b) return      // a third region (or the edge) just outside the ring of [endOf]: a junction, not a corner
+            var back = -1; var backDist = 1.5
+            val at = ArrayList<DoubleArray>()
+            for (i in 0 until k) {
+                val i2 = (i + 1) % k
+                if (!matches(labs[i], labs[i2], bd.a, bd.b)) continue
+                val a1 = 2 * Math.PI * i / k; val a2 = 2 * Math.PI * i2 / k
+                val q = bisect(x + r * Math.cos(a1), y + r * Math.sin(a1), labs[i], x + r * Math.cos(a2), y + r * Math.sin(a2), labs[i2])
+                val dx = q[0] - x; val dy = q[1] - y; val dl = hypot(dx, dy)
+                if (dl < 0.5) continue
+                if (dx * tx + dy * ty < 0) {
+                    var d = Double.MAX_VALUE
+                    for (s in 0 until bd.n - 1) d = min(d, segDist2(q[0], q[1], bd.xs[s], bd.ys[s], bd.xs[s + 1], bd.ys[s + 1]))
+                    d = Math.sqrt(d)
+                    if (d < backDist) { back = at.size; backDist = d }
+                }
+                at.add(doubleArrayOf(q[0], q[1], dx / dl, dy / dl))
+            }
+            for ((i, o) in at.withIndex()) if (i != back && !nearBeyond(bd, x, y, o[0], o[1], 2.0)) queue.add(Seed(bd.a, bd.b, x, y, o[0], o[1], o[2], o[3], Double.NaN, 0.0, bd))
         }
 
         /** a posteriori: every segment of 10 px or more is checked at its midpoint (the border there, found as at any step); a midpoint more than 0.6 px off the chord becomes a vertex, recursively */
