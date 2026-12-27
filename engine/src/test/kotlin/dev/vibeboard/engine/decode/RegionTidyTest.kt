@@ -51,4 +51,19 @@ class RegionTidyTest {
         assertEquals(5, r.borders.lines.size)
         for ((i, l) in r.borders.lines.withIndex()) assertEquals(all[i].size, l.size, "line $i unchanged")
     }
+
+    @Test fun endsThatMissEachOtherByAPxOrTwoMeetInAPoint() {
+        // three borders of one junction whose ends the trace found 1 to 3 px apart, and a loop whose ends are 2 px apart
+        val b = borders(listOf(line(1, 2, 100f, 150f, 2f, 150f), line(1, 3, 101.5f, 148f, 200f, 3f), line(2, 3, 101f, 152f, 200f, 297f),
+            line(4, 5, 300f, 100f, 350f, 100f, 350f, 150f, 300f, 150f, 300f, 102f)))
+        val r = RegionTidy.tidy(b, 8.0, 40.0, noMargin)
+        assertEquals(0, r.snapped + r.dropped + r.keptLong)
+        for (l in r.borders.lines.take(3)) {
+            val left = l.a == 1 && l.b == 2
+            val x = l.xs[0].toDouble(); val y = l.ys[0].toDouble()
+            assertTrue(r.borders.lines.take(3).any { it !== l && it.dist2(x, y) < 0.26 }, "the end of ${l.a}|${l.b} lies on another line ($left)")
+        }
+        val loop = r.borders.lines[3]
+        assertEquals(0.0, loop.dist2(300.0, 101.0), 1e-6, "the loop is closed")
+    }
 }

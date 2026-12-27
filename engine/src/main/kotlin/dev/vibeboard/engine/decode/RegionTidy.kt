@@ -12,10 +12,13 @@ import kotlin.math.hypot
  * 1. an end that touches no other line (within [TOUCH] px, or a far part of its own line) and is not at the margin ([margin]) is joined to the nearest other line within [snap] px (a vertex is
  *    added at the nearest point of that line);
  * 2. an end that cannot be joined makes its line a stub: the line is dropped if it is no longer than [prune] px; a longer one is kept and counted ([Result.keptLong]);
+ * 3. last, an end that misses the line it touches by a little ([SEEN] to [TOUCH] px: the trace finds each border's end by itself, to a few px) is led onto it, so that the lines meet in a point;
  * rounds repeat, since a dropped line can leave an end of another line without a neighbor.
  */
 object RegionTidy {
     const val TOUCH = 3.0
+    /** a miss (px) smaller than this is not seen */
+    const val SEEN = 0.5
     private const val ROUNDS = 4
     private const val OWN_ARC = 12.0
     private const val EDGE = 8.0
@@ -58,6 +61,14 @@ object RegionTidy {
         return false
     }
 
+    /** whether the two ends of [l] meet as those of a loop do: their outward directions are more than 60 degrees apart (those of a needle are nearly the same) */
+    private fun facing(l: L): Boolean {
+        val n = l.xs.size
+        if (n < 3) return false
+        val ax = l.xs[0] - l.xs[1]; val ay = l.ys[0] - l.ys[1]; val bx = l.xs[n - 1] - l.xs[n - 2]; val by = l.ys[n - 1] - l.ys[n - 2]
+        return ax * bx + ay * by < 0.5f * hypot(ax, ay) * hypot(bx, by)
+    }
+
     fun tidy(b: RegionBorders, snap: Double, prune: Double, margin: (Double, Double) -> Boolean): Result {
         val ls = ArrayList<L>()
         for (l in b.lines) if (l.size >= 2) ls.add(L(l.a, l.b, ArrayList(l.xs.take(l.size)), ArrayList(l.ys.take(l.size))))
@@ -89,6 +100,18 @@ object RegionTidy {
             }
             for (l in pendant) if (l.len() <= prune) { l.alive = false; dropped++; changed = true }
             if (!changed) break
+        }
+        for (l in ls) if (l.alive) for (atStart in booleanArrayOf(true, false)) {
+            val x = l.x(atStart); val y = l.y(atStart)
+            if (atEdge(x, y)) continue
+            var best = Double.MAX_VALUE; var bx = 0.0; var by = 0.0
+            for (m in ls) { if (m === l || !m.alive) continue
+                val r = nearest(m, x, y); if (r[0] < best) { best = r[0]; bx = r[1]; by = r[2] } }
+            // a closed loop: its own other end, which it meets at an angle (the two ends of a needle run side by side: its mouth stays open)
+            val ox = l.x(!atStart); val oy = l.y(!atStart); val od = (ox - x) * (ox - x) + (oy - y) * (oy - y)
+            if (od < best && l.len() >= OWN_ARC && facing(l)) { best = od; bx = ox; by = oy }
+            if (best <= SEEN * SEEN || best > TOUCH * TOUCH) continue
+            if (atStart) { l.xs.add(0, bx.toFloat()); l.ys.add(0, by.toFloat()) } else { l.xs.add(bx.toFloat()); l.ys.add(by.toFloat()) }
         }
         var keptLong = 0
         for (l in ls) if (l.alive) for (atStart in booleanArrayOf(true, false)) if (open(l, atStart) != null) keptLong++
