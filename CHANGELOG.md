@@ -11,6 +11,11 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Next draft (after 0.4.3-rc3, not yet released)
+
+- **New: the clear button of the clipboard view asks before it deletes.** "Ask before clearing the clipboard" (Settings > Preferences > Clipboard history) is on by default; switch it off to clear at one touch as before.
+- **Fixed: a clip you copy again now also moves to the top of the clipboard history when you copy it in an incognito field.** Before, such a copy was ignored and the clip stayed where it was. Incognito copies that are not in the history yet are still not added, and copies from password fields or marked as sensitive still change nothing.
+
 ## 0.4.3-rc3 (2026-12-27, pre-release)
 
 Everything that changed since 0.4.2, the latest release. Development builds (`0.4.3-devN`) in between were not published.

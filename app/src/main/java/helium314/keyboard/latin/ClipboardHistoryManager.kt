@@ -105,19 +105,23 @@ class ClipboardHistoryManager(
         // vibeboard: nothing is kept from private fields (see ClipRule); the clip is still in the system clipboard and can be pasted
         val stamp = vbClipStamp(description)
         // vibeboard: "Ignore the sensitive mark": the app on screen when it was copied, asked only for a clip marked as sensitive with the switch on (ForegroundApp: needs "Usage access")
-        if (!dev.vibeboard.personal.ClipRule.mayRecord(latinIME.mSettings.current, ClipboardManagerCompat.getClipSensitivity(description)) { dev.vibeboard.personal.ForegroundApp.at(latinIME) }) {
+        val sensitive = ClipboardManagerCompat.getClipSensitivity(description)
+        val source by lazy(LazyThreadSafetyMode.NONE) { dev.vibeboard.personal.ForegroundApp.at(latinIME) }
+        val onlyMove = !dev.vibeboard.personal.ClipRule.mayRecord(latinIME.mSettings.current, sensitive) { source }
+        if (onlyMove) {
             vbKeepPrivateStamp(dev.vibeboard.personal.PrivateClipMark.toKeep(false, stamp))
-            return
+            // vibeboard: a copy in an incognito field of something the history has already moves it to the top; nothing is added (ClipRule.mayMove)
+            if (atStart || !dev.vibeboard.personal.ClipRule.mayMove(latinIME.mSettings.current, sensitive) { source }) return
         }
         // vibeboard: nor a clip that was first seen in a private field, when it is read again at the start of the keyboard
-        if (!dev.vibeboard.personal.PrivateClipMark.mayRecord(stamp, latinIME.prefs().getLong(dev.vibeboard.personal.PrivateClipMark.PREF, 0L), atStart)) return
+        else if (!dev.vibeboard.personal.PrivateClipMark.mayRecord(stamp, latinIME.prefs().getLong(dev.vibeboard.personal.PrivateClipMark.PREF, 0L), atStart)) return
 
         if (description.hasMimeType("text/*")) {
             val content = clipItem.coerceToText(latinIME)
             if (TextUtils.isEmpty(content)) return
-            clipboardDao?.addClip(timeStamp, false, content.toString())
+            clipboardDao?.addClip(timeStamp, false, content.toString(), onlyMove)
         } else if (maySaveFromUri(clipItem.uri, latinIME)) {
-            clipboardDao?.addClipUri(timeStamp, false, clipItem.uri, description, latinIME)
+            clipboardDao?.addClipUri(timeStamp, false, clipItem.uri, description, latinIME, onlyMove)
         }
     }
 

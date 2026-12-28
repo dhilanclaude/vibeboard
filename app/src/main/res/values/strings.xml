@@ -223,6 +223,11 @@
     <string name="vb_clip_retention_unit_days">d</string>
     <string name="vb_clip_retention_unit_weeks">wk</string>
     <string name="vb_clip_retention_unit_forever">∞</string>
+    <string name="vb_clip_confirm_clear">Ask before clearing the clipboard</string>
+    <string name="vb_clip_confirm_clear_summary">The clear button of the clipboard view asks before it deletes anything</string>
+    <string name="vb_clip_clear_title">Clear clipboard history?</string>
+    <string name="vb_clip_clear_message">Every clip that is not pinned is deleted, and so is the text on the system clipboard. This cannot be undone.</string>
+    <string name="vb_clip_clear_button">Clear</string>
     <string name="vb_clip_private_fields">Keep clips copied in incognito fields</string>
     <string name="vb_clip_private_fields_summary">Text you copy while typing in an incognito or no-learning field also goes into the clipboard history. Never from a password field, and never a clip the app marked as sensitive unless "Ignore the sensitive mark" is on</string>
     <string name="vb_clip_ignore_sensitive">Ignore the sensitive mark</string>

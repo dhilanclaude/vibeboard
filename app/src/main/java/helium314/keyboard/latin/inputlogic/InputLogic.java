@@ -1599,7 +1599,7 @@ public final class InputLogic {
                 mConnection.copyText(false);
                 break;
             case KeyCode.CLIPBOARD_CLEAR_HISTORY:
-                mLatinIME.getClipboardHistoryManager().clearHistory();
+                mLatinIME.vbClearClipboardHistory(); // vibeboard: asks first (vb_clip_confirm_clear)
                 break;
             case KeyCode.CLIPBOARD_CUT:
                 if (mConnection.hasSelection()) {

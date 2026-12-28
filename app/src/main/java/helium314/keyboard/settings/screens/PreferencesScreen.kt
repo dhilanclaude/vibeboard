@@ -104,6 +104,7 @@ fun preferencesItems(context: Context): List<Any> {
         Settings.PREF_ENABLE_CLIPBOARD_HISTORY,
         rowIf(clipboardHistoryEnabled, Settings.PREF_CLIPBOARD_HISTORY_RETENTION_TIME, Settings.PREF_ENABLE_CLIPBOARD_HISTORY),
         rowIf(clipboardHistoryEnabled, Settings.PREF_CLIPBOARD_HISTORY_PINNED_FIRST, Settings.PREF_ENABLE_CLIPBOARD_HISTORY),
+        rowIf(clipboardHistoryEnabled, Settings.PREF_VB_CLIP_CONFIRM_CLEAR, Settings.PREF_ENABLE_CLIPBOARD_HISTORY), // vibeboard
         rowIf(clipboardHistoryEnabled, Settings.PREF_VB_CLIP_PRIVATE_FIELDS, Settings.PREF_ENABLE_CLIPBOARD_HISTORY), // vibeboard
         rowIf(clipboardHistoryEnabled, Settings.PREF_VB_CLIP_IGNORE_SENSITIVE, Settings.PREF_ENABLE_CLIPBOARD_HISTORY), // vibeboard
         rowIf(clipboardHistoryEnabled && prefs.getBoolean(Settings.PREF_VB_CLIP_IGNORE_SENSITIVE, Defaults.PREF_VB_CLIP_IGNORE_SENSITIVE), Settings.PREF_VB_CLIP_SENSITIVE_APPS, // vibeboard
@@ -303,6 +304,10 @@ fun createPreferencesSettings(context: Context) = listOf(
     },
     Setting(context, Settings.PREF_CLIPBOARD_HISTORY_PINNED_FIRST, R.string.clipboard_history_pinned_first) {
         SwitchPreference(it, Defaults.PREF_CLIPBOARD_HISTORY_PINNED_FIRST)
+    },
+    Setting(context, Settings.PREF_VB_CLIP_CONFIRM_CLEAR, R.string.vb_clip_confirm_clear, R.string.vb_clip_confirm_clear_summary, // vibeboard
+        keywords = "clipboard history clear delete confirm confirmation ask popup") {
+        SwitchPreference(it, Defaults.PREF_VB_CLIP_CONFIRM_CLEAR)
     },
     Setting(context, Settings.PREF_VB_CLIP_PRIVATE_FIELDS, R.string.vb_clip_private_fields, R.string.vb_clip_private_fields_summary) { // vibeboard
         SwitchPreference(it, Defaults.PREF_VB_CLIP_PRIVATE_FIELDS)
