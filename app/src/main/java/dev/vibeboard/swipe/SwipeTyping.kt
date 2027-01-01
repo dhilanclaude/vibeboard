@@ -8,6 +8,7 @@ import dev.vibeboard.collect.VbTouch
 import dev.vibeboard.collect.KeyGeometry
 import dev.vibeboard.collect.Keep
 import dev.vibeboard.engine.decode.AssetLm
+import dev.vibeboard.engine.decode.FloorLm
 import dev.vibeboard.engine.decode.KeyboardGeometry
 import dev.vibeboard.engine.decode.LanguageModel
 import dev.vibeboard.engine.decode.Lexicon
@@ -355,7 +356,9 @@ object SwipeTyping {
             if (m == null || lmLex !== lexicon || lmAsset !== parts.asset) {
                 // the tapped words' language model (LiveDecoder.newDecoder): the background with the user's own words on top; with the store switched off, not loaded or
                 // not allowed here the scores are the background's exactly. An instance of its own (scratch state), used under [lock] only
-                val base: LanguageModel = parts.asset?.let { AssetLm(it, lexicon, parts.chars) } ?: UnigramLm(lexicon, parts.chars)
+                // the asset's probability of a lexicon word is floored at its unigram level less FloorLm.SWIPE_MARGIN: without it a word the asset has no counts for
+                // ("lol", "omg", rarer words) lost to any ordinary word whenever the shape was a little ambiguous (docs/engine-decoder.md, section on the swipe floor)
+                val base: LanguageModel = parts.asset?.let { FloorLm(AssetLm(it, lexicon, parts.chars), lexicon, null, FloorLm.SWIPE_MARGIN) } ?: UnigramLm(lexicon, parts.chars)
                 val uni = UnigramLm(lexicon, parts.chars)
                 m = PersonalLm(base, { w -> uni.lp(w) }, lexicon) { dev.vibeboard.personal.VbPersonal.modelForUse() }
                 lm = m; lmLex = lexicon; lmAsset = parts.asset

@@ -11,6 +11,12 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Unreleased
+
+Not in a published build yet.
+
+- **Fixed: words the keyboard's language model underrates could hardly be swiped, "lol" for one.** Swiping "lol" (out to the o and back) lost to "look" or "loop" nearly every time at the start of a message, because the bundled word-pair model knows nothing of chat abbreviations and rarer words and counted them far less likely than their own frequency says. The swipe ranking now never rates a word below a little under its own frequency. On the public swipe data 1.0 points more words come out first (80.2 to 81.2 %), and simulated "lol" swipes at the start of a message 31 to 83 %. Typing is unchanged.
+
 ## 0.4.3-rc3 (2026-12-27, pre-release)
 
 Everything that changed since 0.4.2, the latest release. Development builds (`0.4.3-devN`) in between were not published.
