@@ -48,6 +48,9 @@ fun main(args: Array<String>) {
         "swipelab" -> SwipeFeatLab(a).run()
         "taptransfer" -> SwipeTapTransfer(SwipeEval(a)).run()
         "swipefeat" -> SwipeFeatDump(SwipeEval(a)).run()
+        "simwords" -> SwipeWords(SwipeEval(a)).run()
+        "hwswords" -> SwipeWords(SwipeEval(a)).runHws()
+        "lmprobe" -> SwipeWords(SwipeEval(a)).probe()
         "hwsdump" -> SwipeEval(a).hwsDump()
         "hwsclass" -> SwipeEval(a).hwsClass()
         "classtab" -> SwipeClassTab(a).run()
@@ -94,7 +97,14 @@ class SwipeEval(val a: Map<String, String>) {
 
     fun lm(name: String): LanguageModel = when (name) {
         "uni" -> uni
-        "asset" -> AssetLm(NgramAsset.read(assetBytes!!), lex, chars)
+        "asset" -> AssetLm(NgramAsset.read(assetBytes!!), lex, chars).let { b ->
+            // floor=MARGIN|default: the swipe's language-model floor as the keyboard has it (FloorLm, under every lexicon word; without the key the asset alone, the
+            // model of the older measurements); floorscope=chat puts it under the chat abbreviations only (an experiment)
+            val f = a["floor"]
+            if (f == null) b else dev.vibeboard.engine.decode.FloorLm(b, lex,
+                if (a["floorscope"] == "chat") dev.vibeboard.engine.decode.PhoneLexicon.CHAT_WORDS.map { it.first }.toSet() else null,
+                if (f == "default") dev.vibeboard.engine.decode.FloorLm.SWIPE_MARGIN else f.toDouble())
+        }
         "real" -> real ?: RealLm(System.getProperty("vb.llm.lib") ?: error("-Dvb.llm.lib"), System.getProperty("vb.llm.model") ?: error("-Dvb.llm.model"),
             (System.getProperty("vb.llm.threads") ?: "4").toInt()).also { real = it }
         else -> error("lm=$name")

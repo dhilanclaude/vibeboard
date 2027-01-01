@@ -29,9 +29,15 @@ class SimSwiper(
     var jerk: Double = 0.5,
     var dwellMs: Double = 40.0,
 ) {
+    /**
+     * The most (pitches) a corner may be cut: a finger turns with a radius of a few tenths of a key, so the apex of a hairpin (a word that goes out and back
+     * along the same line: did, wow) cannot be pulled a third of the way back to its start. Unlimited by default (the older simulations).
+     */
+    var cutMax = Double.MAX_VALUE
+
     /** Every noise magnitude multiplied by [f] (offset, via-points, corner cuts, overshoot, jitter). */
     fun scaled(f: Double) = SimSwiper(offMuX * f, offMuY * f, offSd * f, viaSd * f, startSd * f, cutLo * f, (cutHi * f).coerceAtMost(0.8), overP,
-        overLo * f, overHi * f, underP, jitterPx * f, rateHz, segA, segB, speedSd, jerk, dwellMs)
+        overLo * f, overHi * f, underP, jitterPx * f, rateHz, segA, segB, speedSd, jerk, dwellMs).also { it.cutMax = cutMax * f }
 
     fun swipe(word: String, geo: KeyboardGeometry, rnd: Random): SwipeTrace? {
         val ks = SwipeKeys.pathKeys(word) ?: return null
@@ -48,7 +54,10 @@ class SimSwiper(
             val ax = vx[i - 1]; val ay = vy[i - 1]; val dx = vx[i + 1] - ax; val dy = vy[i + 1] - ay
             val l2 = dx * dx + dy * dy
             val t = if (l2 > 1e-9) (((vx[i] - ax) * dx + (vy[i] - ay) * dy) / l2).coerceIn(0.0, 1.0) else 0.0
-            cx[i] += cut * (ax + t * dx - vx[i]); cy[i] += cut * (ay + t * dy - vy[i])
+            var mx = cut * (ax + t * dx - vx[i]); var my = cut * (ay + t * dy - vy[i])
+            val ml = hypot(mx, my)
+            if (ml > cutMax) { mx *= cutMax / ml; my *= cutMax / ml }
+            cx[i] += mx; cy[i] += my
         }
         // lift-off
         val lx = cx[m - 1] - cx[m - 2]; val ly = cy[m - 1] - cy[m - 2]; val ll = hypot(lx, ly).coerceAtLeast(1e-6)
