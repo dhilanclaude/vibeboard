@@ -7249,3 +7249,18 @@ about 2000 to 0 (Free) and from about 2300 to 1 (Balanced); Protected has 0 now.
 
 **Tests.** `RegionBordersTest` (the reported shape with steps of 5 to 25 px, a sharp corner beside the edge of the view), `RegionTidyTest` (three ends of a junction, a loop), `KeyLinesMeetTest` (app: with the emoji key and random
 learned numbers of the function keys, the ends meet and every border of the pixel map has a line). No phone check.
+
+## 227. A clip copied again in an incognito field can move to the top (setting `vb_clip_move_incognito`, off by default), and clearing the clipboard asks first (setting `vb_clip_confirm_clear`, on by default; branch clip-top-clear-confirm; no rule change, no export change, no new stored data but the two settings)
+
+**Copied again.** A clip that is in the history already moved to the top when it was copied again, but not when the copy was made in an incognito or no-learning field: such a copy was skipped entirely (`ClipRule.mayRecord`), so the
+entry stayed where it was. That is still so by default. The owner decided that the change is opt-in: "Repeat copies in incognito fields move the clip to the top" (`vb_clip_move_incognito`, `ClipRule.DEFAULT_MOVE_INCOGNITO` = false; Settings > Preferences > Clipboard history,
+next to "Keep clips copied in incognito fields"). Off, an incognito copy changes nothing in the history, exactly as before the pull request (`ClipRule.mayMove` is false, so `ClipboardHistoryManager` returns where it returned before).
+On, the entry gets the time of the new copy (`ClipRule.mayMove`, `ClipboardDao.addClip(onlyMove)`), which also starts its retention time again. Text or a file that is not in the
+history is still not added, and the clip still leaves its mark (`vb_clip_private_stamp`), so it is not recorded later either. Unchanged with the setting on or off: a copy in a password field and a clip whose sensitive mark counts (section 220) do nothing at
+all, so a copied password is neither lifted to the top nor kept longer. Pinned clips keep to their own group ("Show pinned items on top"). With "Keep clips copied in incognito fields" on, such a copy is recorded like any other and moves a repeat anyway.
+
+**Clearing.** The clear button of the clipboard view deleted every unpinned clip and the system clipboard at one touch, next to the arrow keys. With "Ask before clearing the clipboard" (Settings > Preferences > Clipboard history) on it
+asks first (`ClearClipsDialog`, attached to the keyboard's window like the input method picker). Only "Clear" clears. The question closes with the keyboard. The other ways to clear (swiping one clip away, the
+settings screens) are as before.
+
+**Tests.** `ClipMoveAndClearTest` (Robolectric: the move switch off gives the behavior before the pull request, on gives the pull request's; password field and sensitive clip unchanged in both states; the clear question), `ClipRuleTest` (the new default is off). No phone check.

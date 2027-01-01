@@ -1370,6 +1370,19 @@ public class LatinIME extends InputMethodService implements
         return false;
     }
 
+    /** vibeboard: the clear button of the clipboard view: asks first with "Ask before clearing the clipboard" on (vb_clip_confirm_clear) */
+    public void vbClearClipboardHistory() {
+        if (!mSettings.getCurrent().mVbClipConfirmClear) {
+            mClipboardHistoryManager.clearHistory();
+            return;
+        }
+        if (isShowingOptionDialog()) return;
+        final View keyboardView = mKeyboardSwitcher.getMainKeyboardView();
+        if (keyboardView == null) return;
+        mOptionsDialog = dev.vibeboard.personal.ClearClipsDialog.create(this, keyboardView.getWindowToken(), mClipboardHistoryManager::clearHistory);
+        mOptionsDialog.show();
+    }
+
     private boolean isShowingOptionDialog() {
         return mOptionsDialog != null && mOptionsDialog.isShowing();
     }
