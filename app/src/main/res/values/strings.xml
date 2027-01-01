@@ -223,8 +223,15 @@
     <string name="vb_clip_retention_unit_days">d</string>
     <string name="vb_clip_retention_unit_weeks">wk</string>
     <string name="vb_clip_retention_unit_forever">∞</string>
+    <string name="vb_clip_confirm_clear">Ask before clearing the clipboard</string>
+    <string name="vb_clip_confirm_clear_summary">The clear button of the clipboard view asks before it deletes anything</string>
+    <string name="vb_clip_clear_title">Clear clipboard history?</string>
+    <string name="vb_clip_clear_message">Every clip that is not pinned is deleted, and so is the text on the system clipboard. This cannot be undone.</string>
+    <string name="vb_clip_clear_button">Clear</string>
     <string name="vb_clip_private_fields">Keep clips copied in incognito fields</string>
     <string name="vb_clip_private_fields_summary">Text you copy while typing in an incognito or no-learning field also goes into the clipboard history. Never from a password field, and never a clip the app marked as sensitive unless "Ignore the sensitive mark" is on</string>
+    <string name="vb_clip_move_incognito">Repeat copies in incognito fields move the clip to the top</string>
+    <string name="vb_clip_move_incognito_summary">Copying a clip that is in the clipboard history already, while typing in an incognito or no-learning field, moves it to the top and starts its retention time again. Nothing new is added. Off: such a copy changes nothing. Never from a password field, and never a clip the app marked as sensitive unless "Ignore the sensitive mark" is on</string>
     <string name="vb_clip_ignore_sensitive">Ignore the sensitive mark</string>
     <string name="vb_clip_ignore_sensitive_summary">Apps can mark a copied text as sensitive to keep it out of the clipboard history: password managers do it for passwords, and Firefox for everything copied in a private tab. On: those clips are kept too, except from the apps checked in the list below. The keyboard needs Usage access to know which app copied a clip; without it every sensitive clip stays out. Never from a password field. Off by default</string>
     <string name="vb_clip_sensitive_apps">Apps whose sensitive mark counts</string>
