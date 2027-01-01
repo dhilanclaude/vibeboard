@@ -97,7 +97,8 @@ class ClipboardDao private constructor(private val db: Database) {
         sort()
     }
 
-    fun addClip(timestamp: Long, pinned: Boolean, text: String) = synchronized(this) {
+    /** vibeboard: [onlyMove]: an entry that is there already gets the new time, but nothing is added */
+    fun addClip(timestamp: Long, pinned: Boolean, text: String, onlyMove: Boolean = false) = synchronized(this) {
         clearOldClips()
         // vibeboard: a huge text is not kept (a database row of more than 2 MB can not be read back, which would leave the history unusable); it can still be pasted from the system clipboard
         if (text.length > MAX_TEXT_CHARS) return@synchronized
@@ -109,10 +110,11 @@ class ClipboardDao private constructor(private val db: Database) {
             updateTimestampAt(existingIndex, timestamp)
             return@synchronized
         }
+        if (onlyMove) return@synchronized
         insertNewEntry(timestamp, pinned, text, null, null, null)
     }
 
-    fun addClipUri(timestamp: Long, pinned: Boolean, uri: Uri, description: ClipDescription, context: Context) = synchronized(this) {
+    fun addClipUri(timestamp: Long, pinned: Boolean, uri: Uri, description: ClipDescription, context: Context, onlyMove: Boolean = false) = synchronized(this) {
         clearOldClips()
         val extension = if (description.mimeTypeCount == 0) ""
             else ".${MimeTypeMap.getSingleton().getExtensionFromMimeType(description.getMimeType(0))}"
@@ -131,6 +133,7 @@ class ClipboardDao private constructor(private val db: Database) {
             tempFile.delete()
             return@synchronized
         }
+        if (onlyMove) { tempFile.delete(); return@synchronized } // vibeboard
         tempFile.renameTo(file)
         // we could try getting a thumbnail using context.contentResolver.loadThumbnail(uri, Size(a, b), null)
         // but currently we don't cache them anyway, so no use for that
