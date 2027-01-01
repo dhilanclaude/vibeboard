@@ -106,6 +106,7 @@ fun preferencesItems(context: Context): List<Any> {
         rowIf(clipboardHistoryEnabled, Settings.PREF_CLIPBOARD_HISTORY_PINNED_FIRST, Settings.PREF_ENABLE_CLIPBOARD_HISTORY),
         rowIf(clipboardHistoryEnabled, Settings.PREF_VB_CLIP_CONFIRM_CLEAR, Settings.PREF_ENABLE_CLIPBOARD_HISTORY), // vibeboard
         rowIf(clipboardHistoryEnabled, Settings.PREF_VB_CLIP_PRIVATE_FIELDS, Settings.PREF_ENABLE_CLIPBOARD_HISTORY), // vibeboard
+        rowIf(clipboardHistoryEnabled, Settings.PREF_VB_CLIP_MOVE_INCOGNITO, Settings.PREF_ENABLE_CLIPBOARD_HISTORY), // vibeboard
         rowIf(clipboardHistoryEnabled, Settings.PREF_VB_CLIP_IGNORE_SENSITIVE, Settings.PREF_ENABLE_CLIPBOARD_HISTORY), // vibeboard
         rowIf(clipboardHistoryEnabled && prefs.getBoolean(Settings.PREF_VB_CLIP_IGNORE_SENSITIVE, Defaults.PREF_VB_CLIP_IGNORE_SENSITIVE), Settings.PREF_VB_CLIP_SENSITIVE_APPS, // vibeboard
             if (clipboardHistoryEnabled) Settings.PREF_VB_CLIP_IGNORE_SENSITIVE else Settings.PREF_ENABLE_CLIPBOARD_HISTORY),
@@ -311,6 +312,10 @@ fun createPreferencesSettings(context: Context) = listOf(
     },
     Setting(context, Settings.PREF_VB_CLIP_PRIVATE_FIELDS, R.string.vb_clip_private_fields, R.string.vb_clip_private_fields_summary) { // vibeboard
         SwitchPreference(it, Defaults.PREF_VB_CLIP_PRIVATE_FIELDS)
+    },
+    Setting(context, Settings.PREF_VB_CLIP_MOVE_INCOGNITO, R.string.vb_clip_move_incognito, R.string.vb_clip_move_incognito_summary, // vibeboard
+        keywords = "clipboard history incognito private no learning copy again repeat move top renew time") {
+        SwitchPreference(it, Defaults.PREF_VB_CLIP_MOVE_INCOGNITO)
     },
     Setting(context, Settings.PREF_VB_CLIP_IGNORE_SENSITIVE, R.string.vb_clip_ignore_sensitive, R.string.vb_clip_ignore_sensitive_summary, // vibeboard
         keywords = "clipboard history sensitive password manager firefox private tab incognito copied clips") {

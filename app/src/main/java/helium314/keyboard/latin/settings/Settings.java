@@ -195,6 +195,7 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
     public static final String PREF_VB_CLIP_IGNORE_SENSITIVE = "vb_clip_ignore_sensitive"; // vibeboard: "Ignore the sensitive mark" (dev.vibeboard.personal.SensitiveClipApps)
     public static final String PREF_VB_CLIP_SENSITIVE_APPS = "vb_clip_sensitive_apps"; // vibeboard: the apps whose sensitive mark is kept, with their boxes (SensitiveClipApps)
     public static final String PREF_VB_CLIP_PRIVATE_FIELDS = "vb_clip_private_fields"; // vibeboard: clips copied in incognito and no-learning fields go into the history too (dev.vibeboard.personal.ClipRule)
+    public static final String PREF_VB_CLIP_MOVE_INCOGNITO = "vb_clip_move_incognito"; // vibeboard: a repeat copy in an incognito or no-learning field moves the clip to the top (dev.vibeboard.personal.ClipRule.mayMove)
     public static final String PREF_VB_CLIP_CONFIRM_CLEAR = "vb_clip_confirm_clear"; // vibeboard: the clear button of the clipboard view asks first (dev.vibeboard.personal.ClearClipsDialog)
     public static final String PREF_CLIPBOARD_FILES_SIZE_LIMIT = "clipboard_history_files_size_limit";
 

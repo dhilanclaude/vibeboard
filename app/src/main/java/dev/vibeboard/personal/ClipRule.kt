@@ -13,13 +13,17 @@ import helium314.keyboard.latin.settings.SettingsValues
  * "Ignore the sensitive mark" ([SensitiveClipApps], off by default) lets a clip marked as sensitive record like any other, except from the apps checked in its list.
  *
  * A clip that is not recorded because of an incognito or no-learning field, but whose text or file is in the history already, still moves its entry to the top
- * ([mayMove]): nothing new is kept but the time of the copy. Not from a password field, and not a clip whose sensitive mark counts.
+ * ([mayMove]): nothing new is kept but the time of the copy. Only with "Repeat copies in incognito fields move the clip to the top" (`vb_clip_move_incognito`, off by default, [DEFAULT_MOVE_INCOGNITO]):
+ * with it off such a copy changes nothing. Not from a password field, and not a clip whose sensitive mark counts, with it on or off.
  */
 object ClipRule {
     /** "Ask before clearing the clipboard" (`vb_clip_confirm_clear`): the clear button of the clipboard view asks first */
     const val DEFAULT_CONFIRM_CLEAR = true
 
     const val DEFAULT_PRIVATE_FIELDS = false
+
+    /** "Repeat copies in incognito fields move the clip to the top" (`vb_clip_move_incognito`), off by default: with it off an incognito or no-learning copy changes nothing in the history */
+    const val DEFAULT_MOVE_INCOGNITO = false
 
     @JvmStatic fun mayRecord(incognito: Boolean, noLearning: Boolean, password: Boolean, sensitiveClip: Boolean?, privateFields: Boolean = DEFAULT_PRIVATE_FIELDS): Boolean =
         !password && sensitiveClip != true && (privateFields || (!incognito && !noLearning))
@@ -32,8 +36,8 @@ object ClipRule {
         sv == null || mayRecord(sv.mIncognitoModeEnabled, sv.mInputAttributes.mNoLearning, sv.mInputAttributes.mIsPasswordField,
             if (sensitiveClip == true && sv.mVbClipIgnoreSensitive) SensitiveClipApps.effective(true, true, sv.mVbClipKeptMarks, source()) else sensitiveClip, sv.mVbClipPrivateFields)
 
-    /** whether a clip that [mayRecord] keeps out may still move the entry it already has: [mayRecord] with the incognito and no-learning fields let in */
+    /** whether a clip that [mayRecord] keeps out may still move the entry it already has: the setting is on, and [mayRecord] with the incognito and no-learning fields let in */
     @JvmStatic fun mayMove(sv: SettingsValues?, sensitiveClip: Boolean?, source: () -> String? = { null }): Boolean =
-        sv == null || mayRecord(sv.mIncognitoModeEnabled, sv.mInputAttributes.mNoLearning, sv.mInputAttributes.mIsPasswordField,
+        sv == null || sv.mVbClipMoveIncognito && mayRecord(sv.mIncognitoModeEnabled, sv.mInputAttributes.mNoLearning, sv.mInputAttributes.mIsPasswordField,
             if (sensitiveClip == true && sv.mVbClipIgnoreSensitive) SensitiveClipApps.effective(true, true, sv.mVbClipKeptMarks, source()) else sensitiveClip, privateFields = true)
 }

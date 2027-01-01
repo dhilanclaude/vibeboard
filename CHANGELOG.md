@@ -13,8 +13,8 @@ the one before it as an ordinary update and keeps what the keyboard learned.
 
 ## Next draft (after 0.4.3-rc3, not yet released)
 
-- **New: the clear button of the clipboard view asks before it deletes.** "Ask before clearing the clipboard" (Settings > Preferences > Clipboard history) is on by default; switch it off to clear at one touch as before.
-- **Fixed: a clip you copy again now also moves to the top of the clipboard history when you copy it in an incognito field.** Before, such a copy was ignored and the clip stayed where it was. Incognito copies that are not in the history yet are still not added, and copies from password fields or marked as sensitive still change nothing.
+- **New: the clear button of the clipboard view asks before it deletes.** "Ask before clearing the clipboard" (Settings > Preferences > Clipboard history) is on by default; switch it off to clear at one touch as before. (Contributed by dmanam-claude, pull request #34.)
+- **New: a setting, off by default, so that a clip you copy again in an incognito field moves to the top of the clipboard history.** "Repeat copies in incognito fields move the clip to the top" (Settings > Preferences > Clipboard history, next to "Keep clips copied in incognito fields"): with it on, copying something the history already holds, in an incognito or no-learning field, moves that entry to the top and starts its retention time again. With it off, such a copy changes nothing, as before. Incognito copies that are not in the history yet are still not added, and copies from password fields or marked as sensitive still change nothing, with it on or off. (Contributed by dmanam-claude, pull request #34.)
 
 ## 0.4.3-rc3 (2026-12-27, pre-release)
 

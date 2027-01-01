@@ -168,6 +168,7 @@ object Defaults {
     const val PREF_CLIPBOARD_HISTORY_PINNED_FIRST = true
     const val PREF_CLIPBOARD_USE_FILES = true
     const val PREF_VB_CLIP_PRIVATE_FIELDS = dev.vibeboard.personal.ClipRule.DEFAULT_PRIVATE_FIELDS // vibeboard
+    const val PREF_VB_CLIP_MOVE_INCOGNITO = dev.vibeboard.personal.ClipRule.DEFAULT_MOVE_INCOGNITO // vibeboard
     const val PREF_VB_CLIP_CONFIRM_CLEAR = dev.vibeboard.personal.ClipRule.DEFAULT_CONFIRM_CLEAR // vibeboard
     const val PREF_VB_CLIP_IGNORE_SENSITIVE = dev.vibeboard.personal.SensitiveClipApps.DEFAULT_IGNORE // vibeboard
     @JvmField val PREF_VB_CLIP_SENSITIVE_APPS = dev.vibeboard.personal.SensitiveClipApps.DEFAULT_APPS // vibeboard: Password Store, checked

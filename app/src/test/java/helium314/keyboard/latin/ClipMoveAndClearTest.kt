@@ -25,7 +25,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** A clip copied again moves to the top of the history, also from an incognito field; the clear button asks first ("Ask before clearing the clipboard", vb_clip_confirm_clear). */
+/** A clip copied again moves to the top of the history, from an incognito field only with "Repeat copies in incognito fields move the clip to the top" (vb_clip_move_incognito, off by default); the clear button asks first ("Ask before clearing the clipboard", vb_clip_confirm_clear). */
 @RunWith(RobolectricTestRunner::class)
 class ClipMoveAndClearTest {
     private val latinIME = Robolectric.setupService(LatinIME::class.java)
@@ -34,8 +34,11 @@ class ClipMoveAndClearTest {
     private val dao get() = ClipboardDao.getInstance(latinIME)!!
     private val noLearning = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
 
-    private fun field(imeOptions: Int = 0, inputType: Int = InputType.TYPE_CLASS_TEXT, confirm: Boolean? = null) {
-        latinIME.prefs().edit { if (confirm == null) remove(Settings.PREF_VB_CLIP_CONFIRM_CLEAR) else putBoolean(Settings.PREF_VB_CLIP_CONFIRM_CLEAR, confirm) }
+    private fun field(imeOptions: Int = 0, inputType: Int = InputType.TYPE_CLASS_TEXT, confirm: Boolean? = null, move: Boolean? = null) {
+        latinIME.prefs().edit {
+            if (confirm == null) remove(Settings.PREF_VB_CLIP_CONFIRM_CLEAR) else putBoolean(Settings.PREF_VB_CLIP_CONFIRM_CLEAR, confirm)
+            if (move == null) remove(Settings.PREF_VB_CLIP_MOVE_INCOGNITO) else putBoolean(Settings.PREF_VB_CLIP_MOVE_INCOGNITO, move)
+        }
         val ei = EditorInfo().apply { this.inputType = inputType; this.imeOptions = imeOptions }
         latinIME.mSettings.loadSettings(latinIME, java.util.Locale.ENGLISH, InputAttributes(ei, false, latinIME.packageName))
     }
@@ -61,8 +64,21 @@ class ClipMoveAndClearTest {
 
     @Test fun `a clip copied again moves to the top`() { copy("a"); assertEquals(listOf<String?>("a", "c", "b"), order()) }
 
-    @Test fun `also from an incognito field, which still adds nothing new`() {
+    @Test fun `the incognito move switch is off by default`() = assertFalse(latinIME.mSettings.current.mVbClipMoveIncognito)
+
+    @Test fun `with the switch off an incognito copy changes nothing, as before`() {
         field(imeOptions = noLearning)
+        copy("a")
+        assertEquals(listOf<String?>("c", "b", "a"), order())
+        copy("new, from an incognito field")
+        assertEquals(listOf<String?>("c", "b", "a"), order())
+        field(move = false) // an ordinary field still moves a repeat, whatever the switch says
+        copy("a")
+        assertEquals(listOf<String?>("a", "c", "b"), order())
+    }
+
+    @Test fun `with the switch on, also from an incognito field, which still adds nothing new`() {
+        field(imeOptions = noLearning, move = true)
         copy("a")
         assertEquals(listOf<String?>("a", "c", "b"), order())
         copy("new, from an incognito field")
@@ -71,12 +87,16 @@ class ClipMoveAndClearTest {
         assertEquals(listOf<String?>("a", "c", "b"), order(), "nor later")
     }
 
-    @Test fun `not from a password field, and not a clip whose sensitive mark counts`() {
-        field(inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
-        copy("a")
-        field()
-        copy("b", sensitive = true)
-        assertEquals(listOf<String?>("c", "b", "a"), order())
+    @Test fun `not from a password field, and not a clip whose sensitive mark counts, with the switch on or off`() {
+        for (move in listOf(true, false)) {
+            field(inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, move = move)
+            copy("a")
+            field(move = move)
+            copy("b", sensitive = true)
+            field(imeOptions = noLearning, move = move)
+            copy("b", sensitive = true)
+            assertEquals(listOf<String?>("c", "b", "a"), order(), "move=$move")
+        }
     }
 
     @Test fun `a file that may only move an entry is not added and leaves no file`() {
