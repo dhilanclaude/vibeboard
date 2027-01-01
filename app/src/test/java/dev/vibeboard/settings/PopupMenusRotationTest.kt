@@ -40,4 +40,24 @@ class PopupMenusRotationTest {
         tester.emulateSavedInstanceStateRestore()
         rule.onNodeWithText(pageNote, substring = true).assertIsDisplayed()   // still on the Symbols page, not back on the letters
     }
+
+    @Test fun theDefaultEntryOfThePeriodIsChosenOnTheScreenAndKeptWhenTheMenuIsReordered() {
+        helium314.keyboard.settings.SettingsActivity.settingsContainer = helium314.keyboard.settings.SettingsContainer(latinIME)
+        rule.setContent { androidx.compose.material3.MaterialTheme { PopupMenusScreen(onClickBack = {}) } }
+        fun press(id: Int, vararg args: Any) { rule.onNode(hasContentDescription(latinIME.getString(id, *args))).performScrollTo().performClick(); rule.waitForIdle() }
+        fun edit() = PopupMenusModel.readStore(latinIME).layouts.values.single()["."]
+        try {
+            press(R.string.vb_popups_key_button, ".")
+            press(R.string.vb_popups_default_button, "?")
+            kotlin.test.assertEquals("?", edit()!!.default)
+            press(R.string.vb_popups_down, "?")
+            kotlin.test.assertEquals(listOf("!", "?"), edit()!!.order)
+            kotlin.test.assertEquals("?", edit()!!.default, "moving an entry keeps the choice")
+            press(R.string.vb_popups_hint_button, latinIME.getString(R.string.vb_popups_hint_none))
+            kotlin.test.assertEquals("?", edit()!!.default, "so does a hint choice")
+            press(R.string.vb_popups_default_button, latinIME.getString(R.string.vb_popups_default_first))
+            kotlin.test.assertEquals(null, edit()!!.default)
+            kotlin.test.assertEquals(listOf("!", "?"), edit()!!.order)
+        } finally { PopupMenusModel.save(latinIME, dev.vibeboard.layout.PopupEdits.EMPTY) }
+    }
 }

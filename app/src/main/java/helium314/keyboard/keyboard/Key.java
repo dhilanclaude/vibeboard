@@ -126,6 +126,9 @@ public class Key implements Comparable<Key> {
     private static final int POPUP_KEYS_FLAGS_NO_PANEL_AUTO_POPUP_KEY = 0x10000000;
     /** vibeboard: the menu of this key is the person's own ("Long-press menus", PopupEdits): the redundant-entry filter leaves it alone */
     private static final int POPUP_KEYS_FLAGS_VB_EDITED = 0x08000000;
+    /** vibeboard: the place of the default entry the person chose for this menu, plus 1 (0: none; the first entry, or what the fixed order puts under the finger) */
+    private static final int POPUP_KEYS_VB_DEFAULT_MASK = 0x003f0000;
+    private static final int POPUP_KEYS_VB_DEFAULT_SHIFT = 16;
     public static final String POPUP_KEYS_AUTO_COLUMN_ORDER = "!autoColumnOrder!";
     public static final String POPUP_KEYS_FIXED_COLUMN_ORDER = "!fixedColumnOrder!";
     public static final String POPUP_KEYS_HAS_LABELS = "!hasLabels!";
@@ -423,7 +426,8 @@ public class Key implements Comparable<Key> {
                 && Arrays.equals(o.mPopupKeys, mPopupKeys)
                 && TextUtils.equals(o.getOutputText(), getOutputText())
                 && o.mActionFlags == mActionFlags
-                && o.mLabelFlags == mLabelFlags;
+                && o.mLabelFlags == mLabelFlags
+                && o.mPopupKeysColumnAndFlags == mPopupKeysColumnAndFlags; // vibeboard: the same entries in another arrangement (PopupEdits) are another key
     }
 
     @Override
@@ -690,6 +694,11 @@ public class Key implements Comparable<Key> {
 
     public final boolean isPopupKeysFixedOrder() {
         return (mPopupKeysColumnAndFlags & POPUP_KEYS_FLAGS_FIXED_ORDER) != 0;
+    }
+
+    /** vibeboard: the place in the popup keys of the default entry the person chose ("Long-press menus"), -1 for none */
+    public final int getVbPopupDefaultIndex() {
+        return ((mPopupKeysColumnAndFlags & POPUP_KEYS_VB_DEFAULT_MASK) >> POPUP_KEYS_VB_DEFAULT_SHIFT) - 1;
     }
 
     public final boolean hasLabelsInPopupKeys() {
@@ -1128,8 +1137,8 @@ public class Key implements Comparable<Key> {
             final String[] popupKeys = PopupKeysUtilsKt.createPopupKeysArray(popupSet, mKeyboardParams, label != null ? label : keySpec);
             int vbColumnAndFlags = getPopupKeysColumnAndFlagsAndSetNullInArray(params, popupKeys);
             String[] finalPopupKeys = popupKeys == null ? null : PopupKeySpec.filterOutEmptyString(popupKeys);
-            // vibeboard: "Long-press menus" (PopupEdits): the menu the person made for this key, built from the menu above; the flags of the arrangement become the default ones
-            // (automatic order), the own-letter switch below does not touch an edited menu (the person decides what it holds), and an entry of more than one character makes it a menu of labels
+            // vibeboard: "Long-press menus" (PopupEdits): the menu the person made for this key, built from the menu above; it is arranged in automatic order, a menu whose entries were
+            // only moved with the columns it had, any other with at most the default number of columns (or those it had, if more). A chosen default entry is kept in the flags (PopupKeysKeyboard). The own-letter switch below does not touch an edited menu (the person decides what it holds), and an entry of more than one character makes it a menu of labels
             String[] vbEdited = null;
             dev.vibeboard.layout.PopupEdits.Edit vbEdit = null;
             // the key's name in the edits: its label (a letter, a digit, comma, period), or "enter" for the action key (a key with an icon that has no label of its own)
@@ -1144,17 +1153,24 @@ public class Key implements Comparable<Key> {
             final boolean vbIsEdited = vbEdited != null;
             // an edit that only chooses the hint (or whose menu is the default one again) leaves the menu and its arrangement exactly as HeliBoard made them
             final boolean vbMenuChanged = vbIsEdited && !Arrays.equals(vbEdited, finalPopupKeys == null ? new String[0] : finalPopupKeys);
-            if (vbMenuChanged) {
+            final int vbDefault = vbIsEdited ? dev.vibeboard.layout.PopupEdits.defaultIndex(vbEdit, vbEdited) : -1;
+            if (vbMenuChanged || vbDefault >= 0) {
+                final boolean vbOnlyMoved = finalPopupKeys != null && finalPopupKeys.length == vbEdited.length
+                        && new java.util.HashSet<>(Arrays.asList(finalPopupKeys)).equals(new java.util.HashSet<>(Arrays.asList(vbEdited)));
+                final int vbColumns = vbColumnAndFlags & POPUP_KEYS_COLUMN_NUMBER_MASK;
                 finalPopupKeys = vbEdited;
-                vbColumnAndFlags = (vbColumnAndFlags & ~(POPUP_KEYS_COLUMN_NUMBER_MASK | POPUP_KEYS_FLAGS_FIXED_COLUMN | POPUP_KEYS_FLAGS_FIXED_ORDER | POPUP_KEYS_FLAGS_NO_PANEL_AUTO_POPUP_KEY))
-                        | POPUP_KEYS_MODE_MAX_COLUMN_WITH_AUTO_ORDER | params.mMaxPopupKeysKeyboardColumn | POPUP_KEYS_FLAGS_VB_EDITED;
+                vbColumnAndFlags = (vbColumnAndFlags & ~(POPUP_KEYS_COLUMN_NUMBER_MASK | POPUP_KEYS_FLAGS_FIXED_ORDER | POPUP_KEYS_FLAGS_NO_PANEL_AUTO_POPUP_KEY
+                        | (vbOnlyMoved ? 0 : POPUP_KEYS_FLAGS_FIXED_COLUMN)))
+                        | (vbOnlyMoved ? vbColumns : Math.max(vbColumns, params.mMaxPopupKeysKeyboardColumn)) | POPUP_KEYS_FLAGS_VB_EDITED;
+                if (vbDefault >= 0 && vbDefault < POPUP_KEYS_VB_DEFAULT_MASK >> POPUP_KEYS_VB_DEFAULT_SHIFT)
+                    vbColumnAndFlags |= (vbDefault + 1) << POPUP_KEYS_VB_DEFAULT_SHIFT;
                 for (final String vbSpec : finalPopupKeys) {
                     final String vbShown = KeySpecParser.getLabel(vbSpec);
                     if (vbShown != null && StringUtils.codePointCount(vbShown) > 1) { vbColumnAndFlags |= POPUP_KEYS_FLAGS_HAS_LABELS; break; }
                 }
             }
             // vibeboard: "Add each key's own letter to its long-press menu" (SelfPopup): entry 1 of the popup (the only entry of a key without one); a popup in fixed order is left alone
-            if (!vbMenuChanged && params.mId.getElement().isAlphabet() && (vbColumnAndFlags & POPUP_KEYS_FLAGS_FIXED_ORDER) == 0 && dev.vibeboard.layout.SelfPopup.enabled()) {
+            if (!vbMenuChanged && vbDefault < 0 && params.mId.getElement().isAlphabet() && (vbColumnAndFlags & POPUP_KEYS_FLAGS_FIXED_ORDER) == 0 && dev.vibeboard.layout.SelfPopup.enabled()) {
                 final String vbOwn = dev.vibeboard.layout.SelfPopup.ownSpec(label, code, mIconName != null, KeySpecParser.getOutputText(keySpec, code) != null);
                 if (vbOwn != null) {
                     finalPopupKeys = dev.vibeboard.layout.SelfPopup.insert(finalPopupKeys, vbOwn);
