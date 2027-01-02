@@ -45,7 +45,7 @@ object InputDelay {
 
     private object Api34 {
         @androidx.annotation.RequiresApi(34)
-        fun delayNs(me: MotionEvent): Long = SystemClock.uptimeNanos() - me.eventTimeNanos
+        fun delayNs(me: MotionEvent): Long = System.nanoTime() - me.eventTimeNanos // both are CLOCK_MONOTONIC (uptimeNanos is not in API 34)
     }
 
     /** the record for one event whose delay was [delayNs] and that the main thread took at [nowNs] (System.nanoTime) */
