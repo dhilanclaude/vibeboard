@@ -141,6 +141,50 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     /** how much text in front of the cursor the keyboard believes it has cached (all of it in a short field) */
     public int vbCachedLength() { return mCommittedTextBeforeComposingText.length() + mComposingText.length(); }
 
+    // vibeboard (load performance, step 2): inside one separator event (see vbReadScope) an answer of the editor to "the text before the cursor" is kept and serves the later
+    // reads of that event as long as nothing was written to the editor and neither the cache nor the believed cursor changed (mVbReadEpoch, and the three numbers
+    // it is taken with). A read that the memory can answer is the same read the editor would answer, and it is checked against the cache as that read would be
+    // (checkTextBeforeCursorConsistency): an answer that would make the read reload the cache is not served from memory, the read goes to the editor as before.
+    private volatile Thread mVbReadScope = null; // the thread that opened the scope: only its reads use and fill the memory (the suggestion thread reads through this class too)
+    private volatile long mVbReadEpoch = 0;
+    private String mVbReadMemo = null;
+    private int mVbReadMemoAsked = 0;
+    private long mVbReadMemoEpoch = -1;
+    private int mVbReadMemoSel = INVALID_CURSOR_POSITION, mVbReadMemoLen = -1;
+
+    /** opens ([on]) or closes the scope of the memory of editor answers: one key event at most, on the main thread */
+    public void vbReadScope(final boolean on) { mVbReadScope = on ? Thread.currentThread() : null; mVbReadMemo = null; }
+
+    private void vbReadChanged() { mVbReadEpoch++; }
+
+    @Nullable private CharSequence vbReadFromMemo(final int n) {
+        final String m = mVbReadMemo;
+        if (m == null || mParent.getCurrentInputConnection() == null || mVbReadMemoEpoch != mVbReadEpoch || mVbReadMemoSel != mExpectedSelStart
+                || mVbReadMemoLen != mCommittedTextBeforeComposingText.length() + mComposingText.length()) return null;
+        // the editor gave less than it was asked for: that is all it has (or all it gives), a larger request gets the same
+        if (n > mVbReadMemoAsked && m.length() >= mVbReadMemoAsked) return null;
+        final String r = m.length() > n ? m.substring(m.length() - n) : m;
+        if (!mVbEditedInBatch && (mCommittedTextBeforeComposingText.length() > 0 || mComposingText.length() > 0) && !checkTextBeforeCursorConsistency(r)) return null;
+        return r;
+    }
+
+    /**
+     * vibeboard (load performance, step 3): the text before the cursor exactly as the cache holds it (committed text and composing word), when the cache is complete (a valid
+     * cursor and all the text in front of it cached) and the editor is connected: then every read of the text before the cursor is answered from the cache, so a snapshot
+     * taken now answers them as they would be answered now. Null when it cannot be promised.
+     */
+    @Nullable public String vbCompleteCache() {
+        if (INVALID_CURSOR_POSITION == mExpectedSelStart || mParent.getCurrentInputConnection() == null) return null;
+        if (mCommittedTextBeforeComposingText.length() + mComposingText.length() < mExpectedSelStart) return null;
+        return mCommittedTextBeforeComposingText.toString() + mComposingText;
+    }
+
+    /** the n-gram context [getNgramContextFromNthPreviousWord] gives for a text before the cursor that [vbCompleteCache] returned earlier */
+    @NonNull public NgramContext vbNgramContextFrom(@NonNull final String before, final SpacingAndPunctuations spacingAndPunctuations, final int n) {
+        final CharSequence prev = before.length() > NUM_CHARS_TO_GET_BEFORE_CURSOR ? before.substring(before.length() - NUM_CHARS_TO_GET_BEFORE_CURSOR) : before;
+        return NgramContextUtils.getNgramContextFromNthPreviousWord(prev, spacingAndPunctuations, n);
+    }
+
     /**
      * The timestamp of the last slow InputConnection operation
      */
@@ -187,6 +231,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         try { vbWrote(); } finally { mVbOwnMove = was; }
     }
     private void vbWrote() {
+        vbReadChanged(); // vibeboard: load performance, step 2
         final long now = SystemClock.uptimeMillis();
         mVbLastWriteMs = now;
         if (!mVbOwnMove) mVbLastActMs = now;
@@ -267,6 +312,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     private int mVbReportedSelEnd = INVALID_CURSOR_POSITION;
     /** vibeboard: a view start that reads the editor later: nothing is known until the retry reads it, from the selection the editor reported */
     public void vbDeferStartRead(final int selStart, final int selEnd) {
+        vbReadChanged();
         mComposingText.setLength(0);
         mCommittedTextBeforeComposingText.setLength(0);
         mExpectedSelStart = INVALID_CURSOR_POSITION;
@@ -289,6 +335,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         return mVbReadFailed;
     }
     private void vbMoveExpectedTo(final int newCursor) {
+        vbReadChanged();
         if (vbUnknownAfterFailedRead()) return;
         mExpectedSelStart = newCursor;
         mExpectedSelEnd = newCursor;
@@ -388,6 +435,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     public boolean resetCachesUponCursorMoveAndReturnSuccess(final int newSelStart,
             final int newSelEnd, final boolean shouldFinishComposition) {
         vbForgetEchoes(); // vibeboard: the editor moved the cursor: what it has still to report of ours is moot
+        vbReadChanged();
         mComposingText.setLength(0);
         final boolean didReloadTextSuccessfully = reloadTextCache();
         if (!didReloadTextSuccessfully) {
@@ -421,6 +469,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
      * @return true if successful
      */
     private boolean reloadTextCache() {
+        vbReadChanged();
         mCommittedTextBeforeComposingText.setLength(0);
         // Clearing composing text was not in original AOSP and OpenBoard, but why? should actually
         // be necessary when reloading text. Only when called by setSelection, mComposingText isn't
@@ -449,6 +498,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     }
 
     private void reloadCursorPosition() {
+        vbReadChanged();
         if (!isConnected()) return;
         final ExtractedText et = mIC.getExtractedText(new ExtractedTextRequest(), 0);
         if (et == null) return;
@@ -698,6 +748,17 @@ public final class RichInputConnection implements PrivateCommandPerformer {
             return s;
         }
         dev.vibeboard.glue.ContextProbe.fromCache = false; // vibeboard
+        if (mVbReadScope == Thread.currentThread() && 0 == flags && dev.vibeboard.typing.LoadPerf.on(dev.vibeboard.typing.LoadPerf.STEP_READS)) { // vibeboard: load performance, step 2
+            final CharSequence vbMemo = vbReadFromMemo(n);
+            if (vbMemo != null) { dev.vibeboard.glue.ContextProbe.fromCache = true; return vbMemo; } // no round trip: counted with the cache's answers
+            final long vbEpoch = mVbReadEpoch;
+            final CharSequence vbRead = getTextBeforeCursorAndDetectLaggyConnection(OPERATION_GET_TEXT_BEFORE_CURSOR, SLOW_INPUT_CONNECTION_ON_PARTIAL_RELOAD_MS, n, flags);
+            if (vbRead != null && vbEpoch == mVbReadEpoch) { // the read did not change the cache (a mismatch reloads it): what the editor said stays valid
+                mVbReadMemo = vbRead.toString(); mVbReadMemoAsked = n; mVbReadMemoEpoch = vbEpoch;
+                mVbReadMemoSel = mExpectedSelStart; mVbReadMemoLen = mCommittedTextBeforeComposingText.length() + mComposingText.length();
+            }
+            return vbRead;
+        }
         return getTextBeforeCursorAndDetectLaggyConnection(
                 OPERATION_GET_TEXT_BEFORE_CURSOR,
                 SLOW_INPUT_CONNECTION_ON_PARTIAL_RELOAD_MS,
@@ -1021,6 +1082,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     }
 
     public void selectAll() {
+        vbReadChanged();
         if (!isConnected()) return;
         if (mExpectedSelStart != mExpectedSelEnd && mExpectedSelStart == 0 && !hasTextAfterCursor()) { // all text already selected
             mIC.setSelection(mExpectedSelEnd, mExpectedSelEnd);
@@ -1028,6 +1090,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     }
 
     public void selectWord(SpacingAndPunctuations spacingAndPunctuations) {
+        vbReadChanged();
         if (!vbCursorKnown()) return; // vibeboard: the word would be selected around a made-up position
         if (!isConnected()) return;
         if (mExpectedSelStart != mExpectedSelEnd) { // already something selected
@@ -1500,6 +1563,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
 
     /** vibeboard: forget the position (reads failed): the next backspace is a plain key event and no composing state is assumed */
     public void vbForgetPosition() {
+        vbReadChanged();
         mExpectedSelStart = mExpectedSelEnd = INVALID_CURSOR_POSITION;
         mCommittedTextBeforeComposingText.setLength(0);
         mComposingText.setLength(0);
