@@ -50,6 +50,9 @@ import helium314.keyboard.latin.utils.NgramContextUtils;
 import helium314.keyboard.latin.utils.StatsUtils;
 import helium314.keyboard.latin.utils.TextAtCursor;
 
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -188,7 +191,9 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     /**
      * The timestamp of the last slow InputConnection operation
      */
-    private long mLastSlowInputConnectionTime = -SLOW_INPUTCONNECTION_PERSIST_MS;
+    // vibeboard: volatile and changed under mSlowLock, because detectLaggyConnection also runs on the helper thread of the overlapped read (load performance, step 2b)
+    private volatile long mLastSlowInputConnectionTime = -SLOW_INPUTCONNECTION_PERSIST_MS;
+    private final Object mSlowLock = new Object();
 
     public RichInputConnection(final InputMethodService parent) {
         mParent = parent;
@@ -878,11 +883,11 @@ public final class RichInputConnection implements PrivateCommandPerformer {
             final String operationName = OPERATION_NAMES[operation];
             Log.w(TAG, "Slow InputConnection: " + operationName + " took " + duration + " ms.");
             StatsUtils.onInputConnectionLaggy(operation, duration);
-            mLastSlowInputConnectionTime = SystemClock.uptimeMillis();
+            synchronized (mSlowLock) { mLastSlowInputConnectionTime = SystemClock.uptimeMillis(); } // vibeboard
             dev.vibeboard.typing.EditorTrace.callback("slow", "op=" + operationName + " d=" + duration); // vibeboard
         } else if (duration < timeout / 5 && hasSlowInputConnection()) {
             // we have a fast connection now, maybe the slowness was just a hickup
-            mLastSlowInputConnectionTime -= SLOW_INPUTCONNECTION_PERSIST_MS / 2;
+            synchronized (mSlowLock) { mLastSlowInputConnectionTime -= SLOW_INPUTCONNECTION_PERSIST_MS / 2; } // vibeboard
             dev.vibeboard.typing.EditorTrace.callback("slow-eased", "d=" + duration); // vibeboard
             Log.d(TAG, "InputConnection: much faster now, reducing persist time");
         }
@@ -1209,24 +1214,72 @@ public final class RichInputConnection implements PrivateCommandPerformer {
      * Returns the text surrounding the cursor, without the current selection (if any).
      */
     @Nullable public TextAtCursor getTextAtCursor() {
-        mIC = dev.vibeboard.typing.EditorTrace.wrap(mParent.getCurrentInputConnection()); // vibeboard
+        final InputConnection vbIc = dev.vibeboard.typing.EditorTrace.wrap(mParent.getCurrentInputConnection()); // vibeboard
+        mIC = vbIc;
         if (!isConnected()) {
             return null;
         }
+        final Future<CharSequence> vbAfter = vbStartAfterRead(vbIc); // vibeboard: load performance, step 2b (null: read here, as before)
         CharSequence before = getTextBeforeCursorAndDetectLaggyConnection(
                 OPERATION_GET_WORD_RANGE_AT_CURSOR,
                 SLOW_INPUT_CONNECTION_ON_PARTIAL_RELOAD_MS,
                 NUM_CHARS_TO_GET_BEFORE_CURSOR,
                 InputConnection.GET_TEXT_WITH_STYLES);
-        CharSequence after = getTextAfterCursorAndDetectLaggyConnection(
-                OPERATION_GET_WORD_RANGE_AT_CURSOR,
-                SLOW_INPUT_CONNECTION_ON_PARTIAL_RELOAD_MS,
-                NUM_CHARS_TO_GET_AFTER_CURSOR,
-                InputConnection.GET_TEXT_WITH_STYLES);
+        CharSequence after = vbJoinAfterRead(vbAfter);
         if (before == null || after == null) {
             return null;
         }
         return new TextAtCursor(before, after);
+    }
+
+    // vibeboard: load performance, step 2b. The two reads of getTextAtCursor do not depend on each other. Against a busy app each waits for that app's UI thread, so
+    // the AFTER read is started on a helper thread before the BEFORE read runs here, and the app answers both in one pass. Same two reads, same arguments, same results.
+    // The helper only calls the connection captured here and detectLaggyConnection (thread safe); the consistency check and the cache reload stay with the BEFORE read.
+    // Not used for an editor in the keyboard's own process (the keyboard's settings fields: a local connection whose thread safety is unknown), while the editor trace
+    // is on (it reads the keyboard's cache), or when step 2 is off.
+    private boolean vbOverlapOk() {
+        if (!dev.vibeboard.typing.IcReadHelper.enabled() || dev.vibeboard.typing.EditorTrace.active) return false;
+        final EditorInfo editorInfo = mParent.getCurrentInputEditorInfo();
+        final String editorPackage = editorInfo == null ? null : editorInfo.packageName;
+        return editorPackage != null && !editorPackage.equals(mParent.getPackageName());
+    }
+
+    /** starts the AFTER read of getTextAtCursor on the helper thread; null when it is not to be overlapped or the helper is not available (the caller then reads here) */
+    @Nullable private Future<CharSequence> vbStartAfterRead(final InputConnection ic) {
+        if (!vbOverlapOk()) return null;
+        return dev.vibeboard.typing.IcReadHelper.submit(() -> {
+            dev.vibeboard.typing.IcReadHelper.noteRan();
+            // the same read as getTextAfterCursorAndDetectLaggyConnection, timed where it runs, on the connection captured before the helper started
+            final long startTime = SystemClock.uptimeMillis();
+            final CharSequence result = ic.getTextAfterCursor(NUM_CHARS_TO_GET_AFTER_CURSOR, InputConnection.GET_TEXT_WITH_STYLES);
+            detectLaggyConnection(OPERATION_GET_WORD_RANGE_AT_CURSOR, SLOW_INPUT_CONNECTION_ON_PARTIAL_RELOAD_MS, startTime);
+            return result;
+        });
+    }
+
+    /** the AFTER read of getTextAtCursor: the helper's answer, or (no helper, or it failed) the read done here as before */
+    @Nullable private CharSequence vbJoinAfterRead(@Nullable final Future<CharSequence> started) {
+        if (started != null) {
+            boolean interrupted = false;
+            try {
+                while (true) {
+                    try {
+                        return started.get(); // no timeout, as the old read had none; an interrupt waits for the answer (the binder read cannot be interrupted either) and is restored below
+                    } catch (InterruptedException e) {
+                        interrupted = true;
+                    } catch (ExecutionException | CancellationException e) {
+                        break; // the helper failed: read here, the read is not lost
+                    }
+                }
+            } finally {
+                if (interrupted) Thread.currentThread().interrupt();
+            }
+        }
+        return getTextAfterCursorAndDetectLaggyConnection(
+                OPERATION_GET_WORD_RANGE_AT_CURSOR,
+                SLOW_INPUT_CONNECTION_ON_PARTIAL_RELOAD_MS,
+                NUM_CHARS_TO_GET_AFTER_CURSOR,
+                InputConnection.GET_TEXT_WITH_STYLES);
     }
 
     public boolean isCursorTouchingWord(final SpacingAndPunctuations spacingAndPunctuations,

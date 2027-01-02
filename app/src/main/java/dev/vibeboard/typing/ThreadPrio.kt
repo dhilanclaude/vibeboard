@@ -4,6 +4,7 @@ package dev.vibeboard.typing
 import android.content.Context
 import android.os.Build
 import dev.vibeboard.collect.VbCollect
+import dev.vibeboard.llm.LlmEngine
 import dev.vibeboard.llm.LlmRuntime
 import dev.vibeboard.llm.ThreadCpu
 import dev.vibeboard.llm.ThreadSetup
@@ -50,7 +51,10 @@ import java.util.concurrent.atomic.AtomicLong
  *   vb-personal-predict, fixmsg (the user waits for them) VbPredict.personalWorker, FixMessage       0                 unchanged
  *   emoji-*, vb-inherited, vb-llm-clean, coroutine pools (Dispatchers.IO / Default)  various one-shot builds and settings screens   0   unchanged (short, or shared with the UI)
  *
- * [apply] runs at every field start on the main thread and is cheap when nothing changed; the scan of the model threads (/proc) runs on its own short thread.
+ * [apply] runs at every field start on the main thread and is cheap: the scan of the model threads by name (/proc) runs on its own short thread, at most once per
+ * field start (and not twice within a second), and once after every model load completes (the compute threads are made then, and the load put the worker back
+ * to the default value); the worker also asks [LlmEngine.niceProvider] for its value at each load, before the compute threads exist, so they inherit it.
+ * Each scan judges the threads by their real nice value, never by what this object remembers.
  */
 object ThreadPrio {
     const val MAIN = "main"
@@ -71,7 +75,8 @@ object ThreadPrio {
     const val NICE_FEATURE_BG = 5
     const val NICE_LOG_BG = 10       // Process.THREAD_PRIORITY_BACKGROUND
     private const val NICE_DEFAULT = 0
-    private const val RESCAN_MS = 30_000L
+    /** at most one scan of the model threads per field start, and never two within this time (a burst of field starts) */
+    private const val MIN_RESCAN_MS = 1_000L
 
     // ---- seams for tests (a plain JVM has no Process) ----
     @JvmField var setNice: (Int, Int) -> Unit = { tid, nice -> android.os.Process.setThreadPriority(tid, nice) }
@@ -80,6 +85,10 @@ object ThreadPrio {
     @JvmField var mainTid: () -> Int = { android.os.Process.myPid() }
     /** tests: replaces the check for a real Android (SDK_INT > 0) */
     @JvmField var available: () -> Boolean = { Build.VERSION.SDK_INT > 0 }
+    /** tests: the two engines (live, comparison) if they exist, and the threads of a name, and the runner of the scan (a thread of its own) */
+    @JvmField var engines: () -> Pair<LlmEngine?, LlmEngine?> = { LlmRuntime.liveEngineIfCreated() to LlmRuntime.comparisonEngineIfCreated() }
+    @JvmField var tidsOf: (String) -> IntArray = { ThreadCpu.tidsOf(it) }
+    @JvmField var runScan: (Runnable) -> Unit = { r -> Thread(r, "vb-prio").also { it.isDaemon = true }.start() }
 
     // ---- counters: collected in memory, written into the collected fields' counters when a field is collected from ----
     private val pending = ConcurrentHashMap<String, AtomicLong>()
@@ -99,8 +108,12 @@ object ThreadPrio {
     @JvmStatic fun pendingForTest(): Map<String, Long> = pending.mapValues { it.value.get() }.filterValues { it > 0 }
     @JvmStatic fun resetForTest() {
         pending.clear(); applied.clear(); original.clear(); handlerTidValue = 0; modelTids = IntArray(0)
-        scannedLive = null; scannedCmp = null; scannedOn = null; scannedAt = 0L; mainSeen = Int.MIN_VALUE; modelAccepted = ThreadSetup.NO_NICE
+        scannedLive = null; scannedCmp = null; scannedOn = null; scannedAt = 0L; scannedLoads = -1; mainSeen = Int.MIN_VALUE; modelAccepted = ThreadSetup.NO_NICE
+        scanning.set(false); rescanAgain.set(false); scans = 0; hooksInstalled.set(false)
     }
+
+    /** tests: the number of scans of the model threads started */
+    @Volatile @JvmField var scans = 0
 
     private fun valueName(v: Int) = if (v < 0) "n${-v}" else v.toString()
     private fun tally(kind: String, role: String, v: Int) = count("priority.$kind.$role.${valueName(v)}")
@@ -116,7 +129,9 @@ object ThreadPrio {
     private var scannedCmp: Any? = null
     private var scannedOn: Boolean? = null
     private var scannedAt = 0L
+    private var scannedLoads = -1
     private val scanning = AtomicBoolean()
+    private val rescanAgain = AtomicBoolean()
     @Volatile private var mainSeen = Int.MIN_VALUE                       // the main thread's nice as last counted
     @Volatile private var modelAccepted = ThreadSetup.NO_NICE            // the model value the system accepted last
 
@@ -138,6 +153,7 @@ object ThreadPrio {
     /** the suggest/decision handler thread has started (called once per InputLogicHandler, from its constructor); [tid] is the thread id */
     @JvmStatic fun handlerStarted(tid: Int) {
         handlerTidValue = tid
+        installHooks()
         try { if (available() && LoadPerf.on(LoadPerf.STEP_PRIORITY)) applyTo(tid, HANDLER, true, mainNow()) } catch (_: Throwable) {}
     }
 
@@ -147,6 +163,7 @@ object ThreadPrio {
     /** Called at every field start (main thread): puts the threads of the table at their values (or back, with the step off), starts the hint session (step 5). */
     @JvmStatic fun apply(context: Context?) {
         try {
+            installHooks()
             if (available()) {
                 val on = LoadPerf.on(LoadPerf.STEP_PRIORITY)
                 val main = mainNow()
@@ -220,42 +237,85 @@ object ThreadPrio {
     }
 
     // ---- the model threads ----
+    // Why a scan by name: the worker's nice value is set by the engine itself before the model creates its compute threads (LlmEngine.niceProvider), but the worker is
+    // put back to the default value at every model load and setup change, and the compute threads are made at a load: so the real threads are looked at by name
+    // once at every field start (on a thread of its own, never per key) and once after every load completes, and every one that is not where it should be is set.
+    private val hooksInstalled = AtomicBoolean()
+    private val nicer: (LlmEngine) -> Int = { e -> providerNice(e) }
+    private val afterLoad: (LlmEngine) -> Unit = { _ -> modelLoaded() }
+
+    /** the engine asks for the live worker's value at a load (it may come before the first field start that looks at the engine) and tells when a load is done */
+    private fun installHooks() {
+        if (!hooksInstalled.compareAndSet(false, true)) return
+        LlmEngine.niceProvider = nicer
+        LlmEngine.loadedListener = afterLoad
+    }
+
+    /** the nice value the worker of [e] takes at a model load (its own thread, before the compute threads exist); only the live model's, only with the step on */
+    private fun providerNice(e: LlmEngine): Int {
+        if (!available() || !LoadPerf.on(LoadPerf.STEP_PRIORITY) || e.workerName != ThreadCpu.NAME) return ThreadSetup.NO_NICE
+        return modelWant(mainNow())
+    }
+
+    /** a model load has completed (the engine's worker thread): its compute threads exist now */
+    private fun modelLoaded() {
+        try { if (available() && LoadPerf.on(LoadPerf.STEP_PRIORITY)) startScan() } catch (_: Throwable) {}
+    }
+
     private fun models(on: Boolean, main: Int) {
-        val live = LlmRuntime.liveEngineIfCreated()
-        val cmp = LlmRuntime.comparisonEngineIfCreated()
+        val (live, cmp) = engines()
         live?.niceOverride = if (on) modelWant(main) else ThreadSetup.NO_NICE
         cmp?.niceOverride = if (on) NICE_FEATURE_BG else ThreadSetup.NO_NICE
+        if (live == null && cmp == null) { scannedLive = null; scannedCmp = null; scannedOn = on; scannedLoads = -1; return }
         val now = System.currentTimeMillis()
-        val changed = live !== scannedLive || cmp !== scannedCmp || on != scannedOn
-        if (live == null && cmp == null) { scannedLive = null; scannedCmp = null; scannedOn = on; return }
-        if (!changed && now - scannedAt < RESCAN_MS) return
-        if (!scanning.compareAndSet(false, true)) return
-        scannedLive = live; scannedCmp = cmp; scannedOn = on; scannedAt = now
+        val loads = live?.loadCount ?: 0
+        val changed = live !== scannedLive || cmp !== scannedCmp || on != scannedOn || loads != scannedLoads
+        if (!changed && now - scannedAt < MIN_RESCAN_MS) return
+        scannedLive = live; scannedCmp = cmp; scannedOn = on; scannedLoads = loads; scannedAt = now
+        startScan()
+    }
+
+    /** one scan of the model threads on a thread of its own; one asked for while another runs makes that one run again when it is done */
+    private fun startScan() {
+        if (!scanning.compareAndSet(false, true)) { rescanAgain.set(true); return }
+        scans++
+        try {
+            runScan(Runnable {
+                try { do { rescanAgain.set(false); scanModels() } while (rescanAgain.get()) } catch (_: Throwable) {} finally { scanning.set(false) }
+            })
+        } catch (_: Throwable) { scanning.set(false) }
+    }
+
+    /** looks at the real threads named like the model workers and sets each one that is not where it should be (runs off the main thread) */
+    private fun scanModels() {
+        val on = LoadPerf.on(LoadPerf.STEP_PRIORITY)
+        val (live, cmp) = engines()
+        val main = mainNow()
         val liveName = live?.workerName; val cmpName = cmp?.workerName
         val liveNormal = live?.threadSetup()?.priority == ThreadSetup.PRIORITY_NORMAL
         val cmpNormal = cmp?.threadSetup()?.priority == ThreadSetup.PRIORITY_NORMAL
-        val t = Thread({
-            try {
-                if (liveName != null) {
-                    val tids = ThreadCpu.tidsOf(liveName)
-                    modelTids = tids
-                    if (liveNormal) for (tid in tids) {
-                        if (on) modelRaise(tid, main) else modelNice(tid, MODEL, NICE_DEFAULT)
-                    }
-                    PerfHints.threadsChanged()
-                }
-                if (cmpName != null && cmpNormal) for (tid in ThreadCpu.tidsOf(cmpName)) modelNice(tid, COMPARE, if (on) NICE_FEATURE_BG else NICE_DEFAULT)
-            } catch (_: Throwable) {} finally { scanning.set(false) }
-        }, "vb-prio")
-        t.isDaemon = true; t.priority = Thread.MIN_PRIORITY
-        t.start()
+        if (liveName != null) {
+            val tids = tidsOf(liveName)
+            modelTids = tids
+            if (liveNormal) for (tid in tids) {
+                if (on) modelRaise(tid, main) else modelNice(tid, MODEL, NICE_DEFAULT)
+            }
+            PerfHints.threadsChanged()
+        }
+        if (cmpName != null && cmpNormal) for (tid in tidsOf(cmpName)) modelNice(tid, COMPARE, if (on) NICE_FEATURE_BG else NICE_DEFAULT)
     }
 
-    /** one thread of the live model (step on): the ladder [MODEL_LADDER] below the main thread's nice; a thread that already has a good value is kept; the accepted value is remembered for the next model load */
+    /**
+     * One thread of the live model (step on), judged by its real nice value now: one that is strictly worse than the main thread's and already raised is left alone,
+     * one that is better than the main thread's goes one above it, and one that is at 0 or worse (never set, put back to the default by a model load, or a new
+     * compute thread) takes the ladder [MODEL_LADDER] below the main thread's nice. The accepted value is remembered for the next model load.
+     */
     private fun modelRaise(tid: Int, main: Int) {
-        val a = applied[tid]
-        if (a != null && a != NICE_DEFAULT) { keepBelowMain(tid, MODEL, main); return }
-        val v = raise(tid, MODEL, MODEL_LADDER, curNice(tid), main)
+        val cur = curNice(tid)
+        if (cur < 0 && cur > main && applied[tid] != null) return
+        if (cur <= main && main < 0) { keepBelowMain(tid, MODEL, main); return }
+        if (cur >= 0 && applied[tid].let { it != null && it != NICE_DEFAULT }) count("priority.reapplied.model")
+        val v = raise(tid, MODEL, MODEL_LADDER, cur, main)
         if (v != null && v < 0) modelAccepted = v
     }
 

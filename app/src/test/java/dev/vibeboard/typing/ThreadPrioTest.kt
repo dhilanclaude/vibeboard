@@ -246,4 +246,108 @@ class ThreadPrioTest {
             assertEquals(2, f.made.size)
         } finally { ThreadPrio.modelTids = IntArray(0) }
     }
+
+    // ---- the model threads are found by name and set where they should be ----
+
+    private val oldEngines = ThreadPrio.engines; private val oldTids = ThreadPrio.tidsOf; private val oldRun = ThreadPrio.runScan
+    private val toShutDown = ArrayList<dev.vibeboard.llm.LlmEngine>()
+    private var liveTids = intArrayOf(21, 22, 23, 24)
+    private var cmpTids = intArrayOf(31, 32)
+
+    private fun modelSetUp(live: dev.vibeboard.llm.LlmEngine?, cmp: dev.vibeboard.llm.LlmEngine? = null) {
+        ThreadPrio.engines = { live to cmp }
+        ThreadPrio.tidsOf = { name -> if (name == dev.vibeboard.llm.ThreadCpu.NAME) liveTids else if (name == dev.vibeboard.llm.ThreadCpu.NAME2) cmpTids else IntArray(0) }
+        ThreadPrio.runScan = { it.run() }
+        nice[100] = -10
+    }
+
+    private fun newEngine(name: String = dev.vibeboard.llm.ThreadCpu.NAME) =
+        dev.vibeboard.llm.LlmEngine(dev.vibeboard.llm.FakeBackend(), threadName = name).also { toShutDown += it }
+
+    private fun modelTearDown() {
+        ThreadPrio.engines = oldEngines; ThreadPrio.tidsOf = oldTids; ThreadPrio.runScan = oldRun
+        dev.vibeboard.llm.LlmEngine.niceProvider = null; dev.vibeboard.llm.LlmEngine.loadedListener = null
+        toShutDown.forEach { it.shutdown() }; toShutDown.clear()
+    }
+
+    @Test fun everyThreadOfTheLiveModelIsFoundByNameAndRaisedTheComparisonOneIsLowered() {
+        try {
+            modelSetUp(newEngine(), newEngine(dev.vibeboard.llm.ThreadCpu.NAME2))
+            ThreadPrio.apply(null)
+            for (t in liveTids) assertEquals(-4, nice[t], "thread $t")
+            for (t in cmpTids) assertEquals(5, nice[t], "thread $t")
+            assertTrue(ThreadPrio.modelTids.contentEquals(liveTids))
+            assertEquals(4L, ThreadPrio.pendingForTest()["priority.raised.model.n4"])
+        } finally { modelTearDown() }
+    }
+
+    @Test fun aWorkerPutBackToTheDefaultByAModelLoadAndNewComputeThreadsAreSetAfterTheLoad() {
+        try {
+            modelSetUp(newEngine())
+            ThreadPrio.apply(null)
+            assertEquals(-4, nice[21])
+            for (t in liveTids) nice[t] = 0                  // the load set the worker back to the default (and the old compute threads are gone)
+            liveTids = intArrayOf(21, 25, 26, 27)            // new compute threads
+            dev.vibeboard.llm.LlmEngine.loadedListener!!.invoke(newEngine())
+            for (t in liveTids) assertEquals(-4, nice[t], "thread $t")
+            assertEquals(1L, ThreadPrio.pendingForTest()["priority.reapplied.model"])
+        } finally { modelTearDown() }
+    }
+
+    @Test fun oneScanAtAFieldStartAndNoneInABurstOfThem() {
+        try {
+            modelSetUp(newEngine())
+            ThreadPrio.apply(null); ThreadPrio.apply(null); ThreadPrio.apply(null)
+            assertEquals(1, ThreadPrio.scans)
+            val n = sets.size
+            ThreadPrio.apply(null)
+            assertEquals(n, sets.size, "threads that are in place are not set again")
+        } finally { modelTearDown() }
+    }
+
+    @Test fun aModelLoadedSinceTheLastFieldStartIsScannedAtTheNextOne() {
+        try {
+            val e = newEngine()
+            modelSetUp(e)
+            ThreadPrio.apply(null)
+            assertEquals(1, ThreadPrio.scans)
+            dev.vibeboard.llm.LlmEngine.loadedListener = null   // only the field-start path is looked at here
+            val f = java.io.File.createTempFile("vb-llm", ".gguf").apply { writeText("GGUF"); deleteOnExit() }
+            e.setModel(f.path)
+            val done = java.util.concurrent.CountDownLatch(1)
+            e.score(dev.vibeboard.llm.ScoreRequest("hello ", listOf("world"))) { done.countDown() }
+            assertTrue(done.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            assertEquals(1, e.loadCount)
+            ThreadPrio.apply(null)
+            assertEquals(2, ThreadPrio.scans, "a new load makes the next field start look again at once")
+        } finally { modelTearDown() }
+    }
+
+    @Test fun aModelThreadBetterThanTheMainThreadGoesOneAboveItAndTheStepOffPutsThemBack() {
+        try {
+            modelSetUp(newEngine())
+            nice[21] = -12
+            ThreadPrio.apply(null)
+            assertEquals(-9, nice[21], "always worse than the main thread")
+            assertEquals(-4, nice[22])
+            LoadPerf.setOffForTest(LoadPerf.STEP_PRIORITY)
+            ThreadPrio.apply(null)
+            for (t in liveTids) if (t != 21) assertEquals(0, nice[t], "thread $t")
+        } finally { modelTearDown() }
+    }
+
+    @Test fun theWorkerValueForALoadIsAskedOnlyForTheLiveModelWithTheStepOn() {
+        try {
+            val live = newEngine(); val cmp = newEngine(dev.vibeboard.llm.ThreadCpu.NAME2)
+            modelSetUp(live, cmp)
+            ThreadPrio.handlerStarted(5)
+            val p = dev.vibeboard.llm.LlmEngine.niceProvider!!
+            assertEquals(-4, p(live))
+            assertEquals(ThreadSetup.NO_NICE, p(cmp))
+            nice[100] = -4
+            assertEquals(-2, p(live), "still worse than the main thread")
+            LoadPerf.setOffForTest(LoadPerf.STEP_PRIORITY)
+            assertEquals(ThreadSetup.NO_NICE, p(live))
+        } finally { modelTearDown() }
+    }
 }

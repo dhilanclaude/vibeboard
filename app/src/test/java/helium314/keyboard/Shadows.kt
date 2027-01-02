@@ -150,6 +150,15 @@ class ShadowInputMethodService {
         var nullReadsLeft = 0
         /** how long each read of the text takes (vibeboard): the clock advances by it, like a busy app or phone */
         var readDelayMs = 0L
+        /** every read of the text really sleeps this long (vibeboard, step 2b: a busy app); the sleep is outside the lock, so two reads on two threads overlap */
+        var readSleepMs = 0L
+        /** the package the editor reports in its EditorInfo (the keyboard's own package = an editor in the keyboard's process); null = not reported */
+        var editorPackage: String? = "org.example.editor"
+        /** a read that arrives on the keyboard's helper thread (vb-ic-read) throws: the keyboard must read again on its own thread */
+        var failReadsOnHelper = false
+        private val readLock = Any()
+        /** "before:THREAD" / "after:THREAD" for every read of the text, in order of arrival */
+        val readThreads: MutableList<String> = Collections.synchronizedList(mutableListOf<String>())
         /** called with the text of every commitText the editor applies, before it does (vibeboard: a test looks at the keyboard's state at that moment) */
         var onCommitText: ((CharSequence) -> Unit)? = null
         /** every call the keyboard made on the connection, in order: "R:..." for a read, "W:..." for a write (vibeboard, the space-path replay test counts the reads) */
@@ -215,6 +224,7 @@ class ShadowInputMethodService {
             staleReadsLeft = 0
             nullReadsLeft = 0
             readDelayMs = 0L
+            readSleepMs = 0L; editorPackage = "org.example.editor"; readThreads.clear(); failReadsOnHelper = false
             onCommitText = null
             ioLog.clear(); realisticReads = false; maxBeforeChars = Int.MAX_VALUE; readsFail = false; staleAfterWrite = false; staleBefore = null
             pendingOps.clear()
@@ -227,6 +237,7 @@ class ShadowInputMethodService {
     fun getCurrentInputEditorInfo() = EditorInfo().apply {
         inputType = currentInputType
         imeOptions = currentImeOptions
+        packageName = editorPackage
         // anything else?
     }
     @Implementation
@@ -240,19 +251,29 @@ class ShadowInputMethodService {
         // bad return value here is likely the cause for that weird bug improved/fixed by fixIncorrectLength
         override fun getTextBeforeCursor(p0: Int, p1: Int): CharSequence? {
             ioLog.add("R:before:$p0")
-            if (readDelayMs > 0) org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(readDelayMs))
-            if (readsFail) return null
-            if (nullReadsLeft > 0) { nullReadsLeft--; return null }
-            val stale = staleBefore
-            if (stale != null) { staleBefore = null; return stale.takeLast(minOf(p0, maxBeforeChars)) }
-            return if (staleReadsLeft > 0 && staleText != null) { staleReadsLeft--; staleText!!.takeLast(p0) }
-            else if (realisticReads) textBeforeCursor.takeLast(minOf(p0, maxBeforeChars)) else textBeforeCursor.take(p0)
+            readThreads.add("before:" + Thread.currentThread().name)
+            if (readSleepMs > 0) Thread.sleep(readSleepMs) // a real wait, outside the lock: two reads on two threads overlap
+            synchronized(readLock) { // safe to call from two threads (the helper thread of the overlapped read, vibeboard step 2b)
+                if (readDelayMs > 0) org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(readDelayMs))
+                if (readsFail) return null
+                if (nullReadsLeft > 0) { nullReadsLeft--; return null }
+                val stale = staleBefore
+                if (stale != null) { staleBefore = null; return stale.takeLast(minOf(p0, maxBeforeChars)) }
+                return if (staleReadsLeft > 0 && staleText != null) { staleReadsLeft--; staleText!!.takeLast(p0) }
+                else if (realisticReads) textBeforeCursor.takeLast(minOf(p0, maxBeforeChars)) else textBeforeCursor.take(p0)
+            }
         }
         // pretty clear (though this may be slow depending on the editor)
         override fun getTextAfterCursor(p0: Int, p1: Int): CharSequence {
             ioLog.add("R:after:$p0")
-            if (readDelayMs > 0) org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(readDelayMs))
-            return textAfterCursor.take(p0)
+            readThreads.add("after:" + Thread.currentThread().name)
+            if (failReadsOnHelper && Thread.currentThread().name == "vb-ic-read") throw IllegalStateException("the helper's read fails (test)")
+            if (readSleepMs > 0) Thread.sleep(readSleepMs)
+            synchronized(readLock) {
+                // the fake clock is the test thread's: a read on the helper thread does not move it (the two waits overlap)
+                if (readDelayMs > 0 && Thread.currentThread().name != "vb-ic-read") org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(readDelayMs))
+                return textAfterCursor.take(p0)
+            }
         }
         // pretty clear
         override fun getSelectedText(p0: Int): CharSequence? { ioLog.add("R:selected"); return if (selectionStart == selectionEnd) null else text.substring(selectionStart, selectionEnd) }
