@@ -11,6 +11,10 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Next draft (after 0.4.3-rc4, not yet released)
+
+- **Removed: the setting "Repeat copies in incognito fields move the clip to the top"** (new in 0.4.3-rc4, off by default). "Keep clips copied in incognito fields" now decides alone: with it on, a clip you copy again in an incognito field moves to the top, as it already did; with it off, incognito copies are ignored, also when the history has the same text.
+
 ## 0.4.3-rc4 (2027-01-01, pre-release)
 
 Everything that changed since 0.4.2, the latest release. Development builds (`0.4.3-devN`) in between were not published.

@@ -20,7 +20,4 @@ class ClipRuleTest {
     @Test fun passwordFieldIsNotRecordedWithTheSwitchOn() = assertFalse(ClipRule.mayRecord(true, true, true, null, privateFields = true))
     @Test fun clipMarkedSensitiveIsNotRecordedWithTheSwitchOn() = assertFalse(ClipRule.mayRecord(true, false, false, true, privateFields = true))
     @Test fun theSwitchIsOffByDefault() = assertFalse(ClipRule.DEFAULT_PRIVATE_FIELDS)
-
-    // "Repeat copies in incognito fields move the clip to the top" (vb_clip_move_incognito)
-    @Test fun theMoveSwitchIsOffByDefault() = assertFalse(ClipRule.DEFAULT_MOVE_INCOGNITO)
 }
