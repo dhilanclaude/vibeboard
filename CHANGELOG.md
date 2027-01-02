@@ -11,6 +11,12 @@ replaces an earlier one. `dev` (for example `0.3.2-dev1`) means a development bu
 Until a version has no dash, expect bugs and changes from one build to the next. Builds are signed with one release key, so each installs over
 the one before it as an ordinary update and keeps what the keyboard learned.
 
+## Next draft (after 0.4.3-rc4)
+
+Not in a published build yet.
+
+- **New: the keyboard measures, without using it, whether following short-term drift of your hand would help key decisions.** In memory only, it keeps a running average of where your last confident taps landed against the center of the key you meant (at three time scales, about 5, 25 and 50 taps; it starts over when a text field starts or after a five-minute pause) and counts what the decision would have been with the key centers moved by it. **Numbers only**: 15 weekly counters (`drift.*`) in the Full Export, not in the share file; nothing else is stored. It changes no key, no key shape and no suggestion. Switch: none (a measurement).
+
 ## 0.4.3-rc4 (2027-01-01, pre-release)
 
 Everything that changed since 0.4.2, the latest release. Development builds (`0.4.3-devN`) in between were not published.

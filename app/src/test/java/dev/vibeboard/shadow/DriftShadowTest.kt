@@ -241,6 +241,25 @@ class DriftShadowTest {
         assertEquals(4L, tot(ty3.count, DriftShadow.C_TAPS))
     }
 
+    @Test fun theKeyTargetHookHandsTheWordToTheDriftShadow() {
+        DriftShadow.resetForTest()
+        val was = KeyPriors.enabled
+        DecoderShadow.inlineForTest = true
+        try {
+            KeyPriors.enabled = true   // the other shadows of the hook stand back; only the drift shadow's part is looked at
+            val ty = Typist(g, snap(0.2), 51, 0.2, 0.1)
+            val j = ty.word(5)
+            for (t in j.taps) t.priorState = KeyPriors.NOT_IN_PLAY
+            KeyTargetShadow.evaluate(j)
+            assertEquals(5L, tot(ty.count, DriftShadow.C_TAPS))
+            // a word none of whose taps kept a snapshot is not handed over
+            val k = ty.word(3)
+            for (t in k.taps) t.priorSnap = null
+            KeyTargetShadow.evaluate(k)
+            assertEquals(5L, tot(ty.count, DriftShadow.C_TAPS))
+        } finally { KeyPriors.enabled = was; DecoderShadow.inlineForTest = false }
+    }
+
     @Test fun theCostPerTapIsSmall() {
         DriftShadow.resetForTest()
         val sn = snap(0.2)
