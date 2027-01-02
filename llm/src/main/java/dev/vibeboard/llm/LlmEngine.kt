@@ -344,9 +344,20 @@ class LlmEngine(
     /** the name of the worker thread (its compute threads carry it too) */
     val workerName: String get() = threadName
 
-    private fun applyWorkerPriority() {
-        guarded { backend.setWorkerPriority(settings.thread.priority) }
+    /** the number of model loads this engine has completed (the app compares it to know that the compute threads were made again) */
+    @Volatile var loadCount: Int = 0
+        private set
+
+    /** the nice value to use now: [niceOverride] when the app has set one, else what [niceProvider] says (a load can come before the app's first look at this engine) */
+    private fun wantedNice(): Int {
         val n = niceOverride
+        if (n != ThreadSetup.NO_NICE) return n
+        return try { niceProvider?.invoke(this) ?: ThreadSetup.NO_NICE } catch (_: Throwable) { ThreadSetup.NO_NICE }
+    }
+
+    private fun applyWorkerPriority() {
+        guarded { backend.setWorkerPriority(settings.thread.priority) }   // this sets the worker back to the default nice value: the wanted one is set again right after
+        val n = wantedNice()
         if (n != ThreadSetup.NO_NICE && settings.thread.priority == ThreadSetup.PRIORITY_NORMAL) guarded { backend.setWorkerNice(n) }
     }
 
@@ -894,6 +905,8 @@ class LlmEngine(
         if (settings.thread.affinity || settings.thread.singleThreads > 0 || settings.thread.poll != ThreadSetup.POLL_WAIT || !settings.thread.pool)
             guarded { backend.configureThreads(settings.thread, settings.threads) }
         loaded = true; ThreadCpu.forget()
+        loadCount++
+        try { loadedListener?.invoke(this) } catch (_: Throwable) {}   // the compute pool exists now: the app finds its threads by name once
         lastUse = nowMs()
         lastError = ""
         state = State.Ready
@@ -945,6 +958,15 @@ class LlmEngine(
     private inline fun <T> guarded(block: () -> T): T? = try { block() } catch (t: Throwable) { lastError = "native error"; null }
 
     companion object {
+        /**
+         * Set by the app (dev.vibeboard.typing.ThreadPrio): the nice value an engine's worker should have when its own [niceOverride] is not set yet, asked on the
+         * worker thread at every model load, before the model creates its compute threads; [ThreadSetup.NO_NICE] = none. Null: nobody asks.
+         */
+        @Volatile @JvmField var niceProvider: ((LlmEngine) -> Int)? = null
+
+        /** Set by the app: told, on the worker thread, when a model load has completed (the compute threads exist); must return quickly. */
+        @Volatile @JvmField var loadedListener: ((LlmEngine) -> Unit)? = null
+
         /** appended to the model path: the file that says a load is (or was, if the process died) in progress */
         /** one counter for all engines: a generation is never seen twice, even by an engine made after another was shut down */
         private val nextGeneration = java.util.concurrent.atomic.AtomicInteger()

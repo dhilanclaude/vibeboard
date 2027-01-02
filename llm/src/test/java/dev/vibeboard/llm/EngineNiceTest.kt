@@ -47,6 +47,45 @@ class EngineNiceTest {
         assertTrue("setWorkerNice" !in backend.calls)
     }
 
+    @Test fun theProviderValueIsUsedAtALoadWhenNoOverrideIsSetYetAndTheOverrideWins() {
+        try {
+            LlmEngine.niceProvider = { -4 }
+            score(engine())
+            assertEquals(-4, backend.workerNice)
+            assertTrue(backend.calls.indexOf("setWorkerNice") < backend.calls.indexOf("load"), "before the compute threads exist")
+            val b2 = FakeBackend()
+            val e = LlmEngine(b2).also { engines += it; it.niceOverride = -2; it.setModel(model.path) }
+            score(e)
+            assertEquals(-2, b2.workerNice)
+        } finally { LlmEngine.niceProvider = null }
+    }
+
+    @Test fun aProviderThatSaysNothingOrFailsChangesNothing() {
+        try {
+            LlmEngine.niceProvider = { ThreadSetup.NO_NICE }
+            score(engine())
+            assertTrue("setWorkerNice" !in backend.calls)
+            LlmEngine.niceProvider = { throw IllegalStateException("x") }
+            val b2 = FakeBackend()
+            val e = LlmEngine(b2).also { engines += it; it.setModel(model.path) }
+            score(e)
+            assertTrue("load" in b2.calls && "setWorkerNice" !in b2.calls)
+        } finally { LlmEngine.niceProvider = null }
+    }
+
+    @Test fun theLoadedListenerIsToldOncePerLoadAndItsFailureIsIgnored() {
+        val told = java.util.concurrent.atomic.AtomicInteger()
+        try {
+            LlmEngine.loadedListener = { told.incrementAndGet(); throw IllegalStateException("x") }
+            val e = engine()
+            score(e)
+            assertEquals(1, told.get())
+            assertEquals(1, e.loadCount)
+            assertTrue(backend.calls.indexOf("load") >= 0)
+        } finally { LlmEngine.loadedListener = null }
+    }
+
+
     @Test fun theOverrideIsAppliedAgainWhenTheSetupChanges() {
         val e = engine(nice = 5)
         score(e)
