@@ -293,6 +293,21 @@ fun PopupMenusScreen(onClickBack: () -> Unit) {
                                 modifier = Modifier.semantics { contentDescription = ctx.getString(R.string.vb_popups_remove, shown) }) { Text("✕") }
                         }
                     }
+                    // "Default entry": the one under the finger when the menu opens: the first (the others around it), or any entry (the menu then goes from left to right)
+                    if (menu.size > 1) {
+                        val chosen = store.edit(layout.name, key.label)?.default?.takeIf { it in menu }
+                        fun setDefault(d: String?) { PopupMenusModel.save(ctx, PopupMenusModel.withMenu(store, layout.name, key, menu, default = d)); version++ }
+                        Text(stringResource(R.string.vb_popups_default_title), Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), style = MaterialTheme.typography.titleSmall)
+                        FlowRow(Modifier.padding(horizontal = 8.dp)) {
+                            for ((value, text) in listOf<Pair<String?, String>>(null to stringResource(R.string.vb_popups_default_first)) + menu.map { it to entryName(ctx, it) }) {
+                                val desc = stringResource(R.string.vb_popups_default_button, text)
+                                TextButton(onClick = { setDefault(value) }, modifier = Modifier.semantics { contentDescription = desc }) {
+                                    Text(if (chosen == value) "✓ $text" else text, fontWeight = if (chosen == value) androidx.compose.ui.text.font.FontWeight.Bold else null)
+                                }
+                            }
+                        }
+                        Text(stringResource(R.string.vb_popups_default_note), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
+                    }
                     // "Hint shown on the key": Default (what "Select hint source" gives), None, or one entry of this menu
                     val choice = store.edit(layout.name, key.label)?.let { PopupEdits.hintChoice(it, menu.toTypedArray()) }
                     fun setHint(h: String?) { PopupMenusModel.save(ctx, PopupMenusModel.withMenu(store, layout.name, key, menu, h)); version++ }

@@ -41,7 +41,7 @@ object KeyTargetShadow : KeyTargetHook {
 
     override fun evaluate(job: KeyTargetJob) {
         if (dev.vibeboard.collect.Quiet.on) return   // measuring only
-        DriftShadow.offer(job)   // what a running shift of the learned centers would have done (counters drift.*, reads only; docs/engine-decoder.md section 229)
+        DriftShadow.offer(job)   // what a running shift of the learned centers would have done (counters drift.*, reads only; docs/engine-decoder.md section 230)
         if (job.taps.any { it.priorState != KeyPriors.NOT_IN_PLAY }) {
             // the prior was in play for this word: the other rule is the static one, which every touch remembered
             val static = KeyTargetTally.staticCodes(job)

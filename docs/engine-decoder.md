@@ -7281,7 +7281,23 @@ settings screens) are as before.
 
 **Tests.** `FloorLmTest` (engine), `SwipeFloorTest` (engine-eval: a simulated "lol" against an asset that lacks it, with and without the floor; ordinary words of the same shape family keep their share). Tools: `SwipeEvalKt simwords | hwswords | lmprobe`, and `floor=default|MARGIN` for the n-gram the evaluations use. No phone check.
 
-## 229. Short-term drift, measured in shadow: what a running shift of the learned key centers would have done (branch drift-shadow; no rule change, no setting, no default change, counters only)
+## 229. Long-press menus: any entry can be the default one, and a reordered menu keeps its shape (stored in `vb_popup_edits`; branch period-popup-order; no rule change, no new setting, no default change, no export change)
+
+**The request.** On the period key, "!" on the left and "?" on the right, with "?" still the one typed by holding and lifting. The entries could be moved on the "Long-press menus" screen, but the first entry was always the one under the finger, with the next one to its right.
+
+**Default entry.** For a key with two or more entries the screen offers "Default entry": "First in the list" (as before: the first is under the finger, the others are placed right and left of it in turn) or any entry. With a choice, the
+popup goes from left to right in the order of the list and is moved sideways so that the chosen entry is under the finger (`Key.getVbPopupDefaultIndex`, `PopupKeysKeyboardParams.setVbDefault`). Where that is not possible (no room beside the key, or an
+entry that would be in an upper row), the chosen entry is put at the place under the finger and the others keep their order (`PopupEdits.placed`): the chosen entry is always the default. It is stored as "d" in the key's edit; an older build ignores it. A choice whose entry leaves the menu (also in
+a field with another menu, such as the top level domains of a web address field) counts as none. A key with a choice is the person's own menu: "Remove redundant popups" and "Add each key's own letter" leave it alone, as for any changed menu.
+
+**Shape.** Any change of a menu used to drop its own number of columns for the theme's default (5), so moving one entry of a long menu (the period key in German, or with "more popup keys" on one of HeliBoard's layouts: two rows of up to 9) put nearly every entry elsewhere. A menu whose entries were only
+moved now keeps its columns; one with entries added or removed has at most the default number of columns or its own, whichever is more. Menus that were changed before the update get the wider shape too.
+
+**Pointer.** The "Select popup key order" dialogs (Preferences and the language's page) say that they set the order for all keys at once and name "Long-press menus" for a single key; the one in Preferences has a button that opens it.
+
+**Tests.** `PopupReorderTest` (the popups the keyboard builds: the request, every entry of every key of two layouts as the default, the shape of the long period menu, web address fields, the stored form), `PopupMenusRotationTest` (the choice on the screen). No phone check.
+
+## 230. Short-term drift, measured in shadow: what a running shift of the learned key centers would have done (branch drift-shadow; no rule change, no setting, no default change, counters only)
 
 **Question (the owner's).** Do the key decisions get better if the learned key centers follow where the last taps landed (grip, hand position, posture)? The analysis on public typists (60 people, real tap order) found the drift small and fast (offsets correlate with the last 1-3 taps; a shift with a half-life of 3-5 taps gains about 0.2 wrong keys per 1,000, one of 25 taps about 0.1, longer ones nothing, and every shift costs 0.1-0.3 per 1,000 for a typist with no drift), and could not measure the owner's own hand (an export has no tap order). So the keyboard now measures it on the owner's own typing, and changes nothing: the decision stays what it is, with the static learned centers.
 

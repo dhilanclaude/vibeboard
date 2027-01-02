@@ -31,7 +31,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
- * The short-term drift shadow (DriftShadow, docs/engine-decoder.md section 229): measure only. Synthetic typists only (random letters around the printed centers, a drift of a
+ * The short-term drift shadow (DriftShadow, docs/engine-decoder.md section 230): measure only. Synthetic typists only (random letters around the printed centers, a drift of a
  * known size or none); the decision function is the engine's (a snapshot's own field), so the tests check what the shadow does with it: the counters, that it reads and changes nothing.
  */
 class DriftShadowTest {

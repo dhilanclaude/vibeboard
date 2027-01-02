@@ -36,7 +36,7 @@ class DriftTracker(val halfLives: IntArray = DriftShadow.HALF_LIVES) {
 }
 
 /**
- * What a running shift of the learned key centers would have done, measured in shadow (numbers only; the owner approved measuring it, docs/engine-decoder.md section 229):
+ * What a running shift of the learned key centers would have done, measured in shadow (numbers only; the owner approved measuring it, docs/engine-decoder.md section 230):
  * nothing is shifted, no decision and no picture changes, and nothing but the weekly counters `drift.*` is kept.
  *
  * For every labeled letter tap whose touch had a key-prior snapshot (the labels of [dev.vibeboard.collect.KeyTargetJob]: the intended key is known), in tap order: BEFORE the tap

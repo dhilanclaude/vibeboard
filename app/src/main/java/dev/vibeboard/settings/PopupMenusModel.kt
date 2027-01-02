@@ -211,11 +211,12 @@ object PopupMenusModel {
     }
 
     /**
-     * [store] with the menu of [key] on [layout] set to [wanted] (the entries, in order) and the hint choice [hint] (null: Default, [PopupEdits.HINT_NONE]: none, else an entry):
-     * an edit only when it differs from the default. A hint that is no longer an entry of the new menu is dropped (back to Default).
+     * [store] with the menu of [key] on [layout] set to [wanted] (the entries, in order) and the hint choice [hint] (null: Default, [PopupEdits.HINT_NONE]: none, else an entry)
+     * and the default entry [default] (null: the first one): an edit only when it differs from the default. A hint or default that is no longer an entry of the new menu is dropped.
      */
-    fun withMenu(store: PopupEdits.Store, layout: String, key: MenuKey, wanted: List<String>, hint: String? = store.edit(layout, key.label)?.hint): PopupEdits.Store =
-        PopupEdits.with(store, layout, key.label, PopupEdits.diff(key.defaults, wanted, hint))
+    fun withMenu(store: PopupEdits.Store, layout: String, key: MenuKey, wanted: List<String>, hint: String? = store.edit(layout, key.label)?.hint,
+                 default: String? = store.edit(layout, key.label)?.default): PopupEdits.Store =
+        PopupEdits.with(store, layout, key.label, PopupEdits.diff(key.defaults, wanted, hint, default))
 
     // ---- "Key layout": the letters ---------------------------------------------------------------------------------------------------------------------------
 
