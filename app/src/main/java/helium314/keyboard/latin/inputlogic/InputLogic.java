@@ -1818,7 +1818,11 @@ public final class InputLogic {
                     )
                 )
         ) {
+            dev.vibeboard.typing.IcStats.begin(); // vibeboard: editor round trips of this event (timing space_ic / punct_ic)
+            dev.vibeboard.typing.SepStats.begin(); // vibeboard: where the time of this separator goes (timing feel_sep_*)
             handleSeparatorEvent(event, inputTransaction, handler);
+            dev.vibeboard.typing.SepStats.end(); // vibeboard
+            dev.vibeboard.typing.IcStats.end(codePoint == ' '); // vibeboard
             addToHistoryIfEmoji(StringUtils.newSingleCodePointString(codePoint), sv);
         } else {
             if (SpaceState.PHANTOM == inputTransaction.getSpaceState()) {
@@ -1989,6 +1993,13 @@ public final class InputLogic {
      * @param inputTransaction The transaction in progress.
      */
     private void handleSeparatorEvent(final Event event, final InputTransaction inputTransaction,
+            final LatinIME.UIHandler handler) {
+        if (!dev.vibeboard.typing.LoadPerf.on(dev.vibeboard.typing.LoadPerf.STEP_READS)) { handleSeparatorEventInner(event, inputTransaction, handler); return; } // vibeboard: load performance, step 2 off = as before
+        mConnection.vbReadScope(true); // the editor's answers to "text before the cursor" serve the later reads of this event (dev.vibeboard.typing.SpacePathReads)
+        try { handleSeparatorEventInner(event, inputTransaction, handler); } finally { mConnection.vbReadScope(false); }
+    }
+
+    private void handleSeparatorEventInner(final Event event, final InputTransaction inputTransaction,
             final LatinIME.UIHandler handler) {
         final int codePoint = event.getCodePoint();
         final SettingsValues settingsValues = inputTransaction.getSettingsValues();
@@ -4054,21 +4065,34 @@ public final class InputLogic {
             // for application-specified completions. As for recorrections, we never auto-correct,
             // so we don't come here either. Hence, the input style is necessarily
             // INPUT_STYLE_TYPING.
+            dev.vibeboard.typing.SepStats.pendingSuggest(); // vibeboard: measurement only (timing feel_sep_s1_*)
+            dev.vibeboard.typing.SepStats.start(dev.vibeboard.typing.SepStats.S1);
             performUpdateSuggestionStripSync(settingsValues, InputStyle.TYPING);
+            dev.vibeboard.typing.SepStats.stop(dev.vibeboard.typing.SepStats.S1);
         }
         // vibeboard: with the word decoder deciding, the word that is committed must be its decision for the complete typed word, however soon this key follows the last letter. The
         // suggestions of the last letters are computed after a delay, on another thread, and the synchronous update above waits for them at most GET_SUGGESTED_WORDS_TIMEOUT; if there is no
         // decision for exactly this word and its taps (pending update dropped, timed out, a tap linked late) it is computed here, now (a few ms), never taken from an older word.
         if (settingsValues.mVbTyping.getDecoderCorrects() && mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && !mWordComposer.isResumed()
                 && dev.vibeboard.shadow.LiveDecoder.INSTANCE.staleFor(mWordComposer.getTypedWord())) {
+            dev.vibeboard.typing.SepStats.start(dev.vibeboard.typing.SepStats.S2); // vibeboard: measurement only (timing feel_sep_s2_*)
             vbRecomputeAtCommit(settingsValues);
+            dev.vibeboard.typing.SepStats.stop(dev.vibeboard.typing.SepStats.S2);
         }
         // vibeboard: the cascade. The model's answer for this word is used if it is there, or waited for, at most the budget (default 40 ms, the one place where typing waits for the model);
         // then the decoder's own decision stands. The suggestions are computed again only if an answer has come that no decision used yet.
-        if (settingsValues.mVbTyping.getDecoderCorrects() && settingsValues.mVbTyping.getDecoderCascade() && mWordComposer.isComposingWord() && !mWordComposer.isBatchMode()
-                && dev.vibeboard.shadow.CascadeLive.INSTANCE.beforeCommit(mWordComposer.getTypedWord(), settingsValues.mVbTyping.getCascadeWaitMs(), () -> vbCascadeContext(mWordComposer.getTypedWord()))) {
+        final boolean vbCascadeOn = settingsValues.mVbTyping.getDecoderCorrects() && settingsValues.mVbTyping.getDecoderCascade() && mWordComposer.isComposingWord() && !mWordComposer.isBatchMode();
+        if (vbCascadeOn) dev.vibeboard.typing.SepStats.start(dev.vibeboard.typing.SepStats.S3); // vibeboard: measurement only (timing feel_sep_s3_*)
+        final boolean vbModelAnswered = vbCascadeOn
+                && dev.vibeboard.shadow.CascadeLive.INSTANCE.beforeCommit(mWordComposer.getTypedWord(), settingsValues.mVbTyping.getCascadeWaitMs(), () -> vbCascadeContext(mWordComposer.getTypedWord()));
+        if (vbCascadeOn) dev.vibeboard.typing.SepStats.stop(dev.vibeboard.typing.SepStats.S3);
+        if (vbModelAnswered) {
+            dev.vibeboard.typing.SepStats.secondSuggest();
+            dev.vibeboard.typing.SepStats.start(dev.vibeboard.typing.SepStats.S3B);
             performUpdateSuggestionStripSync(settingsValues, InputStyle.TYPING);
+            dev.vibeboard.typing.SepStats.stop(dev.vibeboard.typing.SepStats.S3B);
         }
+        dev.vibeboard.typing.SepStats.start(dev.vibeboard.typing.SepStats.S4); // vibeboard: up to the start of the commit: SpaceRepair, handle and address checks, StrayJoin
         SuggestedWordInfo autoCorrectionOrNull = mWordComposer.getAutoCorrectionOrNull();
         // vibeboard: missing spaces (dev.vibeboard.shadow.SpaceRepair): with the keyboard's own corrector acting, a token the decoder reads as two to four words
         // (a tap meant for the space bar landed on a letter, or a space was never tapped) is committed as those words, like an autocorrection; it only reads a decode made off this thread
@@ -4117,6 +4141,8 @@ public final class InputLogic {
         boolean isBatchMode = mWordComposer.isBatchMode();
         if (dev.vibeboard.inspect.DecisionInspector.on) dev.vibeboard.inspect.DecisionInspector.committed(typedWord, stringToCommit); // vibeboard: the decision inspector
         mVbWordMemory.joinTyped = vbJoinTyped;
+        dev.vibeboard.typing.SepStats.stop(dev.vibeboard.typing.SepStats.S4); // vibeboard: the commit starts; its stage ends with the separator handling (SepStats.end)
+        dev.vibeboard.typing.SepStats.start(dev.vibeboard.typing.SepStats.S5);
         try {
             commitChosenWord(settingsValues, stringToCommit, autoCorrectionOrNull, LastComposedWord.COMMIT_TYPE_DECIDED_WORD, separator);
         } finally { mVbWordMemory.joinTyped = null; }
@@ -4183,6 +4209,11 @@ public final class InputLogic {
     private void commitChosenWord(SettingsValues settingsValues, String chosenWord,
                                   @Nullable SuggestedWordInfo chosenWordInfo, int commitType, String separatorString) {
         mVbCommitSeparator = separatorString; // vibeboard: whether a handle ends with this commit
+        if (dev.vibeboard.typing.LoadPerf.on(dev.vibeboard.typing.LoadPerf.STEP_ORDER) && (chosenWordInfo == null || chosenWordInfo.getWordToReplace() == null)
+                && !mWordComposer.isCursorFrontOrMiddleOfComposingWord()) { // vibeboard: load performance, step 3 (off = the order below); a commit over the rest of a word after the cursor changes the text after it
+            final String vbPre = mConnection.vbCompleteCache();
+            if (vbPre != null) { vbCommitChosenWordFirst(settingsValues, chosenWord, chosenWordInfo, commitType, separatorString, vbPre); return; }
+        }
         mVbWordMemory.onCommit(settingsValues, chosenWord, chosenWordInfo, commitType, mWordComposer, mSuggestedWords, mConnection); // vibeboard
         dev.vibeboard.glue.LlmGlue.onCommit(mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && !(chosenWordInfo != null && chosenWordInfo.isEmoji()) ? mWordComposer.getTypedWord() : "", n -> mConnection.getTextBeforeCursor(n, 0)); // vibeboard: not for a gesture word
         vbLearnCapitals(settingsValues, chosenWord, commitType, separatorString); // vibeboard
@@ -4249,6 +4280,65 @@ public final class InputLogic {
             Log.d(TAG, "commitChosenWord() : " + runTimeMillis + " ms to run "
                     + "WordComposer.commitWord()");
         }
+    }
+
+    // vibeboard: load performance, step 3 (commit first). commitChosenWord for a plain commit (no word to replace) when the connection's cache is complete: the word goes to the editor
+    // before what learns from it (word memory, the model glue, learned capitals and corrections, which took a moment on the main thread in front of it). Those ask for "the text
+    // before the cursor while the word is still composing": the snapshot [pre] is exactly what the cache answered them in the old order (a complete cache answers every read), so they
+    // see the same text; nothing else they read changes with the commit (the composer and the suggestions stay as they are until commitWord at the end, as before). The order among
+    // them and the rest of the method is as in commitChosenWord.
+    private void vbCommitChosenWordFirst(SettingsValues settingsValues, String chosenWord, @Nullable SuggestedWordInfo chosenWordInfo, int commitType, String separatorString, final String pre) {
+        final CharSequence chosenWordWithSuggestions = getTextWithSuggestionSpan(mLatinIME, chosenWord, mSuggestedWords, getDictionaryFacilitatorLocale());
+        final NgramContext ngramContext = mConnection.getNgramContextFromNthPreviousWord(
+                settingsValues.mSpacingAndPunctuations, mWordComposer.isComposingWord() ? 2 : 1);
+        mConnection.commitText(chosenWordWithSuggestions, 1);
+        mVbWordMemory.onCommit(settingsValues, chosenWord, chosenWordInfo, commitType, mWordComposer, mSuggestedWords, n -> vbPreText(pre, n));
+        dev.vibeboard.glue.LlmGlue.onCommit(mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && !(chosenWordInfo != null && chosenWordInfo.isEmoji()) ? mWordComposer.getTypedWord() : "", n -> vbPreText(pre, n));
+        vbLearnCapitalsFrom(settingsValues, chosenWord, commitType, separatorString, pre);
+        vbLearnCorrectionsFrom(settingsValues, chosenWord, commitType, pre);
+        performAdditionToUserHistoryDictionary(settingsValues, chosenWord, ngramContext);
+        dev.vibeboard.swipe.SwipeTyping.wordCommitted(chosenWord, mWordComposer.isBatchMode());
+        VbCollect.onCommit(mWordComposer.isComposingWord() ? mWordComposer.getTypedWord() : "", chosenWord, commitType,
+                separatorString, chosenWordInfo, mSuggestedWords, mWordComposer.isBatchMode());
+        dev.vibeboard.shadow.PrevCheck.afterCommit(chosenWord, n -> mConnection.getTextBeforeCursor(n, 0));
+        dev.vibeboard.predict.VbPredict.onWordCommitted(chosenWord);
+        mLastComposedWord = mWordComposer.commitWord(commitType, chosenWord, separatorString, ngramContext);
+    }
+
+    /** what getTextBeforeCursor(n, 0) answers from a complete cache that held [pre] (committed text and composing word) */
+    private static CharSequence vbPreText(final String pre, final int n) {
+        dev.vibeboard.glue.ContextProbe.fromCache = true; // as the connection's own cache answer marks it
+        return pre.length() > n ? pre.substring(pre.length() - n) : pre;
+    }
+
+    // vibeboard: vbLearnCapitals for a snapshot of the text before the cursor (see vbCommitChosenWordFirst); keep the gates in step with vbLearnCapitals
+    private void vbLearnCapitalsFrom(final SettingsValues settingsValues, final String chosenWord, final int commitType, final String separatorString, final String pre) {
+        if (!settingsValues.mVbTyping.getLearnedCapitals() || !mWordComposer.isComposingWord() || mWordComposer.isBatchMode()
+                || !settingsValues.needsToLookupSuggestions() || !dev.vibeboard.collect.Keep.wordsFor(settingsValues) || !settingsValues.mUsePersonalizedDicts
+                || mConnection.hasSlowInputConnection()
+                || (commitType == LastComposedWord.COMMIT_TYPE_USER_TYPED_WORD && LastComposedWord.NOT_A_SEPARATOR.equals(separatorString))) return;
+        final SpacingAndPunctuations sp = settingsValues.mSpacingAndPunctuations;
+        dev.vibeboard.typing.LearnedCapitals.onCommit(settingsValues.mVbTyping,
+                StringUtilsKt.stripTrailingSeparatorsAndConnectors(chosenWord, sp),
+                StringUtilsKt.stripTrailingSeparatorsAndConnectors(mWordComposer.getTypedWord(), sp),
+                mWordComposer.getCapitalizedMode(), n -> vbPreText(pre, n));
+    }
+
+    // vibeboard: vbLearnCorrections for a snapshot of the text before the cursor (see vbCommitChosenWordFirst); keep it in step with vbLearnCorrections. The text AFTER the cursor is
+    // read from the editor when it is asked for (nothing we write changes it)
+    private void vbLearnCorrectionsFrom(final SettingsValues settingsValues, final String chosenWord, final int commitType, final String pre) {
+        if (commitType == LastComposedWord.COMMIT_TYPE_MANUAL_PICK && StringUtilsKt.isEmoji(chosenWord)) return; // an emoji in the place of a word is no correction of it
+        if (commitType == LastComposedWord.COMMIT_TYPE_MANUAL_PICK && mWordComposer.isComposingWord() && dev.vibeboard.typing.VbComplete.isPlaced(mWordComposer.getTypedWord(), chosenWord)) return; // a completion is no correction
+        if (!mWordComposer.isComposingWord() || mWordComposer.isBatchMode()) return;
+        try {
+            final SpacingAndPunctuations sp = settingsValues.mSpacingAndPunctuations;
+            final boolean pick = commitType == LastComposedWord.COMMIT_TYPE_MANUAL_PICK;
+            final String pending = pick && mSuggestedWords.getWillAutoCorrect() && mSuggestedWords.size() > 1 ? mSuggestedWords.getWord(1) : null;
+            final boolean start = mConnection.vbNgramContextFrom(pre, sp, 2).isBeginningOfSentenceContext();
+            dev.vibeboard.typing.LearnedCorrections.onCommit(settingsValues,
+                    StringUtilsKt.stripTrailingSeparatorsAndConnectors(mWordComposer.getTypedWord(), sp),
+                    StringUtilsKt.stripTrailingSeparatorsAndConnectors(chosenWord, sp), pick, pending, start, n -> vbPreText(pre, n), n -> mConnection.getTextAfterCursor(n, 0));
+        } catch (final Throwable ignored) { }
     }
 
     /**

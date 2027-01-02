@@ -84,6 +84,14 @@ class WordMemory {
         sv: SettingsValues, committed: String, info: SuggestedWordInfo?, commitType: Int, composer: WordComposer,
         suggested: SuggestedWords, connection: RichInputConnection
     ) {
+        onCommit(sv, committed, info, commitType, composer, suggested, { n: Int -> connection.getTextBeforeCursor(n, 0) })
+    }
+
+    /** the same, with the text before the cursor as it was while the word was composing, from [textBefore] (load performance, step 3: the word may be in the editor already) */
+    fun onCommit(
+        sv: SettingsValues, committed: String, info: SuggestedWordInfo?, commitType: Int, composer: WordComposer,
+        suggested: SuggestedWords, textBefore: (Int) -> CharSequence?
+    ) {
         if (!sv.mVbTyping.wordMemory) return
         if (jumped) clear()
         val typed = joinTyped ?: composer.typedWord
@@ -104,7 +112,7 @@ class WordMemory {
             resumedEntry = null; resumedSplitBefore = 0
             return
         }
-        val before = connection.getTextBeforeCursor(typed.length + CONTEXT_CHARS, 0)?.toString() ?: return
+        val before = textBefore(typed.length + CONTEXT_CHARS)?.toString() ?: return
         if (!before.endsWith(typed)) return // not what we think we are committing (combining, lagging editor...)
         val context = before.dropLast(typed.length)
         val candidates = if (suggested !is PunctuationSuggestions && suggested.typedWordInfo?.word == typed) suggested.suggestedWordInfoList else emptyList()

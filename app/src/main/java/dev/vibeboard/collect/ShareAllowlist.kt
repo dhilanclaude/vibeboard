@@ -17,6 +17,10 @@ internal object ShareAllowlist {
     private const val PKIND = "mark_for_space|space_for_mark|comma_for_period|period_for_comma|mark_for_other|other_for_mark|other"
 
     private val COUNTER_NAMES = """
+adpf.errors
+adpf.reports
+adpf.session_created
+adpf.unavailable
 autocorrect.fired
 autocorrect.fixed_retype
 autocorrect.undone
@@ -156,6 +160,11 @@ dual.words
 engine_differs.row#
 engine_space_gained
 engine_taps.row#
+feel.down_while_busy
+feel.echo.none
+feel.schedstat.unreadable
+feel.sep.pending_suggest
+feel.sep.second_suggest
 health.anr
 health.cold_start
 health.crash_java
@@ -670,6 +679,8 @@ words.untracked
 
     /** counter families whose names have a structure rather than a list (positions and key groups: schema 48; the comparison of key-target modes: schema 47) */
     private val COUNTER_REGEXES = listOf(
+        // thread priorities (LoadPerf step 4, dev.vibeboard.typing.ThreadPrio; numbers only): a thread of ROLE was raised / lowered to nice VALUE (n = negative), or the system refused it
+        "priority\\.(raised|lowered|refused|kept|seen)\\.(main|handler|model|compare|feature_bg|log_bg)\\.n?\\d{1,2}",
         "kpos\\.(field|word|later)\\.(dec|prt)\\.(digit|top|home|bottom|rare|space|other)\\.(taps|ready|changed|wrong|harm|help)",
         "modes\\.($CFG)\\.(taps|replay_differs)(\\.plain)?",
         "modes\\.($CFG)\\.($CFG)\\.(differs|cfg_right|act_right|center_lost|learned)(\\.plain)?",
@@ -749,12 +760,50 @@ decoder_ngram_load
 decoder_shadow
 decoder_skipped_taps
 decoder_user_words
+feel_echo_commit
+feel_echo_letter
+feel_input_delay_down
+feel_input_delay_up
+feel_sep_s1_suggest_wait
+feel_sep_s1_suggest_wait_cpu
+feel_sep_s1_suggest_wait_rq
+feel_sep_s2_recompute
+feel_sep_s2_recompute_cpu
+feel_sep_s2_recompute_rq
+feel_sep_s3_model_wait
+feel_sep_s3_model_wait_cpu
+feel_sep_s3_model_wait_rq
+feel_sep_s3b_second_suggest
+feel_sep_s3b_second_suggest_cpu
+feel_sep_s3b_second_suggest_rq
+feel_sep_s4_join_repair
+feel_sep_s4_join_repair_cpu
+feel_sep_s4_join_repair_rq
+feel_sep_s5_commit
+feel_sep_s5_commit_cpu
+feel_sep_s5_commit_rq
+feel_sep_total
+feel_sep_total_cpu
+feel_sep_total_rq
 dual_llm_load
 dual_llm_low_skipped_busy
 dual_llm_unload_shutdown
 dual_model_changed
 dual_pss_both_mb
 dual_rss_both_mb
+ic_cached_before
+ic_cached_caps
+ic_batch
+ic_commit
+ic_composing
+ic_delete
+ic_get_after
+ic_get_before
+ic_get_extracted
+ic_get_selected
+ic_key
+ic_other
+ic_select
 key_label_centroids
 key_label_frame
 key_model_after_slot
@@ -822,6 +871,12 @@ predict_start
 predict_start_fallback
 prevmsg_with
 prevmsg_without
+punct_ic
+punct_ic_cached
+punct_ic_reads
+space_ic
+space_ic_cached
+space_ic_reads
 store_load
 store_save
 stray_join
@@ -834,7 +889,9 @@ swipe_model_none
 swipe_model_timeout
 swipe_model_used
 touch_main_down
+touch_main_down_cpu
 touch_main_up
+touch_main_up_cpu
 """.trimIndent().lines().filter { it.isNotBlank() }.toSet()
 
     fun stageAllowed(name: String): Boolean = name in STAGES

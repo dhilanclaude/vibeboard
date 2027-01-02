@@ -150,6 +150,19 @@ class ShadowInputMethodService {
         var nullReadsLeft = 0
         /** how long each read of the text takes (vibeboard): the clock advances by it, like a busy app or phone */
         var readDelayMs = 0L
+        /** called with the text of every commitText the editor applies, before it does (vibeboard: a test looks at the keyboard's state at that moment) */
+        var onCommitText: ((CharSequence) -> Unit)? = null
+        /** every call the keyboard made on the connection, in order: "R:..." for a read, "W:..." for a write (vibeboard, the space-path replay test counts the reads) */
+        val ioLog: MutableList<String> = Collections.synchronizedList(mutableListOf<String>())
+        /** reads answer like a real editor: the LAST n characters before the cursor, at most [maxBeforeChars] of them (an editor such as Gecko's caps what it returns) (vibeboard) */
+        var realisticReads = false
+        var maxBeforeChars = Int.MAX_VALUE
+        /** an editor that never answers a read of the text (every read returns null): a cursor that stays unknown (vibeboard) */
+        var readsFail = false
+        /** an editor that answers the first read after each of our edits with the text from before that edit (an app that applies edits late, or keeps its own copy) (vibeboard) */
+        var staleAfterWrite = false
+        private var staleBefore: String? = null
+        private fun noteWrite() { if (staleAfterWrite && staleBefore == null) staleBefore = textBeforeCursor }
         /** an editor that applies the edits of a batch only at its end, like a Compose text field (vibeboard): reads in the batch answer with the text from before it */
         var asyncBatch = System.getenv("VB_ASYNC_BATCH") == "1"
         private val pendingOps = mutableListOf<() -> Unit>()
@@ -202,6 +215,8 @@ class ShadowInputMethodService {
             staleReadsLeft = 0
             nullReadsLeft = 0
             readDelayMs = 0L
+            onCommitText = null
+            ioLog.clear(); realisticReads = false; maxBeforeChars = Int.MAX_VALUE; readsFail = false; staleAfterWrite = false; staleBefore = null
             pendingOps.clear()
             pendingUpdates.clear()
             committedTexts.clear()
@@ -224,24 +239,31 @@ class ShadowInputMethodService {
         // pretty clear (though this may be slow depending on the editor)
         // bad return value here is likely the cause for that weird bug improved/fixed by fixIncorrectLength
         override fun getTextBeforeCursor(p0: Int, p1: Int): CharSequence? {
+            ioLog.add("R:before:$p0")
             if (readDelayMs > 0) org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(readDelayMs))
+            if (readsFail) return null
             if (nullReadsLeft > 0) { nullReadsLeft--; return null }
-            return if (staleReadsLeft > 0 && staleText != null) { staleReadsLeft--; staleText!!.takeLast(p0) } else textBeforeCursor.take(p0)
+            val stale = staleBefore
+            if (stale != null) { staleBefore = null; return stale.takeLast(minOf(p0, maxBeforeChars)) }
+            return if (staleReadsLeft > 0 && staleText != null) { staleReadsLeft--; staleText!!.takeLast(p0) }
+            else if (realisticReads) textBeforeCursor.takeLast(minOf(p0, maxBeforeChars)) else textBeforeCursor.take(p0)
         }
         // pretty clear (though this may be slow depending on the editor)
         override fun getTextAfterCursor(p0: Int, p1: Int): CharSequence {
+            ioLog.add("R:after:$p0")
             if (readDelayMs > 0) org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(readDelayMs))
             return textAfterCursor.take(p0)
         }
         // pretty clear
-        override fun getSelectedText(p0: Int): CharSequence? = if (selectionStart == selectionEnd) null
-        else text.substring(selectionStart, selectionEnd)
+        override fun getSelectedText(p0: Int): CharSequence? { ioLog.add("R:selected"); return if (selectionStart == selectionEnd) null else text.substring(selectionStart, selectionEnd) }
         // inserts text at cursor (right?), and sets it as composing text
         // this REPLACES currently composing text (even if at a different position)
         // moves the cursor: positive means relative to composing text start, negative means relative to start
         override fun setComposingText(newText: CharSequence, cursor: Int): Boolean {
             val copy: CharSequence = if (newText is android.text.Spanned) android.text.SpannableString(newText) else newText.toString() // the keyboard reuses its text objects; a late editor has to keep a copy
             if (!applying && asyncBatch && batchEdit > 0) { pendingOps.add { setComposingText(copy, cursor) }; return true }
+            if (!inCommit) ioLog.add("W:setComposingText:$newText")
+            noteWrite()
             callLog.add("setComposingText")
             // vibeboard: Firefox's address bar (InlineAutocompleteEditText.removeAutocompleteOnComposing): the highlighted completion after the typed text is removed when the new text is not a start of the editor's text
             // (the text is then set normally), or, when it is, only if the composing region is longer than the new text (the call is then dropped)
@@ -287,6 +309,7 @@ class ShadowInputMethodService {
         }
         override fun setComposingRegion(p0: Int, p1: Int): Boolean {
             if (queueIfBatch { setComposingRegion(p0, p1) }) return true
+            ioLog.add("W:setComposingRegion:$p0,$p1")
             callLog.add("setComposingRegion")
             println("setComposingRegion, $p0, $p1")
             // like BaseInputConnection: the two ends are put in order and kept inside the text (the keyboard's expected cursor can be one ahead of the editor for a moment)
@@ -297,6 +320,7 @@ class ShadowInputMethodService {
         // sets composing text empty, but doesn't change actual text
         override fun finishComposingText(): Boolean {
             if (queueIfBatch { finishComposingText() }) return true
+            if (!inCommit) ioLog.add("W:finishComposingText")
             callLog.add("finishComposingText")
             composingStart = -1
             composingEnd = -1
@@ -306,6 +330,9 @@ class ShadowInputMethodService {
         override fun commitText(p0: CharSequence, p1: Int): Boolean {
             val copy: CharSequence = if (p0 is android.text.Spanned) android.text.SpannableString(p0) else p0.toString()
             if (!applying && asyncBatch && batchEdit > 0) { pendingOps.add { commitText(copy, p1) }; return true }
+            onCommitText?.invoke(p0)
+            ioLog.add("W:commitText:$p0")
+            noteWrite()
             callLog.add("commitText")
             committedTexts.add(p0)
             inCommit = true
@@ -338,6 +365,7 @@ class ShadowInputMethodService {
         }
         override fun setSelection(p0: Int, p1: Int): Boolean {
             if (queueIfBatch { setSelection(p0, p1) }) return true
+            ioLog.add("W:setSelection:$p0,$p1")
             selectionStart = p0
             selectionEnd = p1
             // todo: call InputMethodService.onUpdateSelection(int, int, int, int, int, int), but only after batch edit is done!
@@ -348,6 +376,8 @@ class ShadowInputMethodService {
         // todo: may delete only one half of a surrogate pair, but this should be avoided by RichInputConnection (maybe throw error)
         override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
             if (queueIfBatch { deleteSurroundingText(beforeLength, afterLength) }) return true
+            ioLog.add("W:deleteSurroundingText:$beforeLength,$afterLength")
+            noteWrite()
             callLog.add("deleteSurroundingText:$beforeLength")
             // delete only before or after selection
             text = textBeforeCursor.substring(0, textBeforeCursor.length - minOf(beforeLength, textBeforeCursor.length)) + // vibeboard: an editor deletes what is there
@@ -374,6 +404,8 @@ class ShadowInputMethodService {
         }
         override fun sendKeyEvent(p0: KeyEvent): Boolean {
             if (queueIfBatch { sendKeyEvent(p0) }) return true
+            ioLog.add("W:sendKeyEvent:${p0.action},${p0.keyCode}")
+            noteWrite()
             if (p0.action != KeyEvent.ACTION_DOWN) return true // only change the text on key down, like RichInputConnection does
             if (p0.keyCode == KeyEvent.KEYCODE_DEL) {
                 if (selectionEnd == 0) return true // nothing to delete
@@ -403,6 +435,7 @@ class ShadowInputMethodService {
         }
         // implementation is only to work with getTextBeforeCursorAndDetectLaggyConnection
         override fun getExtractedText(p0: ExtractedTextRequest?, p1: Int): ExtractedText {
+            ioLog.add("R:extracted")
             return ExtractedText().also {
                 it.startOffset = 0
                 it.selectionStart = selectionStart
@@ -410,7 +443,7 @@ class ShadowInputMethodService {
             }
         }
         // only effect is flashing, so whatever...
-        override fun commitCorrection(p0: CorrectionInfo?): Boolean = true
+        override fun commitCorrection(p0: CorrectionInfo?): Boolean { ioLog.add("W:commitCorrection"); return true }
         // implement only when necessary
         override fun getCursorCapsMode(p0: Int): Int = TODO("Not yet implemented")
         override fun deleteSurroundingTextInCodePoints(p0: Int, p1: Int): Boolean = TODO("Not yet implemented")

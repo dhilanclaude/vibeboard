@@ -655,6 +655,7 @@ public class LatinIME extends InputMethodService implements
     public void onDestroy() {
         final long vbT0 = android.os.SystemClock.uptimeMillis(); // vibeboard: how long the main thread spends here (the test hook logs it)
         dev.vibeboard.collect.SaveHub.flushAll("destroy"); // vibeboard
+        dev.vibeboard.typing.ThreadPrio.destroyed(); // vibeboard: the performance hint session ends
         dev.vibeboard.engine.KeyViz.release(); // vibeboard
         try { unregisterReceiver(mVbShutdownReceiver); } catch (RuntimeException ignored) { }
         mClipboardHistoryManager.onDestroy();

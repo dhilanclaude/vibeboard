@@ -332,6 +332,8 @@ object LlmRuntime {
     }
 
     /** the comparison engine if it exists already (no thread is started) */
+    fun liveEngineIfCreated(): LlmEngine? = instances[liveSlotCache.coerceAtLeast(0)]?.engine
+
     fun comparisonEngineIfCreated(): LlmEngine? = instances[1 - liveSlotCache.coerceAtLeast(0)]?.engine
 
     /**

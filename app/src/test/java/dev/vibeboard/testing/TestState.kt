@@ -33,6 +33,7 @@ object TestState {
         "dev.vibeboard.engine.KeyPriors", "dev.vibeboard.engine.KeyViz", "dev.vibeboard.engine.KeyLabels", "dev.vibeboard.engine.KeyBorders",
         "dev.vibeboard.engine.HitEngine", "dev.vibeboard.engine.SymbolPos", "dev.vibeboard.engine.ModelKeyPriors", "dev.vibeboard.engine.FnKeys",
         "dev.vibeboard.engine.ContextWeight", "dev.vibeboard.engine.TestHook",
+        "dev.vibeboard.typing.SepStats", "dev.vibeboard.typing.SchedStat", "dev.vibeboard.typing.PerfHints", "dev.vibeboard.typing.ThreadPrio", "dev.vibeboard.typing.IcStats", "dev.vibeboard.typing.EchoStats", "dev.vibeboard.typing.InputDelay",
         "dev.vibeboard.personal.VbPersonal",
         "dev.vibeboard.typing.LearnedCorrections", "dev.vibeboard.typing.VbComplete", "dev.vibeboard.typing.TextReplacements", "dev.vibeboard.typing.EmailTokens",
         "dev.vibeboard.shadow.DecoderShadow", "dev.vibeboard.shadow.StrayJoin", "dev.vibeboard.shadow.SpaceRepair", "dev.vibeboard.shadow.KeyTargetShadow", "dev.vibeboard.shadow.DriftShadow",

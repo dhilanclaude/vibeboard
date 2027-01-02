@@ -115,6 +115,8 @@ interface LlmBackend {
     fun consistency(text: String, chunk: Int): Double?
     /** Priority of the calling (worker) thread, as [ThreadSetup.priority]; the threads it creates inherit it. */
     fun setWorkerPriority(priority: Int) {}
+    /** Sets the calling (worker) thread to the nice value [nice] after [setWorkerPriority] (the app's thread-priority step, see [LlmEngine.niceOverride]); the threads it creates inherit it. */
+    fun setWorkerNice(nice: Int) {}
     /** Pool, thread counts, spin level and cpu confinement for the loaded model ([threads] for batches); "" or what was refused. */
     fun configureThreads(setup: ThreadSetup, threads: Int): String = ""
     /** Milliseconds of [reps] back-to-back decodes of one token; empty on failure. */
@@ -205,6 +207,19 @@ class NativeBackend(private val slot: Int = 0) : LlmBackend {
             }
         } catch (_: Throwable) {
         }
+    }
+
+    override fun setWorkerNice(nice: Int) {
+        try {
+            if (android.os.Build.VERSION.SDK_INT <= 0) return
+            val tid = android.os.Process.myTid()
+            // only ever more favorable than now, and the system may refuse a value: then the next one up (-2) is tried once
+            if (android.os.Process.getThreadPriority(tid) <= nice) return
+            try { android.os.Process.setThreadPriority(nice) } catch (_: Throwable) {}
+            if (nice < -2 && android.os.Process.getThreadPriority(tid) > nice && android.os.Process.getThreadPriority(tid) > -2) {
+                try { android.os.Process.setThreadPriority(-2) } catch (_: Throwable) {}
+            }
+        } catch (_: Throwable) {}
     }
 
     override fun configureThreads(setup: ThreadSetup, threads: Int): String {

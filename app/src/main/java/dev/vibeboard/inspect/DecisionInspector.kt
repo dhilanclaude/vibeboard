@@ -331,7 +331,7 @@ object DecisionInspector {
         work++
         val row = EvalRow(text)
         synchronized(s.evals) { s.evals.removeAll { it.text == text }; s.evals.add(row); while (s.evals.size > EVALS_KEPT) s.evals.removeAt(0) }
-        val ex = synchronized(lock) { executor ?: Executors.newSingleThreadExecutor { Thread(it, "vb-inspector").also { t -> t.isDaemon = true } }.also { executor = it } }
+        val ex = synchronized(lock) { executor ?: Executors.newSingleThreadExecutor { Thread(dev.vibeboard.typing.ThreadPrio.lowered(it, dev.vibeboard.typing.ThreadPrio.LOG_BG, dev.vibeboard.typing.ThreadPrio.NICE_LOG_BG), "vb-inspector").also { t -> t.isDaemon = true } }.also { executor = it } }
         try { ex.execute { try { compute(s, row) } catch (_: Throwable) { row.why = "could not be evaluated"; row.done = true; row.modelState = ModelState.NO_MODEL; fire() } } } catch (_: Throwable) {}
     }
 

@@ -1623,6 +1623,17 @@ object KeyPriors {
         Timing.recordHist(stage, ns / 1e6f, 1)
     }
 
+    /** [touchMainTime] plus the thread CPU time of the same event ([cpu0]: the thread's CPU ns at its start, 0 = not measured): touch_main_down_cpu / touch_main_up_cpu,
+     *  so wall against CPU tells a busy phone (waiting for a CPU) from slow work. Also tells the performance hint session how long an up event took (LoadPerf step 5). */
+    fun touchMainTime(action: Int, ns: Long, cpu0: Long) {
+        if (action == 1 || action == 6) dev.vibeboard.typing.PerfHints.reportUp(ns)
+        touchMainTime(action, ns)
+        if (cpu0 <= 0L || !VbCollect.collecting()) return
+        val stage = when (action) { 0, 5 -> "touch_main_down_cpu"; 1, 6 -> "touch_main_up_cpu"; else -> return }
+        val c = android.os.Debug.threadCpuTimeNanos() - cpu0
+        if (c >= 0L) Timing.recordHist(stage, c / 1e6f, 1)
+    }
+
     /** the composing word and previous words of the last state a prior was wanted for (tests; memory only) */
     @Volatile var lastAsk: Pair<String, List<String>>? = null
 
