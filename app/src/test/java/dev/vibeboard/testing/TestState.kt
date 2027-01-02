@@ -35,7 +35,7 @@ object TestState {
         "dev.vibeboard.engine.ContextWeight", "dev.vibeboard.engine.TestHook",
         "dev.vibeboard.personal.VbPersonal",
         "dev.vibeboard.typing.LearnedCorrections", "dev.vibeboard.typing.VbComplete", "dev.vibeboard.typing.TextReplacements", "dev.vibeboard.typing.EmailTokens",
-        "dev.vibeboard.shadow.DecoderShadow", "dev.vibeboard.shadow.StrayJoin", "dev.vibeboard.shadow.SpaceRepair", "dev.vibeboard.shadow.KeyTargetShadow",
+        "dev.vibeboard.shadow.DecoderShadow", "dev.vibeboard.shadow.StrayJoin", "dev.vibeboard.shadow.SpaceRepair", "dev.vibeboard.shadow.KeyTargetShadow", "dev.vibeboard.shadow.DriftShadow",
         "dev.vibeboard.shadow.PrevCheck", "dev.vibeboard.shadow.AdaptiveWait", "dev.vibeboard.shadow.DualModel", "dev.vibeboard.shadow.CascadeLive",
         "dev.vibeboard.shadow.HandleCorrect", "dev.vibeboard.shadow.LiveDecoder", "dev.vibeboard.shadow.ShadowTouch",
         "dev.vibeboard.glue.LlmGlue",
