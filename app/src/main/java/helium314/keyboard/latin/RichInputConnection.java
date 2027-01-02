@@ -619,6 +619,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
      */
     public int getCursorCapsMode(final int inputType,
             final SpacingAndPunctuations spacingAndPunctuations, final boolean hasSpaceBefore) {
+        dev.vibeboard.typing.IcStats.cachedCaps(); // vibeboard: answered from the cache (timing ic_cached_caps)
         mIC = dev.vibeboard.typing.EditorTrace.wrap(mParent.getCurrentInputConnection()); // vibeboard
         if (!isConnected()) {
             return Constants.TextUtils.CAP_MODE_OFF;
@@ -681,6 +682,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         if (INVALID_CURSOR_POSITION != mExpectedSelStart
                 && (cachedLength >= n || cachedLength >= mExpectedSelStart)) {
             dev.vibeboard.glue.ContextProbe.fromCache = true; // vibeboard: timing of the language-model context read
+            dev.vibeboard.typing.IcStats.cachedBefore(); // vibeboard: a read the editor never sees (timing ic_cached_before)
             final StringBuilder s = new StringBuilder(mCommittedTextBeforeComposingText.toString());
             // We call #toString() here to create a temporary object.
             // In some situations, this method is called on a worker thread, and it's possible

@@ -327,12 +327,28 @@ class LlmEngine(
     fun setThreadSetup(setup: ThreadSetup) = control {
         settings.thread = setup
         if (loaded) {
-            guarded { backend.setWorkerPriority(setup.priority) }
+            applyWorkerPriority()
             guarded { backend.configureThreads(setup, settings.threads) }
         }
     }
 
     fun threadSetup(): ThreadSetup = settings.thread
+
+    /**
+     * The nice value the app wants for the worker (and the compute threads it creates, which inherit it) while the setup's priority is the default (NORMAL);
+     * [ThreadSetup.NO_NICE] = as the setup says (the old behavior). Read where the worker's priority is set (a model load, a change of setup); changing it does
+     * not interrupt a running call: the app sets the threads that exist now itself (dev.vibeboard.typing.ThreadPrio).
+     */
+    @Volatile var niceOverride: Int = ThreadSetup.NO_NICE
+
+    /** the name of the worker thread (its compute threads carry it too) */
+    val workerName: String get() = threadName
+
+    private fun applyWorkerPriority() {
+        guarded { backend.setWorkerPriority(settings.thread.priority) }
+        val n = niceOverride
+        if (n != ThreadSetup.NO_NICE && settings.thread.priority == ThreadSetup.PRIORITY_NORMAL) guarded { backend.setWorkerNice(n) }
+    }
 
     fun unloadNow(reason: String = "trim") = control { unloadModel(reason) }
 
@@ -856,7 +872,7 @@ class LlmEngine(
             backendReady = true
         }
         // the threads the model creates inherit the priority of this one
-        guarded { backend.setWorkerPriority(settings.thread.priority) }
+        applyWorkerPriority()
         val t0 = System.nanoTime()
         loadingNow = true
         guarded { backend.clearCancel() }   // a cancel that came before the load started belongs to the request that is being replaced

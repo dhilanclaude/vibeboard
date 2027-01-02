@@ -33,6 +33,8 @@ data class ThreadSetup(
         const val PRIORITY_LOW = 0
         const val PRIORITY_NORMAL = 1
         const val PRIORITY_FOREGROUND = 2
+        /** [LlmEngine.niceOverride] value for "no override": the worker's priority is what the setup says */
+        const val NO_NICE = Int.MIN_VALUE
 
         /** the presets of the Language model screen; 0 is the default */
         val PRESETS = listOf(

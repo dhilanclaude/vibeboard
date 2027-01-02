@@ -1818,7 +1818,9 @@ public final class InputLogic {
                     )
                 )
         ) {
+            dev.vibeboard.typing.IcStats.begin(); // vibeboard: editor round trips of this event (timing space_ic / punct_ic)
             handleSeparatorEvent(event, inputTransaction, handler);
+            dev.vibeboard.typing.IcStats.end(codePoint == ' '); // vibeboard
             addToHistoryIfEmoji(StringUtils.newSingleCodePointString(codePoint), sv);
         } else {
             if (SpaceState.PHANTOM == inputTransaction.getSpaceState()) {

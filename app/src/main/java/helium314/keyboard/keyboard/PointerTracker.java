@@ -662,6 +662,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         final int x = (int)me.getX(index);
         final int y = (int)me.getY(index);
         final long vbT0 = System.nanoTime(); // vibeboard: main-thread time of a touch event (timing touch_main_down / touch_main_up)
+        final long vbC0 = dev.vibeboard.engine.HitGuard.cpuNow(); // vibeboard: and the thread's CPU time for it (touch_main_up_cpu)
         final int vbLedgerPrev = dev.vibeboard.collect.TapLedger.enter(mPointerId); // vibeboard: what the input logic gets meanwhile belongs to this finger
         switch (action) {
             case MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
@@ -678,7 +679,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             case MotionEvent.ACTION_CANCEL -> onCancelEvent(x, y, eventTime);
         }
         dev.vibeboard.collect.TapLedger.leave(vbLedgerPrev); // vibeboard
-        dev.vibeboard.engine.HitGuard.touchMainTime(action, System.nanoTime() - vbT0); // vibeboard
+        dev.vibeboard.engine.HitGuard.touchMainTime(action, System.nanoTime() - vbT0, vbC0); // vibeboard
     }
 
     private void onDownEvent(final int x, final int y, final long eventTime,

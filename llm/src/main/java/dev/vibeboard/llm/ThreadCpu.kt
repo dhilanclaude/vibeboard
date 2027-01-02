@@ -39,6 +39,9 @@ object ThreadCpu {
         } catch (_: Throwable) { usable = false; return 0L }
     }
 
+    /** the ids of the threads of this process named [name] now (reads /proc: a few milliseconds, never on the main thread) */
+    @JvmStatic fun tidsOf(name: String): IntArray = try { list(name) } catch (_: Throwable) { IntArray(0) }
+
     private fun list(name: String): IntArray {
         val dir = File("/proc/self/task").list() ?: return IntArray(0)
         val out = ArrayList<Int>()

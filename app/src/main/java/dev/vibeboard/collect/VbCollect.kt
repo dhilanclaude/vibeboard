@@ -341,7 +341,7 @@ object VbCollect {
     /** A new text field (or the same one again) is started: decides whether it may be collected from. */
     @JvmStatic fun startField(context: Context, editorInfo: EditorInfo?, sv: SettingsValues) = safe { r ->
         dev.vibeboard.engine.KeyPriors.invalidate(dev.vibeboard.engine.KeyPriors.WHY_FIELD); dev.vibeboard.engine.KeyPriors.fieldStarted(context); dev.vibeboard.engine.KeyPriors.fieldIdentity(editorInfo?.let { "${it.packageName}/${it.fieldId}/${it.fieldName}/${it.inputType}/${it.imeOptions}" }) /* "Pause key resizing" ends with another field */; dev.vibeboard.shadow.SpaceRepair.invalidate(); dev.vibeboard.shadow.StrayJoin.invalidate()
-        dev.vibeboard.engine.TestHook.apply(context.prefs(), context.filesDir) ; dev.vibeboard.typing.LoadPerf.apply(context.filesDir) // the hidden test hook (off by default)
+        dev.vibeboard.engine.TestHook.apply(context.prefs(), context.filesDir) ; dev.vibeboard.typing.LoadPerf.apply(context.filesDir); dev.vibeboard.typing.ThreadPrio.apply(context) // the hidden test hook (off by default); thread priorities and performance hints (LoadPerf steps 4, 5)
         try { dev.vibeboard.auto.AutoSettings.fieldStarted(context) } catch (_: Throwable) {} // "Let the keyboard choose": decisions are made and applied here, at the start of a field, never in a word
         dev.vibeboard.engine.FnKeys.forget() // an app that restarts its input ends no field
         SaveHub.shown() // the keyboard is on screen: a pending hide write is dropped ([SaveHub])
@@ -415,6 +415,7 @@ object VbCollect {
 
     @JvmStatic fun keyboardHidden() = safe { r ->
         try { dev.vibeboard.swipe.SwipeTyping.fieldEnded() } catch (_: Throwable) {}
+        dev.vibeboard.typing.PerfHints.close() // the performance hint session ends with the keyboard's window
         dev.vibeboard.engine.KeyViz.fieldClosed()
         dev.vibeboard.engine.KeyPriors.invalidate(dev.vibeboard.engine.KeyPriors.WHY_FIELD); dev.vibeboard.shadow.SpaceRepair.invalidate(); dev.vibeboard.shadow.StrayJoin.invalidate()
         dev.vibeboard.engine.FnKeys.forget()

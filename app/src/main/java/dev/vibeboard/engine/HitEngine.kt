@@ -146,6 +146,14 @@ object HitGuard {
     @JvmStatic fun touchMainTime(action: Int, ns: Long) =
         try { KeyPriors.touchMainTime(action, ns) } catch (_: Throwable) {}
 
+    /** the calling thread's CPU time now, in ns, when a field is collected from (0: not measured); the start value for [touchMainTime] with [cpu0] */
+    @JvmStatic fun cpuNow(): Long =
+        try { if (dev.vibeboard.collect.VbCollect.collecting()) android.os.Debug.threadCpuTimeNanos().coerceAtLeast(0L) else 0L } catch (_: Throwable) { 0L }
+
+    /** as above, with the thread CPU time the event used ([cpu0] from [cpuNow] at its start): timing touch_main_down_cpu / touch_main_up_cpu, and the work duration for the performance hint session */
+    @JvmStatic fun touchMainTime(action: Int, ns: Long, cpu0: Long) =
+        try { KeyPriors.touchMainTime(action, ns, cpu0) } catch (_: Throwable) {}
+
     @JvmStatic fun prior(touch: PriorTouch, keyboard: helium314.keyboard.keyboard.Keyboard?, x: Int, y: Int, decided: helium314.keyboard.keyboard.Key, stock: helium314.keyboard.keyboard.Key): helium314.keyboard.keyboard.Key =
         try {
             val out = if (keyboard == null) decided else touch.detect(keyboard, x, y, decided, stock)

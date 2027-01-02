@@ -129,13 +129,15 @@ object EditorTrace {
     }
 
     @JvmStatic fun wrap(ic: InputConnection?): InputConnection? {
-        if (!active || ic == null) return ic
+        if (ic == null) return null
+        val timed = TimedInputConnection.wrap(ic)!! // every call is timed (IcStats); the trace, when on, is the outer layer
+        if (!active) return timed
         if (ic === lastTarget) return lastProxy
         connectionGen++
         val proxy = Proxy.newProxyInstance(InputConnection::class.java.classLoader, arrayOf(InputConnection::class.java)) { _, method, args ->
             val start = System.nanoTime()
             val result = try {
-                method.invoke(ic, *(args ?: emptyArray()))
+                method.invoke(timed, *(args ?: emptyArray()))
             } catch (e: InvocationTargetException) {
                 if (active) add("call", method.name, describeArgs(args), "threw", System.nanoTime() - start)
                 throw e.cause ?: e

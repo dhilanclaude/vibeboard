@@ -109,6 +109,7 @@ class KeepGateTest {
         "llm/ModelSuggest.kt" to "exception: settings screen (the card dismissal switch; no typed text)",
         "engine/KeyPriors.kt" to "exception: settings (the old key-target switch migrated to the new setting once)",
         "engine/TestHook.kt" to "exception: the hidden test hook (off by default): its own switch and the time it was turned on, written when it switches itself off after an hour; never anything typed",
+        "typing/ThreadPrio.kt" to "exception: the emulator probe (a hidden test file, off by default) writes the nice values the system accepts and the names and nice values of the keyboard's own threads, never anything typed",
         "start/StartSuggestionsScreen.kt" to "exception: settings screen",
         "collect/VbLearner.kt" to "gate:collect/VbLearner.kt",                      // learned decision weights: onWord, onTap, onTaught pass Keep.allowed()
         "personal/VbPersonal.kt" to "gate:personal/VbPersonal.kt",                    // personal word store: recording passes allowed()

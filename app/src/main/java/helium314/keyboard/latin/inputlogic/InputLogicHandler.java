@@ -32,6 +32,7 @@ class InputLogicHandler implements Handler.Callback {
                 InputLogicHandler.class.getSimpleName());
         handlerThread.start();
         mNonUIThreadHandler = new Handler(handlerThread.getLooper(), this);
+        dev.vibeboard.typing.ThreadPrio.handlerStarted(handlerThread.getThreadId()); // vibeboard: thread priority and performance hints for the suggest thread
         mLatinIMEHandler = latinIMEHandler;
         mInputLogic = inputLogic;
     }
