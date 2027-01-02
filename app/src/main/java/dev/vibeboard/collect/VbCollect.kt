@@ -349,6 +349,7 @@ object VbCollect {
         val cls = fieldClassOf(context, editorInfo, sv)
         try { dev.vibeboard.swipe.SwipeTyping.fieldEnded() } catch (_: Throwable) {}   // an app that restarts its input ends no field: its swipes are decided here, before the gate changes
         r.collector.startField(cls) // the previous field's words become statistics first (or are dropped, if it was private) ...
+        try { dev.vibeboard.shadow.DriftShadow.sessionStart() } catch (_: Throwable) {}   // a session starts: the drift shadow's running means begin at zero (memory only)
         dev.vibeboard.engine.KeyViz.fieldOpened() // the class is known now: pictures asked for before it was are dropped
         closeGate(r) // ... then the gate is set for this one
         r.collector.arm = armOf(context, sv)
