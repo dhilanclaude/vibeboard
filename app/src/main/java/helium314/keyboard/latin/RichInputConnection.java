@@ -748,7 +748,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         dev.vibeboard.glue.ContextProbe.fromCache = false; // vibeboard
         if (mVbReadScope == Thread.currentThread() && 0 == flags && dev.vibeboard.typing.LoadPerf.on(dev.vibeboard.typing.LoadPerf.STEP_READS)) { // vibeboard: load performance, step 2
             final CharSequence vbMemo = vbReadFromMemo(n);
-            if (vbMemo != null) return vbMemo;
+            if (vbMemo != null) { dev.vibeboard.glue.ContextProbe.fromCache = true; return vbMemo; } // no round trip: counted with the cache's answers
             final long vbEpoch = mVbReadEpoch;
             final CharSequence vbRead = getTextBeforeCursorAndDetectLaggyConnection(OPERATION_GET_TEXT_BEFORE_CURSOR, SLOW_INPUT_CONNECTION_ON_PARTIAL_RELOAD_MS, n, flags);
             if (vbRead != null && vbEpoch == mVbReadEpoch) { // the read did not change the cache (a mismatch reloads it): what the editor said stays valid
@@ -906,8 +906,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     }
 
     public void performEditorAction(final int actionId) {
-        vbReadChanged();
-        mIC =dev.vibeboard.typing.EditorTrace.wrap(mParent.getCurrentInputConnection()); // vibeboard
+        mIC = dev.vibeboard.typing.EditorTrace.wrap(mParent.getCurrentInputConnection()); // vibeboard
         if (isConnected()) {
             mIC.performEditorAction(actionId);
         }
@@ -1459,8 +1458,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
      * being initial and thus possibly outdated)
      */
     public void tryFixIncorrectCursorPosition() {
-        vbReadChanged();
-        mIC =dev.vibeboard.typing.EditorTrace.wrap(mParent.getCurrentInputConnection()); // vibeboard
+        mIC = dev.vibeboard.typing.EditorTrace.wrap(mParent.getCurrentInputConnection()); // vibeboard
         // vibeboard: the text is read from the live editor, not from the cache: the cache is what is under suspicion here, and after a reload at a
         // wrong position it holds nothing (see vbCapToCursor), which let a position of 0 stand over 8 characters of text
         final CharSequence textBeforeCursor = isConnected() ? mIC.getTextBeforeCursor(Constants.EDITOR_CONTENTS_CACHE_SIZE, 0) : null;
@@ -1510,8 +1508,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
 
     @Override
     public boolean performPrivateCommand(final String action, final Bundle data) {
-        vbReadChanged();
-        mIC =dev.vibeboard.typing.EditorTrace.wrap(mParent.getCurrentInputConnection()); // vibeboard
+        mIC = dev.vibeboard.typing.EditorTrace.wrap(mParent.getCurrentInputConnection()); // vibeboard
         if (!isConnected()) {
             return false;
         }
@@ -1565,7 +1562,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     /** vibeboard: forget the position (reads failed): the next backspace is a plain key event and no composing state is assumed */
     public void vbForgetPosition() {
         vbReadChanged();
-        mExpectedSelStart =mExpectedSelEnd = INVALID_CURSOR_POSITION;
+        mExpectedSelStart = mExpectedSelEnd = INVALID_CURSOR_POSITION;
         mCommittedTextBeforeComposingText.setLength(0);
         mComposingText.setLength(0);
         mVbReadFailed = true;
