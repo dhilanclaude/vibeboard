@@ -9,6 +9,8 @@ import dev.vibeboard.shadow.DecoderShadow
 import dev.vibeboard.shadow.LiveDecoder
 import dev.vibeboard.shadow.SpaceRepair
 import dev.vibeboard.shadow.StrayJoin
+import dev.vibeboard.typing.IcReadHelper
+import dev.vibeboard.typing.IcStats
 import dev.vibeboard.typing.LoadPerf
 import dev.vibeboard.typing.VbTypingSettings
 import helium314.keyboard.ShadowBinaryDictionaryUtils
@@ -66,7 +68,7 @@ class SpacePathReplayTest : VbInputHarness() {
     )
 
     /** [order]: at every write of committed text, how many words the word memory held (the learners of a commit have run when it is one more than before the word) */
-    class Result(val snap: Snap, val keys: List<KeyReads>, val order: List<String>)
+    class Result(val snap: Snap, val keys: List<KeyReads>, val order: List<String>, val ic: List<String> = emptyList(), val helperReads: Int = 0)
 
     private val wordMemoryField = InputLogic::class.java.getDeclaredField("mVbWordMemory").apply { isAccessible = true }
     private fun wordMemorySize() = (wordMemoryField.get(inputLogic) as dev.vibeboard.typing.WordMemory).size
@@ -145,7 +147,7 @@ class SpacePathReplayTest : VbInputHarness() {
     }
 
     /** [setup] puts the editor and the field in the state to test (after the harness reset), [script] types; both run with the steps switched as asked */
-    private fun run(newBehavior: Boolean, setup: () -> Unit, extraOf: () -> String, script: () -> Unit): Result {
+    private fun run(newBehavior: Boolean, setup: () -> Unit, extraOf: () -> String, script: () -> Unit, overlap: Boolean = true): Result {
         freshState()
         trace = true; traceName = "$scenario " + (if (newBehavior) "new" else "old")
         ShadowInputMethodService.recordEditorActions = true // Enter as the field's action is recorded, not an error
@@ -158,17 +160,27 @@ class SpacePathReplayTest : VbInputHarness() {
         order = ArrayList()
         ShadowInputMethodService.onCommitText = { s -> order.add("$s:${wordMemorySize()}") }
         recs = ArrayList()
+        // the per-event account of the editor round trips (IcStats): what the keyboard reports for every space and mark; it must count a read made on the helper thread too
+        val ic = java.util.Collections.synchronizedList(ArrayList<String>())
+        val icCalls = java.util.concurrent.ConcurrentHashMap<String, Int>()
+        IcStats.collectingTest = true
+        IcStats.sink = { stage, _, n -> if (stage in IcStats.EVENT_STAGES) ic.add("$stage:$n") else icCalls.merge(stage, n) { a, b -> a + b } }
+        IcReadHelper.offForTest = !overlap
+        val helperBefore = IcReadHelper.ranForTest()
         script()
         handleMessages()
+        val helperReads = IcReadHelper.ranForTest() - helperBefore
+        ic.add("calls:" + icCalls.toSortedMap())
+        IcStats.sink = null; IcStats.collectingTest = null; IcReadHelper.offForTest = false
         assertEquals(newBehavior, LoadPerf.on(LoadPerf.STEP_READS) && LoadPerf.on(LoadPerf.STEP_ORDER), "$scenario: the steps were switched as asked for the whole run")
         if (!newBehavior && scenario.startsWith("restart")) println("LOADPERF LOG $scenario: " + synchronized(ShadowInputMethodService.ioLog) { ShadowInputMethodService.ioLog.take(120) })
-        return Result(snapshot(extraOf()), recs, order)
+        return Result(snapshot(extraOf()), recs, order, ic.toList(), helperReads)
     }
 
     private val asyncBatchOriginal = ShadowInputMethodService.asyncBatch
 
     @AfterTest fun restoreSwitches() {
-        LoadPerf.setOffForTest(); ShadowInputMethodService.asyncBatch = asyncBatchOriginal
+        LoadPerf.setOffForTest(); ShadowInputMethodService.asyncBatch = asyncBatchOriginal; IcReadHelper.resetForTest(); IcStats.resetForTest()
         DecoderShadow.inlineForTest = false; DecoderShadow.reset(); LiveDecoder.reset(); SpaceRepair.resetForTest(); StrayJoin.resetForTest()
         ShadowInputMethodService.reset()
     }
@@ -184,6 +196,8 @@ class SpacePathReplayTest : VbInputHarness() {
     }
 
     private var scenario = ""
+    /** scenario -> reads that ran on the helper thread in the run with step 2 on */
+    private val overlapReads = HashMap<String, Int>()
 
     private fun replayOne(name: String, setup: () -> Unit, extraOf: () -> String, script: () -> Unit): Pair<Result, Result> {
         scenario = name
@@ -192,6 +206,14 @@ class SpacePathReplayTest : VbInputHarness() {
         val old2 = run(false, setup, extraOf, script)
         same("$name: the replay itself is deterministic (old twice)", old, old2)
         same("$name: new against old", old, new)
+        // step 2b: the overlapped AFTER read of getTextAtCursor changes nothing but the timing: the same steps with the overlap off give the same result, the same reads per key,
+        // and the same per-event account (IcStats: round trips per space and mark, and the number of calls per kind, the helper's read counted)
+        val seq = run(true, setup, extraOf, script, overlap = false)
+        same("$name: new with and without the overlapped read", seq, new)
+        assertEquals(0, seq.helperReads, "$name: the overlap was off")
+        assertEquals(seq.ic, new.ic, "$name: the per-event round trip account with and without the overlapped read")
+        assertEquals(seq.keys.map { "${it.key}:${it.pre}/${it.ev}/${it.post}" }, new.keys.map { "${it.key}:${it.pre}/${it.ev}/${it.post}" }, "$name: reads per separator key with and without the overlapped read")
+        overlapReads[name] = new.helperReads
         val seps = old.keys.size
         assertEquals(old.keys.size, new.keys.size, "$name: same separator keys")
         for (i in old.keys.indices) {
@@ -231,6 +253,8 @@ class SpacePathReplayTest : VbInputHarness() {
     @Test fun `plain field, full cache, words and marks`() {
         val (old, new) = replay("plain") { keys("hello world this is a test, and more. ok! fine? yes; no: (maybe) \"quoted\" end ") }
         assertTrue(old.snap.text.startsWith("hello world"), old.snap.text)
+        assertTrue((overlapReads["plain"] ?: 0) > 0, "the overlapped read was used on the space path (step 2b): ${overlapReads["plain"]}")
+        assertEquals(0, old.helperReads, "step 2 off: no helper")
         // commit first (step 3): when the word is written to the editor, what learns from it (the word memory is the one the test can see) has not run yet; in the old order it has
         val words = old.order.indices.filter { old.order[it].substringBeforeLast(':').let { w -> w.isNotBlank() && w.all(Char::isLetter) } }
         assertTrue(words.isNotEmpty())
@@ -347,5 +371,102 @@ class SpacePathReplayTest : VbInputHarness() {
             tapWord("see"); tapSpace(); tapWord("you"); tapKey(','); tapSpace()
         }
         assertTrue(old.snap.text.startsWith("hello keyboard every day"), old.snap.text)
+    }
+
+    // ---------- step 2b: the two reads of getTextAtCursor overlap ----------
+
+    private class Timed(val text: String, val cursor: Int, val ms: Double, val threads: List<String>, val helper: Int, val account: String)
+
+    /** one getTextAtCursor against an editor whose every read sleeps [sleepMs] (a busy app), with step 2 on or off; [prepare] may change the editor or the helper first */
+    private fun timedRead(step2: Boolean, sleepMs: Long, times: Int = 1, prepare: () -> Unit = {}): Timed {
+        freshState()
+        setText("hello brave new world"); setCursorPosition(11); handleMessages()
+        LoadPerf.setOffForTest(*(if (step2) intArrayOf() else intArrayOf(LoadPerf.STEP_READS)))
+        prepare()
+        connection.getTextAtCursor() // the first call creates the helper thread: not timed
+        var best = Double.MAX_VALUE; var last: TextAtCursorResult? = null
+        ShadowInputMethodService.readSleepMs = sleepMs
+        ShadowInputMethodService.readThreads.clear()
+        var account = ""
+        var helper = 0; var threads: List<String> = emptyList()
+        repeat(times) {
+            ShadowInputMethodService.readThreads.clear()
+            val h0 = IcReadHelper.ranForTest()
+            IcStats.resetForTest(); IcStats.collectingTest = false; IcStats.begin()
+            val t0 = System.nanoTime()
+            val r = connection.getTextAtCursor()
+            val ms = (System.nanoTime() - t0) / 1e6
+            account = "reads=${IcStats.readsForTest()} trips=${IcStats.tripsForTest()}"
+            IcStats.resetForTest()
+            helper = IcReadHelper.ranForTest() - h0; threads = synchronized(ShadowInputMethodService.readThreads) { ShadowInputMethodService.readThreads.toList() }
+            if (ms < best) best = ms
+            last = TextAtCursorResult(r?.text?.toString(), r?.cursorPosition ?: -1)
+        }
+        ShadowInputMethodService.readSleepMs = 0
+        return Timed(last!!.text ?: "null", last!!.cursor, best, threads, helper, account)
+    }
+    private class TextAtCursorResult(val text: String?, val cursor: Int)
+
+    @Test fun `getTextAtCursor overlaps its two reads against a slow editor, same text as sequential`() {
+        val seq = timedRead(false, 40, times = 3)
+        val par = timedRead(true, 40, times = 5)
+        println("LOADPERF OVERLAP sequential ${fmt(seq.ms)} ms, overlapped ${fmt(par.ms)} ms (each read sleeps 40 ms); ${par.account} vs ${seq.account}")
+        assertEquals("hello brave new world", seq.text)
+        assertEquals(seq.text, par.text, "the same text")
+        assertEquals(seq.cursor, par.cursor, "the same cursor position in the text")
+        assertTrue(seq.ms >= 79.0, "step 2 off: two sleeps one after the other (${seq.ms} ms)")
+        assertTrue(par.ms < 40 * 1.5 + 15, "overlapped: well under two sleeps (${par.ms} ms)")
+        // the reads: both happened, the AFTER one on the helper thread, the BEFORE one on the calling thread; sequential: both on the calling thread
+        assertEquals(1, par.helper)
+        assertEquals(2, par.threads.size, "two reads: ${par.threads}")
+        assertTrue("after:vb-ic-read" in par.threads, "the after read ran on the helper: ${par.threads}")
+        assertTrue(par.threads.any { it.startsWith("before:") && !it.endsWith("vb-ic-read") }, "the before read ran on the calling thread: ${par.threads}")
+        assertEquals(0, seq.helper)
+        assertTrue(seq.threads.none { it.endsWith("vb-ic-read") }, "${seq.threads}")
+        // the per-event account counts both reads whichever thread made them
+        assertEquals("reads=2 trips=2", seq.account)
+        assertEquals(seq.account, par.account, "the helper's read is in the event's account")
+    }
+
+    @Test fun `getTextAtCursor reads here when the helper is not available or fails`() {
+        val seq = timedRead(false, 0)
+        // the helper refuses the task
+        val refused = timedRead(true, 40, times = 2) { IcReadHelper.failForTest = true }
+        IcReadHelper.failForTest = false
+        assertEquals(seq.text, refused.text, "no helper: the same text")
+        assertEquals(seq.cursor, refused.cursor)
+        assertEquals(0, refused.helper, "no task ran on the helper")
+        assertEquals(2, refused.threads.size, "still two reads: ${refused.threads}")
+        assertTrue(refused.threads.none { it.endsWith("vb-ic-read") }, "both on the calling thread: ${refused.threads}")
+        assertTrue(refused.ms >= 79.0, "no overlap without the helper (${refused.ms} ms)")
+        assertEquals("reads=2 trips=2", refused.account)
+        // the helper fails (the read throws there): the read is done here, nothing is lost
+        val threw = timedRead(true, 0) { ShadowInputMethodService.failReadsOnHelper = true }
+        assertEquals(seq.text, threw.text, "the helper failed: the same text")
+        assertEquals(seq.cursor, threw.cursor)
+        assertTrue(threw.threads.count { it.startsWith("after:") } == 2 && threw.threads.any { it == "after:vb-ic-read" }, "one attempt on the helper, one read here: ${threw.threads}")
+        assertTrue(threw.threads.any { it.startsWith("after:") && !it.endsWith("vb-ic-read") }, "the fallback read ran on the calling thread: ${threw.threads}")
+    }
+
+    @Test fun `getTextAtCursor does not use the helper for an editor in the keyboard's own process or an unknown one`() {
+        val seq = timedRead(false, 0)
+        val own = timedRead(true, 0) { ShadowInputMethodService.editorPackage = latinIME.packageName }
+        assertEquals(seq.text, own.text); assertEquals(seq.cursor, own.cursor)
+        assertEquals(0, own.helper, "the keyboard's own text field: sequential")
+        assertTrue(own.threads.none { it.endsWith("vb-ic-read") }, "${own.threads}")
+        val unknown = timedRead(true, 0) { ShadowInputMethodService.editorPackage = null }
+        assertEquals(seq.text, unknown.text); assertEquals(0, unknown.helper, "package unknown: sequential")
+        val off = timedRead(true, 0) { IcReadHelper.offForTest = true }
+        assertEquals(seq.text, off.text); assertEquals(0, off.helper, "part b switched off: sequential")
+    }
+
+    @Test fun `getTextAtCursor gives null when either read gives null, overlapped or not`() {
+        for (step2 in listOf(false, true)) {
+            freshState(); setText("hello world"); handleMessages()
+            LoadPerf.setOffForTest(*(if (step2) intArrayOf() else intArrayOf(LoadPerf.STEP_READS)))
+            ShadowInputMethodService.readsFail = true // the BEFORE read answers null (the fake's AFTER read always answers)
+            assertEquals(null, connection.getTextAtCursor(), "step 2 on=$step2: a null read gives null")
+            ShadowInputMethodService.readsFail = false
+        }
     }
 }
