@@ -20,15 +20,21 @@ import java.util.concurrent.atomic.AtomicLong
  * Android: Process.setThreadPriority(tid, nice) sets the Linux nice value (-20 most favorable .. 19 least) and, at 10 and above, moves the thread to the
  * background scheduling group (far less CPU under load). The Java Thread.setPriority values map to nice through ART's table: MIN_PRIORITY (1) = 19 (background
  * group), 2 = 16, 3 = 13, NORM_PRIORITY - 1 (4) = 10 (background group), NORM_PRIORITY (5) = 0, 6 = -2, 7 = -4. What an app may lower its nice to is limited by the
- * system (RLIMIT_NICE): [apply] therefore tries [NICE_INPUT] first, then [NICE_FALLBACK], reads the value back, and counts what was accepted or refused
- * (counters priority.raised|lowered|refused.ROLE.VALUE, numbers only; "n4" is nice -4). The emulator probe (file vb_test_prioprobe.txt, see [probe]) writes
+ * system (RLIMIT_NICE): [apply] therefore walks a ladder of values (best first), reads the value back, and counts what was accepted or refused
+ * (counters priority.raised|lowered|refused|kept|seen.ROLE.VALUE, numbers only; "n4" is nice -4; "seen.main" is the main thread's own nice, "kept" a thread that
+ * already had the wanted value or better). The emulator probe (file vb_test_prioprobe.txt, see [probe]) writes
  * what the system accepts, and the real value of every thread, into files/vb_test_prioprobe.out.
+ *
+ * Rules: (1) a thread's priority is never lowered by accident: the main thread's nice is read first (the framework already boosts it, about -10), a thread is only
+ * raised (made more negative) when it is worse than the value wanted, and the main thread itself is left alone unless its nice is worse than 0. (2) The threads the
+ * main thread waits for are always kept strictly worse (a higher nice) than the main thread's own nice, so they can never starve input: a ladder value at or below
+ * the main thread's nice is skipped, and a thread of ours that turns out better than the main thread is put one above it at the next field.
  *
  * Table (nice values; "before" is what the code did before this step):
  *   thread (role)                                        creation site                              before            after (step on)
- *   keyboard main thread (main)                          the process                                0 (usually)       -4 (DISPLAY), else -2, else unchanged
- *   InputLogicHandler, the suggest/decision thread       InputLogicHandler (HandlerThread)          0                 -4, else -2
- *   vb-llm: live model worker + its compute threads      LlmEngine.thread, LlmBackend.setWorkerNice 0 (setup NORMAL)  -4 (LlmEngine.niceOverride; only when the model setup is NORMAL,
+ *   keyboard main thread (main)                          the process                                usually about -10 (framework boost)  unchanged; only when worse than 0: -4, else -2, else 0
+ *   InputLogicHandler, the suggest/decision thread       InputLogicHandler (HandlerThread)          0                 first accepted of -8, -6, -4, -2 that is worse than the main thread's nice
+ *   vb-llm: live model worker + its compute threads      LlmEngine.thread, LlmBackend.setWorkerNice 0 (setup NORMAL)  -4, else -2, worse than the main thread's nice (LlmEngine.niceOverride; only when the model setup is NORMAL,
  *        the commit waits for it (CascadeLive, Suggest); compute threads inherit the worker's value at their creation;    the presets Foreground and the low one keep their own value)
  *        log-only and shadow jobs run on this worker too, behind every decision job; a running one delays nothing more than before (no preemption)
  *   vb-key-priors (key prior thread)                     KeyPriors.executor                          main + 1 (clamped -4..1, set by KeyPriors itself, follows the main thread)  unchanged code: -3 with the main thread at -4
@@ -56,6 +62,12 @@ object ThreadPrio {
 
     const val NICE_INPUT = -4        // Process.THREAD_PRIORITY_DISPLAY
     const val NICE_FALLBACK = -2     // Process.THREAD_PRIORITY_FOREGROUND
+    /** what the main thread is raised to, in this order, only when its nice is worse than 0 (normally it already has the framework's boost) */
+    @JvmField val MAIN_LADDER = intArrayOf(-4, -2, 0)
+    /** the suggest/decision thread, best first */
+    @JvmField val HANDLER_LADDER = intArrayOf(-8, -6, -4, -2)
+    /** the model worker and its compute threads, best first */
+    @JvmField val MODEL_LADDER = intArrayOf(-4, -2)
     const val NICE_FEATURE_BG = 5
     const val NICE_LOG_BG = 10       // Process.THREAD_PRIORITY_BACKGROUND
     private const val NICE_DEFAULT = 0
@@ -87,7 +99,7 @@ object ThreadPrio {
     @JvmStatic fun pendingForTest(): Map<String, Long> = pending.mapValues { it.value.get() }.filterValues { it > 0 }
     @JvmStatic fun resetForTest() {
         pending.clear(); applied.clear(); original.clear(); handlerTidValue = 0; modelTids = IntArray(0)
-        scannedLive = null; scannedCmp = null; scannedOn = null; scannedAt = 0L
+        scannedLive = null; scannedCmp = null; scannedOn = null; scannedAt = 0L; mainSeen = Int.MIN_VALUE; modelAccepted = ThreadSetup.NO_NICE
     }
 
     private fun valueName(v: Int) = if (v < 0) "n${-v}" else v.toString()
@@ -105,11 +117,28 @@ object ThreadPrio {
     private var scannedOn: Boolean? = null
     private var scannedAt = 0L
     private val scanning = AtomicBoolean()
+    @Volatile private var mainSeen = Int.MIN_VALUE                       // the main thread's nice as last counted
+    @Volatile private var modelAccepted = ThreadSetup.NO_NICE            // the model value the system accepted last
+
+    /** the main thread's nice now (read every time: the framework changes it with the process state); counted as priority.seen.main.VALUE when it changes */
+    private fun mainNow(): Int {
+        val m = try { getNice(mainTid()) } catch (_: Throwable) { NICE_DEFAULT }
+        if (m != mainSeen) { mainSeen = m; tally("seen", MAIN, m) }
+        return m
+    }
+
+    /** the first value of [ladder] that is strictly worse than the main thread's nice [main] (the model worker's wanted value), or [ThreadSetup.NO_NICE] when none is */
+    @JvmStatic fun modelWant(main: Int): Int {
+        val a = modelAccepted
+        if (a != ThreadSetup.NO_NICE && a > main) return a
+        for (v in MODEL_LADDER) if (v > main) return v
+        return ThreadSetup.NO_NICE
+    }
 
     /** the suggest/decision handler thread has started (called once per InputLogicHandler, from its constructor); [tid] is the thread id */
     @JvmStatic fun handlerStarted(tid: Int) {
         handlerTidValue = tid
-        try { if (available() && LoadPerf.on(LoadPerf.STEP_PRIORITY)) raise(tid, HANDLER) } catch (_: Throwable) {}
+        try { if (available() && LoadPerf.on(LoadPerf.STEP_PRIORITY)) applyTo(tid, HANDLER, true, mainNow()) } catch (_: Throwable) {}
     }
 
     /** the keyboard is being destroyed: the hint session goes, the counters are written */
@@ -120,10 +149,11 @@ object ThreadPrio {
         try {
             if (available()) {
                 val on = LoadPerf.on(LoadPerf.STEP_PRIORITY)
-                applyTo(mainTid(), MAIN, on)
+                val main = mainNow()
+                applyTo(mainTid(), MAIN, on, main)
                 val h = handlerTidValue
-                if (h != 0) applyTo(h, HANDLER, on)
-                models(on)
+                if (h != 0) applyTo(h, HANDLER, on, main)
+                models(on, main)
                 if (context != null) probeIfAsked(context)
             }
         } catch (_: Throwable) {}
@@ -136,6 +166,7 @@ object ThreadPrio {
         try {
             if (!available() || !LoadPerf.on(LoadPerf.STEP_PRIORITY)) return
             val tid = myTid()
+            if (getNice(tid) >= nice) { tally("kept", role, nice); return } // already as low or lower: never made more favorable by a "lowering"
             setNice(tid, nice)
             tally(if (getNice(tid) == nice) "lowered" else "refused", role, nice)
         } catch (_: Throwable) { tally("refused", role, nice) }
@@ -145,10 +176,16 @@ object ThreadPrio {
     @JvmStatic fun lowered(body: Runnable, role: String, nice: Int): Runnable = Runnable { lowerCurrent(role, nice); body.run() }
 
     // ---- raising ----
-    /** tries [NICE_INPUT], then [NICE_FALLBACK] for [tid]; counts each try; the value it has now, or null when none was accepted */
-    private fun raise(tid: Int, role: String): Int? {
-        if (!applied.containsKey(tid)) original[tid] = try { getNice(tid) } catch (_: Throwable) { NICE_DEFAULT }
-        for (v in intArrayOf(NICE_INPUT, NICE_FALLBACK)) {
+    /**
+     * Walks [ladder] (best first) for [tid], whose nice value is [cur] now: values at or below [floor] (the main thread's nice; pass -20 for the main thread itself)
+     * are skipped, a thread that already has the value or better is kept as it is (never lowered), otherwise the value is set and read back. Every try is
+     * counted. Returns the value the thread has now, or null when none was accepted.
+     */
+    private fun raise(tid: Int, role: String, ladder: IntArray, cur: Int, floor: Int): Int? {
+        if (!applied.containsKey(tid)) original[tid] = cur
+        for (v in ladder) {
+            if (v <= floor) continue
+            if (cur <= v) { tally("kept", role, cur); applied[tid] = cur; return cur }
             try {
                 setNice(tid, v)
                 if (getNice(tid) == v) { tally("raised", role, v); applied[tid] = v; return v }
@@ -158,20 +195,35 @@ object ThreadPrio {
         return null
     }
 
-    private fun applyTo(tid: Int, role: String, on: Boolean) {
+    /** [main] is the main thread's nice now */
+    private fun applyTo(tid: Int, role: String, on: Boolean, main: Int) {
         val now = applied[tid]
-        if (on) { if (now == null) raise(tid, role) }
-        else if (now != null) {
+        if (on) {
+            if (role == MAIN) { if (now == null && main > 0) raise(tid, role, MAIN_LADDER, main, -20) }
+            else if (now == null) raise(tid, role, HANDLER_LADDER, curNice(tid), main)
+            else keepBelowMain(tid, role, main)
+        } else if (now != null) {
             try { setNice(tid, original[tid] ?: NICE_DEFAULT) } catch (_: Throwable) {}
             applied.remove(tid)
         }
     }
 
+    private fun curNice(tid: Int): Int = try { getNice(tid) } catch (_: Throwable) { NICE_DEFAULT }
+
+    /** a thread of ours must stay strictly worse than the main thread: when the main thread's nice has moved past it, it goes one above it (never above 0) */
+    private fun keepBelowMain(tid: Int, role: String, main: Int) {
+        if (main >= 0) return
+        val cur = curNice(tid)
+        if (cur >= main + 1) return
+        val v = main + 1
+        try { setNice(tid, v); if (getNice(tid) == v) { tally("lowered", role, v); applied[tid] = v } } catch (_: Throwable) { tally("refused", role, v) }
+    }
+
     // ---- the model threads ----
-    private fun models(on: Boolean) {
+    private fun models(on: Boolean, main: Int) {
         val live = LlmRuntime.liveEngineIfCreated()
         val cmp = LlmRuntime.comparisonEngineIfCreated()
-        live?.niceOverride = if (on) NICE_INPUT else ThreadSetup.NO_NICE
+        live?.niceOverride = if (on) modelWant(main) else ThreadSetup.NO_NICE
         cmp?.niceOverride = if (on) NICE_FEATURE_BG else ThreadSetup.NO_NICE
         val now = System.currentTimeMillis()
         val changed = live !== scannedLive || cmp !== scannedCmp || on != scannedOn
@@ -187,7 +239,9 @@ object ThreadPrio {
                 if (liveName != null) {
                     val tids = ThreadCpu.tidsOf(liveName)
                     modelTids = tids
-                    if (liveNormal) for (tid in tids) modelNice(tid, MODEL, if (on) NICE_INPUT else NICE_DEFAULT)
+                    if (liveNormal) for (tid in tids) {
+                        if (on) modelRaise(tid, main) else modelNice(tid, MODEL, NICE_DEFAULT)
+                    }
                     PerfHints.threadsChanged()
                 }
                 if (cmpName != null && cmpNormal) for (tid in ThreadCpu.tidsOf(cmpName)) modelNice(tid, COMPARE, if (on) NICE_FEATURE_BG else NICE_DEFAULT)
@@ -197,9 +251,19 @@ object ThreadPrio {
         t.start()
     }
 
+    /** one thread of the live model (step on): the ladder [MODEL_LADDER] below the main thread's nice; a thread that already has a good value is kept; the accepted value is remembered for the next model load */
+    private fun modelRaise(tid: Int, main: Int) {
+        val a = applied[tid]
+        if (a != null && a != NICE_DEFAULT) { keepBelowMain(tid, MODEL, main); return }
+        val v = raise(tid, MODEL, MODEL_LADDER, curNice(tid), main)
+        if (v != null && v < 0) modelAccepted = v
+    }
+
+    /** sets [tid] to [want] (the compute threads of the comparison model; the live model's threads when the step goes off) */
     private fun modelNice(tid: Int, role: String, want: Int) {
         if (applied[tid] == want) return
         try {
+            if (want > NICE_DEFAULT && curNice(tid) >= want) { tally("kept", role, want); applied[tid] = want; return } // already as low: no "lowering" that raises
             setNice(tid, want)
             val ok = getNice(tid) == want
             applied[tid] = want

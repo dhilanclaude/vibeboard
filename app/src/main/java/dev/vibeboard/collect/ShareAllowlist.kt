@@ -160,6 +160,11 @@ dual.words
 engine_differs.row#
 engine_space_gained
 engine_taps.row#
+feel.down_while_busy
+feel.echo.none
+feel.schedstat.unreadable
+feel.sep.pending_suggest
+feel.sep.second_suggest
 health.anr
 health.cold_start
 health.crash_java
@@ -675,7 +680,7 @@ words.untracked
     /** counter families whose names have a structure rather than a list (positions and key groups: schema 48; the comparison of key-target modes: schema 47) */
     private val COUNTER_REGEXES = listOf(
         // thread priorities (LoadPerf step 4, dev.vibeboard.typing.ThreadPrio; numbers only): a thread of ROLE was raised / lowered to nice VALUE (n = negative), or the system refused it
-        "priority\\.(raised|lowered|refused)\\.(main|handler|model|compare|feature_bg|log_bg)\\.n?\\d{1,2}",
+        "priority\\.(raised|lowered|refused|kept|seen)\\.(main|handler|model|compare|feature_bg|log_bg)\\.n?\\d{1,2}",
         "kpos\\.(field|word|later)\\.(dec|prt)\\.(digit|top|home|bottom|rare|space|other)\\.(taps|ready|changed|wrong|harm|help)",
         "modes\\.($CFG)\\.(taps|replay_differs)(\\.plain)?",
         "modes\\.($CFG)\\.($CFG)\\.(differs|cfg_right|act_right|center_lost|learned)(\\.plain)?",
@@ -755,6 +760,31 @@ decoder_ngram_load
 decoder_shadow
 decoder_skipped_taps
 decoder_user_words
+feel_echo_commit
+feel_echo_letter
+feel_input_delay_down
+feel_input_delay_up
+feel_sep_s1_suggest_wait
+feel_sep_s1_suggest_wait_cpu
+feel_sep_s1_suggest_wait_rq
+feel_sep_s2_recompute
+feel_sep_s2_recompute_cpu
+feel_sep_s2_recompute_rq
+feel_sep_s3_model_wait
+feel_sep_s3_model_wait_cpu
+feel_sep_s3_model_wait_rq
+feel_sep_s3b_second_suggest
+feel_sep_s3b_second_suggest_cpu
+feel_sep_s3b_second_suggest_rq
+feel_sep_s4_join_repair
+feel_sep_s4_join_repair_cpu
+feel_sep_s4_join_repair_rq
+feel_sep_s5_commit
+feel_sep_s5_commit_cpu
+feel_sep_s5_commit_rq
+feel_sep_total
+feel_sep_total_cpu
+feel_sep_total_rq
 dual_llm_load
 dual_llm_low_skipped_busy
 dual_llm_unload_shutdown

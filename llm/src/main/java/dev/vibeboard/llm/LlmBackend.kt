@@ -210,7 +210,16 @@ class NativeBackend(private val slot: Int = 0) : LlmBackend {
     }
 
     override fun setWorkerNice(nice: Int) {
-        try { if (android.os.Build.VERSION.SDK_INT > 0) android.os.Process.setThreadPriority(nice) } catch (_: Throwable) {}
+        try {
+            if (android.os.Build.VERSION.SDK_INT <= 0) return
+            val tid = android.os.Process.myTid()
+            // only ever more favorable than now, and the system may refuse a value: then the next one up (-2) is tried once
+            if (android.os.Process.getThreadPriority(tid) <= nice) return
+            try { android.os.Process.setThreadPriority(nice) } catch (_: Throwable) {}
+            if (nice < -2 && android.os.Process.getThreadPriority(tid) > nice && android.os.Process.getThreadPriority(tid) > -2) {
+                try { android.os.Process.setThreadPriority(-2) } catch (_: Throwable) {}
+            }
+        } catch (_: Throwable) {}
     }
 
     override fun configureThreads(setup: ThreadSetup, threads: Int): String {

@@ -661,6 +661,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         final int index = me.getActionIndex();
         final int x = (int)me.getX(index);
         final int y = (int)me.getY(index);
+        dev.vibeboard.typing.InputDelay.event(me, action); // vibeboard: how long the event waited for the main thread (timing feel_input_delay_down / _up)
         final long vbT0 = System.nanoTime(); // vibeboard: main-thread time of a touch event (timing touch_main_down / touch_main_up)
         final long vbC0 = dev.vibeboard.engine.HitGuard.cpuNow(); // vibeboard: and the thread's CPU time for it (touch_main_up_cpu)
         final int vbLedgerPrev = dev.vibeboard.collect.TapLedger.enter(mPointerId); // vibeboard: what the input logic gets meanwhile belongs to this finger
@@ -680,6 +681,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         }
         dev.vibeboard.collect.TapLedger.leave(vbLedgerPrev); // vibeboard
         dev.vibeboard.engine.HitGuard.touchMainTime(action, System.nanoTime() - vbT0, vbC0); // vibeboard
+        dev.vibeboard.typing.InputDelay.done(action); // vibeboard: a finger-up handler that has ended no longer holds up the next event
     }
 
     private void onDownEvent(final int x, final int y, final long eventTime,

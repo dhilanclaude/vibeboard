@@ -1819,7 +1819,9 @@ public final class InputLogic {
                 )
         ) {
             dev.vibeboard.typing.IcStats.begin(); // vibeboard: editor round trips of this event (timing space_ic / punct_ic)
+            dev.vibeboard.typing.SepStats.begin(); // vibeboard: where the time of this separator goes (timing feel_sep_*)
             handleSeparatorEvent(event, inputTransaction, handler);
+            dev.vibeboard.typing.SepStats.end(); // vibeboard
             dev.vibeboard.typing.IcStats.end(codePoint == ' '); // vibeboard
             addToHistoryIfEmoji(StringUtils.newSingleCodePointString(codePoint), sv);
         } else {
@@ -4063,21 +4065,34 @@ public final class InputLogic {
             // for application-specified completions. As for recorrections, we never auto-correct,
             // so we don't come here either. Hence, the input style is necessarily
             // INPUT_STYLE_TYPING.
+            dev.vibeboard.typing.SepStats.pendingSuggest(); // vibeboard: measurement only (timing feel_sep_s1_*)
+            dev.vibeboard.typing.SepStats.start(dev.vibeboard.typing.SepStats.S1);
             performUpdateSuggestionStripSync(settingsValues, InputStyle.TYPING);
+            dev.vibeboard.typing.SepStats.stop(dev.vibeboard.typing.SepStats.S1);
         }
         // vibeboard: with the word decoder deciding, the word that is committed must be its decision for the complete typed word, however soon this key follows the last letter. The
         // suggestions of the last letters are computed after a delay, on another thread, and the synchronous update above waits for them at most GET_SUGGESTED_WORDS_TIMEOUT; if there is no
         // decision for exactly this word and its taps (pending update dropped, timed out, a tap linked late) it is computed here, now (a few ms), never taken from an older word.
         if (settingsValues.mVbTyping.getDecoderCorrects() && mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && !mWordComposer.isResumed()
                 && dev.vibeboard.shadow.LiveDecoder.INSTANCE.staleFor(mWordComposer.getTypedWord())) {
+            dev.vibeboard.typing.SepStats.start(dev.vibeboard.typing.SepStats.S2); // vibeboard: measurement only (timing feel_sep_s2_*)
             vbRecomputeAtCommit(settingsValues);
+            dev.vibeboard.typing.SepStats.stop(dev.vibeboard.typing.SepStats.S2);
         }
         // vibeboard: the cascade. The model's answer for this word is used if it is there, or waited for, at most the budget (default 40 ms, the one place where typing waits for the model);
         // then the decoder's own decision stands. The suggestions are computed again only if an answer has come that no decision used yet.
-        if (settingsValues.mVbTyping.getDecoderCorrects() && settingsValues.mVbTyping.getDecoderCascade() && mWordComposer.isComposingWord() && !mWordComposer.isBatchMode()
-                && dev.vibeboard.shadow.CascadeLive.INSTANCE.beforeCommit(mWordComposer.getTypedWord(), settingsValues.mVbTyping.getCascadeWaitMs(), () -> vbCascadeContext(mWordComposer.getTypedWord()))) {
+        final boolean vbCascadeOn = settingsValues.mVbTyping.getDecoderCorrects() && settingsValues.mVbTyping.getDecoderCascade() && mWordComposer.isComposingWord() && !mWordComposer.isBatchMode();
+        if (vbCascadeOn) dev.vibeboard.typing.SepStats.start(dev.vibeboard.typing.SepStats.S3); // vibeboard: measurement only (timing feel_sep_s3_*)
+        final boolean vbModelAnswered = vbCascadeOn
+                && dev.vibeboard.shadow.CascadeLive.INSTANCE.beforeCommit(mWordComposer.getTypedWord(), settingsValues.mVbTyping.getCascadeWaitMs(), () -> vbCascadeContext(mWordComposer.getTypedWord()));
+        if (vbCascadeOn) dev.vibeboard.typing.SepStats.stop(dev.vibeboard.typing.SepStats.S3);
+        if (vbModelAnswered) {
+            dev.vibeboard.typing.SepStats.secondSuggest();
+            dev.vibeboard.typing.SepStats.start(dev.vibeboard.typing.SepStats.S3B);
             performUpdateSuggestionStripSync(settingsValues, InputStyle.TYPING);
+            dev.vibeboard.typing.SepStats.stop(dev.vibeboard.typing.SepStats.S3B);
         }
+        dev.vibeboard.typing.SepStats.start(dev.vibeboard.typing.SepStats.S4); // vibeboard: up to the start of the commit: SpaceRepair, handle and address checks, StrayJoin
         SuggestedWordInfo autoCorrectionOrNull = mWordComposer.getAutoCorrectionOrNull();
         // vibeboard: missing spaces (dev.vibeboard.shadow.SpaceRepair): with the keyboard's own corrector acting, a token the decoder reads as two to four words
         // (a tap meant for the space bar landed on a letter, or a space was never tapped) is committed as those words, like an autocorrection; it only reads a decode made off this thread
@@ -4126,6 +4141,8 @@ public final class InputLogic {
         boolean isBatchMode = mWordComposer.isBatchMode();
         if (dev.vibeboard.inspect.DecisionInspector.on) dev.vibeboard.inspect.DecisionInspector.committed(typedWord, stringToCommit); // vibeboard: the decision inspector
         mVbWordMemory.joinTyped = vbJoinTyped;
+        dev.vibeboard.typing.SepStats.stop(dev.vibeboard.typing.SepStats.S4); // vibeboard: the commit starts; its stage ends with the separator handling (SepStats.end)
+        dev.vibeboard.typing.SepStats.start(dev.vibeboard.typing.SepStats.S5);
         try {
             commitChosenWord(settingsValues, stringToCommit, autoCorrectionOrNull, LastComposedWord.COMMIT_TYPE_DECIDED_WORD, separator);
         } finally { mVbWordMemory.joinTyped = null; }

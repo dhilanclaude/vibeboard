@@ -230,24 +230,41 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         mVbOwnMove = true;
         try { vbWrote(); } finally { mVbOwnMove = was; }
     }
-    private void vbWrote() {
+    private void vbWrote() { vbWrote(dev.vibeboard.typing.EchoStats.OTHER); }
+    /** [kind]: what the write is for the measurement of the editor's reply time (dev.vibeboard.typing.EchoStats: a letter of the composing word, a commit, or another write that is not timed) */
+    private void vbWrote(final int kind) {
         vbReadChanged(); // vibeboard: load performance, step 2
         final long now = SystemClock.uptimeMillis();
         mVbLastWriteMs = now;
         if (!mVbOwnMove) mVbLastActMs = now;
         vbCloseEcho();
+        vbSweepEchoes(now); // vibeboard: measurement only
         // the position this write starts from: the editor reports the write as an update from it (a selection is not tracked)
         final int from = (mExpectedSelStart == mExpectedSelEnd && mExpectedSelStart >= 0) ? mExpectedSelStart : -1;
         if (mVbEchoCount == VB_ECHO_RING) {
             System.arraycopy(mVbEchoFrom, 1, mVbEchoFrom, 0, VB_ECHO_RING - 1);
             System.arraycopy(mVbEchoTo, 1, mVbEchoTo, 0, VB_ECHO_RING - 1);
             System.arraycopy(mVbEchoMs, 1, mVbEchoMs, 0, VB_ECHO_RING - 1);
+            System.arraycopy(mVbEchoKind, 1, mVbEchoKind, 0, VB_ECHO_RING - 1);
             mVbEchoCount--;
         }
         mVbEchoFrom[mVbEchoCount] = from;
         mVbEchoTo[mVbEchoCount] = VB_ECHO_OPEN;
         mVbEchoMs[mVbEchoCount] = now;
+        mVbEchoKind[mVbEchoCount] = kind;
         mVbEchoCount++;
+    }
+
+    // vibeboard: measurement only (dev.vibeboard.typing.EchoStats): a write whose update has not come within a second is counted once (the entry itself stays as it was, a later update still matches it)
+    private static final long VB_ECHO_NONE_MS = 1000;
+    private static final int VB_ECHO_COUNTED = 0x10;
+    private void vbSweepEchoes(final long now) {
+        for (int i = 0; i < mVbEchoCount; i++) {
+            final int kind = mVbEchoKind[i];
+            if ((kind & VB_ECHO_COUNTED) != 0 || mVbEchoTo[i] < 0 || now - mVbEchoMs[i] <= VB_ECHO_NONE_MS) continue; // open (-2) or used (-1) entries: no update is awaited yet or any more
+            mVbEchoKind[i] = kind | VB_ECHO_COUNTED;
+            dev.vibeboard.typing.EchoStats.none(kind);
+        }
     }
 
     // vibeboard: the (from, to) cursor positions of our latest writes, until the editor's report of each arrives. An editor that reports late
@@ -260,6 +277,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     private final int[] mVbEchoFrom = new int[VB_ECHO_RING];
     private final int[] mVbEchoTo = new int[VB_ECHO_RING];
     private final long[] mVbEchoMs = new long[VB_ECHO_RING];
+    private final int[] mVbEchoKind = new int[VB_ECHO_RING]; // vibeboard: dev.vibeboard.typing.EchoStats kind of each write (measurement only)
     private int mVbEchoCount = 0;
 
     /** the newest write ends where the cursor is believed to be now (nothing was written since) */
@@ -277,6 +295,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         final long now = SystemClock.uptimeMillis();
         for (int i = 0; i < mVbEchoCount; i++) {
             if (mVbEchoFrom[i] != oldSelStart || mVbEchoTo[i] != newSelStart || now - mVbEchoMs[i] > VB_ECHO_WINDOW_MS) continue;
+            if ((mVbEchoKind[i] & VB_ECHO_COUNTED) == 0) dev.vibeboard.typing.EchoStats.echo(mVbEchoKind[i], now - mVbEchoMs[i]); // vibeboard: measurement only
             mVbEchoFrom[i] = -1;
             mVbEchoTo[i] = -1;
             return true;
@@ -582,7 +601,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
      * @param newCursorPosition The new cursor position around the text.
      */
     public void commitText(final CharSequence text, final int newCursorPosition) {
-        vbWrote(); // vibeboard
+        vbWrote(dev.vibeboard.typing.EchoStats.COMMIT); // vibeboard
         if (mNestLevel > 0) mVbEditedInBatch = true; // vibeboard
         if (DEBUG_BATCH_NESTING) checkBatchEdit();
         if (DEBUG_PREVIOUS_TEXT) checkConsistencyForDebug();
@@ -1011,7 +1030,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     // return whether the text was (probably) set correctly
     // unfortunately this is necessary in some cases
     public boolean setComposingText(final CharSequence text, final int newCursorPosition) {
-        vbWrote(); // vibeboard
+        vbWrote(dev.vibeboard.typing.EchoStats.LETTER); // vibeboard
         if (mNestLevel > 0) mVbEditedInBatch = true; // vibeboard
         if (DEBUG_BATCH_NESTING) checkBatchEdit();
         if (DEBUG_PREVIOUS_TEXT) checkConsistencyForDebug();
