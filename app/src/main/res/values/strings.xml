@@ -1987,7 +1987,7 @@ New dictionary:
     <!-- Long-press menus (Preferences) -->
     <string name="vb_popups_title">Long-press menus</string>
     <string name="vb_popups_summary">Choose what the long-press menu of each key holds</string>
-    <string name="vb_popups_intro">Pick a key to see its long-press menu. Add entries (any text, one or more characters), remove them, move them. The first entry is the one under your finger when the menu opens, and each entry works like the built-in ones: slide to it and lift. A key you do not change stays exactly as it is.</string>
+    <string name="vb_popups_intro">Pick a key to see its long-press menu. Add entries (any text, one or more characters), remove them, move them. The first entry is the one under your finger when the menu opens, unless you choose another default entry, and each entry works like the built-in ones: slide to it and lift. A key you do not change stays exactly as it is.</string>
     <string name="vb_popups_pick_layout">Layout</string>
     <string name="vb_popups_layout_choice">%1$s (%2$s)</string>
     <string name="vb_popups_layout_single">Layout: %1$s (%2$s)</string>
@@ -2011,6 +2011,12 @@ New dictionary:
     <string name="vb_popups_no_keyboard">The keyboard has not been shown yet. Open it in any text field once, then come back here.</string>
     <string name="vb_popups_own_note">The switch \"Add each key\'s own letter to its long-press menu\" (Typing accuracy) adds the letter to keys you have not changed. Once you change a key, its menu is exactly what you set here.</string>
     <string name="vb_popups_key_button_hint">Key %1$s, hint %2$s</string>
+    <string name="vb_popups_default_title">Default entry</string>
+    <string name="vb_popups_default_first">First in the list</string>
+    <string name="vb_popups_default_button">Default entry: %1$s</string>
+    <string name="vb_popups_default_note">The default entry is under your finger when the menu opens: hold and lift to type it. \"First in the list\" places the other entries around it. If you choose an entry here, the menu goes from left to right in the order above (near the edge of the keyboard the order can shift to keep the default entry under your finger).</string>
+    <string name="vb_popup_order_note">This sets the order for all keys at once. To change the menu of a single key, such as the period, use \"Long-press menus\".</string>
+    <string name="vb_popup_order_open">Open Long-press menus</string>
     <string name="vb_popups_hint_title">Hint shown on the key</string>
     <string name="vb_popups_hint_default">Default (%1$s)</string>
     <string name="vb_popups_hint_nothing">none</string>

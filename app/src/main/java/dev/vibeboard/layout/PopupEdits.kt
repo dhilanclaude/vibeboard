@@ -39,9 +39,24 @@ object PopupEdits {
 
     /**
      * the menu of one key after the person's edits: see the class comment. [hint] is the choice "Hint shown on the key": null = Default (what "Select hint source" gives),
-     * [HINT_NONE] = no hint, else the spec of one entry of the menu (stored as "h"; an edit without it, also one stored by an older build, means Default)
+     * [HINT_NONE] = no hint, else the spec of one entry of the menu (stored as "h"; an edit without it, also one stored by an older build, means Default).
+     * [default] is the choice "Default entry" (stored as "d"): null = the first entry is under the finger when the menu opens and the others are placed around it (HeliBoard's
+     * arrangement), else the spec of the entry that is under the finger, with the menu laid out from left to right in its order.
      */
-    data class Edit(val order: List<String>, val added: Set<String>, val removed: Set<String>, val hint: String? = null)
+    data class Edit(val order: List<String>, val added: Set<String>, val removed: Set<String>, val hint: String? = null, val default: String? = null)
+
+    /** the place in [menu] of the default entry chosen in [edit]; -1: no choice, or the chosen entry is not in the menu (then the first entry is the default, as always) */
+    @JvmStatic fun defaultIndex(edit: Edit, menu: Array<String>): Int = edit.default?.let { menu.indexOf(it) } ?: -1
+
+    /**
+     * the entries of a popup with a chosen default, in the order they are placed (left to right, bottom row first): the order of the menu, except that the default (at [index]) is put
+     * at [column] of the bottom row, the place under the finger, when it would be elsewhere (a menu of several rows, a key too near the edge of the keyboard)
+     */
+    @JvmStatic fun <T> placed(menu: Array<T>, index: Int, column: Int): Array<T> {
+        val l = menu.toMutableList()
+        l.add(column, l.removeAt(index))
+        return menu.copyOf().also { for (i in it.indices) it[i] = l[i] }
+    }
 
     /** the stored hint choice "None" (no entry has an empty spec) */
     const val HINT_NONE = ""
@@ -142,16 +157,17 @@ object PopupEdits {
 
     /**
      * the edit that turns [defaults] into [wanted] (entries in the order they should have) with the hint choice [hint], null when they are the same and there is
-     * no hint choice. A hint that is not [HINT_NONE] and not an entry of [wanted] is no choice (it falls back to Default).
+     * neither a hint choice nor a [default] entry. A hint that is not [HINT_NONE] and not an entry of [wanted] is no choice (it falls back to Default); so is such a [default].
      */
-    fun diff(defaults: List<String>, wanted: List<String>, hint: String? = null): Edit? {
+    fun diff(defaults: List<String>, wanted: List<String>, hint: String? = null, default: String? = null): Edit? {
         val w = wanted.distinct().take(MAX_ENTRIES)
         val h = hint?.takeIf { it == HINT_NONE || it in w }
-        if (w == defaults && h == null) return null
-        if (w == defaults) return Edit(emptyList(), emptySet(), emptySet(), h) // only the hint is chosen: no order is stored, so the menu keeps following the default
+        val d = default?.takeIf { it in w }
+        if (w == defaults && h == null && d == null) return null
+        if (w == defaults) return Edit(emptyList(), emptySet(), emptySet(), h, d) // only the hint or the default entry is chosen: no order is stored, so the menu keeps following the default
         val dset = defaults.toSet()
         val wset = w.toSet()
-        return Edit(w, w.filter { it !in dset }.toSet(), defaults.filter { it !in wset }.toSet(), h)
+        return Edit(w, w.filter { it !in dset }.toSet(), defaults.filter { it !in wset }.toSet(), h, d)
     }
 
     /** what the key's menu is for the person: the edit applied to [defaults], or [defaults] themselves (the own-letter entry is part of [defaults] there) */
@@ -194,7 +210,8 @@ object PopupEdits {
                     val added = o["a"]?.jsonArray?.map { it.jsonPrimitive.content }?.toSet() ?: emptySet()
                     val removed = o["r"]?.jsonArray?.map { it.jsonPrimitive.content }?.toSet() ?: emptySet()
                     val hint = (o["h"] as? JsonPrimitive)?.takeIf { it.isString }?.content // absent (version 1 data, no choice) = Default
-                    m[key] = Edit(order, added.intersect(order.toSet()), removed, hint) } catch (_: Throwable) { }
+                    val default = (o["d"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                    m[key] = Edit(order, added.intersect(order.toSet()), removed, hint, default) } catch (_: Throwable) { }
                 }
                 if (m.isNotEmpty()) out[layout] = m
             }
@@ -214,6 +231,7 @@ object PopupEdits {
                         if (e.added.isNotEmpty()) put("a", strings(e.added.sorted()))
                         if (e.removed.isNotEmpty()) put("r", strings(e.removed.sorted()))
                         if (e.hint != null) put("h", e.hint)
+                        if (e.default != null) put("d", e.default)
                     })
                 })
             })

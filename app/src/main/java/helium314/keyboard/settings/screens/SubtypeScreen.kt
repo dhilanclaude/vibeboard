@@ -69,6 +69,7 @@ import helium314.keyboard.latin.utils.mainLayoutName
 import helium314.keyboard.latin.utils.prefs
 import helium314.keyboard.latin.utils.withHtmlLink
 import helium314.keyboard.settings.ActionRow
+import helium314.keyboard.settings.preferences.PopupOrderTitle
 import helium314.keyboard.settings.preferences.ReorderSwitchItem
 import dev.vibeboard.settings.SwitchRow
 import helium314.keyboard.latin.utils.DefaultButton
@@ -306,6 +307,7 @@ fun SubtypeScreen(
                 )!!,
                 title = stringResource(R.string.popup_order),
                 showDefault = setting != null,
+                menusNote = true,
                 onConfirmed = {
                     setCurrentSubtype(
                         if (it == null) currentSubtype.without(ExtraValue.POPUP_ORDER)
@@ -365,7 +367,8 @@ private fun PopupOrderDialog(
     initialValue: String,
     onConfirmed: (String?) -> Unit,
     title: String,
-    showDefault: Boolean
+    showDefault: Boolean,
+    menusNote: Boolean = false // vibeboard: points to "Long-press menus"
 ) {
     class KeyAndState(var name: String, var state: Boolean)
     val items = initialValue.split(Separators.ENTRY).map {
@@ -381,7 +384,7 @@ private fun PopupOrderDialog(
         onNeutral = { onDismissRequest(); onConfirmed(null) },
         neutralButtonText = if (showDefault) stringResource(R.string.button_default) else null,
         items = items,
-        title = { Text(title) },
+        title = { if (menusNote) PopupOrderTitle(title, null) else Text(title) },
         displayItem = { item ->
             var checked by rememberSaveable { mutableStateOf(item.state) }
             val text = item.name.lowercase().getStringResourceOrName("popup_keys_", ctx)
