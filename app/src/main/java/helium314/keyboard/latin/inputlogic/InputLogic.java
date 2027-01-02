@@ -4190,7 +4190,8 @@ public final class InputLogic {
     private void commitChosenWord(SettingsValues settingsValues, String chosenWord,
                                   @Nullable SuggestedWordInfo chosenWordInfo, int commitType, String separatorString) {
         mVbCommitSeparator = separatorString; // vibeboard: whether a handle ends with this commit
-        if (dev.vibeboard.typing.LoadPerf.on(dev.vibeboard.typing.LoadPerf.STEP_ORDER) && (chosenWordInfo == null || chosenWordInfo.getWordToReplace() == null)) { // vibeboard: load performance, step 3 (off = the order below)
+        if (dev.vibeboard.typing.LoadPerf.on(dev.vibeboard.typing.LoadPerf.STEP_ORDER) && (chosenWordInfo == null || chosenWordInfo.getWordToReplace() == null)
+                && !mWordComposer.isCursorFrontOrMiddleOfComposingWord()) { // vibeboard: load performance, step 3 (off = the order below); a commit over the rest of a word after the cursor changes the text after it
             final String vbPre = mConnection.vbCompleteCache();
             if (vbPre != null) { vbCommitChosenWordFirst(settingsValues, chosenWord, chosenWordInfo, commitType, separatorString, vbPre); return; }
         }

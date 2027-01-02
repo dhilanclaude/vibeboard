@@ -159,7 +159,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
 
     @Nullable private CharSequence vbReadFromMemo(final int n) {
         final String m = mVbReadMemo;
-        if (m == null || mVbReadMemoEpoch != mVbReadEpoch || mVbReadMemoSel != mExpectedSelStart
+        if (m == null || mParent.getCurrentInputConnection() == null || mVbReadMemoEpoch != mVbReadEpoch || mVbReadMemoSel != mExpectedSelStart
                 || mVbReadMemoLen != mCommittedTextBeforeComposingText.length() + mComposingText.length()) return null;
         // the editor gave less than it was asked for: that is all it has (or all it gives), a larger request gets the same
         if (n > mVbReadMemoAsked && m.length() >= mVbReadMemoAsked) return null;

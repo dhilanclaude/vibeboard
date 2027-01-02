@@ -270,6 +270,13 @@ class SpacePathReplayTest : VbInputHarness() {
         replay("revert") { keys("monady <") ; keys("x monady <<") ; keys("y ") }
     }
 
+    @Test fun `a tapped suggestion, then more words`() {
+        replay("pick") {
+            keys("nice monady"); handleMessages(); pick(strip.first { it.equals("monday", true) })
+            keys(", and monady"); handleMessages(); pick(strip.first { it.equals("monday", true) }); keys(". ok fine ")
+        }
+    }
+
     @Test fun `restart with a short cache and the cursor in the middle of text`() {
         replay("restart-short-cache-middle", setup = {
             ShadowInputMethodService.realisticReads = true; ShadowInputMethodService.maxBeforeChars = 8
