@@ -123,6 +123,21 @@ public final class PopupKeysKeyboard extends Keyboard {
                     + mTopPadding + mBottomPadding;
         }
 
+        /**
+         * vibeboard: the popup has a default entry chosen by the person ("Long-press menus"), at [index] of its entries: laid out from left to right with that entry under the
+         * finger, as far as the room beside the key allows. Called after setParameters; afterwards mLeftKeys is the column of the bottom row that is under the finger.
+         */
+        void setVbDefault(final int index, final int keyWidth, final int coordXInParent, final int parentKeyboardWidth) {
+            // a quarter of a key may be cut off at the edge (the panel is then moved by that much, and the finger is still on the entry)
+            final int maxLeft = Math.max(0, (coordXInParent - keyWidth / 4) / keyWidth);
+            final int maxRight = Math.max(1, (parentKeyboardWidth - coordXInParent + 3 * keyWidth / 4) / keyWidth); // with the default entry
+            final int wanted = Math.min(index, mNumColumns - 1);
+            mLeftKeys = Math.min(mNumColumns - 1, Math.min(maxLeft, Math.max(wanted, mNumColumns - maxRight)));
+            mRightKeys = mNumColumns - mLeftKeys;
+            mIsPopupKeysFixedOrder = true;
+            mTopRowAdjustment = getFixedOrderTopRowAdjustment();
+        }
+
         private int getFixedOrderTopRowAdjustment() {
             if (mNumRows == 1 || mTopKeys % 2 == 1 || mTopKeys == mNumColumns
                     || mLeftKeys == 0  || mRightKeys == 1) {
@@ -307,6 +322,8 @@ public final class PopupKeysKeyboard extends Keyboard {
             mParams.setParameters(popupKeys.length, finalNumColumns, keyWidth,
                     rowHeight, key.getX() + vbAnchorWidth(key) / 2, keyboard.mId.getWidth(), // vibeboard: vbAnchorWidth
                     key.isPopupKeysFixedColumn(), key.isPopupKeysFixedOrder(), dividerWidth);
+            if (key.getVbPopupDefaultIndex() >= 0) // vibeboard
+                mParams.setVbDefault(key.getVbPopupDefaultIndex(), keyWidth, key.getX() + vbAnchorWidth(key) / 2, keyboard.mId.getWidth());
         }
 
         // vibeboard: a key a little wider than a standard key (e.g. the 1.5 key wide period) anchors its popup like a standard
@@ -336,7 +353,9 @@ public final class PopupKeysKeyboard extends Keyboard {
         public PopupKeysKeyboard build() {
             final PopupKeysKeyboardParams params = mParams;
             final int popupKeyFlags = mParentKey.getPopupKeyLabelFlags();
-            final PopupKeySpec[] popupKeys = mParentKey.getPopupKeys();
+            final int vbDefault = mParentKey.getVbPopupDefaultIndex();
+            final PopupKeySpec[] popupKeys = vbDefault < 0 ? mParentKey.getPopupKeys()
+                    : dev.vibeboard.layout.PopupEdits.placed(mParentKey.getPopupKeys(), vbDefault, params.mLeftKeys); // vibeboard: the chosen default entry is under the finger
             final int background = mParentKey.hasActionKeyPopups() ? Key.BACKGROUND_TYPE_ACTION : Key.BACKGROUND_TYPE_NORMAL;
             for (int n = 0; n < popupKeys.length; n++) {
                 final PopupKeySpec popupKeySpec = popupKeys[n];

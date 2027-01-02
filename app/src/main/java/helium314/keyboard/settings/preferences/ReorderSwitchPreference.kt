@@ -2,7 +2,10 @@
 package helium314.keyboard.settings.preferences
 
 import dev.vibeboard.settings.SwitchRow
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,9 +20,11 @@ import helium314.keyboard.keyboard.KeyboardSwitcher
 import helium314.keyboard.keyboard.internal.KeyboardIconsSet
 import helium314.keyboard.latin.R
 import helium314.keyboard.latin.common.Constants.Separators
+import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.utils.getStringResourceOrName
 import helium314.keyboard.latin.utils.prefs
 import helium314.keyboard.settings.Setting
+import helium314.keyboard.settings.SettingsDestination
 import helium314.keyboard.settings.dialogs.ReorderDialog
 import helium314.keyboard.settings.GetIconOrEmpty
 
@@ -48,7 +53,10 @@ fun ReorderSwitchPreference(setting: Setting, default: String) {
             onNeutral = { prefs.edit { remove(setting.key)} },
             neutralButtonText = if (prefs.contains(setting.key)) stringResource(R.string.button_default) else null,
             items = items,
-            title = { Text(setting.title) },
+            title = {
+                if (setting.key == Settings.PREF_POPUP_KEYS_ORDER) PopupOrderTitle(setting.title) { showDialog = false } // vibeboard
+                else Text(setting.title)
+            },
             displayItem = { item ->
                 var checked by rememberSaveable { mutableStateOf(item.state) }
                 val text = item.name.lowercase().getStringResourceOrName("", ctx)
@@ -58,6 +66,16 @@ fun ReorderSwitchPreference(setting: Setting, default: String) {
             },
             getKey = { it.name }
         )
+    }
+}
+
+/** vibeboard: the title of the "popup key order" dialogs, with a pointer to the screen where the menu of a single key is changed ("Long-press menus"); [onLeave] closes the dialog (null: no button, for a screen that should not be left with unsaved changes) */
+@Composable
+internal fun PopupOrderTitle(title: String, onLeave: (() -> Unit)?) {
+    Column {
+        Text(title)
+        Text(stringResource(R.string.vb_popup_order_note), style = MaterialTheme.typography.bodyMedium)
+        if (onLeave != null) TextButton(onClick = { onLeave(); SettingsDestination.navigateTo(SettingsDestination.PopupMenus) }) { Text(stringResource(R.string.vb_popup_order_open)) }
     }
 }
 
